@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly QuantLab EODHD collection and missed-week audit
+
+[Timer]
+OnCalendar=Sat *-*-* 09:00:00 America/New_York
+OnCalendar=Sun *-*-* 18:05:00 America/New_York
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

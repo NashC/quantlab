@@ -1,0 +1,26 @@
+[Unit]
+Description=QuantLab weekly SPY and BIL secondary data archive
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=quantlab-eodhd
+StateDirectoryMode=0700
+LoadCredentialEncrypted=eodhd_token:/etc/credstore.encrypted/quantlab-eodhd.cred
+ExecStart=/usr/bin/python3 -I -B /opt/quantlab-collector/collect.py
+TimeoutStartSec=20min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=192M
