@@ -1,0 +1,86 @@
+"""Offline health of verified daily vintages, evaluated on every successful export."""
+import sys
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE if (HERE / "collect.py").is_file() else HERE.parent))
+import collect as c
+import universe
+
+
+def _dates(items):
+    if not isinstance(items, list) or items != sorted(set(items)):
+        raise ValueError("invalid daily dates")
+    return set(items)
+
+
+def _evaluate(checkpoint, now):
+    if now.tzinfo is None:
+        raise ValueError("timezone required")
+    local = now.astimezone(c.NY)
+    today = local.date()
+    daily = checkpoint["daily"]
+    start = daily["start"]
+    activated = date.fromisoformat(start)
+    if not (date(2026, 1, 1) <= activated <= today <= date(2028, 12, 31)
+            and str(activated) == start):
+        raise ValueError("outside supported calendar")
+    calendar = c.CALENDAR.read_bytes()
+    if c.sha(calendar) != c.CALENDAR_SHA256:
+        raise ValueError("calendar mismatch")
+    sessions = {day for day in calendar.decode("ascii").splitlines()
+                if start <= day <= str(today)}
+    # Evaluate the actual export time, even when Restic reused an older snapshot.
+    # Allow the 18:15 ET oneshot its 18-minute timeout plus scheduling margin.
+    due = sessions.copy()
+    if (local.hour, local.minute) < (18, 35):
+        due.discard(str(today))
+
+    completed = {name.removeprefix("daily-index/").removesuffix(".json")
+                 for name in checkpoint["history"] if name.startswith("daily-index/")}
+    failed = _dates(daily["failed"])
+    incomplete = _dates(daily["incomplete"])
+    present = completed | failed | incomplete
+    latest = max(completed, default=None)
+    if (type(daily["verified"]) is not int or daily["verified"] != len(completed)
+            or daily["latest"] != latest or not present <= sessions
+            or len(present) != len(completed) + len(failed) + len(incomplete)
+            or not _dates(daily["missed"]) <= sessions - present):
+        raise ValueError("inconsistent daily replay")
+    reviews = daily["review"]
+    allowed = {f"{symbol}-{kind}.json" for symbol, kind in universe.PLAN}
+    if not isinstance(reviews, dict) or not reviews.keys() <= completed:
+        raise ValueError("invalid review date")
+    for flags in reviews.values():
+        if (not isinstance(flags, list) or not flags or len(flags) != len(set(flags))
+                or not set(flags) <= allowed):
+            raise ValueError("invalid daily review")
+
+    # Replay cannot see dates before the first folder or after the last export.
+    # Account for both, including a timer that never produced a first receipt.
+    missing = due - present
+    current = max(due | present, default=None)
+    if current is None:
+        state = "WAITING"
+    elif current in failed:
+        state = "FAILED"
+    elif current in incomplete:
+        state = "INCOMPLETE"
+    elif current in missing:
+        state = "MISSED"
+    elif current in reviews:
+        state = "REVIEW"
+    else:
+        state = "CLEAR"
+    return dict(ok=True, status=state, start=start, expected=max(due, default=None),
+                latest=latest, verified=len(completed), review=reviews,
+                missed=sorted(missing), failed=sorted(failed), incomplete=sorted(incomplete))
+
+
+def status(checkpoint, now=None):
+    """Return only fixed error text. Analyzer failure never invalidates a backup."""
+    try:
+        return _evaluate(checkpoint, now or datetime.now(UTC))
+    except Exception:
+        return dict(ok=False, error="daily quality check unavailable")
