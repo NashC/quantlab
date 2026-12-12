@@ -1,10 +1,50 @@
 # QuantLab | Build roadmap
 
-**Plan as of 12 December 2026 · All items proposed · No spending or capital authorized**
+**Integration status as of 12 December 2026 · No spending or capital authorized by this roadmap**
 
 The first product is a decision about whether one simple rule deserves another hour. The finished lab can repeat that process, preserve failed ideas, observe commitments made before outcomes and stop when the work stops helping. A working lab can end with zero active strategies.
 
 [Research decision](DESIGN.md) · [Calculations and acceptance tests](PROTOCOL.md) · [Data purchases and collection](DATA.md)
+
+## Current handoff
+
+| Workstream | Verified so far | Next checkpoint |
+|---|---|---|
+| S0–S1 · Research contract and development | Registration, development report, replay and owner decision recorded | Retain each run and its original revision |
+| S2 · Frozen evaluation | The rule and evaluation window are frozen at `3ad80b7`. No release claimed at this handoff | Validate the registered inputs, release once, replay and record the owner decision |
+| S3 · Paper operation | Recovery and missed-week drills passed on synthetic data | Wait for H2 before starting H3. Follow the recorded disposition |
+| [Pi collection](collector/README.md) | Weekly SPY/BIL collection verified. Daily ten-ETF timer, quota sharing and revision checks deployed | Verify the first live daily receipt after 18:15 New York time on 14 December |
+| [Backups and alerts](collector/backup/README.md) | Both encrypted repositories restored. Timer, deployment and coverage checks active | Confirm the first daily receipt survives restore and reaches the Mac monitor |
+| [Market data and dashboard](market/README.md) | Versioned Parquet, DuckDB queries and the offline health page verified. The development view uses a separate renderer | Confirm all ten symbols appear in the same daily capture. Continue tracking the two SPY volume and eight cash differences |
+
+The operating tools through `fd9d490` share one history. Run the frozen workflow
+from its original clean checkout and locked environment. The later integration
+commit has different provenance. The secondary feed remains for comparison only.
+The private run journal takes precedence over this dated summary.
+
+### Verify the combined build offline
+
+Use a clean checkout with Python 3.13.5 and the two environments synced from
+the [research](README.md#run-the-synthetic-accounting-check) and
+[market](market/README.md#offline-tests) lockfiles. Set `RESEARCH_PYTHON` and
+`MARKET_PYTHON` to the absolute interpreter paths in those environments.
+Run each suite from its own directory so the standalone collector imports
+resolve correctly.
+
+```sh
+(
+  set -eu
+  unset QL_HOME PYTHONPATH
+  "$RESEARCH_PYTHON" -B -m unittest discover -s tests
+  (cd collector && python3.13 -B -m unittest discover)
+  (cd collector/backup && python3.13 -B -m unittest discover)
+  (cd market && "$MARKET_PYTHON" -B -m unittest discover)
+)
+```
+
+Check skips explicitly. The export command drill needs Linux and flock.
+The disposable encrypted restore test needs Restic. These checks use synthetic
+inputs and leave the private evaluation and market quota untouched.
 
 ## Sprint map
 
