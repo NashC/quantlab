@@ -31,6 +31,20 @@ def archived(home: Path, run_id: str) -> dict:
     view = payload(files)
     if any(view["metrics"][key] != receipt[key] for key in ("stage", "data_kind", "snapshot_sha256")):
         raise ValueError("Metrics do not match the run receipt")
+    # Read only the provider label from the verified snapshot. Never embed raw
+    # exports, owner metadata or the rest of the input manifest in the page.
+    if "snapshot.json" in files:
+        snapshot = json.loads(files["snapshot.json"])
+        manifest = snapshot.get("manifest", {}) if isinstance(snapshot, dict) else None
+        if not isinstance(manifest, dict):
+            raise ValueError("Invalid archived snapshot manifest")
+        if manifest and (manifest.get("snapshot_sha256") != receipt["snapshot_sha256"]
+                         or manifest.get("data_kind") != receipt["data_kind"]
+                         or snapshot.get("stage") != receipt["stage"]):
+            raise ValueError("Snapshot does not match the run receipt")
+        provider = manifest.get("provider")
+        if isinstance(provider, str) and provider.strip():
+            view["provider"] = provider.strip()
     if receipt["operation"] == "evaluate" and (
         not view["diagnostics"] or view["diagnostics"]["disposition"] != receipt["disposition"]
     ):

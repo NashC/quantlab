@@ -48,6 +48,7 @@ def extract(folder, cadence):
     meta = json.loads(raw)
     receipt = c.sha(raw)
     rows = {name: [] for name in SCHEMA}
+    coverage = {}
     symbols = {s: {} for s in c.SYMBOLS}
     plan = universe.PLAN if cadence == "daily" else [(s, k) for s in c.SYMBOLS for k in c.ENDPOINTS]
     for symbol, kind in plan:
@@ -62,6 +63,14 @@ def extract(folder, cadence):
         rows["sources"].append(dict(**common, kind=kind, first_session=source["first"],
                                     through_date=source["through"], original_rows=source["rows"],
                                     included_rows=len(included), flagged=name in meta["flags"]))
+        if cadence == "daily":
+            # Keep the dashboard bound to this verified vintage without requiring
+            # DuckDB in the research interpreter that re-pins the page.
+            revision = source["revision"]
+            coverage.setdefault(symbol, {})[kind] = dict(
+                through=max(included, default=None) if kind == "eod" else source["through"],
+                flagged=revision["review"], comparison=revision["status"], revisions=len(revision["changes"]),
+            )
         if symbol in symbols:
             symbols[symbol][kind] = included
         if kind == "splits":
@@ -80,7 +89,7 @@ def extract(folder, cadence):
                     recorded=div.get("recordDate"), payable=div.get("paymentDate")))
     pairs = {s: (t["eod"], {d: row["unadjustedValue"] for d, row in t["div"].items()},
                  bool(t["splits"])) for s, t in symbols.items()}
-    return rows, pairs
+    return rows, pairs, coverage
 
 
 def engine():
@@ -192,13 +201,15 @@ def build(root, state, tmp, old):
         for key, sha in sorted(files.items()):
             path = folder / key
             cadence = "daily" if key.startswith("days/") else "weekly"
-            rows, pairs = extract(path.parent, cadence)
+            rows, pairs, coverage = extract(path.parent, cadence)
             first = rows["sources"][0]
             b.require(first["receipt"] == sha, "receipt changed")
             observations.append((datetime.fromisoformat(first["completed"]), key, pairs))
             tables = previous[key]["tables"] if key in previous and old["builder"] == code else {
                 table: partition(db, root, table, items) for table, items in rows.items()}
             batches[key] = dict(receipt=sha, completed=first["completed"], tables=tables)
+            if coverage:
+                batches[key]["coverage"] = coverage
     captures = [(key, pairs) for _, key, pairs in sorted(observations)]
     investigation = investigate.follow(captures, ref, q.weekly_ends(calendar))
     return dict(format=VERSION, builder=code, provider="EODHD", scope="secondary_review", start=START,

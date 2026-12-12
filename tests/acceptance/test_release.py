@@ -105,6 +105,7 @@ class ReleaseAcceptance(unittest.TestCase):
         page = output.read_text()
         data = page.split('<script type="application/json" id="data">', 1)[1].split("</script>", 1)[0]
         view = json.loads(data)
+        self.assertEqual(view["provider"], "Marilux")
         self.assertEqual(view["run"], original["run_id"])
         self.assertEqual(view["replay"], self.latest("replay")["run_id"])
         self.assertEqual(view["metrics"]["snapshot_sha256"], original["snapshot_sha256"])
@@ -112,6 +113,7 @@ class ReleaseAcceptance(unittest.TestCase):
         # The market adapter normally runs as a standalone script with sibling imports.
         with patch.dict(sys.modules), patch.object(sys, "path", [str(ROOT / "market"), *sys.path]):
             import health
+            from test_health import coverage_example
 
             root = self.home.parent / "market"
             root.mkdir(mode=0o700)
@@ -119,9 +121,16 @@ class ReleaseAcceptance(unittest.TestCase):
             self.assertEqual(pinned, page)
             health.select(root, pinned)
             self.home.rename(self.home.parent / "offline")
-            for minute in (0, 1):
-                now = datetime(2031, 1, 1, 12, minute, tzinfo=UTC)
-                refreshed = health.update(root, None, {}, now, None).read_text()
+            manifest, status, checked = coverage_example()
+            for minute, store in enumerate((manifest, None)):
+                now = checked + timedelta(minutes=minute)
+                refreshed = health.update(root, store, status, now, "OK").read_text()
+                standalone = (root / "health.html").read_text()
+                self.assertNotIn(original["run_id"], standalone)
+                for html in (standalone, refreshed):
+                    self.assertIn("VNQ", html)
+                    self.assertIn("Verified local comparison unavailable." if store is None else
+                                  health.local(store["batches"][store["investigation"]["latest"]]["completed"]), html)
                 self.assertEqual(refreshed.count('id="market-health"'), 1)
                 self.assertIn(health.local(now.isoformat()), refreshed)
                 self.assertIn(data, refreshed)

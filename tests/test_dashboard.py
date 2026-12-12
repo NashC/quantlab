@@ -10,6 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from quantlab.cli import FIXTURES, _calculate
+from quantlab.codec import digest
 from quantlab.contracts import DataKind, Stage
 from quantlab.dashboard import _validate_episodes, archived, dashboard, payload, render, stress_results
 from quantlab.dashboard.demo import demo_files
@@ -38,6 +39,7 @@ class DashboardTest(unittest.TestCase):
     def test_archived_view_keeps_weights_and_does_not_write_events_or_embed_inputs(self):
         run = self.fixture_run()
         view = archived(self.home, run.name)
+        self.assertEqual(view["provider"], "invented")
         self.assertIsNone(view["diagnostics"])
         self.assertIsNone(view["replay"])
         self.assertEqual(view["decisions"][1]["previous"], "SPY")
@@ -54,6 +56,22 @@ class DashboardTest(unittest.TestCase):
         args.out = self.home / "fixture.html"
         with self.assertRaisesRegex(ValueError, "outside"):
             dashboard(args, self.home)
+
+    def test_provider_requires_a_matching_archived_snapshot(self):
+        run = self.fixture_run()
+        record = run / "02-completed.json"
+        receipt = json.loads(record.read_bytes())
+        path = run / "artifacts/snapshot.json"
+        snapshot = json.loads(path.read_bytes())
+        snapshot["manifest"]["snapshot_sha256"] = "0" * 64
+        path.write_text(json.dumps(snapshot))
+        receipt["artifacts"]["snapshot.json"] = digest(path.read_bytes())
+        record.write_text(json.dumps(receipt))
+        with self.assertRaisesRegex(ValueError, "Snapshot does not match"):
+            archived(self.home, run.name)
+        del receipt["artifacts"]["snapshot.json"]
+        record.write_text(json.dumps(receipt))
+        self.assertNotIn("provider", archived(self.home, run.name))
 
     def test_rejects_modified_and_inconsistent_artifacts(self):
         run = self.fixture_run()

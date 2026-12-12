@@ -29,7 +29,110 @@ def fresh(record, now, minutes):
 
 
 def local(stamp):
-    return datetime.fromisoformat(stamp).astimezone(c.NY).strftime("%b %d %Y, %H:%M %Z")
+    try:
+        value = datetime.fromisoformat(stamp)
+        if value.tzinfo is not None:
+            return value.astimezone(c.NY).strftime("%b %d %Y, %H:%M %Z")
+    except (TypeError, ValueError, OverflowError):
+        pass
+    return "Unavailable"
+
+
+ENDPOINTS = {"eod": "Bars", "div": "Dividends", "splits": "Splits"}
+
+
+def coverage_row(symbol, sources, session, state):
+    """Report only endpoints observed in the selected daily receipt."""
+    planned = [kind for ticker, kind in w.universe.PLAN if ticker == symbol]
+    if not isinstance(sources, dict):
+        sources = {}
+    present = [kind for kind in planned if isinstance(sources.get(kind), dict)]
+    scope = " + ".join(ENDPOINTS[k].lower() for k in present).capitalize() or "Unavailable"
+    if present == ["eod"] and len(planned) == 1:
+        scope = "Bars only"
+    elif present and present != planned:
+        scope += " · incomplete"
+    latest = sources["eod"].get("through") if "eod" in present else None
+    latest = latest or "Unavailable"
+    changes = flags = "Unavailable"
+    if not session:
+        # Before the first capture, a plan cannot establish actual coverage.
+        return symbol, state, latest, scope, changes, flags
+
+    def valid(item):
+        return (item.get("comparison") in ("baseline", "compared", "insufficient_overlap")
+                and type(item.get("flagged")) is bool and type(item.get("revisions")) is int
+                and item["revisions"] >= 0 and item.get("through"))
+
+    if present != planned or not all(valid(sources[k]) for k in present):
+        return symbol, "Unavailable" if state == "Current" else state, latest, scope, changes, flags
+
+    comparisons = {sources[k]["comparison"] for k in present}
+    count = sum(sources[k]["revisions"] for k in present)
+    flags = ", ".join(ENDPOINTS[k] for k in present if sources[k]["flagged"]) or "None"
+    changes = "Baseline" if comparisons == {"baseline"} else str(count)
+    if "insufficient_overlap" in comparisons:
+        changes = f"{count} · limited overlap"
+    if state == "Current":
+        if any(sources[k]["through"] != session for k in present):
+            state = "Stale"
+        elif count or flags != "None" or "insufficient_overlap" in comparisons:
+            state = "Review"
+    return symbol, state, latest, scope, changes, flags
+
+
+def daily_coverage(manifest, job, daily_status, backup):
+    # Never mix a weekly pair with the daily universe or project a newer
+    # backup's revision flags onto the local warehouse's older capture.
+    batches = manifest["batches"] if manifest else {}
+    key = max((k for k in batches if k.startswith("days/")), default=None)
+    batch = batches.get(key, {})
+    session = key.split("/")[1] if key else None
+    daily = job.get("daily", {})
+    expected, latest = daily.get("expected"), daily.get("latest")
+    captured = local(batch.get("completed"))
+    checked = local(job.get("checked"))
+    exported = local(job.get("export_at"))
+    if not manifest or backup in {"Unavailable", "Pending"} or (session and captured == "Unavailable"):
+        state = "Unavailable"
+    elif backup != "Verified":
+        state = backup
+    elif daily_status == "UNKNOWN" or "expected" not in daily or "latest" not in daily:
+        state = "Unavailable"
+    elif job.get("snapshot") != manifest["snapshot"] or session != latest:
+        state = "Stale"
+    elif daily_status in alerts.DAILY_FAILURES:
+        state = daily_status.title()
+    elif daily_status == "WAITING" and not session and not expected:
+        state = "Waiting"
+    elif not session or daily_status == "WAITING" or exported == "Unavailable":
+        state = "Unavailable"
+    elif expected and session < expected:
+        state = "Stale"
+    else:
+        state = "Current"
+
+    sources = batch.get("coverage")
+    if not isinstance(sources, dict):
+        sources = {}
+    rows = [coverage_row(symbol, sources.get(symbol) or {}, session, state)
+            for symbol in w.universe.SYMBOLS]
+    states = {row[1] for row in rows}
+    severity = ("Attention" if states - {"Waiting", "Current", "Review"}
+                else "Review" if "Review" in states else "Clear")
+    expected = expected or ("None due" if "expected" in daily else "Unavailable")
+    info = (("Expected at export", expected), ("Latest in backup", latest or "Unavailable"),
+            ("Daily capture", captured), ("Export started", exported), ("Backup check", checked))
+    metadata = "".join(f"<div><dt>{label}</dt><dd>{escape(value)}</dd></div>" for label, value in info)
+    content = table(["ETF", "Status", "Latest bar", "Endpoints", "Changed fields", "Review flags"],
+                    rows, "Daily ETF coverage")
+    return severity, f"""<div id="mh-daily"><h3>Daily ETF coverage</h3>
+    <p>EODHD · Secondary feed. Each daily capture covers the whole set. Expected sessions
+    and gaps refer to the backup export. Rows show the latest local daily capture.</p>
+    <dl>{metadata}</dl>{content}
+    <p>Changes count revised fields since the prior complete capture. Baseline means no earlier
+    capture. Flags also cover limited overlap, a split or an empty dividend response.
+    Bars only means dividends and splits were not requested.</p></div>"""
 
 
 def health(status, manifest, now, alert):
@@ -51,12 +154,13 @@ def health(status, manifest, now, alert):
     job = status.get("collector", {})
     daily, weekly = job.get("daily", {}), job.get("quality", {})
     ready = cards[0][1] == "Verified"
-    dq = daily.get("status") if ready and daily.get("ok") is True else None
+    daily_status = daily["status"] if ready and "daily_quality" not in alerts.daily_issues(daily, {}) else "UNKNOWN"
     wq = weekly.get("status") if ready and alerts.quality_issue(job) != "quality" else None
-    daily_status = dq if dq in {"CLEAR", "WAITING", "FAILED", "INCOMPLETE", "MISSED", "REVIEW"} else "UNKNOWN"
     weekly_status = wq if wq in {"CLEAR", "REVIEW", "INVESTIGATE"} else "UNKNOWN"
-    daily_note = "No session due at check" if dq == "WAITING" else f'Latest verified · {daily.get("latest") or "—"}'
-    cards.append(("Daily ETFs", daily_status.title(), daily_note))
+    daily_note = ("No session due at check" if daily_status == "WAITING"
+                  else f'Latest verified · {daily.get("latest") or "—"}')
+    coverage_status, coverage = daily_coverage(manifest, job, daily_status, cards[0][1])
+    cards.append(("Daily ETFs", "Unavailable" if daily_status == "UNKNOWN" else daily_status.title(), daily_note))
     if ready and (job.get("overdue") or job.get("through", "") < str(alerts.expected_week(
             datetime.fromisoformat(job["checked"])))):
         weekly_status = "OVERDUE"
@@ -65,18 +169,21 @@ def health(status, manifest, now, alert):
                   "Routine reviews stay open" if alert == "OK" else alert))
     synced = bool(ready and manifest and job.get("snapshot") == manifest["snapshot"])
     n = len(manifest["batches"]) if manifest else 0
-    cards.append(("Parquet", "Current" if synced else "Unavailable" if not manifest else "Behind",
+    cards.append(("Parquet", "Current" if synced else "Unavailable" if not manifest or not ready else "Behind",
                   f'{n} verified capture{"s" if n != 1 else ""}' if manifest else "Refresh the local store"))
     notes = []
     if ready and weekly.get("uncovered_sessions"):
         notes.append(f'{weekly["uncovered_sessions"]} recent sessions lack a primary comparison.')
-    if ready and daily.get("ok"):
-        for key in ("missed", "incomplete", "failed", "review"):
-            dates = sorted(daily.get(key, []))
-            if dates:
-                notes.append(f'Daily {key} · {len(dates)} dates, most recent {dates[-1]}.')
+    if daily.get("ok") is True:
+        for key in ("missed", "incomplete", "failed"):
+            for day in sorted(daily.get(key, []), reverse=True):
+                notes.append(f'Daily {key} · {day}')
+        for day, flags in sorted(daily.get("review", {}).items(), reverse=True):
+            names = ", ".join(name.removesuffix(".json") for name in flags)
+            notes.append(f'Daily review · {day} · {names}')
     active = manifest and any(x["status"] != "within threshold" for x in manifest["investigation"]["events"])
-    verdict = "Review" if notes or active or warning or any(x[1] == "Review" for x in cards) else "Clear"
+    review = notes or active or warning or any(x[1] == "Review" for x in cards)
+    verdict = "Review" if review or coverage_status == "Review" else "Clear"
     if manifest:
         pairs = manifest["investigation"]["comparison"]
         if any(not row["sessions"] or row["split"] or row["closes"] or row["return_gaps"]
@@ -84,19 +191,26 @@ def health(status, manifest, now, alert):
             verdict = "Attention"
         if any(x["status"] == "missing event" for x in manifest["investigation"]["events"]):
             verdict = "Attention"
-    if any(x[1] not in {"Verified", "Waiting", "Review", "Clear", "Checked", "Current"} for x in cards):
+    if coverage_status == "Attention" or any(
+            x[1] not in {"Verified", "Waiting", "Review", "Clear", "Checked", "Current"} for x in cards):
         verdict = "Attention"
-    return verdict, cards, notes
+    return verdict, cards, notes, coverage
 
 
 def fmt(value):
     return f"{D(value):,f}" if value is not None else "Missing"
 
 
-def table(headers, rows):
+def table(headers, rows, label):
     cells = "".join("<th scope=col>" + escape(h) + "</th>" for h in headers)
-    body = "".join("<tr>" + "".join(f"<td>{escape(str(v))}</td>" for v in row) + "</tr>" for row in rows)
-    return f'<div class="mh-scroll"><table><thead><tr>{cells}</tr></thead><tbody>{body}</tbody></table></div>'
+
+    def cell(header, value):
+        style = f' class="mh-{escape(value)}"' if header == "Status" else ""
+        return f"<td{style}>{escape(str(value))}</td>"
+
+    body = "".join("<tr>" + "".join(map(cell, headers, row)) + "</tr>" for row in rows)
+    return (f'<div class="mh-scroll" role="region" aria-label="{escape(label)}" tabindex="0">'
+            f'<table><thead><tr>{cells}</tr></thead><tbody>{body}</tbody></table></div>')
 
 
 def evidence(manifest):
@@ -106,7 +220,7 @@ def evidence(manifest):
     def counts(field):
         return sum(x[field] for x in pairs.values())
 
-    completed = local(manifest["batches"][report["latest"]]["completed"])
+    completed = local(manifest["batches"][report["latest"]].get("completed"))
     scope = "Daily" if report["latest"].startswith("days/") else "Weekly"
     data = [f'<h3>{scope} capture · SPY and BIL · {escape(completed)}</h3>',
             '<p>Latest EODHD capture against the original 2026 reference. '
@@ -117,7 +231,7 @@ def evidence(manifest):
         [(symbol, item["through"] or "No overlap", *(
           f"{item[n]} / {item[d]}" if item[d] else "—" for n, d in (
           ("closes", "sessions"), ("return_gaps", "returns"), ("changed", "decisions"), ("screens", "windows"))))
-         for symbol, item in pairs.items()]))
+         for symbol, item in pairs.items()], "Comparison with the original reference"))
     for field, label, unit in (("volume", "Share volume", "Marilux"), ("cash", "Distributions in USD", "Issuer")):
         items = sorted((x for x in report["events"] if x["field"] == field),
                        key=lambda x: (x["status"] != "review", x["day"], x["symbol"]))
@@ -144,7 +258,7 @@ def evidence(manifest):
                          diff, item["status"].title(), item["revisions"], item["last"].split("/")[1]]
                         + ([status] if field == "cash" else []))
         data.append(table(["ETF", "Session", unit, "EODHD", "Difference", "Status", "Revisions", "Last seen"]
-                          + (["Precision"] if field == "cash" else []), rows))
+                          + (["Precision"] if field == "cash" else []), rows, label))
     data.append('<p>Last seen shows the capture date. A session leaving the rolling window stays on record. '
                 f'Collector snapshot <code>{escape(manifest["snapshot"][:12])}</code> · '
                 f'Reference <code>{escape(manifest["reference"][:12])}</code></p>')
@@ -153,17 +267,25 @@ def evidence(manifest):
 
 def panel(manifest, status, now, alert, expanded=False):
     try:
-        verdict, cards, notes = health(status, manifest, now, alert)
+        verdict, cards, notes, coverage = health(status, manifest, now, alert)
     except (KeyError, ValueError, TypeError, AttributeError):
-        verdict, cards, notes = health({}, manifest, now, "Check backup status files")
+        verdict, cards, notes, coverage = health({}, manifest, now, "Check backup status files")
+
+    def card_detail(value):
+        return re.sub(r"\d{4}-\d{2}-\d{2}", r'<span class="mh-date">\g<0></span>', escape(str(value)))
+
     markup = "".join(f'<div><small>{escape(title)}</small><strong>{escape(state)}</strong>'
-                     f'<small>{escape(str(detail))}</small></div>' for title, state, detail in cards)
+                     f'<small>{card_detail(detail)}</small></div>' for title, state, detail in cards)
+    findings = "".join(f"<p>{escape(line)}</p>" for line in notes)
+    if len(notes) > 3:
+        findings = (f'<details class="mh-notes"><summary>{len(notes)} coverage notes and review flags'
+                    f'</summary>{findings}</details>')
     detail = evidence(manifest) if manifest else '<p>Verified local comparison unavailable.</p>'
     return f"""<details id="market-health" {'open' if expanded else ''}>
     <summary><strong>Data health</strong><b class="mh-{verdict}">{verdict}</b>
-    <span>Snapshot · {local(now.isoformat())}</span></summary>
+    <span>Page generated · {local(now.isoformat())}</span></summary>
     <div class="mh-body"><div class="mh-cards">{markup}</div>
-    {''.join('<p>'+escape(line)+'</p>' for line in notes)}{detail}</div></details>"""
+    {findings}{coverage}{detail}</div></details>"""
 
 
 def render(block, research=None):

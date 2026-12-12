@@ -1,0 +1,43 @@
+# Offline dashboard checks
+
+Use a clean checkout, the [locked Python environments](../../ROADMAP.md#verify-the-combined-build-offline),
+Node.js and an installed Google Chrome. Keep Playwright outside the checkout and the
+research environment. On a new machine install the test dependency once with npm,
+or point `NODE_PATH` at an existing installation.
+
+```sh
+tools="$HOME/.cache/quantlab-browser"
+npm install --prefix "$tools" --no-audit --no-fund --ignore-scripts playwright@1.62.1
+export NODE_PATH="$tools/node_modules"
+```
+
+Run all checks from the repository root with the dependencies cached.
+
+```sh
+python3.13 -I -B verify.py --browser
+```
+
+For just the browser suite during development, use a synced research environment.
+
+```sh
+QUANTLAB_TEST_PYTHON="$(uv run --locked --offline python -c 'import sys; print(sys.executable)')" \
+  node tests/browser/run.cjs
+```
+
+The suite creates temporary files from invented inputs, opens local pages in
+offline Chrome contexts and deletes the temporary pages and downloads on exit.
+No running server, Pi connection, API token or private archive is needed.
+
+- Desktop at 1360 × 900 and touch emulation at 390 × 844 exercise both dashboard
+  themes. The standalone health page has a single theme. Emulation does not test
+  hardware, mobile Safari or a screen reader.
+- Check keyboard focus, chart dates, trade details and recovery links. Compare
+  visible numbers and downloaded CSV rows with [hand calculations](../fixtures/dashboard-hand.cjs)
+  and independently recompute rolling returns from the daily download.
+- Check ten ETF rows in both health views, repeat with a missing manifest and
+  check a simulated frozen result awaiting replay. This uses a disposable receipt
+  and invented prices without calling the release command.
+
+A failure reports the viewport, theme, page and failing assertion. Check console
+or network errors in the output. The suite also rejects unnamed controls,
+unreachable controls and clipped content in the tested views.

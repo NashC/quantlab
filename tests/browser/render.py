@@ -1,0 +1,49 @@
+"""Render invented, offline browser cases in a fresh temporary directory."""
+
+import json
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parents[1] / "src"), str(HERE), str(HERE.parent / "fixtures")]
+
+from quantlab.codec import json_bytes
+from quantlab.contracts import DataKind, Stage
+from quantlab.dashboard import archived, payload, render
+from quantlab.dashboard.demo import demo_files
+from quantlab.records import attempt, complete, publish
+
+from dashboard_input import accounting_view
+from health_examples import pages
+
+
+def pending(demo):
+    """Simulate the receipt shape using demo rows, without invoking a protected evaluation."""
+    identity = dict(data_kind=DataKind.MARKET, stage=Stage.FROZEN_HISTORICAL)
+    metrics = dict(json.loads(demo["metrics.json"]), **identity)
+    diagnostics = dict(json.loads(demo["diagnostics.json"]), **identity,
+                       disposition="extend_paper", screen="extend_paper")
+    files = {
+        "metrics.json": json_bytes(metrics),
+        "diagnostics.json": json_bytes(diagnostics),
+        "ledger.csv": demo["ledger.csv"].replace(b"synthetic,exploratory,", b"market,frozen_historical,"),
+        "report.md": b"Synthetic browser exercise only.",
+    }
+    with TemporaryDirectory() as tmp:
+        home = Path(tmp)
+        with attempt(home, "evaluate", **identity) as (run, started):
+            complete(run, started, artifacts=publish(run, files), provenance={"commit": "synthetic"},
+                     snapshot_sha256=metrics["snapshot_sha256"], disposition=diagnostics["disposition"])
+        return archived(home, run.name)
+
+
+if __name__ == "__main__":
+    output = Path(sys.argv[1])
+    output.mkdir(mode=0o700)
+    demo = demo_files()
+    html = render(payload(demo))
+    (output / "demo.html").write_text(html)
+    (output / "pending.html").write_text(render(pending(demo)))
+    (output / "hand.html").write_text(render(accounting_view()))
+    pages(output, html)

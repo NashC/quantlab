@@ -14,9 +14,9 @@
 | S2 · Frozen | Candidate and schedule sealed at `3ad80b7`. This roadmap assumes no release outcome. | **H2** follows the private journal. Only a valid release, matching replay and owner decision can enable paper observation. |
 | S3 · Rehearsed | [Synthetic recovery drills](README.md#sprint-3-recovery-drills) cover missed weeks, two vintages, a quarantined revision and restored replay. | **H3–H4** follow H2 and the sealed schedule. Start the time and cost log now, even if observation never begins. |
 | Secondary data · Deployed | Weekly SPY/BIL capture verified. Daily ten-ETF collection, shared quota, revision checks and monitoring installed. Both encrypted repositories have passed restores. | **O1–O3** verify the first two live daily captures and investigate discrepancies. |
-| Dashboard · Integrated | Offline research views, versioned Parquet, DuckDB and a separately refreshed health panel work together. A synthetic test preserves the selected run across two refreshes. | **P0** makes daily coverage visible and automates browser tests. Update the Mac’s older pinned dashboard separately. |
+| Dashboard · Integrated | Offline research views, versioned Parquet, DuckDB and a separately refreshed health panel work together. A synthetic test preserves the selected run across two refreshes. | **P0.1–4** cover daily data and offline checks. **P0.5** updates the Mac’s older pinned dashboard separately. |
 
-**Start three tasks in parallel.** Show coverage for each ETF, automate offline browser tests and independently check the numbers on screen. All three can use synthetic data now. [Integration](#who-works-where) joins them after their tests pass. The historical decision can proceed independently of dashboard work and the secondary feed.
+**Next dashboard step · P0.5.** The ten-ETF panel, [browser suite](tests/browser/README.md) and [independent calculations](tests/dashboard_numerics.test.cjs) are integrated in source. Confirm the installed version separately. Synthetic results cannot close the live O1–O3 checks. The historical decision can proceed independently of dashboard work and the secondary feed.
 
 ## Sprint map
 
@@ -65,7 +65,7 @@ All times below are New York local unless marked UTC. Use existing receipts and 
 
 ### Already delivered
 
-The [dashboard](README.md#open-the-research-dashboard) already links dates, benchmarks, trades, exposure and costs. It includes return distributions, rolling windows and CSV export, relative wealth, individual recoveries and common SPY episodes with loss relief, rebound gaps and fills. Diagnostics show log attribution, the strongest year removed, four stresses and paired 126/252-session ranges. One-off browser checks passed at desktop and phone widths. The [current verifier](verify.py) runs JavaScript unit tests and Python integration tests without launching a browser.
+The [dashboard](README.md#open-the-research-dashboard) already links dates, benchmarks, trades, exposure and costs. It includes return distributions, rolling windows and CSV export, relative wealth, individual recoveries and common SPY episodes with loss relief, rebound gaps and fills. Diagnostics show log attribution, the strongest year removed, four stresses and paired 126/252-session ranges. The [verifier](verify.py) runs JavaScript and Python tests by default. Add `--browser` for offline desktop and mobile Chrome checks.
 
 ### P0 · Reliability
 
@@ -77,7 +77,7 @@ The [dashboard](README.md#open-the-research-dashboard) already links dates, benc
 | **P0.4 · I · Integrate** | P0.1–3 | Run the [combined verifier](#verify-the-combined-build-offline) and a documented browser command from a clean checkout. Exercise both standalone and embedded health pages. Refresh twice with the synthetic archive offline. The selected run, snapshot, replay status, ledger and diagnostics must stay identical. Keep browser tooling outside the research lockfile. |
 | **P0.5 · H · Confirm installed version** | P0.4 and the existing development pin | Record the previous page digest. Refresh the installed market tools if changed and [re-pin the same development run](market/README.md#include-the-research-dashboard). Check Return distribution, Drawdown recovery, Zoom to window and the new health panel. Confirm unchanged research values after the next scheduled refresh. Restore the prior pin and tools if verification fails. |
 
-Build the browser harness and coverage panel independently. Agree on labels and synthetic states before joining their tests. The Mac’s hourly job reuses a hashed research page, so a fresh health timestamp cannot establish which dashboard version is installed. Keep the live O1–O3 evidence separate from the software test result.
+**P0.1–4 · Integrated offline.** The automated tests cover the dashboard and both health pages with invented inputs. The Mac’s hourly job reuses a hashed research page, so a fresh health timestamp cannot establish which dashboard version is installed. Keep the live O1–O3 evidence separate from the software test result.
 
 ### P1 · Trace results before adding more charts
 
@@ -181,6 +181,10 @@ collector calendar in temporary storage, checks installer syntax and runs the
 research, collector, backup, market and dashboard JavaScript suites in separate processes. It rejects
 a dirty checkout or a changed revision. The tests use synthetic inputs and
 temporary archives. They leave the private evaluation and market quota untouched.
+
+For P0 integration use the [browser setup](tests/browser/README.md) and run
+`python3.13 -I -B verify.py --browser` with Playwright on `NODE_PATH`. This adds
+the desktop and touch-emulation checks in both themes to the same verification.
 
 Check the named skips in the output before claiming full coverage. The encrypted
 restore drill needs Restic. The Pi export drill needs Linux, GNU tar and flock.

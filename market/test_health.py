@@ -8,12 +8,157 @@ import health as h
 import refresh
 
 
+def coverage_example():
+    """A first daily receipt, a later backup and the page generated after it."""
+    day = "2026-12-14"
+    key = f"days/{day}/receipt.json"
+    coverage = {}
+    for symbol, kind in h.w.universe.PLAN:
+        coverage.setdefault(symbol, {})[kind] = dict(
+            through=day, comparison="baseline", revisions=0, flagged=False)
+    batch = dict(completed=day + "T23:23:00+00:00", coverage=coverage)
+    pairs = {symbol: dict(through="2026-12-11", sessions=230, returns=229, closes=0, return_gaps=0,
+                          decisions=6 if symbol == "SPY" else 0, changed=0, windows=28, screens=0,
+                          split=False, cash=0, precision_matches=0) for symbol in ("SPY", "BIL")}
+    manifest = dict(snapshot="a" * 64, batches={key: batch}, reference="b" * 64,
+                    investigation=dict(latest=key, comparison=pairs, events=[]))
+    base = dict(ok=True, checked=day + "T23:38:00+00:00")
+    daily = dict(ok=True, status="CLEAR", expected=day, latest=day, start="2026-12-12",
+                 verified=1, missed=[], failed=[], incomplete=[], review={})
+    collector = dict(**base, through="2026-12-12", snapshot=manifest["snapshot"],
+                     export_at=day + "T23:35:00+00:00", daily=daily,
+                     quality=dict(ok=True, week="2026-12-12", through="2026-12-11", status="CLEAR"))
+    return manifest, dict(research=base, collector=collector), datetime(2026, 12, 14, 23, 45, tzinfo=UTC)
+
+
+class DailyCoverageTests(unittest.TestCase):
+    def setUp(self):
+        self.manifest, self.status, self.now = coverage_example()
+        self.job = self.status["collector"]
+        self.daily = self.job["daily"]
+        self.batch = self.manifest["batches"][self.manifest["investigation"]["latest"]]
+        self.sources = self.batch["coverage"]
+
+    def panel(self):
+        return h.panel(self.manifest, self.status, self.now, "OK")
+
+    def test_first_capture_and_separate_clocks(self):
+        html = self.panel()
+        self.assertIn(">Clear</b>", html)
+        self.assertEqual(html.count(">Baseline</td>"), 10)
+        self.assertEqual(html.count(">Current</td>"), 10)
+        self.assertEqual(html.count(">Bars only</td>"), 8)
+        self.assertEqual(html.count(">Bars + dividends + splits</td>"), 2)
+        for heading, value in (("Expected at export", "2026-12-14"), ("Daily capture", "18:23"),
+                               ("Export started", "18:35"), ("Backup check", "18:38"),
+                               ("Page generated", "18:45")):
+            self.assertIn(value, html.split(heading, 1)[1][:48])
+
+    def test_missed_day_then_recovery_preserves_gap(self):
+        self.daily.update(status="MISSED", expected="2026-12-15", missed=["2026-12-15"])
+        self.now += timedelta(days=1)
+        self.job.update(checked=self.now.isoformat(), export_at=self.now.isoformat())
+        self.status["research"]["checked"] = self.now.isoformat()
+        self.assertEqual(self.panel().count(">Missed</td>"), 10)
+        self.assertIn(">Attention</b>", self.panel())
+        day = "2026-12-16"
+        manifest, _, _ = coverage_example()
+        current = manifest["batches"][manifest["investigation"]["latest"]]
+        current["completed"] = day + "T23:25:00+00:00"
+        for sources in current["coverage"].values():
+            for source in sources.values():
+                source.update(through=day, comparison="compared")
+        self.manifest["batches"][f"days/{day}/receipt.json"] = current
+        self.now += timedelta(days=1)
+        self.job.update(checked=self.now.isoformat(), export_at=self.now.isoformat())
+        self.status["research"]["checked"] = self.now.isoformat()
+        self.daily.update(status="CLEAR", expected=day, latest=day, verified=2)
+        html = self.panel()
+        self.assertIn(">Review</b>", html)
+        self.assertIn("Daily missed · 2026-12-15", html)
+        self.assertEqual(html.count(">Current</td>"), 10)
+        self.assertEqual(html.count(">2026-12-16</td>"), 10)
+        self.assertEqual(html.split("</table>", 1)[0].count(">0</td>"), 10)
+
+    def test_stale_backup_and_lagging_warehouse(self):
+        html = h.panel(self.manifest, self.status, self.now + timedelta(hours=2), "OK")
+        self.assertEqual(html.count(">Stale</td>"), 10)
+        self.assertIn(">Attention</b>", html)
+        self.job.update(snapshot="c" * 64)
+        self.daily.update(latest="2026-12-15", expected="2026-12-15", status="REVIEW",
+                          review={"2026-12-15": ["TLT-eod.json"]})
+        html = self.panel()
+        self.assertIn(">Behind</strong>", html)
+        self.assertEqual(html.count(">Stale</td>"), 10)
+        self.assertEqual(html.count(">2026-12-14</td>"), 10)
+        self.assertNotIn(">Review</td>", html)
+        self.assertIn("2026-12-15 · TLT-eod", html)
+
+    def test_flagged_endpoints_and_limited_overlap(self):
+        for sources in self.sources.values():
+            for source in sources.values():
+                source.update(comparison="compared")
+        self.sources["BIL"]["div"].update(flagged=True, revisions=2)
+        self.sources["QQQ"]["eod"].update(flagged=True, comparison="insufficient_overlap")
+        self.daily.update(status="REVIEW", review={"2026-12-14": ["BIL-div.json", "QQQ-eod.json"]})
+        html = self.panel()
+        self.assertEqual(html.count(">Review</td>"), 2)
+        self.assertIn(">2</td><td>Dividends</td>", html)
+        self.assertIn(">0 · limited overlap</td><td>Bars</td>", html)
+        self.assertIn(">Review</b>", html)
+
+    def test_history_collapses_and_keeps_every_gap(self):
+        self.daily["missed"] = ["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"]
+        html = self.panel()
+        self.assertIn('<details class="mh-notes"><summary>4 coverage notes', html)
+        for day in self.daily["missed"]:
+            self.assertIn("Daily missed · " + day, html)
+        self.assertIn(">Review</b>", html)
+
+    def test_missing_monitor_metadata_does_not_look_current(self):
+        del self.daily["review"]
+        html = self.panel()
+        self.assertNotIn(">Current</td>", html)
+        self.assertIn(">Attention</b>", html)
+
+    def test_missing_clocks_or_damaged_coverage_prevent_current_labels(self):
+        for container, key in ((self.job, "export_at"), (self.batch, "completed"), (self.batch, "coverage")):
+            with self.subTest(key=key), patch.dict(container, {key: None}):
+                html = self.panel()
+                self.assertIn(">Attention</b>", html)
+                self.assertNotIn(">Current</td>", html)
+
+    def test_absent_actions_late_bar_and_legacy_manifest(self):
+        del self.sources["SPY"]["div"]
+        self.sources["EFA"]["eod"]["through"] = "2026-12-11"
+        html = self.panel()
+        self.assertIn(">Attention</b>", html)
+        self.assertIn(">Bars + splits · incomplete</td>", html)
+        self.assertIn(">Stale</td><td>2026-12-11</td>", html)
+        self.assertEqual(html.count(">Current</td>"), 8)
+        del self.batch["coverage"]
+        html = self.panel()
+        self.assertIn(">Attention</b>", html)
+        self.assertNotIn(">Current</td>", html)
+
+    def test_failed_capture_never_uses_older_bars_as_current(self):
+        for state in ("FAILED", "INCOMPLETE"):
+            self.daily.update(status=state, expected="2026-12-15", **{state.lower(): ["2026-12-15"]})
+            html = self.panel()
+            self.assertEqual(html.count(f">{state.title()}</td>"), 10)
+            self.assertEqual(html.count(">2026-12-14</td>"), 10)
+            self.assertIn(">Attention</b>", html)
+            self.daily[state.lower()] = []
+
+
 class DashboardTests(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 12, 12, 23, tzinfo=UTC)
         base = dict(ok=True, checked=self.now.isoformat())
         self.status = dict(research=base.copy(), collector=dict(**base, through="2026-12-12",
-            snapshot="abc", daily=dict(ok=True, status="WAITING"), quality=dict(ok=True, week="2026-12-12", status="CLEAR", incident="review")))
+            snapshot="abc", daily=dict(ok=True, status="WAITING", expected=None, latest=None,
+                                       missed=[], incomplete=[], failed=[], review={}),
+            quality=dict(ok=True, week="2026-12-12", status="CLEAR", incident="review")))
         self.manifest = dict(snapshot="abc", batches={"key": dict(completed=self.now.isoformat())},
                              reference="ref", investigation=dict(latest="key", comparison={}, events=[]))
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -23,6 +168,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_unhealthy_and_out_of_date_are_visible(self):
         self.assertEqual(self.verdict(), "Clear")
+        self.assertEqual(h.panel(self.manifest, self.status, self.now, "OK").count(">Waiting</td>"), 10)
         self.assertEqual(self.verdict("Stale monitor"), "Attention")
         self.status["collector"]["quality"]["status"] = "REVIEW"
         self.assertEqual(self.verdict(), "Review")

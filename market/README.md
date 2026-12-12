@@ -23,6 +23,25 @@ are distinct. A verified backup can contain a failed collection. Waiting means n
 daily session was due at the last check. A fresh alert monitor can coexist with a
 review that was already reported.
 
+**Daily ETF coverage** shows the session due at export, the latest verified daily
+receipt, its local capture time and the backup check time. The table uses one
+complete daily receipt. It never fills gaps from weekly data. Scroll across on
+narrow screens for endpoints and review flags. SPY and BIL include dividend and
+split requests. The other eight symbols have bars only.
+
+- **Current** refers to the expected session at the last verified export. Stale
+  rows can still show the last known bars. Compare the capture, export, check
+  and page times before relying on them. A failed or missed day stays in the
+  coverage notes after a later capture succeeds.
+- **Baseline** means the first receipt. Changed fields count differences across
+  the full shared request window with the preceding completed daily receipt,
+  including dates before the local Parquet cutoff. Removing a payment can change
+  several fields. A split, an empty dividend response or limited overlap can
+  trigger review even when zero changes were measured.
+- **Unavailable** means the required evidence is missing. Older daily manifests
+  lack per-ETF summaries. The next successful refresh with updated tools rebuilds
+  them from the verified backup and preserves prior versions.
+
 The investigation uses the latest complete capture across both cadences against
 the **initial** pinned 2026 comparison, even as the regular weekly monitor moves
 on to newer paper references. Inspect the overlap and capture dates. An event

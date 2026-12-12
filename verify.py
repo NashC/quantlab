@@ -30,7 +30,7 @@ def environment(project, destination, prepare, env):
     return destination / "bin/python"
 
 
-def verify(tmp, prepare):
+def verify(tmp, prepare, browser):
     expected = (ROOT / ".python-version").read_text().strip()
     if platform.python_version() != expected:
         raise SystemExit(f"Use Python {expected} to match the checkout.")
@@ -74,7 +74,11 @@ def verify(tmp, prepare):
     scripts = sorted((ROOT / "tests").glob("dashboard*.test.cjs"))
     if not scripts:
         raise SystemExit("Missing dashboard JavaScript tests.")
+    env["QUANTLAB_TEST_PYTHON"] = str(research)
     subprocess.run(["node", "--test", *scripts], cwd=ROOT, env=env, check=True)
+    if browser:
+        print("Running offline dashboard browser tests", flush=True)
+        subprocess.run(["node", "tests/browser/run.cjs"], cwd=ROOT, env=env, check=True)
     if revision() != head:
         raise SystemExit("The checkout changed during verification.")
     print(f"Verified {head}. Review any platform-specific skips above.")
@@ -83,6 +87,7 @@ def verify(tmp, prepare):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepare", action="store_true", help="Allow uv to fetch missing locked dependencies")
+    parser.add_argument("--browser", action="store_true", help="Also run the offline Playwright suite in Chrome")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="quantlab-verify-") as folder:
-        verify(Path(folder).resolve(), args.prepare)
+        verify(Path(folder).resolve(), args.prepare, args.browser)

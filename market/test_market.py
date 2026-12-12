@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import warehouse as w
+import health
 import investigate
 import test_daily_backup as fixture
 
@@ -88,9 +89,11 @@ class StoreTests(unittest.TestCase):
         self.restic.assert_called_once()
         self.assertEqual(self.root.stat().st_mode & 0o077, 0)
         def reply(symbol, kind, *args):
-            if kind == "div" and symbol == "SPY":
+            if kind == "div" and symbol == "SPY" and self.pi.clock.day == 5:
                 return 200, None, (b'[{"date":"2026-01-02","currency":"USD","unadjustedValue":0.123456,'
                                    b'"paymentDate":"2026-01-09"}]')
+            if kind == "div":
+                return 200, None, b"[]"
             return self.pi.reply(symbol, kind, *args)
         self.pi.request.side_effect = reply
         fixture.daily.run(self.pi.root)
@@ -98,14 +101,32 @@ class StoreTests(unittest.TestCase):
         second = w.refresh(self.root)
         self.assertNotEqual(first, second)
         self.pi.clock = datetime(2026, 1, 6, 23, 15, tzinfo=UTC)
-        self.pi.request.side_effect = self.pi.reply
         fixture.daily.run(self.pi.root)
         self.stage()
         third = w.refresh(self.root)
         self.assertNotEqual(second, third)
+        daily = w.load(self.root)["batches"]
+        self.assertNotIn("coverage", daily["weeks/2026-01-03/receipt.json"])
+        initial = daily["days/2026-01-05/receipt.json"]["coverage"]
+        latest = daily["days/2026-01-06/receipt.json"]["coverage"]
+        self.assertEqual({(s, k) for s, endpoints in latest.items() for k in endpoints}, set(w.universe.PLAN))
+        self.assertEqual(initial, w.load(self.root, second)["batches"]["days/2026-01-05/receipt.json"]["coverage"])
+        self.assertEqual(initial["SPY"]["div"], dict(through="2026-01-05", flagged=False,
+                                                     comparison="baseline", revisions=0))
+        # Removing a distribution changed its amount and payment date. An empty
+        # dividend response alone can require review without any correction.
+        self.assertEqual(latest["SPY"]["div"], dict(through="2026-01-06", flagged=True,
+                                                    comparison="compared", revisions=2))
+        self.assertTrue(latest["BIL"]["div"]["flagged"])
+        self.assertEqual(latest["BIL"]["div"]["revisions"], 0)
         with w.connect(self.root, first) as old:
             self.assertEqual(old.execute("select count(*) from bars").fetchone(), (2,))
         with w.connect(self.root) as db:
+            session_map = db.execute("""
+                SELECT symbol, max(session)::VARCHAR FROM bars_at('daily', '2026-01-06 23:30:00+00')
+                GROUP BY symbol""").fetchall()
+            self.assertEqual(dict(session_map), {s: item["eod"]["through"] for s, item in latest.items()})
+
             def count(table, stamp):
                 return db.execute(f"select count(*) from {table}_at('daily', ?::TIMESTAMPTZ)", [stamp]).fetchone()[0]
             self.assertEqual(count("bars", "2026-01-05 23:15:01+00"), 0)
@@ -120,6 +141,39 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(w.load(self.root)["batches"].keys() & w.load(self.root, first)["batches"].keys(),
                          {"weeks/2026-01-03/receipt.json"})
         self.assertFalse(any(self.pi.secret in p.read_bytes() for p in self.root.iterdir() if p.is_file()))
+
+    def test_daily_review_after_a_gap_reaches_only_the_revised_symbol(self):
+        fixture.daily.run(self.pi.root)
+        self.pi.clock = datetime(2026, 1, 7, 23, 15, tzinfo=UTC)
+
+        def revised(symbol, kind, *args):
+            code, headers, data = self.pi.reply(symbol, kind, *args)
+            if symbol == "QQQ" and kind == "eod":
+                bars = json.loads(data)
+                next(bar for bar in bars if bar["date"] == "2026-01-05")["volume"] += 50
+                data = json.dumps(bars).encode()
+            return code, headers, data
+
+        self.pi.request.side_effect = revised
+        self.assertEqual(fixture.daily.run(self.pi.root), "review")
+        self.stage()
+        manifest = w.load(self.root, w.refresh(self.root))
+        checked = self.pi.clock.replace(minute=40)
+        # The restore subprocess used the wall clock. Recompute its gap list
+        # at the fixture's export time, before later sessions could be due.
+        point = w.checkpoint()
+        point["daily"]["missed"] = fixture.daily_audit.verify(self.pi.root)["missed"]
+        daily = b.daily_status(point, checked)
+        self.assertEqual(daily["review"], {"2026-01-07": ["QQQ-eod.json"]})
+        self.assertEqual(daily["missed"], ["2026-01-06"])
+        job = dict(ok=True, checked=checked.isoformat(), export_at=checked.isoformat(),
+                   snapshot=manifest["snapshot"], through=manifest["through"], daily=daily)
+        html = health.panel(manifest, {"collector": job}, checked, "OK")
+        self.assertIn("2026-01-06", html)
+        self.assertEqual(html.count(">Current</td>"), 9)
+        self.assertEqual(html.count(">Review</td>"), 1)
+        self.assertRegex(html, r">QQQ</td><td[^>]*>Review</td><td>2026-01-07</td>"
+                               r"<td>Bars only</td><td>1</td><td>Bars</td>")
 
     def test_bad_restore_does_not_advance_and_tampering_fails_closed(self):
         before = w.refresh(self.root)

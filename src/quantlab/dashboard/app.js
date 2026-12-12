@@ -20,6 +20,15 @@ const stamp = d => new Date(d+'T00:00:00Z');
 const dateLabel = (d,options={month:'short',year:'numeric',day:'numeric'}) =>
   d === 'initial_cash' ? 'Initial cash' : stamp(d).toLocaleDateString('en-US',{...options,timeZone:'UTC'});
 const period = dateLabel(dates[0])+' – '+dateLabel(dates[last]);
+const provider = synthetic ? 'Invented data' : data.provider || 'Unavailable';
+const snapshot = metrics.snapshot_sha256 || 'Unavailable';
+const healthBody = document.querySelector('#market-health .mh-body');
+if (healthBody) {
+  const research = document.createElement('p');
+  research.id = 'research-source';
+  research.innerHTML = `<a href="#details">Research inputs</a> · ${esc(provider)} · ${period} · Snapshot <code>${esc(snapshot.slice(0,12))}</code>`;
+  healthBody.prepend(research);
+}
 const icons = {
   expand:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   shrink:'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5',
@@ -697,7 +706,8 @@ function ledger(){
 }
 function details(){
   const meta=[
-    ['Scoring window',period], ['Sessions',fmt(dates.length,0)], ['Snapshot',esc(metrics.snapshot_sha256)]
+    ['Research provider',esc(provider)], ['Scoring window',period],
+    ['Sessions',fmt(dates.length,0)], ['Snapshot',esc(snapshot)]
   ];
   if(data.run) meta.push(['Run',esc(data.run)],['Recorded',esc(data.recorded)],['Commit',esc(data.commit)],['Matching replay',esc(data.replay||'None recorded')]);
   const provenance=data.run?'The dashboard verified the archived hashes when it was created. Check the archive for later replays and owner decisions.':

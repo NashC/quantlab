@@ -5,7 +5,9 @@
 #market-health summary { display:flex; gap:14px; flex-wrap:wrap; align-items:center; padding:16px 22px; cursor:pointer; list-style:none }
 #market-health summary::-webkit-details-marker { display:none }
 #market-health summary:after { content:"＋"; margin-left:auto; font-size:17px; color:var(--muted,#acb4c1) }
-#market-health[open] summary:after { content:"−" }
+#market-health[open]>summary:after,#market-health details[open]>summary:after { content:"−" }
+#market-health .mh-notes summary { padding:12px 0; color:var(--amber,#f6bf67); font-size:14px }
+#market-health .mh-date { display:inline-block; white-space:nowrap }
 #market-health summary b { font-size:12px; border-radius:6px; padding:3px 7px; background:var(--faint,#1b1f26) }
 #market-health .mh-Clear { color:var(--green,#57ddae) }
 #market-health .mh-Review { color:var(--amber,#f6bf67) }
@@ -18,6 +20,14 @@
 #market-health p { margin:8px 0 12px; max-width:95ch }
 #market-health h3 { margin:25px 0 6px; font-size:17px; font-weight:600; letter-spacing:-.02em }
 #market-health .mh-scroll { overflow:auto; margin-bottom:15px }
+#market-health .mh-scroll:focus-visible { outline:2px solid var(--accent,#79a6ff); outline-offset:-2px }
+#mh-daily dl { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,174px),1fr)); margin:16px 0; font-size:13px }
+#mh-daily dt { color:var(--muted,#acb4c1) }
+#mh-daily dd { margin:3px 0 0; text-align:left; font-weight:550 }
+#mh-daily tr :nth-child(2) { text-align:left }
+#mh-daily .mh-Current { color:var(--green,#57ddae) }
+#mh-daily :is(.mh-Failed,.mh-Stale,.mh-Incomplete,.mh-Missed,.mh-Unavailable) { color:var(--red,#ff8289) }
+#mh-daily :is(td,th):first-child { position:sticky; left:0; background:var(--panel,#13161b) }
 #market-health table { width:100%; border-collapse:collapse; font-size:13px; white-space:nowrap }
 #market-health td,#market-health th { font-size:13px; text-align:right; border-bottom:1px solid var(--line,#282d36); padding:9px 10px }
 #market-health th { color:var(--muted,#acb4c1); font-weight:500; text-transform:none; letter-spacing:normal }
@@ -27,7 +37,7 @@
  #market-health summary { padding:12px 14px; gap:8px }
  #market-health summary span { order:4; flex-basis:100% }
  #market-health .mh-body { padding:0 14px 14px }
- #market-health .mh-cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
+ #market-health .mh-cards,#mh-daily dl { grid-template-columns:repeat(2,minmax(0,1fr)) }
  #market-health .mh-cards div { padding:10px; overflow-wrap:anywhere }
  #market-health .mh-cards strong { font-size:16px }
 }
