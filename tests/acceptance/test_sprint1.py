@@ -103,14 +103,8 @@ class SprintOneAcceptance(unittest.TestCase):
             [entry["status"] for entry in self.entries("replay")], ["completed", "failed", "failed"],
         )
 
-    def test_registration_gate_development_bounds_and_owner_decision(self) -> None:
+    def register(self) -> str:
         spec = ROOT / "specs" / "trend-v1.toml"
-        bundle = self.archive.parent / "generated-prices"
-        missing = "846b657a-d4ed-4c64-b125-c6d8121e62e9"
-        self.cli("develop", "--registration", missing, "--bundle", str(bundle),
-                 error="Complete a valid registration")
-        self.cli("register", str(spec), "--prior", str(ROOT / "specs" / "owner-prior.example.toml"),
-                 error="Complete the dated owner prior")
         prior = self.archive.parent / "prior.toml"
         prior.write_text(
             'experiment = "trend-v1"\nstatus = "owner_recorded"\nrecorded_at_utc = 2000-01-01T00:00:00Z\n'
@@ -119,9 +113,22 @@ class SprintOneAcceptance(unittest.TestCase):
         )
         self.cli("register", str(spec), "--prior", str(prior))
         registration, = [entry for entry in self.entries("register") if entry["status"] == "completed"]
+        return registration["run_id"]
+
+    def test_registration_gate_development_bounds_and_owner_decision(self) -> None:
+        spec = ROOT / "specs" / "trend-v1.toml"
+        bundle = self.archive.parent / "generated-prices"
+        missing = "846b657a-d4ed-4c64-b125-c6d8121e62e9"
+        self.cli("develop", "--registration", missing, "--bundle", str(bundle),
+                 error="Complete a valid registration")
+        self.cli("prepare-development", "--registration", missing, "--source", str(bundle),
+                 error="Complete a valid registration")
+        self.cli("register", str(spec), "--prior", str(ROOT / "specs" / "owner-prior.example.toml"),
+                 error="Complete the dated owner prior")
+        registration_id = self.register()
         bundle.mkdir()
         raw, adjusted = self.synthetic_exports(bundle)
-        develop = ("develop", "--registration", registration["run_id"], "--bundle", str(bundle))
+        develop = ("develop", "--registration", registration_id, "--bundle", str(bundle))
         raw_path = bundle / "raw.csv"
         for corruption, message in (
             ("SPY,2016-01-04,100,100,100,100,1000000\n", "outside registered span"),
@@ -192,6 +199,90 @@ class SprintOneAcceptance(unittest.TestCase):
         self.assertEqual(recorded["owner_decision"]["replay_run_id"], replay["run_id"])
         self.assertEqual(recorded["owner_decision"]["report_sha256"], digest(preserved))
 
+    def test_prepares_existing_full_exports_and_replays_without_them(self) -> None:
+        registration = self.register()
+        source = self.archive.parent / "full-exports"
+        source.mkdir()
+        raw, adjusted = self.synthetic_exports(source)
+        raw_zip = "SPY_BIL_day_raw.zip"
+        raw_members = {}
+        for symbol, initial_day in (("SPY", "2006-12-29"), ("BIL", "2007-06-08")):
+            body = "\n".join(line.split(",", 1)[1] for line in raw.splitlines() if line.startswith(f"{symbol},"))
+            raw_members[symbol] = (
+                "time,open,high,low,close,volume\n"
+                f"{initial_day},old,old,old,old,old\n{body}\n"
+                "2016-01-04,reserved,reserved,reserved,reserved,reserved\n"
+            )
+        self.write_zip(source / raw_zip, raw_members)
+        adjusted["SPY"] += "2016-01-04,reserved,reserved,reserved,reserved,reserved,reserved,reserved\n"
+        header, body = adjusted["BIL"].split("\n", 1)
+        adjusted["BIL"] = f"{header}\n2007-06-08,old,old,old,old,old,old,old\n{body}"
+        self.write_adjusted(source, adjusted)
+        manifest = source / "bundle.toml"
+        manifest.write_text(
+            "retrieved_at_utc = 2020-06-01T00:00:00Z\n" + manifest.read_text().replace('"raw.csv"', f'"{raw_zip}"')
+        )
+        original_hashes = {name: digest((source / name).read_bytes()) for name in (raw_zip, "adjusted.zip")}
+        self.cli("prepare-development", "--registration", registration, "--source", str(source))
+        prepared, = self.entries("prepare-development")
+        artifacts = self.path(prepared)
+        selection = read_json(artifacts / "selection.json")
+        self.assertEqual(selection["retrieved_at_utc"], "2020-06-01T00:00:00+00:00")
+        self.assertEqual({name: info["original_sha256"] for name, info in selection["files"].items()}, original_hashes)
+        self.assertEqual({name: digest((source / name).read_bytes()) for name in original_hashes}, original_hashes)
+        for name, originals in ((raw_zip, raw_members), ("adjusted.zip", adjusted)):
+            bounded_zip = artifacts / "export" / name
+            lineage = selection["files"][name]
+            self.assertEqual(lineage["selected_sha256"], digest(bounded_zip.read_bytes()))
+            with ZipFile(bounded_zip) as archive:
+                self.assertEqual(archive.namelist(), [member["name"] for member in lineage["members"]])
+                for member in lineage["members"]:
+                    original = originals[member["name"].split("_")[0]].encode()
+                    selected = archive.read(member["name"])
+                    self.assertEqual(member["original_sha256"], digest(original))
+                    self.assertEqual(member["selected_sha256"], digest(selected))
+                    original_lines = original.splitlines()
+                    self.assertEqual(selected.splitlines()[1:], [
+                        original_lines[number] for number in member["original_row_numbers"]
+                    ])
+                    self.assertNotIn(b"reserved", selected)
+                    self.assertNotIn(b",old,", selected)
+        source.rename(source.with_name("archived-originals"))
+        develop = ("develop", "--registration", registration, "--prepared", prepared["run_id"])
+        receipt_path = artifacts.parent / "02-completed.json"
+        original_receipt = receipt_path.read_bytes()
+        receipt = json.loads(original_receipt)
+        receipt["snapshot_sha256"] = "0" * 64
+        receipt_path.write_bytes(json_bytes(receipt))
+        self.cli(*develop, error="Development snapshot differs from the preparation receipt")
+        receipt = json.loads(original_receipt)
+        extra = b"outside development archive\n"
+        extra_path = artifacts / "export" / "full-history.csv"
+        extra_path.write_bytes(extra)
+        receipt["artifacts"]["export/full-history.csv"] = digest(extra)
+        receipt_path.write_bytes(json_bytes(receipt))
+        self.cli(*develop, error="only bundle.toml and its two named exports")
+        extra_path.unlink()
+        receipt_path.write_bytes(original_receipt)
+        self.cli(*develop)
+        attempts = self.entries("develop")
+        self.assertEqual([entry["status"] for entry in attempts], ["failed", "failed", "completed"])
+        self.assertTrue(all(not self.path(entry).exists() for entry in attempts[:2]))
+        run = attempts[-1]
+        self.assertEqual(run["snapshot_sha256"], prepared["snapshot_sha256"])
+        snapshot = read_json(self.path(run) / "snapshot.json")
+        self.assertEqual(snapshot["preparation"], selection)
+        for check in snapshot["action_checks"]:
+            source_row = check["action_raw_source"]
+            member, = [
+                item for item in selection["files"][raw_zip]["members"]
+                if item["selected_sha256"] == source_row["sha256"]
+            ]
+            original_row = member["original_row_numbers"][source_row["row_number"] - 1]
+            original_day = raw_members[check["symbol"]].splitlines()[original_row].split(",")[0]
+            self.assertEqual(original_day, check["session"])
+        self.cli("replay", "--run", run["run_id"], "--snapshot", run["snapshot_sha256"])
+
     @classmethod
     def synthetic_exports(cls, bundle: Path) -> tuple[str, dict[str, str]]:
         """Build flat invented returns with one above-mean close and two sampled payouts."""
@@ -211,7 +302,7 @@ class SprintOneAcceptance(unittest.TestCase):
         adjusted = {}
         for symbol, start in (("BIL", "2007-07-02"), ("SPY", "2007-01-03")):
             buffer = StringIO()
-            buffer.write("datetime_et,open,high,low,close,volume\n")
+            buffer.write("time,open,high,low,close,volume,vwap,trades\n")
             for session in cal.sessions_in_range(start, "2015-12-31"):
                 day = session.date().isoformat()
                 price = 100 if day < "2007-12-05" else 98
@@ -220,17 +311,25 @@ class SprintOneAcceptance(unittest.TestCase):
                     price = 125
                     adjustment = 125
                 raw.write(f"{symbol},{day},{price},{price},{price},{price},1000000\n")
-                buffer.write(f"{day} 00:00:00,{adjustment},{adjustment},{adjustment},{adjustment},1000000\n")
+                timestamp = day if symbol == "SPY" else f"{day} 00:00:00"
+                buffer.write(f"{timestamp},{adjustment},{adjustment},{adjustment},{adjustment},1000000,{adjustment},100\n")
             adjusted[symbol] = buffer.getvalue()
         cls.write_adjusted(bundle, adjusted)
         return raw.getvalue(), adjusted
 
     @staticmethod
     def write_adjusted(bundle: Path, adjusted: dict[str, str], remove_end: bool = False) -> None:
-        with ZipFile(bundle / "adjusted.zip", "w") as archive:
-            for symbol, rows in adjusted.items():
-                if remove_end:
-                    rows = "\n".join(line for line in rows.splitlines() if not line.startswith("2015-12-31")) + "\n"
+        if remove_end:
+            adjusted = {
+                symbol: "\n".join(line for line in rows.splitlines() if not line.startswith("2015-12-31")) + "\n"
+                for symbol, rows in adjusted.items()
+            }
+        SprintOneAcceptance.write_zip(bundle / "adjusted.zip", adjusted)
+
+    @staticmethod
+    def write_zip(path: Path, members: dict[str, str]) -> None:
+        with ZipFile(path, "w") as archive:
+            for symbol, rows in members.items():
                 archive.writestr(f"{symbol}_daily.csv", rows)
 
     def test_holiday_early_close_and_dst(self) -> None:

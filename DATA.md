@@ -9,7 +9,7 @@
 | When | Preserve privately | Purpose and limit |
 |---|---|---|
 | Before opening returns | Dated prior, alternative action, economic mechanism, disconfirming evidence, thresholds, opportunity cost, previous trials and AI influence | Make a change of mind observable. Link to the registered family. |
-| S1 once | Two grouped Marilux exports for 2007-01-03 through 2015-12-31. Clip BIL to 2007-07-02. Save raw bytes and export settings. | Development only. Reject later rows. Retain raw and adjusted series separately. |
+| S1 once | Two grouped Marilux exports for 2007-01-03 through 2015-12-31. Clip BIL to 2007-07-02. If full-history originals already exist, use the [owner preparation command](README.md#if-you-already-have-full-history-downloads). Save original bytes and export settings. | Development only. Reject later rows in the evaluator. Retain unadjusted and adjusted series separately. |
 | S2 once after freeze and quota reset | Both symbols again, 2015-01-02 through 2025-12-31. Retain the 2015 overlap, action checks and the exact evaluation receipt. | Score 2016–25 once. Structural checks may report failure reasons without exposing the later path. |
 | Every eligible weekend in S3 | Both exports covering the trailing year through the final scheduled regular session. Preserve each distinct version, session calendar, retrieval receipt, validation result, changed rows, run ID and clock. | Rebuild daily returns inside one vintage. Sufficient history for 220 sessions subject to completeness. Weekly snapshots establish what the lab had by the cutoff. They cannot establish first publication on each trading day. |
 | Before each deadline | Prior holding, SPY close, moving average, target even if unchanged, decision UTC, planned fill, freeze and input hashes, or an explicit miss | This is irreplaceable prospective evidence. Never reconstruct the target from later prices. |
@@ -18,6 +18,8 @@
 | Weekly and quarterly | All-in owner time, data maintenance, disputes, decisions avoided, spend, backup hashes and quarterly restore results | End collection on closure after outstanding marks settle. Retain the approved archive and negative findings. |
 
 Weekly manual collection means one visit with two grouped downloads. Check freshness, adjustment mode and update duration. Do not run an always-on service. If automated later, keep the same deadlines, retry limits and visible missing-week behavior. A stalled process must become visible at the next run.
+
+The private ZIP or CSV exports and their receipts are the Sprint 1 source of record. Revisit a local SQL query layer when a registered question needs recurring joins across datasets or vintages. Keep the original exports and hashes for replay.
 
 ## Weekend feed and rights
 

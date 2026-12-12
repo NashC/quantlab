@@ -1,6 +1,7 @@
 """Sprint 1 commands for local registration, development and exact replay."""
 
 import csv
+import json
 import os
 import platform
 import subprocess
@@ -17,7 +18,9 @@ from quantlab.codec import digest, json_bytes
 from quantlab.contracts import DataKind, Stage
 from quantlab.evaluate import evaluate
 from quantlab.fixture import load_fixture
-from quantlab.ingest import EXPORT_SETTINGS, FIRST_SIGNAL, LAST_MARK, STARTS, import_development, read_bundle
+from quantlab.ingest import (
+    EXPORT_SETTINGS, FIRST_SIGNAL, LAST_MARK, STARTS, import_development, read_bundle, select_development,
+)
 from quantlab.records import attempt, complete, list_runs, now, publish, read_json, record, run_path
 from quantlab.report import outputs, render_report
 from quantlab.spec import evaluation_settings
@@ -164,7 +167,71 @@ def _completed_receipt(run: Path) -> dict:
     return receipt
 
 
-def _calculate(operation: str, inputs: dict[str, bytes], received: datetime):
+def _registration(home: Path, registration_id: str) -> tuple[dict[str, bytes], datetime]:
+    registration = run_path(home, registration_id)
+    if not (registration / "02-completed.json").is_file():
+        raise ValueError("Complete a valid registration before opening a development bundle")
+    receipt = _completed_receipt(registration)
+    if receipt["operation"] != "register" or receipt["data_kind"] != DataKind.MARKET or receipt["stage"] != STAGE:
+        raise ValueError("Development requires a completed owner registration")
+    inputs = _verified_files(registration, receipt)
+    if set(inputs) != {"spec.toml", "owner-prior.toml"}:
+        raise ValueError("Registration must bind the spec and owner prior")
+    registered_at = datetime.fromisoformat(receipt["recorded_at_utc"])
+    _registered_settings(inputs["spec.toml"])
+    if _owner_prior(inputs["owner-prior.toml"], registered_at).isoformat() != receipt["prior_recorded_at_utc"]:
+        raise ValueError("Owner prior timestamp does not match its registration receipt")
+    return inputs, registered_at
+
+
+def _prepare(args, home: Path) -> None:
+    with attempt(
+        home, "prepare-development", DataKind.MARKET, STAGE, registration=args.registration,
+    ) as (run, started):
+        _registration(home, args.registration)
+        provenance = _provenance()
+        received = now()
+        originals = read_bundle(args.source, received)
+        selected, selection = select_development(originals)
+        dataset, _, receipt = import_development(selected, received)
+        selection.update({
+            "preparation_run_id": run.name, "registration": args.registration,
+            "input_received_at_utc": received, "retrieved_at_utc": receipt["retrieved_at_utc"],
+            "retrieval_time_basis": receipt["retrieval_time_basis"],
+        })
+        if _provenance() != provenance:
+            raise ValueError("Checkout or environment changed during preparation")
+        artifacts = publish(run, {
+            "selection.json": json_bytes(selection),
+            **{f"export/{name}": contents for name, contents in selected.items()},
+        })
+        complete(run, started, artifacts=artifacts, provenance=provenance,
+                 input_received_at_utc=received, snapshot_sha256=dataset.manifest.snapshot_sha256)
+    print(f"Prepared 2007–2015 development bundle · preparation {run.name}")
+
+
+def _prepared_inputs(
+    home: Path, preparation_id: str, registration_id: str,
+) -> tuple[dict[str, bytes], datetime, str]:
+    path = run_path(home, preparation_id)
+    receipt = _completed_receipt(path)
+    if (
+        receipt["operation"] != "prepare-development" or receipt.get("registration") != registration_id
+        or receipt["data_kind"] != DataKind.MARKET or receipt["stage"] != STAGE
+    ):
+        raise ValueError("Use a completed preparation for the same development registration")
+    verified = _verified_files(path, receipt)
+    if "selection.json" not in verified or any(
+        not name.startswith("export/") for name in verified if name != "selection.json"
+    ):
+        raise ValueError("Preparation must contain bounded exports and a selection receipt")
+    received = datetime.fromisoformat(receipt["input_received_at_utc"])
+    return verified, received, receipt["snapshot_sha256"]
+
+
+def _calculate(
+    operation: str, inputs: dict[str, bytes], received: datetime, *, expected_snapshot: str | None = None,
+):
     if operation == "fixture":
         dataset, schedule, settings, fixture_targets = load_fixture(inputs)
         snapshot = {"availability_basis": "synthetic_fixture"}
@@ -172,9 +239,13 @@ def _calculate(operation: str, inputs: dict[str, bytes], received: datetime):
         settings = _registered_settings(inputs["spec.toml"])
         export_files = {name.removeprefix("export/"): value for name, value in inputs.items() if name.startswith("export/")}
         dataset, schedule, snapshot = import_development(export_files, received)
+        if "selection.json" in inputs:
+            snapshot["preparation"] = json.loads(inputs["selection.json"])
         fixture_targets = None
     else:
         raise ValueError("Only completed fixture and development runs can be replayed")
+    if expected_snapshot is not None and dataset.manifest.snapshot_sha256 != expected_snapshot:
+        raise ValueError("Development snapshot differs from the preparation receipt")
     result = evaluate(dataset, schedule, settings, fixture_targets=fixture_targets)
     computed = outputs(result, dataset, schedule, settings, fixture_targets)
     computed["snapshot.json"] = json_bytes({
@@ -193,33 +264,23 @@ def _run(args, home: Path) -> None:
             raise ValueError("The fixture clock requires a UTC timestamp")
         clock = lambda: fixed.astimezone(UTC)
 
-    context = {} if fixture else {"registration": args.registration}
+    context = {} if fixture else {"registration": args.registration, "preparation": args.prepared}
     with attempt(home, args.command, kind, STAGE, clock=clock, **context) as (run, started):
         provenance = _provenance()
         received = started["recorded_at_utc"]
+        expected_snapshot = None
         if fixture:
             inputs = {name: (ROOT / "tests" / "fixtures" / name).read_bytes() for name in FIXTURES}
         else:
-            registration = run_path(home, args.registration)
-            if not (registration / "02-completed.json").is_file():
-                raise ValueError("Complete a valid registration before opening a development bundle")
-            registered = _completed_receipt(registration)
-            if (
-                registered["operation"] != "register" or registered["data_kind"] != DataKind.MARKET
-                or registered["stage"] != STAGE
-            ):
-                raise ValueError("Develop requires a completed owner registration")
-            inputs = _verified_files(registration, registered)
-            if set(inputs) != {"spec.toml", "owner-prior.toml"}:
-                raise ValueError("Registration must bind the spec and owner prior")
-            registered_at = datetime.fromisoformat(registered["recorded_at_utc"])
-            _registered_settings(inputs["spec.toml"])
-            if _owner_prior(inputs["owner-prior.toml"], registered_at).isoformat() != registered["prior_recorded_at_utc"]:
-                raise ValueError("Owner prior timestamp does not match its registration receipt")
-            received = now()
-            downloads = read_bundle(args.bundle, registered_at, received)
-            inputs.update({f"export/{name}": content for name, content in downloads.items()})
-        result, settings, computed = _calculate(args.command, inputs, received)
+            inputs, registered_at = _registration(home, args.registration)
+            if args.prepared:
+                prepared, received, expected_snapshot = _prepared_inputs(home, args.prepared, args.registration)
+                inputs.update(prepared)
+            else:
+                received = now()
+                downloads = read_bundle(args.bundle, received, registered_at=registered_at)
+                inputs.update({f"export/{name}": content for name, content in downloads.items()})
+        result, settings, computed = _calculate(args.command, inputs, received, expected_snapshot=expected_snapshot)
         if _provenance() != provenance:
             raise ValueError("Checkout or environment changed during the run")
         computed["report.md"] = render_report(result, settings, run.name)
@@ -311,9 +372,14 @@ def main() -> None:
     register.add_argument("--prior", type=Path, required=True)
     fixture = commands.add_parser("fixture", help="Run the invented hand-accounting case")
     fixture.add_argument("--clock", help="Override the UTC clock for synthetic testing")
+    prepare = commands.add_parser("prepare-development", help="Select the registered development span from full exports")
+    prepare.add_argument("--registration", required=True)
+    prepare.add_argument("--source", type=Path, required=True, help="Private directory containing the originals and bundle.toml")
     develop = commands.add_parser("develop", help="Run the owner-only bounded development comparison")
     develop.add_argument("--registration", required=True)
-    develop.add_argument("--bundle", type=Path, required=True)
+    development_input = develop.add_mutually_exclusive_group(required=True)
+    development_input.add_argument("--bundle", type=Path)
+    development_input.add_argument("--prepared", help="ID from prepare-development")
     replay = commands.add_parser("replay", help="Verify archived inputs and rebuild a completed result")
     replay.add_argument("--run", required=True)
     replay.add_argument("--snapshot", required=True)
@@ -327,7 +393,7 @@ def main() -> None:
         parser.print_help()
         return
     handlers = {
-        "register": _register, "fixture": _run, "develop": _run,
+        "register": _register, "fixture": _run, "prepare-development": _prepare, "develop": _run,
         "replay": _replay, "records": _records, "decide": _decide,
     }
     try:
