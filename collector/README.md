@@ -1,4 +1,6 @@
-# Weekly EODHD archive on the Pi
+# EODHD archives on the Pi
+
+## Weekly collection
 
 This standalone collector saves private SPY.US and BIL.US observations for secondary feed review.
 Each Saturday at 09:00 America/New_York it requests daily bars, dividends and splits for both funds.
@@ -8,7 +10,71 @@ Repeated runs verify the completed weeks before requesting new data. Each file b
 under its final name only after its contents are synced. An interruption leaves evidence for review.
 A failed or interrupted start blocks further attempts for that weekend.
 
-## Inspect and pause
+## Daily ten-ETF archive
+
+**Built for offline testing.** The existing encrypted export and quality notifications
+cover weekly observations. They omit `days/`. Keep the daily units disabled until the
+export, restore verifier and monitoring support the new files.
+
+| Funds | Endpoints per session | Planned calls |
+|---|---|---:|
+| SPY, BIL | Daily OHLC, adjusted close and volume, plus dividends and splits | 6 |
+| QQQ, IWM, EFA, EEM, TLT, IEF, GLD, VNQ | Daily OHLC, adjusted close and volume only | 8 |
+
+This is a prospective secondary archive. The strategy and weekly qualification pair stay
+unchanged. The eight additional funds lack separate corporate action records. Avoid
+inferring original share counts or distribution amounts from these bars alone.
+
+From the collector directory, inspect the budget and run the synthetic suite offline.
+
+```sh
+python3 -I -B daily.py --plan
+python3 -B -m unittest discover
+```
+
+The proposed `quantlab-eodhd-daily.timer` wakes the service at 18:15 New York time on
+weekdays. The service uses the weekly dynamic user, state directory, credential and lock.
+Only a pinned XNYS session can start a batch, from 18:15 local until 23:50 UTC that day.
+The UTC cutoff keeps Friday spending separate from Saturday's weekly batch across both
+daylight and standard time. A delayed timer outside this window makes no requests.
+The [free plan](https://eodhd.com/help/plans) covers one trailing year and the
+[provider budget](https://eodhd.com/help/limits) resets at midnight GMT. On an unused
+day, 14 requests leave four local slots for retries. The job checks remaining time and
+quota before it starts and again between endpoints.
+
+Each session queries the trailing 365 calendar days through today's close. A missing
+session, including a delayed latest bar, fails the batch. Check `days/YYYY-MM-DD/`
+for a start marker, the exact validated response bytes and either a final receipt or
+evidence of a failed or interrupted attempt. A completed day is immutable. A started
+attempt cannot be rerun. The next trading day uses the last complete daily batch, even
+after a gap. A subsequent download cannot recreate what was available on a missed day.
+
+### Replay and review
+
+For a stable copy of the shared state directory, run the following offline.
+
+```sh
+python3 -I -B daily.py --verify "$RESTORED_STATE"
+```
+
+Replay verifies completed batches against the pinned calendar, file checksums, request
+bounds, row counts, code fingerprints, reservation timestamps including retries, and
+the preceding successful daily batch. Use trusted verifier code. Keep historical Python
+sources in `versions/<sha256>.py` beside the verifier for fingerprint checks. A mismatch
+or absence of any complete batch exits nonzero. A successful replay still reports
+`failed`, `incomplete`, `missed` and `review` separately. Gaps start at the earliest
+surviving daily folder and run through elapsed deadlines on the pinned calendar. Check
+the launch date and last independent backup for lost history at the edges.
+
+Inspect `files[filename].revision` in each day's `receipt.json`. The first receipt sets
+a baseline. Later reports compare overlapping sessions only, with prior and current
+values for raw OHLC or volume changes, dividend and split corrections, additions and
+removals. A null action value means the event was absent. Adjusted returns use
+consecutive closes within each vintage. Only a difference strictly above one basis point
+triggers a return revision. A uniform rescaling alone leaves returns unchanged.
+Insufficient overlap, any split or an empty core dividend history also warrants review.
+
+## Inspect and pause weekly collection
 
 On the Pi, use these commands to check the timer, recent outcomes and receipt locations.
 
@@ -128,7 +194,7 @@ against the last verified backup, preserve discrepancies and reconcile missing e
 When spending is uncertain, wait for a new UTC day and any applicable provider delay
 before resuming.
 
-## Deployment
+## Weekly deployment
 
 Python 3.13 and systemd are sufficient on the Pi. The active collector and calendar live in
 /opt/quantlab-collector. The Pi deployment keeps copies of all collector versions in

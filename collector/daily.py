@@ -1,6 +1,14 @@
 """Collect a single private, post-close EODHD vintage using the shared Pi account."""
+import argparse
+import json
+import os
 import shutil
+import sys
 from pathlib import Path
+
+if __name__ == "__main__":
+    # Under python -I, allow only the installed sibling modules outside the stdlib.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import collect
 import daily_audit
@@ -61,6 +69,7 @@ def _capture(quota, key, folder, previous, dates, started, cutoff):
         if i:
             quota.preflight(len(universe.PLAN) - i, cutoff)
         name = f"{symbol}-{kind}.json"
+        before = len(quota.times)
         raw = collect.fetch(quota, symbol, kind, first, today, key, cutoff)
         received = collect.now()
         if not last_received <= received < cutoff or received < quota.times[-1]:
@@ -71,8 +80,11 @@ def _capture(quota, key, folder, previous, dates, started, cutoff):
         revision = daily_audit.revision(previous, name, kind, data, dates)
         if revision["review"]:
             receipt["flags"].append(name)
-        receipt["files"][name] = dict(sha256=collect.sha(raw), received=received.isoformat(),
-                                      rows=len(data), first=first, through=today, revision=revision)
+        receipt["files"][name] = dict(
+            sha256=collect.sha(raw), received=received.isoformat(),
+            attempts=[at.isoformat() for at in quota.times[before:]],
+            rows=len(data), first=first, through=today, revision=revision,
+        )
 
     completed = collect.now()
     if not last_received <= completed < cutoff:
@@ -81,3 +93,29 @@ def _capture(quota, key, folder, previous, dates, started, cutoff):
     receipt.update(completed=completed.isoformat(), status=status)
     collect.write(folder / "receipt.json", receipt)
     return status
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--plan", action="store_true", help="Print offline endpoint coverage and budget")
+    mode.add_argument("--verify", type=Path, metavar="STATE_DIRECTORY",
+                      help="Replay a daily archive offline without writing")
+    mode.add_argument("--collect", action="store_true", help="Run under the Pi service account")
+    args = parser.parse_args()
+    if args.plan:
+        print(json.dumps(universe.describe(), indent=2))
+    elif args.verify:
+        print(json.dumps(daily_audit.verify(args.verify), sort_keys=True))
+    else:
+        print("EODHD daily secondary feed:", run(Path(os.environ["STATE_DIRECTORY"])))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except collect.Reject as error:
+        sys.exit(str(error))
+    except Exception:
+        sys.exit("Daily operation failed. Check private receipts and service status.")

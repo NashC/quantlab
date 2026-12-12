@@ -1,7 +1,7 @@
 """Offline replay of immutable EODHD daily observations and their revision history."""
 import json
 import stat
-from bisect import bisect_left, bisect_right
+from bisect import bisect_left
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
@@ -72,9 +72,18 @@ def _verify(folder, previous, quota):
             or receipt["previous"] != (previous.name if previous else None)):
         raise c.Reject("Daily receipt metadata mismatch")
     code = receipt["code"]
-    if (code.keys() != fingerprints().keys()
-            or any(bytes.fromhex(h).hex() != h or len(h) != 64 for h in code.values())):
+    current = fingerprints()
+    if code.keys() != current.keys():
         raise c.Reject("Invalid daily fingerprints")
+    for module, digest in code.items():
+        if digest == current[module]:
+            continue
+        # Historical sources are evidence only. Never execute code from an archive.
+        if len(digest) != 64 or bytes.fromhex(digest).hex() != digest:
+            raise c.Reject("Invalid daily fingerprint")
+        archived = Path(__file__).with_name("versions") / f"{digest}.py"
+        if not archived.is_file() or c.sha(_file(archived)) != digest:
+            raise c.Reject("Missing or changed daily code version")
     names = {f"{symbol}-{kind}.json" for symbol, kind in universe.PLAN}
     if (receipt["files"].keys() != names
             or {p.name for p in folder.iterdir()} != names | {"started.json", "receipt.json"}):
@@ -86,10 +95,13 @@ def _verify(folder, previous, quota):
         name = f"{symbol}-{kind}.json"
         item = receipt["files"][name]
         received = _timestamp(item["received"])
-        end = bisect_right(quota.times, received)
-        if not last_received <= received <= completed or end <= cursor:
+        attempts = [_timestamp(stamp) for stamp in item["attempts"]]
+        # The account lock excludes other jobs through all attempts and retries.
+        if (not 1 <= len(attempts) <= 3
+                or quota.times[cursor:cursor + len(attempts)] != attempts
+                or not last_received <= attempts[0] <= attempts[-1] <= received <= completed):
             raise c.Reject("Invalid daily retrieval time or missing quota reservation")
-        cursor = end
+        cursor += len(attempts)
         last_received = received
         data = _values(folder, name, kind, receipt)
         if (item["first"] != dates[0] or item["through"] != dates[-1]
@@ -100,6 +112,8 @@ def _verify(folder, previous, quota):
             raise c.Reject("Daily revision mismatch")
         if report["review"]:
             flags.append(name)
+    if cursor < len(quota.times) and quota.times[cursor] < completed:
+        raise c.Reject("Unaccounted daily quota reservation")
     if receipt["flags"] != flags or receipt["status"] != ("review" if flags else "collected"):
         raise c.Reject("Daily review mismatch")
     return flags

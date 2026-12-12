@@ -249,7 +249,7 @@ class Quota:
 
     def preflight(self, attempts, cutoff):
         if self.status()["remaining"] < attempts:
-            raise Reject("Insufficient daily quota for weekly batch")
+            raise Reject("Insufficient daily quota for batch")
         # Even instantaneous responses cannot finish faster than reservation pacing.
         self._ready(self._clock(), cutoff - (attempts - 1) * SPACING)
 
