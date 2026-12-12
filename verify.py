@@ -1,0 +1,81 @@
+"""Verify a clean QuantLab checkout in disposable, independently locked environments."""
+import argparse
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+
+
+def revision():
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+
+    if git("status", "--porcelain", "--untracked-files=normal"):
+        raise SystemExit("Verification needs a clean checkout. Leave ongoing work in its own worktree.")
+    return git("rev-parse", "HEAD")
+
+
+def environment(project, destination, prepare, env):
+    command = ["uv", "sync", "--locked", "--python", sys.executable]
+    if not prepare:
+        command.append("--offline")
+    if project == ROOT / "market":
+        command.append("--no-build")
+    subprocess.run(command, cwd=project, env=dict(env, UV_PROJECT_ENVIRONMENT=str(destination)), check=True)
+    return destination / "bin/python"
+
+
+def verify(tmp, prepare):
+    expected = (ROOT / ".python-version").read_text().strip()
+    if platform.python_version() != expected:
+        raise SystemExit(f"Use Python {expected} to match the checkout.")
+    head = revision()
+    print(f"Checking {head}", flush=True)
+    env = {k: v for k, v in os.environ.items() if k not in (
+        "VIRTUAL_ENV", "PYTHONPATH", "PYTHONHOME", "PYTHONSAFEPATH", "UV_PROJECT", "UV_PROJECT_ENVIRONMENT"
+    )}
+    env.update(QL_HOME=str(tmp / "synthetic"), PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1",
+               UV_PYTHON_DOWNLOADS="never")
+    research = environment(ROOT, tmp / "research", prepare, env)
+    market = environment(ROOT / "market", tmp / "market", prepare, env)
+    source = subprocess.check_output(
+        [research, "-B", "-c", "import quantlab; print(quantlab.__file__)"],
+        cwd=ROOT, env=env, text=True,
+    )
+    if Path(source.strip()).resolve() != ROOT / "src/quantlab/__init__.py":
+        raise SystemExit("Research interpreter imported QuantLab from another checkout.")
+
+    # generate_calendar writes beside its own file. Never regenerate over the tracked calendar.
+    generator = shutil.copy(ROOT / "collector/generate_calendar.py", tmp)
+    subprocess.run([research, "-I", "-B", generator], cwd=tmp, env=env, check=True)
+    if (tmp / "xnys.txt").read_bytes() != (ROOT / "collector/xnys.txt").read_bytes():
+        raise SystemExit("The locked research calendar differs from the collector calendar.")
+    for script in ("collector/install-pi.sh", "collector/backup/install-mac.sh", "market/install-mac.sh"):
+        subprocess.run(["sh", "-n", script], cwd=ROOT, env=env, check=True)
+
+    # Fresh processes keep the Pi and Mac modules out of each other's import paths.
+    for directory, interpreter, start in (
+        (".", [research], "tests"),
+        ("collector", [sys.executable, "-S"], "."),
+        ("collector/backup", [sys.executable, "-S"], "."),
+        ("market", [market], "."),
+    ):
+        print(f"Running {directory if directory != '.' else start}", flush=True)
+        subprocess.run([*interpreter, "-B", "-m", "unittest", "discover", "-s", start, "-v"],
+                       cwd=ROOT / directory, env=env, check=True)
+    if revision() != head:
+        raise SystemExit("The checkout changed during verification.")
+    print(f"Verified {head}. Review any platform-specific skips above.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prepare", action="store_true", help="Allow uv to fetch missing locked dependencies")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="quantlab-verify-") as folder:
+        verify(Path(folder).resolve(), args.prepare)

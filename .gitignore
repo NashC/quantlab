@@ -1,4 +1,6 @@
 /.venv/
+/market/.venv/
+/market/.uv-cache/
 /.uv-cache/
 /.env
 /.env.*

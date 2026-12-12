@@ -17,34 +17,39 @@ The first product is a decision about whether one simple rule deserves another h
 | [Backups and alerts](collector/backup/README.md) | Both encrypted repositories restored. Timer, deployment and coverage checks active | Confirm the first daily receipt survives restore and reaches the Mac monitor |
 | [Market data and dashboard](market/README.md) | Versioned Parquet, DuckDB queries and the offline health page verified. The development view uses a separate renderer | Confirm all ten symbols appear in the same daily capture. Continue tracking the two SPY volume and eight cash differences |
 
-The operating tools through `fd9d490` share one history. Run the frozen workflow
-from its original clean checkout and locked environment. The later integration
-commit has different provenance. The secondary feed remains for comparison only.
-The private run journal takes precedence over this dated summary.
+The integration at `87d7b88` contains all ten completed feature branches through
+`fd9d490`. The research package, specs, protocol and research lockfile are unchanged
+from `3ad80b7`. The revision and test suite changed, so use the original clean
+checkout and its environment for the frozen workflow. The private run journal
+takes precedence over this dated summary. EODHD remains a secondary comparison.
 
 ### Verify the combined build offline
 
-Use a clean checkout with Python 3.13.5 and the two environments synced from
-the [research](README.md#run-the-synthetic-accounting-check) and
-[market](market/README.md#offline-tests) lockfiles. Set `RESEARCH_PYTHON` and
-`MARKET_PYTHON` to the absolute interpreter paths in those environments.
-Run each suite from its own directory so the standalone collector imports
-resolve correctly.
+From a clean Git checkout with Python 3.13.5 and uv, run the following command.
 
 ```sh
-(
-  set -eu
-  unset QL_HOME PYTHONPATH
-  "$RESEARCH_PYTHON" -B -m unittest discover -s tests
-  (cd collector && python3.13 -B -m unittest discover)
-  (cd collector/backup && python3.13 -B -m unittest discover)
-  (cd market && "$MARKET_PYTHON" -B -m unittest discover)
-)
+python3.13 -I -B verify.py
 ```
 
-Check skips explicitly. The export command drill needs Linux and flock.
-The disposable encrypted restore test needs Restic. These checks use synthetic
-inputs and leave the private evaluation and market quota untouched.
+On a new machine, run `python3.13 -I -B verify.py --prepare` once to allow uv to
+fetch missing dependencies. Both modes use the research and market lockfiles
+and separate temporary environments. The default mode needs the cached packages.
+There is no need to activate an environment or point the command at a research
+archive.
+
+The [verifier](verify.py) checks the imported research source, reproduces the
+collector calendar in temporary storage, checks installer syntax and runs the
+research, collector, backup and market suites in separate processes. It rejects
+a dirty checkout or a changed revision. The tests use synthetic inputs and
+temporary archives. They leave the private evaluation and market quota untouched.
+
+Check the named skips in the output before claiming full coverage. The encrypted
+restore drill needs Restic. The Pi export drill needs Linux, GNU tar and flock.
+On the Pi, run the following in a matching checkout to cover the Mac skip.
+
+```sh
+(cd collector/backup && python3 -B -m unittest -v test_pipeline.ExportUnitTests)
+```
 
 ## Sprint map
 
