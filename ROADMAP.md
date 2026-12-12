@@ -81,7 +81,7 @@ The [dashboard](README.md#open-the-research-dashboard) already links dates, benc
 
 ### P1 · Trace results before adding more charts
 
-**P1.1–3 · Integrated.** The three views share the [offline browser checks](tests/browser/README.md) and use the saved run. The trace reconciles calendar-day growth and drawdown dates with the ledger. The waterfall checks the saved sum against the ending balances. The heatmap uses the existing overlapping windows. These views cannot change the recorded disposition. Consider P1.4 only for an unanswered question within the weekly budget.
+**P1.1–3 · Integrated.** The three views share the [offline browser checks](tests/browser/README.md) and use the saved run. The trace reconciles calendar-day growth and drawdown dates with the ledger. The waterfall checks the saved sum against the ending balances. The selected development run lacks saved diagnostics, so its page shows the ending comparison alone. The synthetic demo exercises the waterfall. The heatmap uses the existing overlapping windows. These views cannot change the recorded disposition. Consider P1.4 only for an unanswered question within the weekly budget.
 
 | Order | Question and scope | Acceptance check |
 |---|---|---|

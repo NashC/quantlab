@@ -332,6 +332,18 @@ async function hand(page, activate) {
     await loc("#overview").waitFor();
   }
 
+  // Older archives can have balances without a saved attribution.
+  await activate("nav [href='#diagnostics']");
+  await loc("#endingComparison").waitFor();
+  assert.match(await loc("#diagnostics").innerText(), /no saved diagnostics/);
+  assert.equal(await loc("#attribution, [data-effect]").count(), 0);
+  const ratio = wealth[0].at(-1) / wealth[1].at(-1);
+  assert.equal(await loc("#endingComparison .wf-ratio").innerText(), ratio.toFixed(4) + "×");
+  assert.equal(await loc("#endingComparison .wf-relative").innerText(), signedFixed(100*(ratio-1)) + "%");
+  await audit(page);
+  await activate("nav [href='#overview']");
+  await loc("#overview").waitFor();
+
   // Five SPY intervals out of six versus five closes out of seven.
   assert.deepEqual(await portfolioRow(page, "SPY exposure"), ["83.3%", "100.0%", "79.7%"]);
   await activate("#comparison button:text-is('Exposure & costs')");

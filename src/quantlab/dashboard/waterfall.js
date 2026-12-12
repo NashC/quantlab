@@ -35,7 +35,24 @@ function waterfallModel(attribution, ending, benchmark) {
   return {rows, zero:position(0), ratio, relative:Math.expm1(net)};
 }
 
+function endingComparison(ratio,relative) {
+  return `<p class="result">Ending wealth ÷ SPY wealth <b class="wf-ratio">${fmt(ratio,4)}×</b></p>
+    <p class="result">Wealth ratio minus one <b class="wf-relative">${pct(relative,2,true)}</b></p>`;
+}
+
 function attributionWaterfall() {
+  // Some historical runs predate diagnostics. Their verified ledger still
+  // supports a direct balance comparison, without reconstructing any steps.
+  if (!diag) {
+    const ratio=trend.ending_wealth_usd / spy.ending_wealth_usd;
+    return `<article id="endingComparison">
+      ${bar('Ending wealth vs SPY')}
+      ${note('Full scoring period · '+period+' · Net balances in USD')}
+      <p class="result">${names[0]} <b>${usd(trend.ending_wealth_usd)}</b></p>
+      <p class="result">SPY <b>${usd(spy.ending_wealth_usd)}</b></p>
+      ${endingComparison(ratio,ratio-1)}
+    </article>`;
+  }
   const model = waterfallModel(diag?.attribution,trend.ending_wealth_usd,spy.ending_wealth_usd);
   const heading = bar('Sources of growth vs SPY','<span class="sub">Exploratory · Full run</span>');
   if (model.error)
@@ -57,8 +74,7 @@ function attributionWaterfall() {
       <thead><tr><th scope="col">Source</th><th aria-hidden="true" class="wf-axis"><span>0</span></th><th scope="col">Log points</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
-    <p class="result">Ending wealth ÷ SPY wealth <b class="wf-ratio">${fmt(model.ratio,4)}×</b></p>
-    <p class="result">Wealth ratio minus one <b class="wf-relative">${pct(model.relative,2,true)}</b></p>
+    ${endingComparison(model.ratio,model.relative)}
     ${note('Exposure uses the average SPY weight. Timing shows how changes in that weight lined up with SPY returns relative to BIL. This hindsight analysis cannot establish predictive skill.')}
   </article>`;
 }

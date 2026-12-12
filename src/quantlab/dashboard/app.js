@@ -112,7 +112,7 @@ $('help').onclick=()=>modal('Reading the dashboard',`<p>${basis}</p>
 <p>Drag across a chart to zoom. Drag the handles below it to resize the range or drag the selected area to pan. Use the calendar for exact dates. Blue ▲ marks trades into SPY and amber ▼ marks trades into BIL. Select a marker for context. Toggle lines in the legend. Inspect a session with the pointer, arrow keys, Home or End.</p>
 <p><b>Timeline</b> lines up net wealth, drawdown, relative wealth, rolling measures and positions. Move across any chart, click or tap to pin a date, then use the arrow keys to step through closes. Escape releases the pin. Select a trade to see its signal and fees. Select a heatmap value to zoom to the exact window, then restore the previous view.</p>
 <p><b>Drawdowns</b> compares losses and rebounds on common SPY dates. The holding strips show the position earning each interval. Inspect a close to see the position held afterward.</p>
-<p><b>Diagnostics</b> explains the screen. The waterfall separates exposure, timing and costs versus SPY. Select a date in <b>Trade ledger</b> to trace a decision. <b>Run details</b> records the evidence stage and assumptions.</p>
+<p><b>Diagnostics</b> explains the screen. When saved contributions are available, the waterfall separates exposure, timing and costs versus SPY. Select a date in <b>Trade ledger</b> to trace a decision. <b>Run details</b> records the evidence stage and assumptions.</p>
 `);
 function menu(trigger,id,items) {
   const button=$(trigger), popup=$(id);
@@ -601,7 +601,8 @@ function growthBreakdown() {
 function diagnostics(){
   const dest=$('diagnostics');
   if(!diag){
-    dest.innerHTML=panel('Diagnostics unavailable',note('No diagnostics were recorded for this run. Only the portfolio results and ledger are available.'));
+    dest.innerHTML=panel('Diagnostics unavailable',note('This run has no saved diagnostics. The attribution waterfall needs the original exposure, timing and cost contributions. The comparison below uses the saved closing balances.'))+
+      attributionWaterfall();
     return;
   }
   const controls=[spy,mix];
