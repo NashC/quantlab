@@ -65,7 +65,8 @@ in Keychain for new restores and enough disk space. It uses the last verified lo
 snapshot and never initiates a Pi export. A concurrent or failed backup can defer
 the refresh until the next hour. Check the last exit code and the page timestamp.
 A failed warehouse refresh leaves CURRENT intact and attempts to publish an
-unavailable status. The existing backup alerts do not monitor this separate job.
+unavailable status. The Mac alert job checks the refresh agent and the timestamps of health.html and,
+when selected, dashboard.html. It warns after 100 minutes without fresh output.
 To pause, boot out the agent and move its plist out of LaunchAgents.
 
 ```sh

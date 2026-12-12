@@ -68,6 +68,7 @@ class PipelineTests(unittest.TestCase):
 
     def run_at(self, stamp):
         now = datetime.fromisoformat(stamp).astimezone(UTC)
+        self.result["replay_checksum"] = b.replay_checksum(self.result)
         with patch.object(b, "datetime", wraps=datetime) as clock:
             clock.now.return_value = now
             self.assertEqual(b.main(), 0)

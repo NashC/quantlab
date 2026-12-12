@@ -219,6 +219,9 @@ def inventory(name, previous):
     if previous:
         expected = set(previous.get("verified_ids", [])) | {previous["snapshot"]}
         require(expected <= ids, "verified snapshot missing")
+        require(any(row["id"] == previous["snapshot"] and
+                    "quantlab-" + previous["digest"] in (row.get("tags") or [])
+                    for row in rows), f"{name} snapshot tag mismatch")
     elif rows:
         require((BASE / f"{name}.pending").exists(), "missing local checkpoint, review repository")
     return rows
@@ -249,8 +252,10 @@ def snapshot(name, previous, rows, digest, args, data):
 
 
 def needs_restore(previous, digest, force):
-    return (force or not previous or previous["digest"] != digest or
-            datetime.now(UTC) - datetime.fromisoformat(previous["restored"]) >= timedelta(days=7))
+    if force or not previous or previous["digest"] != digest:
+        return True
+    elapsed = datetime.now(UTC) - datetime.fromisoformat(previous["restored"])
+    return elapsed < timedelta(0) or elapsed >= timedelta(days=7)
 
 
 def protect_history(prior, current):
@@ -297,9 +302,6 @@ def collector(previous, force, tmp):
     digest = sha(data)
     rows = inventory("collector", previous)
     if previous:
-        require(any(row["id"] == previous["snapshot"] and
-                    "quantlab-" + previous["digest"] in (row.get("tags") or [])
-                    for row in rows), "collector snapshot tag mismatch")
         if previous.get("replay_checksum") != replay_checksum(previous):
             # Upgrade older checkpoints and repair stale summaries using the
             # independent vault before trusting the Pi's current history.
@@ -319,34 +321,59 @@ def collector(previous, force, tmp):
     return restored_evidence(head, digest, tmp / "restored")
 
 
+def protected_files(entries):
+    return {k: v for k, v in entries.items() if k.startswith(
+        (AUTHORITY.name + "/", LAB.name + "/runs/", LAB.name + "/recovery/"))
+        and not k.endswith(("/.DS_Store", "/.lock"))}
+
+
+def research_checksum(result):
+    return fingerprint({key: result[key] for key in ("snapshot", "digest", "authority", "files", "restored")})
+
+
+def restore_research(head, tmp):
+    restic("research", "restore", head, "--verify", "--target", str(tmp))
+    restored = tmp / HOME.relative_to("/")
+    return manifest(restored, [restored / p.name for p in ROOTS])
+
+
 def research(previous, force, tmp):
     require((AUTHORITY / "freeze.json").is_file() and (LAB / "runs").is_dir()
             and any(LAB.glob("recovery/*/quantlab.bundle"))
             and any(LAB.glob("recovery/*/uv.lock")), "missing frozen inputs")
     entries = manifest(HOME, ROOTS)
-    authority = {k: v for k, v in entries.items() if k.startswith(
-        (AUTHORITY.name + "/", LAB.name + "/runs/", LAB.name + "/recovery/"))
-        and not k.endswith(("/.DS_Store", "/.lock"))}
-    protect_history(previous.get("authority", {}), authority)
+    authority = protected_files(entries)
     digest = fingerprint(entries)
     rows = inventory("research", previous)
-    if not needs_restore(previous, digest, force):
+    damaged = bool(previous and previous.get("research_checksum") != research_checksum(previous))
+    if not needs_restore(previous, digest, force or damaged):
         return previous
     required = sum((HOME / path).stat().st_size for path in entries)
     require(shutil.disk_usage(tmp).free > required + GIB, "low space for research restore")
+    prior = previous.get("authority", {})
+    if damaged and previous["digest"] != digest:
+        # A truncated local map could otherwise let a missing run look like a normal
+        # source change. Recover the prior inventory independently before uploading.
+        with tempfile.TemporaryDirectory(dir=tmp) as folder:
+            old = restore_research(previous["snapshot"], Path(folder))
+            require(fingerprint(old) == previous["digest"], "prior research hash mismatch")
+            recovered = protected_files(old)
+            protect_history(prior, recovered)
+            prior = recovered
+    protect_history(prior, authority)
     # Keep the upload bound to exactly the reviewed names, including whitespace.
     names = b"".join(os.fsencode(HOME / path) + b"\0" for path in sorted(entries))
     head = snapshot("research", previous, rows, digest,
                     ["--host", "quantlab-mac", "--force", "--files-from-raw", "-"], names)
-    restic("research", "restore", head, "--verify", "--target", str(tmp))
-    restored = tmp / HOME.relative_to("/")
-    if manifest(restored, [restored / p.name for p in ROOTS]) != entries:
+    if restore_research(head, tmp) != entries:
         # A file could have changed during capture, then reverted to its old bytes.
         save(BASE / "research.pending", {"rejected": head})
         raise Failure("restored research hash mismatch")
     require(manifest(HOME, ROOTS) == entries, "source changed during backup")
-    return dict(snapshot=head, digest=digest, files=len(entries), authority=authority,
-                restored=stamp())
+    result = dict(snapshot=head, digest=digest, files=len(entries), authority=authority,
+                  restored=stamp())
+    result["research_checksum"] = research_checksum(result)
+    return result
 
 
 def stamp():
@@ -427,7 +454,8 @@ def main():
                     export_at = datetime.now(UTC)
                     result = job(previous, args.verify, Path(tmp))
                 last_check = previous.get("checked_all", "1970-01-01T00:00:00+00:00")
-                if args.verify or datetime.now(UTC) - datetime.fromisoformat(last_check) >= timedelta(days=7):
+                elapsed = datetime.now(UTC) - datetime.fromisoformat(last_check)
+                if args.verify or elapsed < timedelta(0) or elapsed >= timedelta(days=7):
                     restic(name, "check", "--read-data")
                     last_check = stamp()
                 result["checked_all"] = last_check
@@ -452,6 +480,7 @@ def main():
             if name == "collector" and status[name]["ok"]:
                 status[name]["quality"] = quality_status(status[name]["through"])
                 if "daily" in result:
+                    status[name]["export_at"] = export_at.isoformat(timespec="seconds")
                     status[name]["daily"] = daily_status(result, export_at)
             if shutil.disk_usage(BASE).free < 5 * GIB:
                 status[name]["warning"] = "less than 5 GiB free on Mac"

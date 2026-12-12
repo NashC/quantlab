@@ -14,6 +14,8 @@ import backup
 
 BASE = backup.BASE
 MESSAGES = {
+    "pi_clock": "Pi clock is unsynchronized or differs from the Mac by over a minute. Check time sync.",
+    "pi_space": "Pi storage below 5 GiB. Check space for collection and research backups.",
     "deployment": "Pi deployment differs from the Mac release. Check collector files and systemd units.",
     "export": "Pi backup export socket disabled or unhealthy.",
     "daily_quality": "Daily check unavailable. Inspect status.json and the pinned calendar.",
@@ -31,6 +33,7 @@ MESSAGES = {
     "service": "Pi collection service failed. Check its journal.",
     "pi": "Cannot check the Pi. Check network and SSH.",
     "week": "Weekly collection unconfirmed. Inspect Pi receipts.",
+    "market": "Local market refresh failed, unloaded or stale. Check local.quantlab.market and the dashboard timestamps.",
     "agent": "Mac backup job unavailable. Check LaunchAgents.",
     "status": "Backup status missing or invalid.",
     "collector": "Pi archive backup failed. Check status.json.",
@@ -42,7 +45,8 @@ ROUTINE = {"review", "daily_review", "daily_gap"}
 DAILY_FAILURES = {"FAILED": "daily_failed", "INCOMPLETE": "daily_incomplete",
                   "MISSED": "daily_missed"}
 PROBE = ("/usr/bin/systemctl show --no-pager "
-         "--all --property=Id,LoadState,ActiveState,UnitFileState,Result,NeedDaemonReload,DropInPaths "
+         "--all --property=Id,LoadState,ActiveState,UnitFileState,Result,NeedDaemonReload,DropInPaths,"
+         "SubState,NextElapseUSecRealtime,FragmentPath "
          "quantlab-eodhd.timer quantlab-eodhd.service")
 SCRIPT = b'''on run argv
     display notification (item 1 of argv) with title "QuantLab" subtitle (item 2 of argv)
@@ -51,6 +55,30 @@ end run
 
 
 SEPARATOR = "\n--quantlab-release--\n"
+
+# Query a representative instance without starting it. systemctl show cannot
+# resolve a bare template, and the socket has its own separate unit settings.
+EXPORT_INSTANCE = "quantlab-export@quantlab-check.service"
+RESOURCES = "\n--quantlab-resources--\n"
+
+
+def resource_issues(output, start, end):
+    epoch, sync, state, vault = output.splitlines()
+    issues = set()
+    if sync != "yes" or not start - 60 <= int(epoch) <= end + 60:
+        issues.add("pi_clock")
+    for entry in (state, vault):
+        available, block_size = map(int, entry.split())
+        if available * block_size < 5 * backup.GIB:
+            issues.add("pi_space")
+    return issues
+
+
+def timer_armed(timer):
+    # systemd temporarily reports running while the triggered service is active.
+    return timer.get("SubState") == "running" or (
+        timer.get("SubState") == "waiting" and
+        timer.get("NextElapseUSecRealtime") not in (None, "", "n/a", "infinity", "0"))
 
 
 def release_hashes():
@@ -74,8 +102,14 @@ def pi_issues(daily=False):
         if daily:
             expected = release_hashes()
             probe += " quantlab-eodhd-daily.timer quantlab-eodhd-daily.service quantlab-export.socket"
+            probe += " " + EXPORT_INSTANCE
             probe += " && printf '\\n--quantlab-release--\\n' && /usr/bin/sha256sum " + " ".join(expected)
+            probe += (" && printf '\\n--quantlab-resources--\\n' && /usr/bin/date +%s"
+                      " && /usr/bin/timedatectl show --property=NTPSynchronized --value"
+                      " && /usr/bin/stat -f -c '%a %S' /var/lib /home/nash/.quantlab-vault")
+        start = time.time()
         output = backup.run([*backup.SSH, backup.HOST, probe], timeout=25).decode()
+        output, _, resources = output.partition(RESOURCES)
         output, _, hashes = output.partition(SEPARATOR)
         units = {}
         for block in output.strip().split("\n\n"):
@@ -84,12 +118,20 @@ def pi_issues(daily=False):
         issues = set()
         services = [("quantlab-eodhd", "")]
         if daily:
+            if resources:
+                issues.update(resource_issues(resources, start, time.time()))
+            else:
+                issues.add("deployment")
             services.append(("quantlab-eodhd-daily", "daily_"))
             socket = units.get("quantlab-export.socket", {})
             if (socket.get("LoadState") != "loaded" or socket.get("ActiveState") != "active"
                     or socket.get("UnitFileState") != "enabled" or socket.get("Result") != "success"):
                 issues.add("export")
-            if (hashes.splitlines() != [f"{digest}  {name}" for name, digest in expected.items()]
+            if (units.get(EXPORT_INSTANCE, {}).get("LoadState") != "loaded"
+                    or any(unit.get("FragmentPath") != "/etc/systemd/system/" +
+                           ("quantlab-export@.service" if key == EXPORT_INSTANCE else key)
+                           for key, unit in units.items())
+                    or hashes.splitlines() != [f"{digest}  {name}" for name, digest in expected.items()]
                     or any(unit.get("NeedDaemonReload") != "no" or unit.get("DropInPaths") != ""
                            for unit in units.values())):
                 issues.add("deployment")
@@ -97,7 +139,8 @@ def pi_issues(daily=False):
             timer = units.get(name + ".timer", {})
             service = units.get(name + ".service", {})
             if (timer.get("LoadState") != "loaded" or timer.get("ActiveState") != "active"
-                    or timer.get("UnitFileState") != "enabled" or timer.get("Result") != "success"):
+                    or timer.get("UnitFileState") != "enabled" or timer.get("Result") != "success"
+                    or (daily and not timer_armed(timer))):
                 issues.add(prefix + "timer")
             # A successful oneshot normally sits inactive between runs.
             if (service.get("LoadState") != "loaded" or service.get("ActiveState") == "failed"
@@ -159,6 +202,51 @@ def daily_issues(daily, metadata):
         return {"daily_quality"}
 
 
+def verified_daily_issues(job, metadata):
+    # Recompute at export time. A restore finishing after 18:35 cannot turn
+    # a pre-deadline export into a miss.
+    try:
+        point = json.loads((BASE / "collector.json").read_bytes())
+        exported = datetime.fromisoformat(job.get("export_at", job["checked"]))
+        checked = datetime.fromisoformat(job["checked"])
+        if (exported > checked or point["snapshot"] != job["snapshot"]
+                or point["replay_checksum"] != backup.replay_checksum(point)
+                or backup.daily_status(point, exported) != job["daily"]):
+            return {"daily_quality"}
+        return daily_issues(job["daily"], metadata)
+    except (OSError, KeyError, ValueError, TypeError, AttributeError):
+        return {"daily_quality"}
+
+
+def market_issues(now):
+    # This job is optional and has its own schedule. The collector can advance
+    # before the next market refresh, so snapshot equality is not required here.
+    app = BASE.parent / "MarketTools"
+    plist = "local.quantlab.market.plist"
+    paused = (app / plist).exists() and not (backup.HOME / "Library/LaunchAgents" / plist).exists()
+    if not (app / "market/refresh.py").is_file() or paused:
+        return set()
+    try:
+        raw = backup.run(["/bin/launchctl", "print", f"gui/{os.getuid()}/local.quantlab.market"],
+                         timeout=10)
+        lines = {line.strip() for line in raw.splitlines()}
+        if b"state = running" not in lines and b"last exit code = 0" not in lines:
+            return {"market"}
+        root = BASE.parent / "Market"
+        pages = [root / "health.html"]
+        if (root / "DEVELOPMENT").exists():
+            pages.append(root / "dashboard.html")
+        for page in pages:
+            info = page.stat()
+            stamp = datetime.fromtimestamp(info.st_mtime, UTC)
+            if (page.is_symlink() or not page.is_file() or not info.st_size
+                    or not -timedelta(minutes=5) <= now - stamp <= timedelta(minutes=100)):
+                return {"market"}
+        return set()
+    except (backup.Failure, subprocess.TimeoutExpired, OSError, ValueError, OverflowError):
+        return {"market"}
+
+
 def backup_issues(now, metadata=None):
     if metadata is None:
         metadata = {}
@@ -191,7 +279,7 @@ def backup_issues(now, metadata=None):
             elif name == "collector":
                 if "daily" in job:
                     metadata["daily_active"] = True
-                    issues.update(daily_issues(job["daily"], metadata))
+                    issues.update(verified_daily_issues(job, metadata))
                 elif metadata.get("daily_active"):
                     issues.add("daily_quality")
                 through = date.fromisoformat(job["through"])
@@ -213,7 +301,7 @@ def notify(subtitle, message):
 
 def observe(now, daily_active):
     metadata = {"daily_active": daily_active}
-    issues = backup_issues(now, metadata)
+    issues = backup_issues(now, metadata) | market_issues(now)
     return issues | pi_issues(metadata["daily_active"]), metadata
 
 
@@ -225,9 +313,18 @@ def check(now, *, retry=False):
             previous = {}
     except (OSError, ValueError):
         previous = {}
-    issues, metadata = observe(now, previous.get("daily_active") is True)
+    # A missing notification cache during a backup outage must not disable
+    # deployment checks for an already activated daily archive.
+    daily_active = previous.get("daily_active") is True
+    if not daily_active:
+        try:
+            point = json.loads((BASE / "collector.json").read_bytes())
+            daily_active = "daily" in point or "daily-start.txt" in point.get("history", {})
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+    issues, metadata = observe(now, daily_active)
     # At login or wake, launchd can start both jobs before Wi-Fi is up.
-    if retry and issues.intersection({"pi", "agent", "status", "collector_late", "research_late"}):
+    if retry and issues.intersection({"pi", "pi_clock", "agent", "market", "status", "collector_late", "research_late"}):
         time.sleep(30)
         now = datetime.now(UTC)
         issues, metadata = observe(now, metadata["daily_active"])
@@ -235,12 +332,16 @@ def check(now, *, retry=False):
     # their reminder timestamps until we have an actual result.
     pending = metadata.get("pending", set())
     prior_issues = previous.get("issues")
+    unknown = "collector" in pending or bool(issues & {"collector", "status"})
     if isinstance(prior_issues, list):
-        if "collector" in pending:
-            carry = {"collector", "week", "quality", "review", "investigate",
-                     "daily_quality", *DAILY_FAILURES.values()}
-            issues.update(key for key in carry if key in prior_issues)
+        if unknown:
+            issues.update(key for key in ("collector", "week", "quality", "daily_quality")
+                          if key in prior_issues)
+        if unknown or "quality" in issues:
+            issues.update(key for key in ("review", "investigate") if key in prior_issues)
             metadata["incident"] = previous.get("incident")
+        if unknown or "daily_quality" in issues:
+            issues.update(key for key in DAILY_FAILURES.values() if key in prior_issues)
         if "research" in pending and "research" in prior_issues:
             issues.add("research")
     # A new quality incident can arrive before the previous reminder expires.
@@ -250,7 +351,7 @@ def check(now, *, retry=False):
     seen = previous.get("daily_seen", {})
     if not isinstance(seen, dict):
         seen = {}
-    if "collector" in pending and "daily_gap" in seen:
+    if (unknown or "daily_quality" in issues) and "daily_gap" in seen:
         metadata["daily_gap"] = seen["daily_gap"]
     for key in ("daily_review", "daily_gap"):
         # A late same-day receipt can leave an older gap as the last recorded one.

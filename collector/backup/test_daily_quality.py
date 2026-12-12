@@ -12,9 +12,16 @@ import daily_quality as quality
 from test_alerts import HEALTHY
 
 HEALTHY = HEALTHY.replace(b"LoadState=", b"NeedDaemonReload=no\nDropInPaths=\nLoadState=")
+HEALTHY = HEALTHY.replace(b"Id=quantlab-eodhd.timer", b"Id=quantlab-eodhd.timer\n"
+    b"FragmentPath=/etc/systemd/system/quantlab-eodhd.timer\nSubState=waiting\n"
+    b"NextElapseUSecRealtime=Sun 2026-12-13 18:05:00 EST").replace(
+    b"Id=quantlab-eodhd.service", b"Id=quantlab-eodhd.service\nFragmentPath=/etc/systemd/system/quantlab-eodhd.service")
 SOCKET = HEALTHY.split(b"\n\n")[0].replace(b"quantlab-eodhd.timer", b"quantlab-export.socket")
-RELEASE = (alerts.SEPARATOR + "".join(f"{digest}  {name}\n"
-                                    for name, digest in alerts.release_hashes().items())).encode()
+EXPORT = ("\n\nId=" + alerts.EXPORT_INSTANCE + "\nLoadState=loaded\nNeedDaemonReload=no\nDropInPaths="
+          "\nFragmentPath=/etc/systemd/system/quantlab-export@.service")
+RESOURCES = alerts.RESOURCES + "1000\nyes\n1500000 4096\n1500000 4096\n"
+RELEASE = (EXPORT + alerts.SEPARATOR + "".join(f"{digest}  {name}\n"
+                                     for name, digest in alerts.release_hashes().items()) + RESOURCES).encode()
 BOTH = (HEALTHY + b"\n" + HEALTHY.replace(b"quantlab-eodhd", b"quantlab-eodhd-daily")
         + b"\n" + SOCKET + RELEASE)
 MON = "2026-12-14"
@@ -92,6 +99,7 @@ class DailyNotificationTests(unittest.TestCase):
             self.enterContext(patch.object(module, "BASE", self.root))
         self.run = self.enterContext(patch.object(alerts.backup, "run", return_value=BOTH))
         self.send = self.enterContext(patch.object(alerts, "notify"))
+        self.enterContext(patch.object(alerts.time, "time", return_value=1000))
 
     def check(self, day, evidence, minute=40, *, expected=0):
         now = datetime(2026, 12, day, 23, minute, tzinfo=UTC)
@@ -99,6 +107,10 @@ class DailyNotificationTests(unittest.TestCase):
                    quality=dict(ok=True, week="2026-12-12", status="CLEAR"))
         if evidence is not None:
             job["daily"] = quality.status(evidence, now)
+            job["snapshot"] = "c" * 64
+            point = dict(evidence, snapshot=job["snapshot"])
+            point["replay_checksum"] = alerts.backup.replay_checksum(point)
+            (self.root / "collector.json").write_text(json.dumps(point))
         status = dict(collector=job, research=dict(ok=True, checked=job["checked"]))
         (self.root / "status.json").write_text(json.dumps(status))
         self.assertEqual(alerts.check(now), expected)
@@ -124,11 +136,28 @@ class DailyNotificationTests(unittest.TestCase):
         self.assertFalse(alerts.pi_issues(True))
         for original, changed in [(b"NeedDaemonReload=no", b"NeedDaemonReload=yes"),
                                   (b"DropInPaths=", b"DropInPaths=/override"),
-                                  (RELEASE, RELEASE[:-3])]:
+                                  (b"/etc/systemd/system/quantlab-export@.service", b"/wrong/template"),
+                                  (b"  /opt/quantlab-collector/daily.py", b"  /wrong/path")]:
             self.run.return_value = BOTH.replace(original, changed, 1)
             self.assertEqual(alerts.pi_issues(True), {"deployment"})
         self.run.return_value = BOTH.replace(SOCKET, SOCKET.replace(b"enabled", b"disabled"))
         self.assertEqual(alerts.pi_issues(True), {"export"})
+
+    def test_idle_timer_must_have_a_next_trigger_and_active_trigger_is_healthy(self):
+        self.run.return_value = BOTH.replace(b"SubState=waiting", b"SubState=elapsed")
+        self.assertEqual(alerts.pi_issues(True), {"timer", "daily_timer"})
+        self.run.return_value = BOTH.replace(b"Sun 2026-12-13 18:05:00 EST", b"")
+        self.assertEqual(alerts.pi_issues(True), {"timer", "daily_timer"})
+        self.run.return_value = self.run.return_value.replace(b"SubState=waiting", b"SubState=running")
+        self.assertFalse(alerts.pi_issues(True))
+
+    def test_clock_and_disk_in_same_read_only_probe(self):
+        self.run.return_value = BOTH.replace(b"1500000 4096", b"100 4096", 1).replace(b"\nyes\n", b"\nno\n")
+        self.assertEqual(alerts.pi_issues(True), {"pi_space", "pi_clock"})
+        self.assertEqual(alerts.resource_issues("939\nyes\n1310720 4096\n1310720 4096", 1000, 1002),
+                         {"pi_clock"})
+        self.assertEqual(alerts.resource_issues("1001\nyes\n1310720 4096\n1310719 4096", 1000, 1002),
+                         {"pi_space"})
 
     def test_pending_does_not_clear_or_rearm_an_active_miss(self):
         self.assertIn("unconfirmed", self.check(14, checkpoint()))
@@ -141,6 +170,37 @@ class DailyNotificationTests(unittest.TestCase):
         self.assertIn("unconfirmed", self.check(14, checkpoint(), 45))
         self.send.assert_called_once()
         self.assertEqual(self.check(14, checkpoint(MON), 50), "OK")
+
+    def test_daily_summary_must_match_verified_checkpoint_and_export_time(self):
+        self.check(14, checkpoint())
+        now = datetime(2026, 12, 14, 23, 42, tzinfo=UTC)
+        path = self.root / "status.json"
+        data = json.loads(path.read_bytes())
+        job = data["collector"]
+        job["daily"]["status"] = "CLEAR"
+        path.write_text(json.dumps(data))
+        self.assertEqual(alerts.backup_issues(now), {"daily_quality"})
+        early = now.replace(minute=34)
+        job.update(export_at=early.isoformat(), daily=quality.status(checkpoint(), early))
+        path.write_text(json.dumps(data))
+        self.assertEqual(alerts.backup_issues(now), set())
+        job["snapshot"] = "b" * 64
+        path.write_text(json.dumps(data))
+        self.assertEqual(alerts.backup_issues(now), {"daily_quality"})
+
+    def test_backup_failure_does_not_clear_miss_or_disable_deployment_probe(self):
+        self.check(14, checkpoint())
+        now = datetime(2026, 12, 14, 23, 42, tzinfo=UTC)
+        path = self.root / "status.json"
+        data = json.loads(path.read_bytes())
+        data["collector"] = dict(ok=False, checked=now.isoformat())
+        path.write_text(json.dumps(data))
+        alerts.check(now)
+        self.assertIn(alerts.MESSAGES["daily_missed"], alerts.report(now))
+        self.assertEqual(self.send.call_args.args[1], alerts.MESSAGES["collector"])
+        (self.root / "alerts.json").unlink()
+        alerts.check(now)
+        self.assertIn("quantlab-eodhd-daily.timer", self.run.call_args.args[0][-1])
 
     def test_active_miss_failure_and_recovery(self):
         self.assertIn("unconfirmed", self.check(14, checkpoint()))

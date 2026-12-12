@@ -96,6 +96,33 @@ class MonitorTests(unittest.TestCase):
         self.assertIn("StrictHostKeyChecking=yes", " ".join(self.run.call_args.args[0]))
         self.assertIn("systemctl show", self.run.call_args.args[0][-1])
 
+    def test_installed_market_job_exit_status_and_page_freshness(self):
+        with patch.object(a, "BASE", self.root / "Backup"), patch.object(a.backup, "HOME", self.root):
+            self.assertFalse(a.market_issues(self.now))
+            tools = self.root / "MarketTools/market"
+            tools.mkdir(parents=True)
+            (tools / "refresh.py").touch()
+            pages = self.root / "Market"
+            pages.mkdir()
+            (pages / "DEVELOPMENT").touch()
+            self.run.return_value = b"last exit code = 0"
+            for page in ("health.html", "dashboard.html"):
+                self.assertEqual(a.market_issues(self.now), {"market"})
+                (pages / page).write_text("snapshot")
+                os.utime(pages / page, (self.now.timestamp(),) * 2)
+            self.assertFalse(a.market_issues(self.now))
+            self.assertEqual(a.market_issues(self.now + timedelta(minutes=101)), {"market"})
+            self.run.return_value = b"last exit code = 1"
+            self.assertEqual(a.market_issues(self.now), {"market"})
+            self.run.side_effect = a.backup.Failure("private")
+            self.assertEqual(a.market_issues(self.now), {"market"})
+            (tools.parent / "local.quantlab.market.plist").touch()
+            self.assertFalse(a.market_issues(self.now))
+            installed = self.root / "Library/LaunchAgents"
+            installed.mkdir(parents=True)
+            (installed / "local.quantlab.market.plist").touch()
+            self.assertEqual(a.market_issues(self.now), {"market"})
+
     def test_wake_retry_is_quiet_on_recovery(self):
         with patch.object(a, "pi_issues", side_effect=[{"pi"}, set()]), \
                 patch.object(a, "backup_issues", side_effect=[{"research_late"}, set()]), \

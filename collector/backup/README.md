@@ -42,9 +42,12 @@ research files before recording success. An interrupted run can leave a private
 repository tag and source digest match. The restore must still pass. Partial uploads
 can remain in Restic. Do not select a snapshot solely by date or tag.
 
-Unchanged sources reuse the verified snapshot. The collector checks the snapshot's
-digest tag and a local checksum of its replay summary before reuse. A missing or
-damaged summary checksum triggers another restore from the recorded ID. A conflicting
+Unchanged sources reuse the verified snapshot. Both jobs check the snapshot's
+digest tag and a local checksum of the verification summary before reuse. A missing or
+damaged checksum triggers another restore from the recorded ID. If the research source
+also changed, the job reconstructs the protected file inventory from the prior encrypted
+snapshot before admitting new files. It stops if a protected file disappeared or changed.
+Future restore or full-read timestamps trigger a new check. A conflicting
 history, regressed confirmed reservation count or shortened cooldown without a new
 reservation stops the backup. Preserve the vault and checkpoint for investigation. Every seven days each vault gets
 another restore and a full Restic data read. The job checks that all snapshot IDs
@@ -178,6 +181,21 @@ the Pi's collector scripts, exchange calendar, timers, services and exporter fil
 with the installed Mac release. Unexpected systemd overrides or a pending daemon
 reload trigger a deployment notice. Keep both installations on the same release.
 An in-progress backup retains prior active collection failures until the job finishes.
+
+The deployment probe checks that the timers are running or waiting with a next
+trigger. It checks the paths loaded by systemd, including a representative instance
+of the export template without starting it. It warns if network time is unsynchronized,
+the Pi and Mac clocks differ by over a minute or either Pi filesystem containing
+state or backups has less than 5 GiB available. The Pi collector itself requires
+5 GiB of free space.
+
+The Mac alert job independently rebuilds daily coverage at the original export
+time from the checksummed collector checkpoint. A different snapshot, damaged
+checkpoint or inconsistent summary raises a daily quality alert. An unavailable
+check cannot clear an active missed, failed or interrupted session. After
+installation of the [market layer](../../market/README.md), the monitor also
+checks its LaunchAgent outcome and checks the generated pages for missing,
+empty or stale output. Page ages over 100 minutes trigger a warning.
 
 The monitor rechecks connectivity and stale status once after 30 seconds to allow
 wake-up. New issues are grouped. Each ongoing issue gets at most one successful

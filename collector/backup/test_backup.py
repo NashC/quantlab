@@ -39,6 +39,18 @@ class BackupTests(unittest.TestCase):
         with self.assertRaisesRegex(b.Failure, "missing local checkpoint"):
             b.inventory("collector", {})
 
+    def test_both_vaults_reject_right_id_with_wrong_source_digest(self):
+        prior = dict(snapshot="a" * 64, digest="d" * 64)
+        for name in ("collector", "research"):
+            row = dict(id=prior["snapshot"], tags=["quantlab-" + "b" * 64])
+            self.run_command.return_value = json.dumps([row]).encode()
+            with self.assertRaisesRegex(b.Failure, "tag mismatch"):
+                b.inventory(name, prior)
+
+    def test_future_restore_timestamp_forces_a_new_verification(self):
+        prior = dict(digest="x", restored=(datetime.now(UTC) + timedelta(days=1)).isoformat())
+        self.assertTrue(b.needs_restore(prior, "x", False))
+
     def test_restore_id_from_successful_backup_survives_interruption(self):
         new = "c" * 64
         prior = dict(snapshot="a" * 64, digest="prior")
@@ -179,6 +191,34 @@ class BackupTests(unittest.TestCase):
         self.enterContext(patch.object(b, "inventory", return_value=[]))
         self.enterContext(patch.object(b.shutil, "disk_usage", return_value=type("Disk", (), {"free": 9*b.GIB})))
         return home
+
+    def test_truncated_cache_cannot_authorize_lost_history(self):
+        home = self.research_fixture()
+        old = b.manifest(home, b.ROOTS)
+        prior = dict(snapshot="a"*64, digest=b.fingerprint(old), restored=b.stamp(),
+                     authority=b.protected_files(old), files=len(old))
+        prior["research_checksum"] = b.research_checksum(prior)
+        missing = ".quantlab/runs/prior with spaces"
+        del prior["authority"][missing]
+        (home / missing).unlink()
+        with patch.object(b, "restore_research", return_value=old) as restore, \
+                patch.object(b, "snapshot") as upload:
+            with self.assertRaisesRegex(b.Failure, "saved history lost"):
+                b.research(prior, False, self.root)
+            restore.assert_called_once()
+            upload.assert_not_called()
+
+    def test_legacy_research_checkpoint_reverified_once_without_upload(self):
+        home = self.research_fixture()
+        old = b.manifest(home, b.ROOTS)
+        prior = dict(snapshot="a"*64, digest=b.fingerprint(old), restored=b.stamp(),
+                     authority=b.protected_files(old), files=len(old))
+        with patch.object(b, "restore_research", return_value=old) as restore:
+            updated = b.research(prior, False, self.root)
+            self.assertEqual(updated["research_checksum"], b.research_checksum(updated))
+            self.assertEqual(b.research(updated, False, self.root), updated)
+            restore.assert_called_once()
+            self.run_command.assert_not_called()
 
     def test_source_changes_during_upload_fail_without_including_late_file(self):
         home = self.research_fixture()
