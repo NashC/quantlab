@@ -20,6 +20,49 @@ The first product is a decision about whether one simple rule deserves another h
 
 All weekly limits include operations, research and review. Reserve up to two additional hours for exceptions. Never carry unfinished work into an over-budget week. The first report takes priority over completing S2 on Sunday.
 
+## Research dashboard roadmap
+
+**Available on `codex/research-dashboard`** · The [offline dashboard](README.md#open-the-research-dashboard) includes a research summary, synchronized charts, a shared date range, trade markers, rolling performance, relative wealth, return distributions and drawdown recovery.
+
+The priorities below guide dashboard work within the S0–S6 schedule and weekly time budget. Keep exploratory views separate from the frozen verdict. Use synthetic inputs for development and verification. Preserve the original revision for replay, and leave the registered rule, scoring window and thresholds unchanged.
+
+### P0 · Integration and reliability
+
+- [ ] **Integrate the dashboard with the application.** Verify the CLI and market health adapter together in a clean checkout. Refreshing health information must preserve the selected run, archived figures and replay status.
+- [ ] **Make data quality visible.** Show the source, capture time, missing sessions, stale prices, revisions and unresolved differences. Distinguish current feed health from the snapshot used for the displayed result.
+- [ ] **Automate browser regression tests.** Cover desktop and mobile layouts, both themes, keyboard and touch controls, linked dates, trade details and exports. Compare displayed values with synthetic fixtures and verify that the page works offline.
+
+### Next dashboard sprint
+
+After P0, prioritize these five items in order. The sprint brings metric drill-downs forward from P2 so researchers can trace the new charts to their source observations.
+
+| Order | Feature | Acceptance check |
+|---|---|---|
+| 1 | Market regime analysis | Define rising, falling, volatile and quiet conditions before reviewing outcomes. Use only information available at the start of each interval. Show sample sizes, unclassified intervals and benchmark differences. |
+| 2 | Interactive attribution waterfall | Reconcile SPY exposure, timing and trading costs to the saved net log growth difference versus SPY. Show the corresponding relative wealth separately. |
+| 3 | Rolling excess-return heatmap | Show annualized strategy minus benchmark returns in percentage points by ending month and 1Y, 3Y or 5Y horizon. Select a cell to inspect the exact window in Timeline. Distinguish incomplete history from zero. |
+| 4 | Robustness and uncertainty | Compare the four saved stresses with the original thresholds. Show the 5th–95th percentile ranges for both block lengths and explain why they cannot establish odds of success. |
+| 5 | Metric drill-downs | Open each headline metric to see its definition, scoring dates and underlying observations. Returning restores the benchmark, chart dates and pinned session. |
+
+### P1 · Complete the quantitative research views
+
+- [ ] Deliver sprint items 1–4 against the [calculation protocol](PROTOCOL.md). Label overlapping windows and show unavailable results explicitly.
+- [ ] **Drawdown anatomy.** Compare loss avoided, missed rebound and the compounded difference on common SPY episode dates. Link each episode to its trades. Keep open declines separate from completed recoveries.
+
+### P2 · Navigation and presentation
+
+- [ ] Deliver sprint item 5 and add a keyboard command palette for views, metrics and dates.
+- [ ] Save chart layouts, benchmark, dates and density locally per run. Offer compact, standard and expanded layouts with a reset option.
+- [ ] Add presentation mode and chart exports that retain the run ID, evidence stage, benchmark, date range and units.
+
+### P3 · Forward monitoring and review
+
+Use the paper workflow only when H2 permits it. Keep historical results and prospective observations in separate series.
+
+- [ ] Compare paper outcomes with frozen assumptions. Show elapsed opportunities, timely commitments, missed decisions, unresolved marks and drift in exposure, costs and drawdowns.
+- [ ] Link each signal to its recorded commitment, later reconciliation and any corrections. Reconstruct what was known at a selected cutoff without applying later revisions.
+- [ ] Build a searchable journal of hypotheses, evidence, owner decisions and closed ideas. Use it for the day 42 review of decision value, owner time and spend.
+
 ## Who works where
 
 These are short coding assignments. A single local CLI runs the finished lab. No agents stay running. Agent agreement cannot validate an investment idea.
