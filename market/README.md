@@ -1,0 +1,154 @@
+# Private market data and dashboard
+
+The Pi collects the secondary feed. The [Mac backup](../collector/backup/README.md)
+restores and verifies its encrypted archive. This separate Mac job reads the verified
+collector checkpoint, follows the original SPY/BIL discrepancies, and creates a
+versioned local Parquet store and offline health page. It makes no market requests.
+Only completed batches enter the tables. Failed, missed and interrupted attempts
+remain visible in backup status and alerts.
+
+## Open the pages
+
+```sh
+base="$HOME/Library/Application Support/QuantLab"
+open "$base/Market/health.html"
+# After selecting a development run
+open "$base/Market/dashboard.html"
+```
+
+**Data health** expands on Overview. The time shown is the generation time in New
+York. Check the timestamps and reload the file to see a later refresh. The two
+archive checks, daily status, weekly comparison, alert monitor and Parquet snapshot
+are distinct. A verified backup can contain a failed collection. Waiting means no
+daily session was due at the last check. A fresh alert monitor can coexist with a
+review that was already reported.
+
+The investigation uses the latest complete capture across both cadences against
+the **initial** pinned 2026 comparison, even as the regular weekly monitor moves
+on to newer paper references. Inspect the overlap and capture dates. An event
+leaving the rolling window is marked outside coverage. The last comparable amounts
+remain visible. Revisions count changes in EODHD observations across comparable
+captures, including an absent cash payment during a covered period. A split
+suspends the share-volume comparison. No overlap cannot establish agreement.
+
+- The volume difference is EODHD divided by Marilux minus one. Strictly above
+  1% in absolute value triggers review. Differences over 100 shares are also
+  tracked to follow smaller corrections. Neither screen establishes which source
+  is correct.
+- The cash difference is EODHD unadjusted USD per share less the reference.
+  The review tolerance stays at $0.000001. The five-decimal test rounds the
+  reference half up and compares against the full EODHD amount. This can explain
+  a magnitude without proving a provider policy. The basis-point calculation
+  divides the cash difference by the prior common raw close and multiplies by 10,000.
+- The signal and liquidity checks reuse the weekly comparison code. Only SPY
+  has a signal. A dash means the comparison did not run. Results cannot authorize
+  feed substitution, change the historical protocol or alter a paper decision.
+
+## Install or refresh on this Mac
+
+From the checkout root, after at least one successful weekly backup and a pinned
+comparison, run the installer. It uses Homebrew Python 3.13 and uv. The initial
+installation can download the locked wheels. No changes to the research environment
+or the Pi are needed.
+
+```sh
+sh market/install-mac.sh
+base="$HOME/Library/Application Support/QuantLab"
+launchctl print "gui/$(id -u)/local.quantlab.market"
+"$base/MarketTools/venv/bin/python" -I -B "$base/MarketTools/market/refresh.py"
+```
+
+The installer copies trusted scripts into MarketTools and registers a separate
+user LaunchAgent at login and minute 45 of each hour, after the scheduled backup
+at minute 35. It needs the logged-in Mac, access to its collector Restic password
+in Keychain for new restores and enough disk space. It uses the last verified local
+snapshot and never initiates a Pi export. A concurrent or failed backup can defer
+the refresh until the next hour. Check the last exit code and the page timestamp.
+A failed warehouse refresh leaves CURRENT intact and attempts to publish an
+unavailable status. The existing backup alerts do not monitor this separate job.
+To pause, boot out the agent and move its plist out of LaunchAgents.
+
+```sh
+launchctl bootout "gui/$(id -u)/local.quantlab.market"
+mv "$HOME/Library/LaunchAgents/local.quantlab.market.plist" "$base/MarketTools/"
+```
+
+### Include the research dashboard
+
+This checkout has an optional adapter for the separate research dashboard.
+Use its trusted source directory and its synced Python environment. Select an
+existing completed development UUID from the private archive. The renderer verifies
+archived artifacts. The adapter pins its rendered HTML by digest. The scheduled
+job only inserts updated health information into a copy of that page. Repeat after
+choosing a different run or changing the research UI.
+
+```sh
+PYTHONPATH="$DASHBOARD_CHECKOUT/src" "$RESEARCH_PYTHON" -B market/health.py --run "$DEVELOPMENT_ID"
+```
+
+The script uses the local ~/.quantlab archive. The combined page contains private
+derived results. Keep Market and MarketTools on a protected local disk outside
+Dropbox. The derived cache and HTML are plaintext, owner-only, and reproducible.
+They are outside both encrypted backup sets. Preserve the original vault and
+comparison evidence. Rerun the installer after changing the collector verifier.
+
+## Query one version
+
+```sh
+base="$HOME/Library/Application Support/QuantLab"
+cd "$base/MarketTools/market"
+../venv/bin/python -B - <<'PY'
+import warehouse
+version = (warehouse.ROOT / "CURRENT").read_text().strip()
+print(version)
+with warehouse.connect(version=version) as db:
+    print(db.sql("""
+        SELECT symbol, min(session), max(session), count(*)
+        FROM bars_at('weekly', current_timestamp) GROUP BY symbol ORDER BY symbol
+    """))
+    print(db.sql("""
+        SELECT vintage, symbol, kind, included_rows, flagged
+        FROM sources_at('daily', TIMESTAMPTZ '2026-12-14 23:45:00+00')
+        ORDER BY symbol, kind
+    """))
+PY
+```
+
+Save the full manifest ID and an explicit UTC cutoff with any analysis.
+The *_at functions select the latest **entire** completed receipt of the specified
+cadence at or before the cutoff. Before the first capture the result is empty.
+A missing distribution stays missing after a correction. Historical session dates
+do not imply availability before collection. A comparison run today uses the pinned
+reference retrospectively and is unsuitable as an as-of signal.
+
+| All vintages | As of cutoff | Contents |
+|---|---|---|
+| bars | bars_at | Decimal prices, integer share volume and adjusted close |
+| actions | actions_at | USD distributions with optional schedule dates, original split terms |
+| sources | sources_at | Every endpoint including empty ones, original and included counts, flags and hashes |
+
+Use receipt and symbol for within-batch joins, plus session for events. The
+weekly and daily streams overlap. Summing rows across vintages double counts
+sessions. SPY and BIL have action endpoints. The other eight ETFs only have bars.
+The 2026 boundary applies to bars and events. Source metadata records the original
+request bounds. Dates before 2026 remain in the original collector backup.
+
+An in-memory DuckDB connection opens only the partitions named by a verified
+manifest. Each manifest binds the collector snapshot, receipt hashes, calendar,
+comparison pin, build fingerprint and partition hashes. New batches reuse existing
+partitions when the builder is unchanged. A bidirectional row comparison checks
+each Parquet write before publication. Changed inputs, bad hashes or a failed
+restore stop publication. Investigate any damage before rebuilding in a separate
+empty private folder. No automatic deletion or compaction runs.
+
+## Offline tests
+
+From the checkout root, use a separate environment. The tests use a synthetic Pi
+archive and an in-memory substitute for Restic. No credentials are needed.
+
+```sh
+cd market
+export UV_PROJECT_ENVIRONMENT="$(mktemp -d)/venv"
+uv sync --locked --no-build
+"$UV_PROJECT_ENVIRONMENT/bin/python" -B -m unittest -v
+```

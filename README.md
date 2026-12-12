@@ -124,3 +124,10 @@ even across a missed collection and detects an edited revision list.
 A passing drill covers the recording and replay mechanics. The owner still reviews
 the historical release before paper observation, and any provider discrepancy stays
 under review separately. Never edit a downloaded file to reproduce the clean fixture.
+
+### Market data and dashboard
+
+The [Mac market layer](market/README.md) tracks provider discrepancies across verified
+Pi captures and exposes versioned Parquet tables through DuckDB. Its offline health
+page can also accompany a completed development run in the research dashboard.
+This separate environment leaves the research lockfile and historical workflow unchanged.
