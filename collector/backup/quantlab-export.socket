@@ -1,0 +1,13 @@
+[Unit]
+Description=Private read-only QuantLab export for the backup client
+
+[Socket]
+ListenStream=/run/quantlab-export.sock
+SocketUser=nash
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

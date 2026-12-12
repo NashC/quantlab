@@ -94,3 +94,7 @@ pin the digest of the entire calendar. Check exceptional exchange closures befor
 The strategy archive, freeze, release and paper commands in the main checkout are independent
 of the Pi collector. The Pi has no access to those records. A feed change requires owner review
 and a new data contract as described in [the data plan](../DATA.md).
+
+See the [encrypted backup and recovery guide](backup/README.md) for the hourly Mac job,
+private Pi export, [Mac failure notifications](backup/README.md#failure-notifications),
+key recovery and isolated restore procedures.

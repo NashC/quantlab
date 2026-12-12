@@ -1,0 +1,210 @@
+# QuantLab encrypted backups
+
+The Mac runs `local.quantlab.backup` at login and at minute 35 of every hour. Missed
+calendar events coalesce on wake. The job needs a logged-in Mac, its unlocked login
+Keychain, and SSH access to pi5.local. When the Pi is unreachable the next run
+tries again. Collection on the Pi runs independently. No cloud storage is involved.
+
+| Originals | Encrypted Restic repository | Keychain service, account restic |
+|---|---|---|
+| Pi calls, weeks, receipts, calendar, scripts, versions and collector units | Mac `~/Library/Application Support/QuantLab/Backup/collector.restic` | `quantlab.backup.collector` |
+| Mac `~/.quantlab` and `~/..quantlab-trend-v1-2016-2025`, including the recovery bundle, uv.lock, prior, receipts and journal | Pi `/home/nash/.quantlab-vault/research` | `quantlab.backup.research` |
+
+**Save both recovery passwords separately.** Use Keychain Access on the Mac, search the
+login keychain for each service above, open the item and authenticate to show the
+password. Store it in a secure password manager accessible after losing the Mac or
+in a protected offline record. Keep the passwords away from the repositories, Git,
+shell history, chat and synced project folders. Without the research password, losing
+the Mac can make the Pi's copy unusable. The collector password and its encrypted
+repository reside on the same Mac. These are two device copies in one location.
+Neither repository is immutable. No automatic forgetting or pruning is configured.
+
+## Operation
+
+The socket permits the nash account on the Pi to request a fixed tar stream under
+a shared nonblocking lock. It has no TCP listener or command input. Its systemd unit
+cannot access the host credential store. The Mac checks file types, paths, pinned
+calendar, version hashes and the offline verifier from the local installation.
+It checks the call sequence for each UTC day and requires at least six reservations
+within each completed batch. It refuses a busy research run and passes Restic an
+explicit list of inspected files. The research archive covers regular files. Empty
+directories and metadata-only changes do not cause a new snapshot.
+The export includes no systemd credential, API key, SSH key or host encryption key.
+Keep secrets out of both research roots. The job rejects symlinks and several common
+credential names but cannot recognize arbitrary secrets. The frozen source and lock
+come from the private recovery bundle. Unrelated folders and open development
+checkouts are outside these backups.
+
+For changed data the job restores the exact snapshot ID returned by the successful
+upload. It compares file SHA-256 hashes with the originals and rechecks the live
+research files before recording success. An interrupted run can leave a private
+`.pending` file. On retry, the job reuses an acknowledged snapshot only if the ID,
+repository tag and source digest match. The restore must still pass. Partial uploads
+can remain in Restic. Do not select a snapshot solely by date or tag.
+
+Unchanged sources reuse the verified snapshot. Every seven days each vault gets
+another restore and a full Restic data read. The job checks that all snapshot IDs
+recorded as verified are still present on each successful inventory check.
+A missing checkpoint with existing snapshots and no pending upload blocks automatic
+initialization. Preserve the checkpoint and pending files for investigation. Do
+not reset a vault to work around missing history. If the Mac is lost, follow the
+manual recovery procedure below and reconcile the authority records before
+re-establishing backups.
+
+The job writes private status with UTC timestamps. Each checkpoint contains the
+latest verified snapshot and last full read. On the Mac run the following.
+
+```sh
+base="$HOME/Library/Application Support/QuantLab/Backup"
+cat "$base/status.json"
+launchctl print "gui/$(id -u)/local.quantlab.backup"
+# Force a full read and restore of both repositories
+/opt/homebrew/bin/python3.13 -I -B "$base/bin/backup.py" --verify
+```
+
+Investigate a missing entry, a false `ok` field, a persistent `pending` entry, a stale
+timestamp or a nonzero exit. If one job fails, its status shows the previous
+`last_verified` ID when available. The other job still runs. `checked_all` records
+the last full data read. The collector's `through` field records the last completed
+week. After the Sunday 18:05 New York audit, `overdue` flags a missing collection
+even when an older archive was backed up successfully. Check the Pi journal and
+the [collector recovery instructions](../README.md) if this happens.
+
+Mac free space below 5 GiB adds a status warning. Keep at least 1 GiB plus space
+for a full isolated restore. The Pi export limit is 256 MiB. The temporary restore
+directory is private and automatically removed
+on normal exit. A hard crash may leave a check-* directory in the backup folder.
+Treat it as sensitive. To pause, run
+`launchctl bootout "gui/$(id -u)/local.quantlab.backup"` and move its plist out of
+LaunchAgents for a persistent pause. To resume run the installer below.
+
+## Failure notifications
+
+The independent Mac LaunchAgent `local.quantlab.alerts` runs at login and at
+minutes 10 and 40 each hour. It reads the Mac backup status and asks systemd
+on the Pi for the collector service result and timer state over the same pinned
+SSH connection. It needs no sudo, Keychain read, market data or paid API calls.
+The monitor never starts or retries a collection. It reports the following
+conditions through macOS Notification Center.
+
+- A failed Pi service, unavailable Pi status, or disabled or unhealthy timer.
+  A successful oneshot normally remains inactive. A data review flag alone
+  does not trigger an alert.
+- A missing weekly receipt in a successful export checked from Saturday 09:30
+  New York time onward, or a Sunday overdue flag. A missing receipt at this
+  early check can still arrive before the Sunday cutoff.
+- A failed collector or research backup, including a failed restore or full read.
+  A missing Mac job, unreadable status, pending job over 45 minutes or last check
+  over 100 minutes old also triggers an alert.
+
+The monitor rechecks connectivity and stale status once after 30 seconds to allow
+wake-up. New issues are grouped. Each ongoing issue gets at most one successful
+submission per 24 hours. A cleared issue can alert again on recurrence. Submission
+errors are retried on the next check. macOS can still hide banners under Focus or
+notification settings. Allow notifications for Script Editor if prompted.
+Read `status.json` for backup details and follow the [Pi instructions](../README.md)
+for collection failures. An unreachable Pi means the monitor cannot confirm its state.
+
+```sh
+base="$HOME/Library/Application Support/QuantLab/Backup"
+launchctl print "gui/$(id -u)/local.quantlab.alerts"
+/opt/homebrew/bin/python3.13 -I -B "$base/bin/alerts.py" --report
+# Send one test banner without changing incident state
+/opt/homebrew/bin/python3.13 -I -B "$base/bin/alerts.py" --test
+```
+
+A separate device-only Codex check named **Check QuantLab collection and backup
+alerts** runs daily at 10:50 local time in the setup chat. It reads the sanitized
+`--report` summary of `alerts.json` and treats active issues, notification command
+errors and missing or stale monitor state (over 75 minutes) as failures. The shell
+installer does not recreate this Codex schedule on another Mac. Both channels depend
+on this Mac being awake and logged in. The daily check also requires Codex to run.
+Neither can provide immediate coverage during a Mac outage.
+
+To add or refresh only the monitor on an existing installation run
+`sh install-mac.sh --alerts-only` from this directory. If deliberately pausing
+backups, also unload `local.quantlab.alerts` with launchctl as above and pause
+the daily check in Codex Scheduled. Re-enable both when resuming.
+
+## Recover without altering live state
+
+Record the verified snapshot IDs from the checkpoint files when available.
+The `snapshot` field in each successful checkpoint is the most recently verified
+ID. The `verified_ids` list is a set sorted by ID, without time ordering. Use
+an empty private directory on a trusted encrypted disk with adequate space. If the
+Mac was lost, regain authorized access to the Pi and verify its SSH host key first.
+Restic can also read the research repository locally on the Pi at the path in the table.
+Use the saved password at the Restic prompt. Avoid supplying passwords as arguments.
+
+```sh
+umask 077
+restore=$(mktemp -d "$HOME/quantlab-restore.XXXXXXXX")
+repo='sftp:nash@pi5.local:/home/nash/.quantlab-vault/research'
+restic -r "$repo" snapshots
+restic -r "$repo" check --read-data
+# Set RESEARCH_ID to a verified snapshot ID before running
+restic -r "$repo" restore "${RESEARCH_ID:?}" --target "$restore/research" --verify
+```
+
+The two research roots appear under `research/Users/nash/`. Both names start
+with a dot, so use `ls -la` to locate them. Reconcile freeze, claim,
+journal, code bundle, lockfile and all run hashes before using a copy for replay.
+A recovered archive never grants permission for a fresh release. If consumption is
+uncertain, stop at replay. Follow the [evaluation protocol](../../PROTOCOL.md) for
+a separate clean-checkout replay.
+
+For collector recovery use the local repository and a new private restore directory.
+
+```sh
+umask 077
+restore=$(mktemp -d "$HOME/quantlab-restore.XXXXXXXX")
+base="$HOME/Library/Application Support/QuantLab/Backup"
+repo="$base/collector.restic"
+restic -r "$repo" snapshots
+restic -r "$repo" check --read-data
+restic -r "$repo" restore "${COLLECTOR_ID:?}" --target "$restore" --verify
+/opt/homebrew/bin/python3.13 -I -B - "$base/bin" "$restore" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import backup
+root = Path(sys.argv[2])
+_, week = backup.inspect_export((root / "collector.tar").read_bytes(), root / "verified")
+print("Verified through", week)
+PY
+```
+
+Compare the reported date with your latest collection record. Keep calls and weeks
+together. Preserve the versioned code and calendar. Reprovision the API credential
+separately on replacement hardware. Do not overwrite a running collector.
+
+## Installation on this pair of devices
+
+From this directory on the Pi with the collector already working, install the socket
+and prepare the research destination as nash.
+
+```sh
+install -d -m 700 "$HOME/.quantlab-vault"
+sudo install -o root -g root -m 644 quantlab-export.socket quantlab-export@.service /etc/systemd/system/
+sudo systemd-analyze verify /etc/systemd/system/quantlab-export.socket /etc/systemd/system/quantlab-export@.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now quantlab-export.socket
+```
+
+On the Mac use Homebrew Restic and Python 3.13. Confirm a pinned SSH connection in
+batch mode to the intended Pi. Run these commands from this directory. Use the init
+lines **only once for brand new repositories**. For existing vaults preserve the
+Keychain items and checkpoints. To upgrade an existing installation between jobs,
+run only `sh install-mac.sh` and recheck status. If only the Python code changed
+and the agent is already loaded, `sh install-mac.sh --stage` updates the files.
+Run the full verification command before starting another scheduled job.
+
+```sh
+/opt/homebrew/bin/python3.13 -B -m unittest -v test_backup test_alerts
+sh install-mac.sh --stage
+program="$HOME/Library/Application Support/QuantLab/Backup/bin/backup.py"
+/opt/homebrew/bin/python3.13 -I -B "$program" --init collector
+/opt/homebrew/bin/python3.13 -I -B "$program" --init research
+/opt/homebrew/bin/python3.13 -I -B "$program" --verify
+sh install-mac.sh
+```
