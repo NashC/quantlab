@@ -1,29 +1,168 @@
-# QuantLab | Build roadmap
+# QuantLab | Remaining roadmap
 
-**Integration status as of 12 December 2026 · No spending or capital authorized by this roadmap**
+**12 December 2026 · Integrated baseline `ba7f8d5` · No new spending or capital authorized**
 
-The first product is a decision about whether one simple rule deserves another hour. The finished lab can repeat that process, preserve failed ideas, observe commitments made before outcomes and stop when the work stops helping. A working lab can end with zero active strategies.
+**Does the weekly trend rule reduce drawdowns enough to justify lost growth versus SPY and a passive 80/20 SPY/BIL mix?** The frozen evaluation determines whether the rule merits continued paper observation. A well-supported decision to stop is a successful outcome.
 
-[Research decision](DESIGN.md) · [Calculations and acceptance tests](PROTOCOL.md) · [Data purchases and collection](DATA.md)
+[Decision criteria](DESIGN.md#decide-before-seeing-results) · [Protocol](PROTOCOL.md) · [Data plan](DATA.md) · [Offline verification](#verify-the-combined-build-offline) · [Original sprint plan](#weekend-dependencies)
 
 ## Current handoff
 
-| Workstream | Verified so far | Next checkpoint |
+| Track | Evidence in hand | Next action and dependency |
 |---|---|---|
-| S0–S1 · Research contract and development | Registration, development report, replay and owner decision recorded | Retain each run and its original revision |
-| S2 · Frozen evaluation | The rule and evaluation window are frozen at `3ad80b7`. No release claimed at this handoff | Validate the registered inputs, release once, replay and record the owner decision |
-| S3 · Paper operation | Recovery and missed-week drills passed on synthetic data | Wait for H2 before starting H3. Follow the recorded disposition |
-| [Pi collection](collector/README.md) | Weekly SPY/BIL collection verified. Daily ten-ETF timer, quota sharing and revision checks deployed | Verify the first live daily receipt after 18:15 New York time on 14 December |
-| [Backups and alerts](collector/backup/README.md) | Both encrypted repositories restored. Timer, deployment and coverage checks active | Confirm the first daily receipt survives restore and reaches the Mac monitor |
-| [Market data and dashboard](market/README.md) | Versioned Parquet, DuckDB queries and the offline health page verified. The integrated dashboard pins a development run while market health refreshes | Confirm all ten symbols appear in the same daily capture. Continue tracking the two SPY volume and eight cash differences |
+| S0–S1 · Complete | Prior registered, development report replayed and owner decision recorded | Preserve the original IDs, input hashes and checkouts. |
+| S2 · Frozen | Candidate and schedule sealed at `3ad80b7`. This roadmap assumes no release outcome. | **H2** follows the private journal. Only a valid release, matching replay and owner decision can enable paper observation. |
+| S3 · Rehearsed | [Synthetic recovery drills](README.md#sprint-3-recovery-drills) cover missed weeks, two vintages, a quarantined revision and restored replay. | **H3–H4** follow H2 and the sealed schedule. Start the time and cost log now, even if observation never begins. |
+| Secondary data · Deployed | Weekly SPY/BIL capture verified. Daily ten-ETF collection, shared quota, revision checks and monitoring installed. Both encrypted repositories have passed restores. | **O1–O3** verify the first two live daily captures and investigate discrepancies. |
+| Dashboard · Integrated | Offline research views, versioned Parquet, DuckDB and a separately refreshed health panel work together. A synthetic test preserves the selected run across two refreshes. | **P0** makes daily coverage visible and automates browser tests. Update the Mac’s older pinned dashboard separately. |
 
-The dashboard joins the ten feature branches integrated at `87d7b88`.
-The CLI now renders archived runs and shares stress checks with the evaluator.
-The specs, protocol and research lockfile remain unchanged from `3ad80b7`.
-Use that original clean checkout and its environment for the frozen workflow. The private run journal
-takes precedence over this dated summary. EODHD remains a secondary comparison.
+**Start three tasks in parallel.** Show coverage for each ETF, automate offline browser tests and independently check the numbers on screen. All three can use synthetic data now. [Integration](#who-works-where) joins them after their tests pass. The historical decision can proceed independently of dashboard work and the secondary feed.
 
-### Verify the combined build offline
+## Sprint map
+
+| Window | Priority | Exit |
+|---|---|---|
+| Now, independently of engineering | [H2 · Historical decision](#historical-decision) | Recorded disposition and recovery evidence, or a documented reason to remain blocked |
+| Next engineering sprint | [P0 · Reliability](#research-dashboard-roadmap) alongside [O1–O3 · Operations](#live-collection-checks) | Reproducible offline checks, verified installed page and separate evidence for each live checkpoint |
+| Eligible weekends through week 5 | [S3 · Paper and review log](#paper-observation) | Follow the applicable branch, record every due opportunity and reconcile outstanding marks |
+| After P0, within spare time | P1 · Trace results | One useful question answered against the archived ledger. Defer optional views if the decision is settled. |
+| Day 42 from H0 | [S4 · Product review](#day-42-review) | Choose one course even if H2 or live collection stalled |
+| Weeks 7–12 | [S5 · One extension](#one-extension-at-most) | Maintain, qualify a replacement, change the question or close |
+| Quarterly, before schedule expiry and annually | S6 · Reassess | Preserve replay and make an explicit continuation or retirement decision |
+
+Budget **three owner hours a week** including operations, research and review. Allow at most two extra hours for exceptions. Aim for 15 minutes of maintenance, 30 for reconciliation, 45 for decisions and up to 90 for discretionary research. Drop optional work first. Keep the last verified version when time runs out and record any missed cutoff.
+
+## Historical decision
+
+**H2 · Owner only.** Follow the [protected workflow](README.md#sprint-2-candidate-and-protected-evaluation) using the original clean `3ad80b7` checkout and recorded environment. Use each earlier run’s own commit for replay. The authoritative archive and sibling claim directory determine the next action. A leak or claim consumes the period. Stop if authority is missing, contradictory or uncertain after restore.
+
+| Private state | Action |
+|---|---|
+| Frozen, unclaimed and no prior exposure | Check rights and the fresh post-freeze Marilux pair, 2015 overlap, distribution samples, BIL split and unresolved warnings. Score 2016–25 once with all registered stresses. Preserve any pre-claim failure and investigate before retrying. |
+| Claim interrupted | Resume only the claimed run with its sealed inputs. Never fetch replacements to resume. |
+| Completed | Verify hashes and matching replay. Preserve the computed verdict and append the owner’s decision if absent. Verify the encrypted backup includes both directories, the recovery bundle and lockfile. |
+| Invalid, replay failed or owner has not recorded `finish` | Keep paper observation disabled. Investigate privately or stop. Use fixtures for engineering. |
+
+Keep `main` for software work. Preserve the frozen spec, thresholds, dates and both passive controls. Never pool historical and prospective outcomes or replace a missing primary file with EODHD.
+
+## Live collection checks
+
+All times below are New York local unless marked UTC. Use existing receipts and [backup status](collector/backup/README.md#daily-coverage-and-revisions). Check the [daily plan](collector/README.md#daily-ten-etf-archive) offline with `python3 -I -B collector/daily.py --plan`. Keep receipt IDs, snapshot IDs, manifest hashes and timestamps in the private operations log.
+
+| ID | When | Evidence required to close |
+|---|---|---|
+| **O1 · Capture** | First scheduled daily session, Monday 14 December 2026 from 18:15 | One completed receipt and index, ten distinct ETF bar series through the expected session and four additional action responses for SPY/BIL. Reconcile 14 planned calls plus actual retries to the shared ledger and local 18/day cap. Empty action responses are valid. |
+| **O2 · Recovery and delivery** | After O1, at the first successful Mac refresh | Match the restored receipt hash to the Pi evidence. Confirm the verified collector snapshot matches the warehouse manifest. Query [the same manifest](market/README.md#query-one-version) using `sources_at` and `bars_at` with daily cutoffs just before and at completion. Expect zero daily sources before the first receipt, then 14 from that single receipt and ten symbols on the session. Confirm status, alerts and both pages reflect the same coverage. |
+| **O3 · Revisions** | After the second successful daily capture | Compare overlapping observations to the previous complete daily receipt, even across a gap. Confirm the earlier cutoff still returns the original values. Record revision counts including zero. Use a synthetic correction and a removed payment to prove detection if live data is unchanged. |
+
+**Failure handling.** The Mac backs up at minute 35, checks alerts at 10 and 40 and refreshes pages at 45 while logged in. Allow catch-up on wake. A session missing at 18:35 may still arrive before 23:50 UTC. Distinguish a late Mac check from a missing Pi receipt. Preserve failed or interrupted attempts, never restart a started batch and never backfill a missed decision. A verified backup can contain a failed collection. Keep the incident open until the affected layer passes and retain any historical gaps.
+
+**Open data review.** Track the initial two SPY volume and eight cash differences against the [original reference](market/README.md#open-the-pages). Record affected dates, units, size, revised observations, supporting evidence and impact on targets or liquidity. Rounding is a hypothesis. Loss of overlap leaves a finding unresolved. Keep the moving [weekly comparison](collector/backup/README.md#data-quality) separate. Refresh its primary reference only from eligible paper evidence. The eight additional ETFs have bars only. Do not infer complete distribution histories or add them to the frozen rule.
+
+**Recovery and capacity.** Verify separate access to both recovery passwords without putting them in project files. Both devices share a location. At the first weekly review measure export size against the [512 MiB limit](collector/backup/README.md#operation), growth per capture, available space and restore time. Recheck at day 42 and quarterly. If the limit could be reached before the next review, prioritize a tested migration with replay and rollback. Never prune protected history to pass a check.
+
+## Research dashboard roadmap
+
+### Already delivered
+
+The [dashboard](README.md#open-the-research-dashboard) already links dates, benchmarks, trades, exposure and costs. It includes return distributions, rolling windows and CSV export, relative wealth, individual recoveries and common SPY episodes with loss relief, rebound gaps and fills. Diagnostics show log attribution, the strongest year removed, four stresses and paired 126/252-session ranges. One-off browser checks passed at desktop and phone widths. The [current verifier](verify.py) runs JavaScript unit tests and Python integration tests without launching a browser.
+
+### P0 · Reliability
+
+| ID and lead | Depends on | Acceptance check |
+|---|---|---|
+| **P0.1 · D · Coverage by ETF** | Current verified manifest and checkpoint schema | Extend [Data health](market/health.py) with expected session, latest available bar per symbol, capture time, missing sessions, revision flags and endpoint scope. Show the archived provider, snapshot and scoring dates apart from EODHD capture, backup and page timestamps. Mark unavailable metadata explicitly. Distinguish waiting, stale, unavailable, failed and under review. Test a missed day followed by recovery, stale backup, lagging warehouse and absent action coverage. |
+| **P0.2 · V · Browser suite** | Existing demo and synthetic archives | Run a repeatable, network-disabled browser test at desktop and phone widths in both themes. Exercise keyboard and touch, linked dates, benchmark changes, trade details, recovery links and CSV downloads. Fail on script errors, unintended network requests, inaccessible controls or clipped content. Cover a missing manifest and a synthetic archive simulating a frozen result pending replay. |
+| **P0.3 · Q · Numerical checks** | [Hand cases](PROTOCOL.md#acceptance-checks) and saved output schema | Supply independent expected values for both benchmarks, entry fees, a switch, open declines, tied windows and insufficient history. Check units, full-run metrics under zoom, original peak drawdowns and exported precision. V compares visible values and CSV rows to these cases. |
+| **P0.4 · I · Integrate** | P0.1–3 | Run the [combined verifier](#verify-the-combined-build-offline) and a documented browser command from a clean checkout. Exercise both standalone and embedded health pages. Refresh twice with the synthetic archive offline. The selected run, snapshot, replay status, ledger and diagnostics must stay identical. Keep browser tooling outside the research lockfile. |
+| **P0.5 · H · Confirm installed version** | P0.4 and the existing development pin | Record the previous page digest. Refresh the installed market tools if changed and [re-pin the same development run](market/README.md#include-the-research-dashboard). Check Return distribution, Drawdown recovery, Zoom to window and the new health panel. Confirm unchanged research values after the next scheduled refresh. Restore the prior pin and tools if verification fails. |
+
+Build the browser harness and coverage panel independently. Agree on labels and synthetic states before joining their tests. The Mac’s hourly job reuses a hashed research page, so a fresh health timestamp cannot establish which dashboard version is installed. Keep the live O1–O3 evidence separate from the software test result.
+
+### P1 · Trace results before adding more charts
+
+After P0, pick the first unanswered question below. Ship one view at a time within the weekly budget. Use saved evidence and synthetic tests. Label every exploratory breakdown. A new view cannot change the recorded disposition.
+
+| Order | Question and scope | Acceptance check |
+|---|---|---|
+| 1 · Metric drill-downs | Which observations produced the headline number? | Show definition, units, benchmark, scoring dates and source rows. Begin with maximum drawdown and CAGR. Return to the same range and pinned close. Handle initial cash and unrecovered declines. |
+| 2 · Attribution waterfall | How much of the difference came from lower exposure, timing and trading costs? | Reconcile the three saved contributions to the [net log difference versus SPY](PROTOCOL.md#decision-calculations). Show the ending wealth ratio separately. Label hindsight and keep the mix concentration check distinct. |
+| 3 · Rolling heatmap | How sensitive is the comparison to the ending month? | Reuse the existing 252, 756 and 1,260-return windows at each month’s final saved close. Show annualized strategy minus benchmark in percentage points. Link to exact Timeline bounds, flag partial months, label overlap and leave unavailable cells blank. |
+| 4 · Regimes, exploratory only | Is there a specific exposure question the first three views cannot answer? | Write the rising/falling and volatile/quiet definitions, lookbacks and tie rules before inspecting results. Use only information available at interval start. Mutating later prices must leave earlier labels unchanged. Report counts, unclassified intervals and both benchmark gaps. Skip if the available history cannot support the question. |
+
+### P2 and P3 · Conditional work
+
+- **P2 · Presentation.** Add a command palette, per-run layouts with reset, presentation mode or chart exports only when repeated use identifies friction. Keep exports private and include run, stage, benchmark, dates and units. Test keyboard access and offline use.
+- **P3 · Prospective review.** Start with the operating log below. If an extended series makes manual review unreliable, build a read-only paper view. Link commitments to later fills, corrections and misses. Reconstruct any cutoff without later revisions, reconcile exposure, costs and drawdowns to paper replay and keep historical series separate. Add journal search only when finding a decision or failed idea becomes difficult.
+
+## Who works where
+
+| Role | Write area for this sprint | Handoff |
+|---|---|---|
+| D · Data | `market/health.py`, `market/health.css`, `market/test_health.py` | Coverage states and offline examples. Agree on missing source fields with the integrator before changing a shared schema. |
+| V · Verification | New `tests/browser/` suite and its test-only dependencies | Reproducible command, independent assertions and failure evidence |
+| Q · Quant | New examples under `tests/fixtures/` and a separate `tests/dashboard*.test.cjs` file | Hand calculations, units and rounding tolerances before reviewing rendered values |
+| I · Integration | Shared dashboard assets, CLI, verifier, acceptance tests, documentation and merge | One clean revision, test results, skips, deployment and rollback instructions |
+| H · Owner | Private records, installed copies and decision log | Access, recovery, research decisions and sign-off |
+
+Use one base commit and isolated branches or disjoint paths. The integrator owns shared interfaces and merges. The verifier defines expected behavior from the protocol before comparing the quant’s values. Resolve disagreements before merging. Each assignment returns its diff, command, result, residual risk and any influence on a research choice. Allow one draft and two repair passes. With two workers, run D and V first, then Q alongside integration preparation. With one, write the expected cases first. Only synthetic inputs enter development. No credentials, protected data, paid calls or standing agents.
+
+## Paper observation
+
+**S3** follows the recorded outcome.
+
+| H2 outcome | H3 · First eligible opportunity | H4 · Reconciliation and exit |
+|---|---|---|
+| Blocked, invalid or no owner `finish` | No paper target. Keep fixtures separate. | Preserve failure evidence. If later authorized, account for elapsed scheduled misses. |
+| Valid `archive` or `inconclusive` with `finish` | One operational rehearsal only | Reconcile the first timely target and close. If the first two scheduled opportunities both lapse, record both misses and close without a replacement. |
+| Valid `extend_paper` with `finish` | Use the sealed schedule and actual carried holding | Reconcile before each new commitment. Include unchanged targets, missed decisions and held returns. Close only after covering elapsed weeks and pending fills. |
+
+Follow the [weekly cycle](PROTOCOL.md#weekly-paper-cycle) and [paper commands](README.md#paper-observation) on the frozen checkout. Use the primary grouped pair. Commit Saturday 08:00 through Sunday 18:00 New York time. Reconcile late evidence without inventing a trade. Preserve corrections separately. Record overdue misses after the deadline. A Pi receipt does not commit a target.
+
+- **V3 · Rehearsal passed.** Repeat the synthetic restore and missed-week drills after relevant changes.
+- **D3 · On exception.** Reproduce the issue with invented rows and review the source contract. Preserve the original decision. Material changes need a separate freeze.
+- **I5 · Recovery.** After the first paper cycle, verify the encrypted snapshot and restore privately into an empty directory. Replay the ordered chain, locate a failed run and confirm the copy cannot issue commitments. If no series starts, use the last valid research run for recovery.
+
+## Day 42 review
+
+Keep a private weekly record starting with H0. Use one row per week even during a delay. Record elapsed opportunities, timely decisions, misses, unresolved marks, revisions, provider and maintenance minutes, total time, spend, backup status and any change in the choice versus the passive alternative. Link the evidence or record why it is absent.
+
+**H5 · Review even if blocked.** Continue only if a replayable result changed a concrete decision or ruled out a costly action. A useful rejection counts. For an active series target at least five timely commitments per six elapsed opportunities and median maintenance ≤15 minutes. Show the actual numerator and denominator. With no opportunities, report that explicitly. Simplify after two maintenance weeks over 30 minutes, any week over five total hours or a repeated missed cutoff. Without decision value, stop infrastructure work and cancel unnecessary renewals.
+
+## One extension at most
+
+For S5 choose one branch at H5. Keep ongoing observations within the same attention budget. Most weeks should require no code changes. Plan at most one integration review per week.
+
+| ID | Trigger and parallel assignments | Join and stopping rule |
+|---|---|---|
+| S5A · Maintain | Rule merits paper observation and operations work. The owner keeps the frozen log. Verification checks the clock and costs after environment changes. | At week 12 review eligible weeks, drift, missed exits and cash costs. Leave functioning code alone. |
+| S5B · Repair data friction | Coverage or rights fail, handling exceeds 15 minutes three times or two avoidable misses occur in six eligible weeks. Fix the cause first. Data and verification test units, returns, events, liquidity and targets on synthetic cases. | The owner checks existing EODHD overlap and unresolved differences. Apply the [purchase criteria](DATA.md#when-to-change-feeds) before requesting any spend. Reject failed parity. If accepted, start a new frozen series and retain both histories. No cross-feed stitching. |
+| S5C · Change question | A closed ETF study left a specific company forecast worth testing. The owner explains why a forecast might beat last year’s same-quarter margin. Independently map source fields, define the error and test an invented amended filing. | Reuse the existing journal. The owner freezes a single forecast with a dated source passage and baseline before public results. At release score both against the first reported value. Keep later revisions separate. Stop at a memo if provenance or the decision is weak. |
+| S5D · Close | No justified work. The owner records the reason. The integrator documents recovery if needed. | Settle pending marks, verify recovery and cancel unused renewals. Record which Pi and Mac jobs still serve a separate purpose. Retire unneeded jobs and their alerts together, retaining negative findings. |
+
+S5C requires a new specification before implementation. Separate forecast accuracy from valuation, investment thesis and realized returns. Do not turn one forecast into a performance claim. No broad equities database is required for this branch.
+
+## S6 · Long-run review
+
+- **Quarterly.** The owner reviews observed costs, drawdowns, missed decisions and discrepancies against the frozen assumptions. Reproduce exceptions with synthetic data. Restore to an empty directory and replay a run. Check dependency changes in isolation. Archive every change with its reason. Preserve the original series.
+- **Before the last scheduled weekend.** [Freeze creates 52 opportunities](src/quantlab/release.py). At the preceding quarterly review, decide whether to close or design and verify a prospective continuation. The current CLI has no schedule extension command. Preserve the original schedule and test the boundary for duplicate or skipped weeks. Without an approved continuation, reconcile and stop at the boundary. Separately, extend and test the [collector calendar](collector/generate_calendar.py) and date guards before 2029 if still operating.
+- **At each paper anniversary.** Apply the rejection and opportunity checks to paper results alone. Close on economic rejection. Require at least a year, more than one distinct adverse episode, a recovery and no unresolved process failures before even opening a risk review. Sparse evidence stays inconclusive. Continue only with a written reason and another review date.
+- **Possible later handoff.** If the evidence warrants review, the quant documents capacity, tax sensitivity, concentration, loss limits and stop scenarios. An independent reviewer challenges failure modes. The owner must separately authorize any capital, risk plan and execution project. Outside capital also needs a separate professional, licensing and operational review. None is part of this build.
+
+**Completion test.** From a clean checkout and a private restore, the owner can reproduce the last verified result, locate a failure, reconstruct a week as it was known and shut down without losing evidence. Use a synthetic week if paper observation never began.
+
+## Weekend dependencies
+
+These were the original build dependencies. The initial estimate was 380–760 agent minutes with a 160–320 minute longest chain. See `git show ba7f8d5:ROADMAP.md` for the detailed historical plan.
+
+| Milestone | Dependency and recorded handoff |
+|---|---|
+| S0 · H0, I0 | Dated prior, rule, rival, thresholds, access, private storage and shared interfaces |
+| S1 · D1, Q1, V1, I1 → I2 → H1 | Parallel import, ledger, independent examples and CLI. Integrated synthetic checks, bounded development, replay and owner decision. |
+| S2 · D2, Q2, V2, I3 → I4 | Revision checks, stresses, failure tests and paper records. Compare the replayed candidate to H1 on the identical snapshot, including decisions, fills, costs and passive paths. |
+| S2 · H2 | Freeze completed at `3ad80b7`. Follow the [private state](#historical-decision) for any remaining steps. |
+
+## Verify the combined build offline
 
 From a clean Git checkout with Python 3.13.5, uv and Node.js with `node --test`, run the following command.
 
@@ -50,169 +189,3 @@ On the Pi, run the following in a matching checkout to cover the Mac skip.
 ```sh
 (cd collector/backup && python3 -B -m unittest -v test_pipeline.ExportUnitTests)
 ```
-
-## Sprint map
-
-| Sprint | Delivery window | Your total attention | Exit |
-|---|---|---:|---|
-| S0 · Contract | Start of weekend | 30 min | Dated question, locked interfaces and hand-calculated examples |
-| S1 · First research result | Saturday | 120 min | Replayed development report with a decision to finish, fix or stop |
-| S2 · Frozen evaluation | Sunday if ready | 90 min | One protected result, adverse cases, human verdict and intact replay |
-| S3 · Prospective operation | Next eligible weekend through week 5 | ≤3 h/week | Timely commitment, later reconciliation, corrections and misses retained |
-| S4 · Product review | Day 42 | ≤3 h that week | Continue, simplify, pivot or close, with costs and owner time |
-| S5 · Conditional extension | Weeks 7–12 | ≤3 h/week | One justified improvement or one new research decision, with a stop condition |
-| S6 · Long-run review | Quarter ends, then annual anniversaries | ≤3 h in a review week | Maintain the evidence, retire the idea or request a separate risk review |
-
-All weekly limits include operations, research and review. Reserve up to two additional hours for exceptions. Never carry unfinished work into an over-budget week. The first report takes priority over completing S2 on Sunday.
-
-## Research dashboard roadmap
-
-**Integrated into `main`** · The [offline dashboard](README.md#open-the-research-dashboard) includes a research summary, synchronized charts, a shared date range, trade markers, rolling performance, relative wealth, return distributions and drawdown recovery.
-
-The priorities below guide dashboard work within the S0–S6 schedule and weekly time budget. Keep exploratory views separate from the frozen verdict. Use synthetic inputs for development and verification. Preserve the original revision for replay, and leave the registered rule, scoring window and thresholds unchanged.
-
-### P0 · Integration and reliability
-
-- [x] **Integrate the dashboard with the application.** The CLI and market health adapter share a regression test. It refreshes health twice with the synthetic archive offline and checks the selected run, archived figures and replay status.
-- [ ] **Make data quality visible.** Show the source, capture time, missing sessions, stale prices, revisions and unresolved differences. Distinguish current feed health from the snapshot used for the displayed result.
-- [ ] **Automate browser regression tests.** Cover desktop and mobile layouts, both themes, keyboard and touch controls, linked dates, trade details and exports. Compare displayed values with synthetic fixtures and verify that the page works offline.
-
-### Next dashboard sprint
-
-After P0, prioritize these five items in order. The sprint brings metric drill-downs forward from P2 so researchers can trace the new charts to their source observations.
-
-| Order | Feature | Acceptance check |
-|---|---|---|
-| 1 | Market regime analysis | Define rising, falling, volatile and quiet conditions before reviewing outcomes. Use only information available at the start of each interval. Show sample sizes, unclassified intervals and benchmark differences. |
-| 2 | Interactive attribution waterfall | Reconcile SPY exposure, timing and trading costs to the saved net log growth difference versus SPY. Show the corresponding relative wealth separately. |
-| 3 | Rolling excess-return heatmap | Show annualized strategy minus benchmark returns in percentage points by ending month and 1Y, 3Y or 5Y horizon. Select a cell to inspect the exact window in Timeline. Distinguish incomplete history from zero. |
-| 4 | Robustness and uncertainty | Compare the four saved stresses with the original thresholds. Show the 5th–95th percentile ranges for both block lengths and explain why they cannot establish odds of success. |
-| 5 | Metric drill-downs | Open each headline metric to see its definition, scoring dates and underlying observations. Returning restores the benchmark, chart dates and pinned session. |
-
-### P1 · Complete the quantitative research views
-
-- [ ] Deliver sprint items 1–4 against the [calculation protocol](PROTOCOL.md). Label overlapping windows and show unavailable results explicitly.
-- [ ] **Drawdown anatomy.** Compare loss avoided, missed rebound and the compounded difference on common SPY episode dates. Link each episode to its trades. Keep open declines separate from completed recoveries.
-
-### P2 · Navigation and presentation
-
-- [ ] Deliver sprint item 5 and add a keyboard command palette for views, metrics and dates.
-- [ ] Save chart layouts, benchmark, dates and density locally per run. Offer compact, standard and expanded layouts with a reset option.
-- [ ] Add presentation mode and chart exports that retain the run ID, evidence stage, benchmark, date range and units.
-
-### P3 · Forward monitoring and review
-
-Use the paper workflow only when H2 permits it. Keep historical results and prospective observations in separate series.
-
-- [ ] Compare paper outcomes with frozen assumptions. Show elapsed opportunities, timely commitments, missed decisions, unresolved marks and drift in exposure, costs and drawdowns.
-- [ ] Link each signal to its recorded commitment, later reconciliation and any corrections. Reconstruct what was known at a selected cutoff without applying later revisions.
-- [ ] Build a searchable journal of hypotheses, evidence, owner decisions and closed ideas. Use it for the day 42 review of decision value, owner time and spend.
-
-## Who works where
-
-These are short coding assignments. A single local CLI runs the finished lab. No agents stay running. Agent agreement cannot validate an investment idea.
-
-| Role | Exclusive write area under the proposed checkout | Handoff |
-|---|---|---|
-| **I · Integration** | Packaging, lockfile, spec, README, `__main__`, `contracts`, `cli`, `records`, `paper`, `report` and integration tests | One runnable revision and one short exceptions list |
-| **D · Data** | `ingest`, `calendar`, `validate` and their unit tests | Validated daily rows, provenance and explicit rejection reasons |
-| **Q · Quant** | `signal`, `evaluate`, `diagnostics` and their unit tests | Deterministic ledgers, paired metrics and disposition |
-| **V · Verification** | `tests/fixtures/` and `tests/acceptance/` | Expected values written from the protocol, failure evidence and coverage gaps |
-| **H · Human owner** | Private originals, approval receipts, decisions and protected outcomes | Authorizes the spec, data access, freeze and each business decision |
-
-**Dispatch rule.** Give each agent the task ID, shared base commit, predecessor artifacts, allowed paths and acceptance condition below. Each returns a small diff, command run, observed result, remaining risk and any research choice it influenced. The integration agent alone merges. Use isolated branches or disjoint file ownership. Never let concurrent workers write a common registry, fixture bundle or lockfile. V publishes expected behavior before reading Q's output. A disagreement pauses the affected merge.
-
-Each assignment gets one draft and at most two repair passes. Up to four concurrent coding roles during the build, usually zero in operation. With two slots, run D with Q, then I with V. With one, preserve the same order of evidence and reuse the roles sequentially. Only synthetic inputs go to agents. No secrets, paid calls, external messages, real-data execution, discretionary research loops or protected access.
-
-## Weekend dependencies
-
-A task can start as soon as its listed inputs exist. A later sprint can prepare work before the previous review. Only the owner can advance the evidence stage.
-
-```mermaid
-flowchart TD
-  A["H0 + I0 · Question and interfaces"] --> D["D1 · Import"]
-  A --> Q["Q1 · Ledger"]
-  A --> V["V1 · Independent examples"]
-  A --> I["I1 · CLI and journal"]
-  D & Q & V & I --> J["I2 · Integration"]
-  J --> H1["H1 · Development report"]
-  D --> D2["D2 · Revisions"]
-  Q --> Q2["Q2 · Stress tests"]
-  V --> V2["V2 · Failure tests"]
-  J --> I3["I3 · Release and paper records"]
-  I3 & D2 & Q2 & V2 & H1 --> R["I4 · Integrated restore rehearsal"]
-  R --> H["H2 · Freeze → acquire → release once"]
-  H --> P["S3 · Observe and reconcile"]
-```
-
-### S0 and S1 · Shortest path to a real report
-
-| ID | Needs | Assignment and acceptance | Estimated agent minutes |
-|---|---|---|---:|
-| H0 | — | Write the dated prior, candidate, rival, thresholds, source limits and action this could change. Approve personal access and identify private storage. | — |
-| I0 | H0 | Initialize local Git if absent. Lock the package, CLI, spec and interfaces. Give all lanes one synthetic schema example and schema version. | 30–60 |
-| D1 | I0 | Parse two grouped exports. Verify units and a distribution. Mock early close, later inception, stale endpoint, failed write and duplicated session. Publish only verified rows. | 45–90 |
-| Q1 | I0 | Evaluate one rule and two passive choices. Test strict tie, overnight gap, fees on both legs and drift of the passive mix. | 45–90 |
-| V1 | I0 | Derive independent expected outputs from the [hand cases](PROTOCOL.md#acceptance-checks). Include deliberately wrong answers for same-close fills and double-counted payouts. | 25–50 |
-| I1 | I0 | Make registration, fixture, development, record listing and replay work with stub inputs. A forced exception must leave a discoverable run. | 45–90 |
-| I2 | D1, Q1, V1, I1 | Merge and run V's cases from a clean checkout. Prove the development route rejects data after 2015. Produce a synthetic report, with no promotion possible. | 20–40 |
-| H1 | H0, I2 | Bind the prior, obtain only the development pair, import privately, trace one switch and distribution, replay and record the decision. Stop here if necessary. | — |
-
-**Interface agreement at I0.** D emits a typed session table and manifest. Q consumes only a bounded table, a calendar and immutable settings, returning an ordered ledger and metrics. I stamps time and lineage externally and renders those values unchanged. V tests the CLI with synthetic files and an injected test clock. A schema change requires a new version and rechecking all consumers. Only the fixture route accepts a test clock.
-
-### S2 · Work in parallel, release in sequence
-
-| ID | Needs | Assignment and acceptance | Estimated agent minutes |
-|---|---|---|---:|
-| D2 | D1 | Add overlap, factor and unit checks. Identical content reuses storage. Corrections create a separate vintage. | 30–60 |
-| Q2 | Q1 | Add episode accounting, timing attribution, four stresses, paired uncertainty and ordered decision tests. Show every variant in one release. | 45–90 |
-| V2 | V1 | Write black-box cases for duplicate claims, interruption, a stale restore, late data and a missed exit. Closing a series must issue no new target. I4 runs the cases on merged code. | 30–60 |
-| I3 | I2 | Implement freeze, exclusive release, ordered paper receipts, missed weeks, reconciliation and closure. Separate current time from replay. | 45–90 |
-| I4 | D2, Q2, V2, I3, H1 | Proceed only on H1 approval. Integrate once, rerun V's suite and deliver one candidate revision. Verify synthetic restore, failed-run lookup and replay hashes. | 20–40 |
-| H2 | I4 | Privately compare the candidate with Saturday's run as specified below. Freeze, then obtain the evaluation pair. Validate, bind, claim, release, replay and append a verdict. No retuning. | — |
-
-D2, Q2 and V2 may use spare capacity as their predecessors finish. I3 may start while H1 reviews. Pause follow-on work if H1 stops. A failing merge sends only the affected interface back for repair. The evaluation files stay unopened until freeze.
-
-**H2 handoff.** Restore and replay H1 on its recorded commit. Run I4 on the same development snapshot under a new ID. Compare the original targets, fills, costs, passive paths and wealth row by row. New diagnostics may add columns. Block on unexplained changes. Replay the I4 run on its own commit before freeze. Never substitute a new run for the original receipt.
-
-**Capacity.** The agent estimates total 380–760 minutes of work. With four slots and immediate handoffs the longest coding chain is about 160–320 minutes, excluding owner steps, installation delays, quotas and rework. Your weekend plan is 240 minutes plus a 60-minute buffer. At the limit keep the last verified deliverable. If a claim already exists, resume that exact run. Never buy time by opening the period early.
-
-**If the feed fails before H1**, keep the fixture report and bring forward only the free qualification work from S5B. If long history still requires payment, record the precise gap and price before requesting approval. A replacement source requires its own registered data contract. Never fill holes from another vendor.
-
-## S3 and S4 · Operate and challenge the lab
-
-| ID | Needs | Assignment and acceptance |
-|---|---|---|
-| H3 | H2 | On valid data follow the [weekly cycle](PROTOCOL.md#weekly-paper-cycle). Commit even when unchanged. Record a miss when due. An invalid result permits fixtures only. |
-| H4 | H3 | Next weekend reconcile prior marks first. On rejection or inconclusive evidence, finish one operational rehearsal and close. On extension, keep every eligible week and every missed return. |
-| V3 | I4 | In parallel with the first operating cycle, verify a fresh synthetic restore reproduces two vintages and a missed week. Escalate only defects. |
-| D3 | H4 | Only on a reported data exception, write a synthetic regression and review the source contract. Never repair yesterday's decision with today's file. |
-| I5 | V3, H4 | The owner verifies private recovery. Integration uses synthetic regressions from D3 if triggered. Archive the original revision and require a new freeze for material changes. |
-| H5 | H0 | At day 42 review the ledger even if the build stalled. Include H4 and I5 if available. Name the actual decision, hours used, missing evidence, remaining cost and next action. |
-
-Use one short operating record per week. Track scheduled weeks elapsed, timely decisions, unresolved marks, revisions, provider minutes, maintenance minutes, review time and spend. Record the unaltered passive alternative and whether the report changed your choice or confidence. No score for activity volume.
-
-**Day 42 decision.** Continue only if a replayable result changed a concrete decision or ruled out a costly action. For an active series target at least five timely commitments per six elapsed opportunities and median maintenance ≤15 minutes. Show numerator and denominator even before six. Simplify after two maintenance weeks over 30 minutes, any week above five total hours, or a repeated missed cutoff. A useful rejection permits a new question. Without a decision, stop infrastructure work and cancel unnecessary renewals.
-
-## One extension at most
-
-For S5 choose one branch at H5. Keep ongoing observations within the same attention budget. Most weeks should require no code changes. Plan at most one integration review per week.
-
-| ID | Trigger and parallel assignments | Join and stopping rule |
-|---|---|---|
-| S5A · Maintain | Rule merits paper observation and operations work. H keeps the frozen log. V can audit the synthetic clock and costs after an environment change. | At week 12 review eligible weeks, drift, missed exits and cash costs. Leave functioning code alone. |
-| S5B · Repair data friction | The [data decision](DATA.md#when-to-change-feeds) is triggered. D prototypes the free alternative against its documented schema. V creates independent unit and action tests. I prepares a separate receipt namespace. | H alone compares overlap. Use the free tier first. Reject failed parity. If accepted, start a new frozen series and retain both histories. No cross-feed stitching. |
-| S5C · Change question | A closed ETF study left a specific company forecast worth testing. H chooses one issuer and writes a reason to expect an advantage over last year's same-quarter margin. D maps source fields, Q defines the error and V fabricates an amended filing independently. | I reuses the existing journal. H freezes a single forecast with a dated source passage and baseline before public results. At release score both against the first reported value. Keep later revisions separate. Stop at a memo if provenance or the decision is weak. |
-| S5D · Close | No justified work. H records the reason. I provides archive and restore instructions if needed. | Cancel recurring spend, verify recovery and stop scheduling active research. A negative result remains searchable. |
-
-S5C requires a new specification before implementation. Separate forecast accuracy from valuation, investment thesis and realized returns. Do not turn one forecast into a performance claim. No broad equities database is required for this branch.
-
-## S6 · Review by evidence, not elapsed time
-
-- **Quarterly.** H reviews observed costs, drawdowns, missed decisions and discrepancies against the frozen assumptions. D and V work only on documented exceptions using synthetic data. I checks restore and dependency changes in isolation. Archive every change with its reason. Preserve the original series.
-- **At each paper anniversary.** Apply the rejection and opportunity checks to paper results alone. Close on economic rejection. Require at least a year, more than one distinct adverse episode, a recovery and no unresolved process failures before even opening a risk review. Sparse evidence stays inconclusive. Continue only with a written reason and another review date.
-- **Possible later handoff.** If economic and operational evidence justifies it, Q drafts capacity, tax sensitivity, concentration, loss limits and stop scenarios. V challenges failure modes independently. H must separately authorize any capital, risk plan and execution project. Outside capital also needs a separate professional, licensing and operational review. None is part of this build.
-
-**Completion test.** From a clean checkout the owner can reproduce an accepted result, find a failed idea, reconstruct a week as it was known, explain what changed and shut down without losing the record. Do not fill the backlog after that point.
-
-**First dispatch.** H0 writes the prior. I0 inspects the checkout and prepares the shared contract. D1, Q1, V1 and I1 wait for the same versioned example. No provider subscription, hardware purchase or brokerage account is required to start.
