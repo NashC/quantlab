@@ -1,0 +1,28 @@
+schema_version = 1
+data_kind = "synthetic"
+case = "distribution_reverse_split_and_switch"
+bars = "accounting-bars.csv"
+starting_cash_usd = "100.05"
+fee_basis_points_per_leg = "5"
+last_mark_session = 2026-12-22
+
+[[decisions]]
+signal_session = 2026-12-11
+cutoff_utc = 2026-12-13T23:00:00Z
+fill_session = 2026-12-14
+target = "SPY"
+
+[[decisions]]
+signal_session = 2026-12-18
+cutoff_utc = 2026-12-20T23:00:00Z
+fill_session = 2026-12-21
+target = "BIL"
+
+[expected]
+entry_exposure_usd = "100.00"
+wealth_after_distribution_usd = "100.00"
+wealth_after_split_usd = "100.00"
+sale_proceeds_after_fee_usd = "99.95"
+switch_exposure_usd = "99.900050"
+ending_wealth_usd = "101.898051"
+absolute_tolerance_usd = "0.000001"

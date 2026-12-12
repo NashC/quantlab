@@ -1,0 +1,15 @@
+# Copy to private QL_HOME and complete before registering or opening prices.
+# The draft below comes from Codex. Replace it with your own prior.
+experiment = "trend-v1"
+status = "draft"
+
+owner_prior = ""
+recorded_at_utc = ""
+decision_this_could_change = ""
+prior_knowledge_and_trials = ""
+personal_data_access_basis = ""
+
+[assistant_draft]
+prior = "A passive allocation is the starting alternative. A public trend rule may limit gradual losses, but fast reversals and trading costs may erode the benefit."
+decision = "Spend time maintaining a frozen paper series only if the rule earns further investigation under the registered criteria."
+influence = "Codex proposed this wording, the passive comparison and preliminary research thresholds during design."

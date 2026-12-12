@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling==1.28.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "quantlab"
+version = "0.1.0"
+description = "A local laboratory for replayable investment research"
+readme = "README.md"
+requires-python = "==3.13.*"
+dependencies = [
+    "exchange-calendars>=4.11,<5",
+    "numpy==2.3.3",
+    "pandas==2.3.2",
+]

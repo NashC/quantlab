@@ -1,0 +1,82 @@
+schema_version = 1
+experiment = "trend-v1"
+status = "draft"
+drafted_on = 2026-12-12
+
+[research]
+question = "Does a weekly trend exit reduce drawdowns at an acceptable growth cost compared with buy-and-hold SPY and a passive 80/20 SPY/BIL portfolio?"
+hypothesis = "Gradual repricing can allow an exit before an equity decline deepens."
+rival = "A smaller passive equity allocation can provide comparable protection. The exit rule may give up growth and miss fast rebounds."
+decision = "Extend paper observation, archive, or retain an inconclusive result. An invalid run suppresses scoring."
+
+[data]
+provider = "Marilux"
+frequency = "daily"
+session = "regular"
+calendar = "XNYS"
+timezone = "America/New_York"
+currency = "USD"
+instruments = ["SPY", "BIL"]
+
+[windows.development]
+start_by_symbol = { SPY = 2007-01-03, BIL = 2007-07-02 }
+first_signal_session = 2008-01-04
+first_fill_session = 2008-01-07
+last_mark_session = 2015-12-31
+
+[windows.frozen_historical]
+start_by_symbol = { SPY = 2015-01-02, BIL = 2015-01-02 }
+first_signal_session = 2015-12-31
+first_fill_session = 2016-01-04
+last_mark_session = 2025-12-31
+
+[rule]
+signal_symbol = "SPY"
+defensive_symbol = "BIL"
+lookback_sessions = 200
+price_field = "adjusted_close"
+comparison = "strictly_above_inclusive_mean"
+decision_weekday = "Sunday"
+decision_time_local = 18:00:00
+fill_after_signal_sessions = 1
+fill_price_field = "raw_close"
+
+[accounting]
+starting_cash_usd = 10000
+cash_return = 0
+fee_basis_points_per_leg = 5
+mark_before_trade = true
+liquidate_final_positions = false
+
+[benchmarks]
+buy_hold_spy = { SPY = 100, BIL = 0 }
+buy_hold_80_20 = { SPY = 80, BIL = 20 }
+weights_are_percent_at_entry = true
+rebalance_after_entry = false
+
+[decision]
+evaluation_order = ["invalid", "archive", "insufficient_episodes", "extend_paper", "inconclusive"]
+min_spy_loss_relief_pp = 5
+max_spy_growth_cost_pp = 2
+episode_spy_loss_pct = 10
+min_spy_episodes = 2
+min_exit_cycles = 2
+min_episodes_with_positive_relief = 2
+min_recoveries = 1
+min_mix_loss_relief_pp_exclusive = 0
+max_mix_growth_cost_pp = 0
+require_positive_excess_after_removing_best_year = true
+allow_unresolved_liquidity_warning = false
+archive_if_mix_matches_or_dominates = true
+archive_if_no_relief_after_qualifying_spy_loss = true
+
+[diagnostics]
+lookback_stress_sessions = [180, 220]
+fee_stress_basis_points_per_leg = 15
+delay_stress_sessions = 2
+liquidity_lookback_sessions = 20
+liquidity_warning_pct_of_median_dollar_volume = 0.1
+bootstrap_block_sessions = [126, 252]
+bootstrap_draws = 2000
+bootstrap_seed = 1729
+bootstrap_percentiles = [5, 95]
