@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>QuantLab · Research dashboard</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <a class="brand" href="#overview" aria-label="QuantLab overview">
+      <svg viewBox="0 0 36 36" width="33" height="33" aria-hidden="true" fill="currentColor">
+        <path fill-rule="evenodd" d="M17 2a15 15 0 1 0 0 30 15 15 0 1 0 0-30Zm0 6a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/>
+        <path d="M15 18h8l13 16h-8Z" stroke="var(--header)" stroke-width="3" paint-order="stroke"/>
+      </svg>QuantLab
+    </a>
+    <nav aria-label="Research views">
+      <a href="#overview" data-icon="grid">Overview</a>
+      <a href="#timeline" data-icon="timeline">Timeline</a>
+      <a href="#drawdowns" data-icon="decline"><span class="nav-context">Drawdowns</span><span class="nav-short">Declines</span></a>
+      <a href="#diagnostics" data-icon="pulse"><span class="nav-context">Diagnostics</span><span class="nav-short">Checks</span></a>
+      <a href="#ledger" data-icon="ledger"><span><span class="nav-context">Trade </span>ledger</span></a>
+      <a href="#details" data-icon="layers"><span><span class="nav-context">Run </span>details</span></a>
+    </nav>
+    <div class="tools"><span class="local"><i></i>Offline</span>
+      <button aria-label="Switch color theme" id="theme" data-icon="sun"></button>
+      <button aria-label="Dashboard guide" id="help" data-icon="help"></button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="heading" id="toolbar" role="region" aria-label="Research toolbar">
+    <div>
+      <div class="title"><h1 id="strategy"></h1><span id="stage" class="badge"></span></div>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="actions">
+      <div class="compare" id="compare">
+        <span>Compare</span>
+        <select id="baseline" aria-label="Comparison benchmark">
+          <option value="1">SPY</option><option value="2">80/20 mix</option>
+        </select>
+      </div>
+      <button class="btn" id="dates" data-icon="calendar" aria-label="Scoring window details"></button>
+      <div class="menu">
+        <button id="export" class="btn primary" data-icon="download" aria-expanded="false" aria-label="Export"><span>Export</span></button>
+        <div id="downloads" class="popup" hidden></div>
+      </div>
+    </div>
+  </div>
+  <div id="notice"></div>
+  <section id="overview">
+    <details id="brief">
+      <summary></summary>
+      <div id="findings"></div>
+    </details>
+    <article id="cards" aria-label="Full-run metrics"></article>
+    <div class="split">
+      <article class="chart" id="performance">
+        <div class="charthead">
+          <div class="menu"><button id="chartMode" aria-expanded="false"></button><div class="popup" id="modes" hidden></div></div>
+          <div class="chart-actions">
+            <div id="ranges" role="group" aria-label="Chart range"></div>
+            <button id="expand" data-icon="expand" aria-label="Expand chart" title="Expand chart"></button>
+          </div>
+        </div>
+        <div class="legend" id="legend"></div>
+        <div id="plot" tabindex="0" role="group" aria-label="Daily values. Use left and right arrows to inspect sessions."></div>
+        <div id="overviewNav" class="navigator"></div>
+        <div class="chart-context sub"><span id="chartBasis"></span><a href="#timeline" id="traceRange">Open timeline <span data-icon="right"></span></a></div>
+      </article>
+      <article id="checks"></article>
+    </div>
+    <article id="distribution"></article>
+    <article id="comparison"></article>
+    <article id="monthly"></article>
+  </section>
+  <section id="timeline" hidden></section>
+  <section id="drawdowns" hidden></section>
+  <section id="diagnostics" hidden></section>
+  <section id="ledger" hidden></section>
+  <section id="details" hidden></section>
+  <footer><span id="source"></span><a href="#details">Run details ↗</a></footer>
+</main>
+<dialog id="info" aria-labelledby="modalTitle"><div class="bar"><h2 id="modalTitle"></h2><button id="close" data-icon="close" aria-label="Close"></button></div><div id="content"></div></dialog>
+<dialog id="focusChart" aria-label="Expanded performance chart"></dialog>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>/*APP*/</script>
+</body>
+</html>

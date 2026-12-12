@@ -1,0 +1,202 @@
+"""Read-only, self-contained views of historical output artifacts."""
+
+import csv
+import json
+import os
+from decimal import Decimal, localcontext
+from io import StringIO
+from pathlib import Path
+from tempfile import mkstemp
+
+from quantlab.codec import json_bytes
+from quantlab.contracts import DataKind, Portfolio, Stage
+from quantlab.diagnostics import LIMIT, episodes, stress_passes
+from quantlab.lineage import ROOT, _completed_receipt, _verified_files, matching_replay
+from quantlab.records import run_path
+
+ASSETS = Path(__file__).parent
+
+
+def archived(home: Path, run_id: str) -> dict:
+    run = run_path(home, run_id)
+    receipt = _completed_receipt(run)
+    expected = {
+        "develop": (DataKind.MARKET, Stage.EXPLORATORY),
+        "evaluate": (DataKind.MARKET, Stage.FROZEN_HISTORICAL),
+        "fixture": (DataKind.SYNTHETIC, Stage.EXPLORATORY),
+    }
+    if expected.get(receipt["operation"]) != (receipt["data_kind"], receipt["stage"]):
+        raise ValueError("Choose a completed development, evaluation or fixture run")
+    files = _verified_files(run, receipt)
+    view = payload(files)
+    if any(view["metrics"][key] != receipt[key] for key in ("stage", "data_kind", "snapshot_sha256")):
+        raise ValueError("Metrics do not match the run receipt")
+    if receipt["operation"] == "evaluate" and (
+        not view["diagnostics"] or view["diagnostics"]["disposition"] != receipt["disposition"]
+    ):
+        raise ValueError("Frozen disposition differs from the receipt")
+    try:
+        replay = matching_replay(home, receipt)
+    except ValueError as exc:
+        if "Complete a matching replay" not in str(exc):
+            raise
+        replay = None
+    return dict(view, run=run_id, recorded=receipt["recorded_at_utc"], commit=receipt["provenance"]["commit"],
+                replay=replay and replay["run_id"], report=files["report.md"].decode())
+
+
+def stress_results(info: dict) -> dict[str, bool | None]:
+    results = {}
+    for name in ("180", "220", "fee", "delay"):
+        variant = info["stresses"].get(name)
+        if variant is None:
+            results[name] = None
+            continue
+        spy = variant["comparison"][Portfolio.BUY_HOLD_SPY]
+        results[name] = stress_passes(name, Decimal(spy["relief"]), Decimal(spy["cost"]))
+    return results
+
+
+def check_rows(info: dict, stresses: dict, warnings: list) -> list:
+    """Display selected criteria at original precision. The saved screen remains authoritative."""
+    spy = info["base"][Portfolio.BUY_HOLD_SPY]
+    mix = info["base"][Portfolio.BUY_HOLD_80_20]
+    recovered = sum(event["recovery"] is not None for event in info["episodes"])
+    warning_count = len(warnings) + sum(len(v["warnings"]) for v in info["stresses"].values())
+    passed = sum(result is True for result in stresses.values())
+    protected = sum(Decimal(event["relief"]) > 0 for event in info["episodes"])
+    return [
+        ("Relief vs SPY", "At least 5 pp vs SPY", Decimal(spy["relief"]) >= Decimal(".05"),
+         f'{Decimal(spy["relief"]) * 100:+.2f} pp'),
+        ("Growth cost vs SPY", "At most 2 pp vs SPY", Decimal(spy["cost"]) <= LIMIT,
+         f'{Decimal(spy["cost"]) * 100:+.2f} pp'),
+        ("Passive mix", "Less drawdown and at least as much growth as the 80/20 mix",
+         Decimal(mix["relief"]) > 0 and Decimal(mix["cost"]) <= 0, None),
+        ("Protected declines", "Positive relief in at least two SPY declines of 10% or more",
+         protected >= 2, f'{protected} of {len(info["episodes"])}'),
+        ("Exit cycles", "At least two completed SPY to BIL to SPY cycles", info["cycles"] >= 2, info["cycles"]),
+        ("Recoveries", "At least one qualifying decline must recover to the SPY peak",
+         recovered > 0, f'{recovered} of {len(info["episodes"])}'),
+        ("Stress tests", "All four variants must reduce drawdown vs SPY. Higher fees and later fills must also "
+         "keep annual growth cost at or below 2 pp", passed == len(stresses), f'{passed} of {len(stresses)}'),
+        ("Liquidity warnings", "No unresolved warnings on the base or any stress path",
+         warning_count == 0, warning_count),
+        ("Best year removed", f'Positive cumulative log excess vs the mix after removing {info["removed_year"]}',
+         Decimal(info["remaining_log_excess"]) > 0, f'{Decimal(info["remaining_log_excess"]) * 100:+.2f}%'),
+    ]
+
+
+def _validate_episodes(events: list, sessions: list[str]) -> None:
+    """Reject unknown dates before the chart can mistake a missing index for pre-entry cash."""
+    indices = {day: i for i, day in enumerate(sessions)}
+    previous = -1
+    for event in events:
+        peak = -1 if event["peak"] == "initial_cash" else indices.get(event["peak"], -2)
+        trough = indices.get(event["trough"], -2)
+        recovered = event["recovery"] is not None
+        end = indices.get(event["recovery"], -2) if recovered else len(sessions)
+        if not previous <= peak < trough < end:
+            raise ValueError("Drawdown episode does not match the ledger sessions")
+        previous = end
+
+
+def payload(files: dict[str, bytes]) -> dict:
+    metrics = json.loads(files["metrics.json"])
+    info = json.loads(files.get("diagnostics.json", b"null"))
+    days = {p: [] for p in Portfolio}
+    wealth = {p: [] for p in Portfolio}
+    losses = {p: [] for p in Portfolio}
+    starting_cash = Decimal(metrics["starting_cash_usd"])
+    peaks = {p: starting_cash for p in Portfolio}
+    held, decisions = [], []
+    for row in csv.DictReader(StringIO(files["ledger.csv"].decode())):
+        if any(row[key] != metrics[key] or (info and info[key] != metrics[key])
+               for key in ("data_kind", "stage", "snapshot_sha256")):
+            raise ValueError("Inconsistent dashboard artifact identities")
+        p = Portfolio(row["portfolio"])
+        days[p].append(row["session"])
+        value = Decimal(row["wealth_after_fees_usd"])
+        if not value.is_finite() or value <= 0:
+            raise ValueError("Expected positive finite ledger wealth")
+        peaks[p] = max(peaks[p], value)
+        with localcontext(prec=50):
+            drawdown = 1 - value / peaks[p]
+            if drawdown != Decimal(row["drawdown"]):
+                raise ValueError("Ledger drawdown does not match net wealth")
+        wealth[p].append(value)
+        losses[p].append(drawdown)
+        if p == Portfolio.TREND:
+            weights = (Decimal(row["spy_weight_after_close"]), Decimal(row["bil_weight_after_close"]))
+            position = {(1, 0): "SPY", (0, 1): "BIL"}.get(weights)
+            previous = held[-1] if held else "Cash"
+            if not position or position != (row["target"] or previous):
+                raise ValueError("Trend holdings do not match the recorded targets")
+            held.append(position)
+            if row["target"]:
+                decisions.append({key: row[key] for key in (
+                    "session", "signal_session", "modeled_cutoff_utc", "target", "signal_adjusted_close",
+                    "trailing_mean", "spy_raw_fill", "bil_raw_fill", "traded_usd", "fees_usd", "wealth_after_fees_usd",
+                )} | {"previous": previous})
+    sessions = days[Portfolio.TREND]
+    if (not decisions or len(sessions) < 2 or any(days[p] != sessions for p in Portfolio) or sessions != sorted(set(sessions))
+            or (sessions[0], sessions[-1]) != (metrics["first_fill_session"], metrics["last_mark_session"])
+            or [row["portfolio"] for row in metrics["portfolios"]] != list(Portfolio)):
+        raise ValueError("Expected three aligned portfolios over the scoring window")
+    for summary in metrics["portfolios"]:
+        p = Portfolio(summary["portfolio"])
+        if (wealth[p][-1] != Decimal(summary["ending_wealth_usd"])
+                or max(losses[p]) != Decimal(summary["max_drawdown"])):
+            raise ValueError("Portfolio metrics do not match the ledger")
+
+    checks, stresses = [], {}
+    if info:
+        _validate_episodes(info["episodes"], sessions)
+        # Use the original precision until the saved episode dates and values reconcile.
+        with localcontext(prec=50):
+            paths = {p: [starting_cash, *wealth[p]] for p in Portfolio}
+            expected = episodes(["initial_cash", *sessions], paths)
+        if json_bytes(expected) != json_bytes(info["episodes"]):
+            raise ValueError("Saved SPY declines do not match the ledger")
+        if info["cycles"] != metrics["trend_exit_cycles"]["completed_count"]:
+            raise ValueError("Exit cycle counts disagree")
+        for row in metrics["trend_vs_controls"]:
+            comparison = info["base"][row["control"]]
+            if (Decimal(row["max_drawdown_relief"]) != Decimal(comparison["relief"])
+                    or Decimal(row["cagr_cost"]) != Decimal(comparison["cost"])):
+                raise ValueError("Diagnostic comparisons do not match portfolio metrics")
+        stresses = stress_results(info)
+        checks = check_rows(info, stresses, metrics["warnings"])
+    return dict(metrics=metrics, diagnostics=info, checks=checks, stresses=stresses,
+                dates=sessions, wealth=[[float(x) for x in path] for path in wealth.values()],
+                losses=[[-float(x) for x in path] for path in losses.values()],
+                held=held, decisions=decisions)
+
+
+def render(view: dict) -> str:
+    template = (ASSETS / "index.html").read_text()
+    data = json.dumps(view, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
+    scripts = "\n".join((ASSETS / name).read_text() for name in ("rolling.js", "risk.js", "interaction.js", "timeline.js", "drawdowns.js", "app.js"))
+    return (template.replace("/*STYLE*/", (ASSETS / "style.css").read_text())
+            .replace("/*APP*/", scripts).replace("/*DATA*/", data))
+
+
+def dashboard(args, home: Path | None) -> None:
+    if args.run is not None:
+        view = archived(home, args.run)
+    else:
+        from quantlab.dashboard.demo import demo_files
+        view = payload(demo_files())
+    page = render(view)
+    if args.out:
+        path = args.out.expanduser().resolve()
+        if path.suffix.lower() != ".html":
+            raise ValueError("Choose a new .html file")
+        if args.run and (ROOT in path.parents or home in path.parents):
+            raise ValueError("Save private views outside the checkout and archive")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    else:
+        fd, name = mkstemp(prefix="quantlab-", suffix=".html")
+        path = Path(name)
+    with os.fdopen(fd, "w", encoding="utf-8") as output:
+        output.write(page)
+    print(f"Open {path.as_uri()}")

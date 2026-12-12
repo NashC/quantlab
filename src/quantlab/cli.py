@@ -16,6 +16,7 @@ from zipfile import BadZipFile
 from quantlab import paper, release
 from quantlab.codec import digest, json_bytes
 from quantlab.contracts import DataKind, Stage
+from quantlab.dashboard import dashboard
 from quantlab.diagnostics import diagnose, render_checks
 from quantlab.evaluate import evaluate
 from quantlab.fixture import load_fixture
@@ -322,6 +323,9 @@ def main() -> None:
     parser = ArgumentParser(prog="quantlab", description="Replayable local exploratory investment research")
     parser.add_argument("--version", action="version", version=version("quantlab"))
     commands = parser.add_subparsers(dest="command")
+    view = commands.add_parser("dashboard", help="Write an offline research dashboard (synthetic by default)")
+    view.add_argument("--run", help="Completed development, frozen historical or fixture run UUID")
+    view.add_argument("--out", type=Path, help="New .html path (default: private temporary file)")
     register = commands.add_parser("register", help="Bind a dated private owner prior to the research spec")
     register.add_argument("spec", type=Path)
     register.add_argument("--prior", type=Path, required=True)
@@ -365,12 +369,13 @@ def main() -> None:
         parser.print_help()
         return
     handlers = {
-        "register": _register, "fixture": _run, "prepare-development": _prepare, "develop": _run,
+        "dashboard": dashboard, "register": _register, "fixture": _run, "prepare-development": _prepare, "develop": _run,
         "freeze": release.freeze, "evaluate": release.release, "observe": paper.observe,
         "replay": _replay, "records": _records, "decide": _decide,
     }
     try:
-        handlers[args.command](args, _archive())
+        home = None if args.command == "dashboard" and args.run is None else _archive()
+        handlers[args.command](args, home)
     except (BadZipFile, OSError, ValueError, KeyError, TypeError, DecimalException, csv.Error,
             subprocess.CalledProcessError) as exc:
         print(f"quantlab: {exc}", file=sys.stderr)

@@ -1,0 +1,128 @@
+"""Read-only dashboard behavior using invented inputs only."""
+
+import csv
+import json
+import unittest
+from argparse import Namespace
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from quantlab.cli import FIXTURES, _calculate
+from quantlab.contracts import DataKind, Stage
+from quantlab.dashboard import _validate_episodes, archived, dashboard, payload, render, stress_results
+from quantlab.dashboard.demo import demo_files
+from quantlab.lineage import ROOT
+from quantlab.records import attempt, complete, list_runs, publish
+
+
+class DashboardTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.demo = demo_files()
+
+    def setUp(self):
+        self.directory = Path(self.enterContext(TemporaryDirectory())).resolve()
+        self.home = self.directory / "archive"
+
+    def fixture_run(self):
+        inputs = {name: (ROOT / "tests" / "fixtures" / name).read_bytes() for name in FIXTURES}
+        with attempt(self.home, "fixture", DataKind.SYNTHETIC, Stage.EXPLORATORY) as (run, started):
+            result, _, files = _calculate("fixture", inputs, started["recorded_at_utc"], run.name)
+            files["inputs/private"] = b"exclude this private input"
+            complete(run, started, artifacts=publish(run, files), provenance={"commit": "abc"},
+                     snapshot_sha256=result.snapshot_sha256)
+        return run
+
+    def test_archived_view_keeps_weights_and_does_not_write_events_or_embed_inputs(self):
+        run = self.fixture_run()
+        view = archived(self.home, run.name)
+        self.assertIsNone(view["diagnostics"])
+        self.assertIsNone(view["replay"])
+        self.assertEqual(view["decisions"][1]["previous"], "SPY")
+        self.assertEqual(view["decisions"][1]["target"], "BIL")
+        self.assertAlmostEqual(view["wealth"][0][-1], 101.898051, places=6)
+        args = Namespace(run=run.name, out=self.directory / "fixture.html")
+        with redirect_stdout(StringIO()):
+            dashboard(args, self.home)
+        self.assertNotIn("exclude this private input", args.out.read_text())
+        self.assertEqual(len(list(list_runs(self.home))), 1)
+        self.assertEqual(args.out.stat().st_mode & 0o077, 0)
+        with self.assertRaises(FileExistsError):
+            dashboard(args, self.home)
+        args.out = self.home / "fixture.html"
+        with self.assertRaisesRegex(ValueError, "outside"):
+            dashboard(args, self.home)
+
+    def test_rejects_modified_and_inconsistent_artifacts(self):
+        run = self.fixture_run()
+        path = run / "artifacts" / "ledger.csv"
+        path.write_bytes(path.read_bytes().replace(b"synthetic", b"market", 1))
+        with self.assertRaisesRegex(ValueError, "hash mismatch"):
+            archived(self.home, run.name)
+        with self.assertRaisesRegex(ValueError, "identities"):
+            payload({name: (path.parent / name).read_bytes() for name in ("ledger.csv", "metrics.json")})
+
+    def test_demo_is_bounded_and_preserves_reported_metrics(self):
+        files = self.demo
+        view = payload(files)
+        self.assertEqual(view["metrics"]["data_kind"], "synthetic")
+        self.assertEqual(view["dates"][0], "2008-01-07")
+        self.assertEqual(view["dates"][-1], "2015-12-31")
+        self.assertEqual(view["diagnostics"], json.loads(files["diagnostics.json"]))
+        for i, p in enumerate(view["metrics"]["portfolios"]):
+            self.assertEqual(view["wealth"][i][-1], float(p["ending_wealth_usd"]))
+            self.assertEqual(min(view["losses"][i]), -float(p["max_drawdown"]))
+        page = render({**view, "report": "</script><script>unsafe()"})
+        self.assertNotIn("</script><script>unsafe()", page)
+        self.assertIn("default-src 'none'", page)
+        self.assertNotIn("/*DATA*/", page)
+
+    def test_episode_boundaries_include_entry_and_open_losses(self):
+        days = ["2026-12-14", "2026-12-15", "2026-12-16"]
+        first = dict(peak="initial_cash", trough=days[0], recovery=days[1])
+        final = dict(peak=days[1], trough=days[2], recovery=None)
+        _validate_episodes([first, final], days)
+        for events in ([dict(first, peak="missing")], [dict(first, recovery=days[0])],
+                       [dict(final, trough="missing")], [final, first], [first, first]):
+            with self.subTest(events=events), self.assertRaisesRegex(ValueError, "ledger sessions"):
+                _validate_episodes(events, days)
+
+    def test_stress_screen_uses_unrounded_cost_only_for_execution_variants(self):
+        info = json.loads(self.demo["diagnostics.json"])
+        for variant in info["stresses"].values():
+            variant["comparison"]["buy_hold_spy"].update(relief="0.00001", cost="0.020000000000000001")
+        info["stresses"]["delay"]["comparison"]["buy_hold_spy"]["cost"] = "0.02"
+        self.assertEqual(stress_results(info), {"180": True, "220": True, "fee": False, "delay": True})
+        info["stresses"]["180"]["comparison"]["buy_hold_spy"]["relief"] = "0"
+        del info["stresses"]["delay"]
+        info["stresses"]["220"]["warnings"] = ["test warning"]
+        view = payload({**self.demo, "diagnostics.json": json.dumps(info).encode()})
+        results = {label: (passed, value) for label, _, passed, value in view["checks"]}
+        self.assertIsNone(view["stresses"]["delay"])
+        self.assertEqual(results["Stress tests"], (False, "1 of 4"))
+        self.assertEqual(results["Liquidity warnings"], (False, 1))
+        self.assertEqual(view["diagnostics"]["screen"], info["screen"])
+
+    def test_dashboard_rejects_inconsistent_accounting_and_episode_figures(self):
+        for field, bad_value, message in (("drawdown", "0", "drawdown"), ("target", "BIL", "holdings")):
+            rows = list(csv.DictReader(StringIO(self.demo["ledger.csv"].decode())))
+            first = next(row for row in rows if row["portfolio"] == "trend")
+            self.assertEqual(first["target"], "SPY")
+            first[field] = bad_value
+            ledger = StringIO()
+            writer = csv.DictWriter(ledger, fieldnames=rows[0].keys())
+            writer.writeheader()
+            writer.writerows(rows)
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, message):
+                payload({**self.demo, "ledger.csv": ledger.getvalue().encode()})
+
+        metrics = json.loads(self.demo["metrics.json"])
+        metrics["portfolios"][1]["ending_wealth_usd"] = "10000"
+        with self.assertRaisesRegex(ValueError, "Portfolio metrics"):
+            payload({**self.demo, "metrics.json": json.dumps(metrics).encode()})
+        diagnostics = json.loads(self.demo["diagnostics.json"])
+        diagnostics["episodes"][0]["relief"] = "0.1"
+        with self.assertRaisesRegex(ValueError, "Saved SPY declines"):
+            payload({**self.demo, "diagnostics.json": json.dumps(diagnostics).encode()})

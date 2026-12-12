@@ -2,6 +2,48 @@
 
 QuantLab runs a local comparison of a weekly SPY/BIL trend rule against buy-and-hold SPY and a buy-and-hold 80/20 SPY/BIL portfolio. [Design](DESIGN.md) · [Roadmap](ROADMAP.md) · [Protocol](PROTOCOL.md)
 
+## Open the research dashboard
+
+With the Python environment below synced, run the demo from the checkout and open the printed file URL in a browser.
+
+```sh
+uv run --locked --offline python -m quantlab dashboard
+```
+
+The demo uses invented prices and the weekly evaluator on the development calendar. It needs no `QL_HOME` and creates no research records. It provides no investment evidence.
+
+For a private view of a completed development, frozen historical or fixture run, set `QL_HOME` and use its original run ID.
+
+```sh
+uv run --locked --offline python -m quantlab dashboard --run "$RUN_ID"
+```
+
+The command checks archived hashes and writes one offline HTML file. It never runs a new evaluation against market data or records a decision. The page shows replay status at generation time. Use the original checkout for replay. The default output is a private temporary file. Use `--out` with a new HTML filename to keep it. Protect private pages and exports like the archive, since they contain derived results and signal and fill prices.
+
+Expand **Research summary** for the full-run growth and drawdown comparison, evidence stage, stress results and dependence on the strongest relative year. Follow its links to inspect the underlying results.
+
+Use the benchmark menu on Overview to compare the strategy with SPY or the passive mix. The four headline metrics show the strategy and its difference from the selected benchmark. Select a research check to inspect the threshold and result. The research screen always uses both benchmarks and the full run. Select a portfolio in the legend to hide or show its line. The legend shows net returns for the displayed dates. Expand the chart to inspect a period in detail. Press Escape to return with the same range. Shorter windows measure cumulative returns from the last available close on or before the calendar boundary. The full window starts with pre-fee cash. Drawdowns retain the running peak since entry at every zoom level. The four headline metrics and research verdict always cover the full run. The strip below the chart shows which holding earned the return between consecutive closes. Select **Exposure & costs** to review weight drift, turnover and the gap between gross and net returns.
+
+The research toolbar stays visible as you scroll. **Overview** and **Timeline** share chart dates. Drag across a chart to zoom, move the selected area in the miniature wealth chart to pan or adjust its handles. Focus a handle and use the arrow keys to move one close at a time, Shift and arrows to pan, or Page Up and Page Down to move 21 sessions. The calendar uses the first and last saved closes inside the dates you enter. **Reset** restores the full run.
+
+Blue upward markers show trades into SPY and amber downward markers show trades into BIL. Select a marker on Overview to inspect the signal and costs or on Timeline to pin the close. **Trades** hides or shows these markers in both views.
+
+**Return distribution** compares daily, 21-session or 63-session net returns using the same bands for both portfolios. Hover, tap or use the arrow keys to read counts. Only complete close-to-close observations within the chart dates count. Longer windows overlap. Percentiles use linear interpolation and the loss rate counts returns below zero. The portfolio comparison and monthly table retain the full run.
+
+**Timeline** compares the strategy with the selected benchmark on one time axis. Hover to inspect, click or tap to pin, then step by session or trade. Escape releases the pin. The holding strip shows the position earning each interval. The date bar shows the position after that close. Select the decision for that close, including a hold, or inspect the latest trade on days without a decision. The benchmark follows you between Overview, Timeline and Drawdowns. You can also enter from the overview chart, a SPY decline or a ledger decision.
+
+Relative wealth divides the strategy balance by the benchmark balance. A value of 1× means equal wealth. Changing the visible range preserves both the original balances and all earlier history. The rolling chart uses 252, 756 or 1,260 close-to-close returns. Each annualized return is the ending balance divided by the opening balance, raised to 252 divided by the number of returns, minus one. This differs from full-run CAGR, which uses elapsed calendar days. Volatility uses the sample standard deviation scaled by √252. Sharpe and Sortino assume a zero hurdle and divide the arithmetic mean daily return times √252 by daily sample deviation or downside deviation, respectively. Downside deviation is the root mean square over all days with positive returns set to zero. Dashes indicate insufficient history or an undefined ratio.
+
+The rolling performance table uses all complete windows in the full run. Ahead, tied and behind percentages share that denominator. To keep proportional wealth paths tied, the display treats differences within eight times machine epsilon scaled by the larger of one and the absolute annualized returns as zero. This tolerance only affects descriptive comparisons. Select a worst or best annual return gap to highlight that interval. Use **Zoom to window** to inspect the exact closes, then **Restore range** to return.
+
+**Export → Rolling windows** saves the selected benchmark comparison for every complete 1Y, 3Y and 5Y window. Returns, volatility and annualized gaps are fractions. Relative wealth is the ratio since entry at each ending close. The CSV leaves undefined ratios blank. Overlapping observations are descriptive and do not change the research screen. Run the standalone calculation tests with `node --test tests/dashboard*.test.cjs`.
+
+**Drawdown recovery** in Drawdowns compares the five deepest or longest declines for each portfolio using its own highs. Bars share one duration scale in trading intervals. A recovery ends at the first close back at or above the previous peak. Open declines end at the latest close and show elapsed time only. Select a bar to pin the trough in Timeline. A decline from initial cash opens at the first available close.
+
+In Drawdowns, select a SPY trough to compare all three portfolios from the same peak. Positive relief means the rule lost less. A positive rebound gap means the rule gave up some of the recovery. The full-period difference compares compounded returns from peak to recovery or the last mark. Select **Largest relief** or **Largest rebound gap** to inspect that episode against the chosen benchmark. Open a fill beneath the chart to trace the signal, cutoff, fees and prices. The strip includes positions that earned returns within the episode, so a trade at its final close belongs in the full Trade ledger.
+
+Diagnostics shows sensitivity to block length and the four predeclared stress tests. Compare the effects of equity exposure, timing and trading costs against SPY. Check the annual log contributions against the passive mix with and without the strongest year. This removes one contribution from the sum while preserving the recorded portfolio path. The archived verdict stays authoritative. A frozen result without a matching replay is marked pending.
+
 ## Run the synthetic accounting check
 
 Use Python 3.13.5 and uv from a Git checkout. Set the environment and archive outside the checkout. A first sync can download the locked packages. The commands after sync run offline.
