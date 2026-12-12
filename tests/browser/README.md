@@ -36,6 +36,11 @@ No running server, Pi connection, API token or private archive is needed.
   Overview and Timeline still agree on the exact closes. Compare
   visible numbers and downloaded CSV rows with [hand calculations](../fixtures/dashboard-hand.cjs)
   and independently recompute rolling returns from the daily download.
+- Open the CAGR and drawdown dialogs under zoom with both benchmarks. Verify
+  the retained decimal inputs and the previous range and pin. Compare waterfall
+  totals to downloaded ending balances. Rebuild every populated heatmap cell
+  from the daily CSV for both benchmarks and all three horizons. Exercise
+  keyboard navigation, exact window selection and restoration.
 - Check ten ETF rows in both health views, including keyboard scrolling when
   columns extend beyond the screen. Repeat with a missing manifest and with a
   backup taken before the latest deadline. Check a simulated frozen result

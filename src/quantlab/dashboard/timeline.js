@@ -22,7 +22,7 @@ function createTimeline(){
     trough:day.get(e.trough),label:'Trough · '+dateLabel(e.trough)
   }));
   let interval='All', years=1, measure='growth', current=last, pinned=null;
-  let zoom=null, selection=null, paintNavigator;
+  let zoom=null, selection=null, paintNavigator, heatmap;
   const bounds=()=>zoom??selection??periods.get(interval);
   let tracks=[], start=0, end=last, left, right;
   const multiple=v=>fmt(v,3)+'×';
@@ -69,22 +69,33 @@ function createTimeline(){
       <div id="timelineNav" class="navigator"></div>
       <div id="chartHelp" class="sub"><span id="cursorHint"></span><button id="fitWindow" hidden></button></div>
     </article>
-    <article id="consistency"></article>`;
+    <article id="consistency"></article>
+    <article id="heatmap"></article>`;
+    heatmap=createHeatmap($('heatmap'),horizons,rolling,(horizon,start,end)=>{
+      // A full-run cell can fall outside the displayed range. Keep the old
+      // pin and measure, even if the user was already inspecting a window.
+      const restore=zoom?.restore??{zoom,pinned,years,measure};
+      zoom={start,end,restore};
+      years=horizon;
+      measure='growth';
+      pinned=end;
+      focusCharts();
+    });
     paintNavigator=setupNavigator('timelineNav');
     $('period').onchange=e=>selectRange(e.target.value);
     $('measure').onchange=e=>{measure=e.target.value; show()};
     for(const b of $('horizon').children) b.onclick=()=>{years=+b.value;show()};
     $('fitWindow').onclick=()=>{
-      if(zoom){
+      if(zoom?.restore){
+        ({zoom,pinned,years,measure}=zoom.restore);
+      } else if(zoom){
         pinned=zoom.end;
         zoom=null;
       } else {
         zoom={start:current-years*252,end:current};
         pinned=current;
       }
-      show();
-      $('stack').focus({preventScroll:true});
-      $('linked').scrollIntoView({block:'start'});
+      focusCharts();
     };
     $('prevDay').onclick=()=>pin(current-1);
     $('nextDay').onclick=()=>pin(current+1);
@@ -98,9 +109,7 @@ function createTimeline(){
       interval='All';
       zoom=null;
       pinned=+link.dataset.end;
-      show();
-      $('stack').focus({preventScroll:true});
-      $('linked').scrollIntoView({block:'start'});
+      focusCharts();
     };
     const stack=$('stack');
     brushChart(stack,svg=>{
@@ -118,6 +127,11 @@ function createTimeline(){
       }
     };
     new ResizeObserver(draw).observe(stack);
+  }
+  function focusCharts(){
+    show();
+    $('stack').focus({preventScroll:true});
+    $('linked').scrollIntoView({block:'start'});
   }
   function refresh(){
     if(root.hidden) plot();
@@ -173,6 +187,7 @@ function createTimeline(){
       </div><svg aria-hidden="true"></svg></div>`).join('')+
       `<div class="lane exposure"><div class="readout"><h3>Held during interval</h3></div><svg aria-hidden="true"></svg></div>`;
     consistency(b);
+    heatmap(b);
     draw();
   }
   function consistency(b){

@@ -1,6 +1,6 @@
 # QuantLab | Remaining roadmap
 
-**12 December 2026 · Integrated baseline `ba7f8d5` · No new spending or capital authorized**
+**12 December 2026 · Reliability baseline `e1eacc5` · No new spending or capital authorized**
 
 **Does the weekly trend rule reduce drawdowns enough to justify lost growth versus SPY and a passive 80/20 SPY/BIL mix?** The frozen evaluation determines whether the rule merits continued paper observation. A well-supported decision to stop is a successful outcome.
 
@@ -14,9 +14,9 @@
 | S2 · Frozen | Candidate and schedule sealed at `3ad80b7`. This roadmap assumes no release outcome. | **H2** follows the private journal. Only a valid release, matching replay and owner decision can enable paper observation. |
 | S3 · Rehearsed | [Synthetic recovery drills](README.md#sprint-3-recovery-drills) cover missed weeks, two vintages, a quarantined revision and restored replay. | **H3–H4** follow H2 and the sealed schedule. Start the time and cost log now, even if observation never begins. |
 | Secondary data · Deployed | Weekly SPY/BIL capture verified. Daily ten-ETF collection, shared quota, revision checks and monitoring installed. Both encrypted repositories have passed restores. | **O1–O3** verify the first two live daily captures and investigate discrepancies. |
-| Dashboard · Integrated | Offline research views, versioned Parquet, DuckDB and a separately refreshed health panel work together. A synthetic test preserves the selected run across two refreshes. | **P0.1–4** cover daily data and offline checks. **P0.5** updates the Mac’s older pinned dashboard separately. |
+| Dashboard · Integrated | Offline research views, versioned Parquet, DuckDB and a separately refreshed health panel work together. A synthetic test preserves the selected run across two refreshes. | **P0.5** checks the Mac installation across a scheduled refresh. **P1.1–3** trace results using the same archived inputs. |
 
-**Next dashboard step · P0.5.** The ten-ETF panel, [browser suite](tests/browser/README.md) and [independent calculations](tests/dashboard_numerics.test.cjs) are integrated in source. Confirm the installed version separately. Synthetic results cannot close the live O1–O3 checks. The historical decision can proceed independently of dashboard work and the secondary feed.
+**P0.5 · Installed, scheduled check pending.** The Mac market tools and existing development pin were refreshed. The installed job passed a manual launch and preserved every existing research field. After the next scheduled refresh, verify the pin digest, both page timestamps and the embedded research values against the private rollback copy. Synthetic results cannot close the live O1–O3 checks. The historical decision can proceed independently of dashboard work and the secondary feed.
 
 ## Sprint map
 
@@ -25,7 +25,7 @@
 | Now, independently of engineering | [H2 · Historical decision](#historical-decision) | Recorded disposition and recovery evidence, or a documented reason to remain blocked |
 | Next engineering sprint | [P0 · Reliability](#research-dashboard-roadmap) alongside [O1–O3 · Operations](#live-collection-checks) | Reproducible offline checks, verified installed page and separate evidence for each live checkpoint |
 | Eligible weekends through week 5 | [S3 · Paper and review log](#paper-observation) | Follow the applicable branch, record every due opportunity and reconcile outstanding marks |
-| After P0, within spare time | P1 · Trace results | One useful question answered against the archived ledger. Defer optional views if the decision is settled. |
+| Alongside the Mac refresh | P1 · Trace results | Check the metric inputs, SPY attribution and rolling gaps. Defer optional views if the decision is settled. |
 | Day 42 from H0 | [S4 · Product review](#day-42-review) | Choose one course even if H2 or live collection stalled |
 | Weeks 7–12 | [S5 · One extension](#one-extension-at-most) | Maintain, qualify a replacement, change the question or close |
 | Quarterly, before schedule expiry and annually | S6 · Reassess | Preserve replay and make an explicit continuation or retirement decision |
@@ -81,14 +81,14 @@ The [dashboard](README.md#open-the-research-dashboard) already links dates, benc
 
 ### P1 · Trace results before adding more charts
 
-After P0, pick the first unanswered question below. Ship one view at a time within the weekly budget. Use saved evidence and synthetic tests. Label every exploratory breakdown. A new view cannot change the recorded disposition.
+**P1.1–3 · Integrated.** The three views share the [offline browser checks](tests/browser/README.md) and use the saved run. The trace reconciles calendar-day growth and drawdown dates with the ledger. The waterfall checks the saved sum against the ending balances. The heatmap uses the existing overlapping windows. These views cannot change the recorded disposition. Consider P1.4 only for an unanswered question within the weekly budget.
 
 | Order | Question and scope | Acceptance check |
 |---|---|---|
-| 1 · Metric drill-downs | Which observations produced the headline number? | Show definition, units, benchmark, scoring dates and source rows. Begin with maximum drawdown and CAGR. Return to the same range and pinned close. Handle initial cash and unrecovered declines. |
-| 2 · Attribution waterfall | How much of the difference came from lower exposure, timing and trading costs? | Reconcile the three saved contributions to the [net log difference versus SPY](PROTOCOL.md#decision-calculations). Show the ending wealth ratio separately. Label hindsight and keep the mix concentration check distinct. |
-| 3 · Rolling heatmap | How sensitive is the comparison to the ending month? | Reuse the existing 252, 756 and 1,260-return windows at each month’s final saved close. Show annualized strategy minus benchmark in percentage points. Link to exact Timeline bounds, flag partial months, label overlap and leave unavailable cells blank. |
-| 4 · Regimes, exploratory only | Is there a specific exposure question the first three views cannot answer? | Write the rising/falling and volatile/quiet definitions, lookbacks and tie rules before inspecting results. Use only information available at interval start. Mutating later prices must leave earlier labels unchanged. Report counts, unclassified intervals and both benchmark gaps. Skip if the available history cannot support the question. |
+| P1.1 · Metric drill-downs | Which observations produced the headline number? | Show definition, units, benchmark, scoring dates and source rows. Begin with maximum drawdown and CAGR. Return to the same range and pinned close. Handle initial cash and unrecovered declines. |
+| P1.2 · Attribution waterfall | How much of the difference came from lower exposure, timing and trading costs? | Reconcile the three saved contributions to the [net log difference versus SPY](PROTOCOL.md#decision-calculations). Show the ending wealth ratio separately. Label hindsight and keep the mix concentration check distinct. |
+| P1.3 · Rolling heatmap | How sensitive is the comparison to the ending month? | Reuse the existing 252, 756 and 1,260-return windows at each month’s final saved close. Show annualized strategy minus benchmark in percentage points. Link to exact Timeline bounds, flag partial months, label overlap and leave unavailable cells blank. |
+| P1.4 · Regimes, exploratory only | Is there a specific exposure question the first three views cannot answer? | Write the rising/falling and volatile/quiet definitions, lookbacks and tie rules before inspecting results. Use only information available at interval start. Mutating later prices must leave earlier labels unchanged. Report counts, unclassified intervals and both benchmark gaps. Skip if the available history cannot support the question. |
 
 ### P2 and P3 · Conditional work
 

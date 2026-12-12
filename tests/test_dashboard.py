@@ -5,6 +5,8 @@ import json
 import unittest
 from argparse import Namespace
 from contextlib import redirect_stdout
+from datetime import date
+from decimal import Decimal
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,7 +14,9 @@ from tempfile import TemporaryDirectory
 from quantlab.cli import FIXTURES, _calculate
 from quantlab.codec import digest
 from quantlab.contracts import DataKind, Stage
-from quantlab.dashboard import _validate_episodes, archived, dashboard, payload, render, stress_results
+from quantlab.dashboard import (
+    _drawdown_source, _partial_months, _validate_episodes, archived, dashboard, payload, render, stress_results,
+)
 from quantlab.dashboard.demo import demo_files
 from quantlab.lineage import ROOT
 from quantlab.records import attempt, complete, list_runs, publish
@@ -96,6 +100,34 @@ class DashboardTest(unittest.TestCase):
         self.assertNotIn("</script><script>unsafe()", page)
         self.assertIn("default-src 'none'", page)
         self.assertNotIn("/*DATA*/", page)
+
+    def test_exact_drawdown_rows_preserve_ties_and_sub_float_recoveries(self):
+        days = ["initial_cash", *(date(2026, 12, d) for d in range(14, 19))]
+        path = list(map(Decimal, ("100", "100", "80", "80", "99.999999999999999999", "100")))
+        self.assertEqual(_drawdown_source(path, days), dict(
+            peak=0, trough=1, recovery=4, peakUSD="100", troughUSD="80", recoveryUSD="100"))
+        self.assertIsNone(_drawdown_source(path[:2], days[:2]))
+        # The final value rounds to 100.0 in the chart but does not recover.
+        self.assertIsNone(_drawdown_source(path[:-1], days[:-1])["recovery"])
+        self.assertEqual(_drawdown_source(path[1:], days[:-1])["peak"], -1)
+
+    def test_drilldowns_reject_contradictory_saved_results(self):
+        metrics = json.loads(self.demo["metrics.json"])
+        metrics["portfolios"][0]["cagr"] = "0.5"
+        with self.assertRaisesRegex(ValueError, "Saved CAGR"):
+            payload({**self.demo, "metrics.json": json.dumps(metrics).encode()})
+        info = json.loads(self.demo["diagnostics.json"])
+        info["drawdowns"]["trend"]["trough"] = "1900-01-01"
+        with self.assertRaisesRegex(ValueError, "Saved drawdown"):
+            payload({**self.demo, "diagnostics.json": json.dumps(info).encode()})
+
+    def test_partial_months_use_exchange_sessions_and_detect_interior_gaps(self):
+        # Good Friday closed the exchange on March 29. The 30th and 31st were a weekend.
+        march = [f"2024-03-{d:02d}" for d in range(1, 29) if date(2024, 3, d).weekday() < 5]
+        self.assertEqual(_partial_months(["2024-02-29", *march, "2024-04-01"]), ["2024-02", "2024-04"])
+        self.assertEqual(_partial_months(march[:5] + march[6:]), ["2024-03"])
+        self.assertEqual(_partial_months(march[:-1]), ["2024-03"])
+        self.assertEqual(_partial_months(march[1:]), ["2024-03"])
 
     def test_episode_boundaries_include_entry_and_open_losses(self):
         days = ["2026-12-14", "2026-12-15", "2026-12-16"]

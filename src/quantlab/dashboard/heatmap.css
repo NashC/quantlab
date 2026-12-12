@@ -1,0 +1,23 @@
+#heatmap .bar { flex-wrap:wrap; padding-block:16px }
+#heatmap .heat-caption { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:0 var(--pad) 14px }
+#heatmap .heat-scale { display:inline-flex; align-items:center; gap:6px; font-size:12px }
+#heatmap .heat-scale i { width:44px; height:9px; border-radius:3px; background:linear-gradient(to right,var(--red),var(--faint)); opacity:.55 }
+#heatmap .heat-scale i+i { background:linear-gradient(to right,var(--faint),var(--green)) }
+#heatmap .scroll { border-radius:0; scroll-padding-inline-start:64px }
+#heatmap .scroll:focus-visible { outline-offset:-2px }
+#heatmap th,#heatmap td { text-align:center; padding:2px; border:0; font-size:12.5px }
+#heatmap th { padding:9px; font-weight:550 }
+#heatmap th:first-child { position:sticky; left:0; z-index:1; min-width:58px }
+#heatmap td { width:7.7%; min-width:68px; position:relative }
+#heatmap tr:hover { background:var(--panel) }
+#heatmap td button { width:100%; min-height:36px; padding:6px; border-radius:5px; background:color-mix(in srgb,var(--tone) var(--tint-strength),var(--panel)) }
+#heatmap td button:is(:hover,:focus-visible) { color:var(--text); outline:2px solid var(--text); outline-offset:-2px }
+#heatmap [data-partial]::after,#heatmap .heat-key::before { content:""; border-top:8px solid var(--amber); border-left:8px solid transparent; pointer-events:none }
+#heatmap [data-partial]::after { position:absolute; right:5px; top:5px }
+#heatmap .heat-key { white-space:nowrap }
+#heatmap .heat-key::before { display:inline-block; margin:0 5px 0 3px }
+#heatmap .note { padding-top:14px }
+@media(max-width:680px) {
+  #heatmap td button { min-height:44px; scroll-margin-bottom:70px }
+  #heatmap .heat-caption { font-size:12px }
+}

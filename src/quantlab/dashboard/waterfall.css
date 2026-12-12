@@ -1,0 +1,25 @@
+/* Saved attribution. Connected steps use one scale, including the total. */
+#attribution .bar { flex-wrap:wrap }
+#attribution table { margin-bottom:16px }
+#attribution th, #attribution td { background:none; border:0; padding-block:11px }
+#attribution tr>:first-child { width:29%; padding-right:8px; white-space:normal }
+#attribution tr>:last-child { width:1%; padding-left:14px; font-weight:550 }
+#attribution tbody th { color:var(--text); font-size:inherit; font-weight:450 }
+#attribution tbody tr:last-child { background:var(--faint) }
+#attribution tbody tr:last-child th { font-weight:600 }
+#attribution tbody tr:last-child i { background:var(--spy) }
+.wf-axis,.wf-path { position:relative; padding-inline:0 }
+.wf-axis span { position:absolute; left:var(--zero); transform:translate(-50%,-50%); top:50% }
+.wf-path::before,.wf-path::after,.wf-path i { position:absolute; content:"" }
+#attribution .wf-path { background:linear-gradient(var(--soft),var(--soft)) var(--zero) 0/1px 100% no-repeat }
+/* Split the connector at each row boundary so labels can wrap independently. */
+.wf-path::before,.wf-path::after { height:50%; border-left:1px dashed var(--soft) }
+.wf-path::before { left:var(--start); top:0 }
+.wf-path::after { left:var(--end); bottom:0 }
+tr:first-child .wf-path::before,tr:last-child .wf-path::after { display:none }
+tr:last-child .wf-path::before { left:var(--end) }
+.wf-path i { left:var(--left); width:var(--width); min-width:1px; top:calc(50% - 7px); height:14px; border-radius:3px; background:currentColor; z-index:2 }
+@media(max-width:500px) {
+  #attribution table { font-size:12px }
+  #attribution tr>:first-child { width:34% }
+}

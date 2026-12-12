@@ -1,0 +1,22 @@
+#info:has(.metric-trace) { width:min(530px,92vw) }
+#info:has(.metric-trace)>.bar { position:sticky; top:0; background:var(--panel) }
+.metric-trace { display:grid; gap:12px; font-size:13px; line-height:1.5 }
+.metric-formula,.metric-difference {
+  background:var(--faint); border-radius:8px; padding:10px 12px; color:var(--text);
+}
+.metric-formula { font-weight:500; text-align:center }
+.metric-trace h3,.metric-difference,.metric-trace dd {
+  display:flex; justify-content:space-between; gap:6px; align-items:baseline; flex-wrap:wrap;
+}
+.metric-trace h3 { margin-bottom:6px; font-size:14px; font-weight:550; color:var(--text) }
+.metric-trace h3 strong,.metric-gap { font-size:17px; letter-spacing:-.02em }
+.metric-trace [data-path]+[data-path] { border-top:1px solid var(--line); padding-top:10px }
+.metric-trace dl { margin:0; grid-template-columns:25% minmax(0,1fr); gap:5px 10px }
+.metric-trace dd { text-align:left }
+.metric-trace dd span:last-child { margin-left:auto }
+.metric-trace summary { font-weight:550; color:var(--accent); padding:9px 0 }
+.metric-trace details { border-top:1px solid var(--line) }
+.metric-trace details>b { display:block; margin:14px 0 5px }
+.metric-trace details dl { display:block }
+.metric-trace details dt { margin-top:6px }
+.metric-trace code { font:12px/1.5 ui-monospace,monospace; color:var(--text) }

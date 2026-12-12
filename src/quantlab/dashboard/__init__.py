@@ -3,14 +3,17 @@
 import csv
 import json
 import os
+from calendar import monthrange
+from datetime import date
 from decimal import Decimal, localcontext
 from io import StringIO
 from pathlib import Path
 from tempfile import mkstemp
 
+from quantlab.calendar import xnys
 from quantlab.codec import json_bytes
 from quantlab.contracts import DataKind, Portfolio, Stage
-from quantlab.diagnostics import LIMIT, episodes, stress_passes
+from quantlab.diagnostics import LIMIT, drawdown_detail, episodes, stress_passes
 from quantlab.lineage import ROOT, _completed_receipt, _verified_files, matching_replay
 from quantlab.records import run_path
 
@@ -114,6 +117,32 @@ def _validate_episodes(events: list, sessions: list[str]) -> None:
         previous = end
 
 
+def _partial_months(sessions: list[str]) -> list[str]:
+    """Compare the entire saved month with XNYS, including holidays and both edges."""
+    first = date.fromisoformat(sessions[0]).replace(day=1)
+    final = date.fromisoformat(sessions[-1])
+    last = final.replace(day=monthrange(final.year, final.month)[1])
+    expected = {s.date().isoformat() for s in xnys(first, last).sessions_in_range(first, last)}
+    return sorted({s[:7] for s in expected.symmetric_difference(sessions)})
+
+
+def _drawdown_source(path, days, recorded=...):
+    """Select ledger rows before converting to chart floats. Index -1 denotes pre-fee cash."""
+    with localcontext(prec=50):
+        detail = drawdown_detail(days, path)
+    if recorded is not ... and json_bytes(detail) != json_bytes(recorded):
+        raise ValueError("Saved drawdown does not match the ledger")
+    if not detail:
+        return None
+    source = {}
+    for key in ("peak", "trough", "recovery"):
+        day = detail[key]
+        i = days.index(day) if day is not None else None
+        source[key] = i - 1 if i is not None else None
+        source[key + "USD"] = str(path[i]) if i is not None else None
+    return source
+
+
 def payload(files: dict[str, bytes]) -> dict:
     metrics = json.loads(files["metrics.json"])
     info = json.loads(files.get("diagnostics.json", b"null"))
@@ -156,18 +185,29 @@ def payload(files: dict[str, bytes]) -> dict:
             or (sessions[0], sessions[-1]) != (metrics["first_fill_session"], metrics["last_mark_session"])
             or [row["portfolio"] for row in metrics["portfolios"]] != list(Portfolio)):
         raise ValueError("Expected three aligned portfolios over the scoring window")
+    marks = [date.fromisoformat(s) for s in sessions]
+    elapsed = (marks[-1] - marks[0]).days
+    paths = {p: [starting_cash, *wealth[p]] for p in Portfolio}
+    days_with_cash = ["initial_cash", *marks]
+    sources = []
     for summary in metrics["portfolios"]:
         p = Portfolio(summary["portfolio"])
         if (wealth[p][-1] != Decimal(summary["ending_wealth_usd"])
                 or max(losses[p]) != Decimal(summary["max_drawdown"])):
             raise ValueError("Portfolio metrics do not match the ledger")
 
+        with localcontext(prec=50):
+            annual = (wealth[p][-1] / starting_cash) ** (Decimal("365.25") / elapsed) - 1
+        if summary["cagr"] is None or Decimal(summary["cagr"]) != annual:
+            raise ValueError("Saved CAGR does not match the scoring period and ledger")
+        recorded = (info or {}).get("drawdowns", {}).get(p, ...)
+        sources.append(_drawdown_source(paths[p], days_with_cash, recorded))
+
     checks, stresses = [], {}
     if info:
         _validate_episodes(info["episodes"], sessions)
         # Use the original precision until the saved episode dates and values reconcile.
         with localcontext(prec=50):
-            paths = {p: [starting_cash, *wealth[p]] for p in Portfolio}
             expected = episodes(["initial_cash", *sessions], paths)
         if json_bytes(expected) != json_bytes(info["episodes"]):
             raise ValueError("Saved SPY declines do not match the ledger")
@@ -183,15 +223,21 @@ def payload(files: dict[str, bytes]) -> dict:
     return dict(metrics=metrics, diagnostics=info, checks=checks, stresses=stresses,
                 dates=sessions, wealth=[[float(x) for x in path] for path in wealth.values()],
                 losses=[[-float(x) for x in path] for path in losses.values()],
+                drawdownSources=sources, partialMonths=_partial_months(sessions),
                 held=held, decisions=decisions)
 
 
 def render(view: dict) -> str:
     template = (ASSETS / "index.html").read_text()
     data = json.dumps(view, allow_nan=False, separators=(",", ":")).replace("<", r"\u003c")
-    scripts = "\n".join((ASSETS / name).read_text() for name in ("rolling.js", "risk.js", "interaction.js", "timeline.js", "drawdowns.js", "app.js"))
-    return (template.replace("/*STYLE*/", (ASSETS / "style.css").read_text())
-            .replace("/*APP*/", scripts).replace("/*DATA*/", data))
+
+    def bundle(*names):
+        return "\n".join((ASSETS / name).read_text() for name in names)
+
+    styles = bundle("style.css", "metrics.css", "waterfall.css", "heatmap.css")
+    scripts = bundle("rolling.js", "risk.js", "interaction.js", "heatmap.js", "timeline.js",
+                     "drawdowns.js", "metrics.js", "waterfall.js", "app.js")
+    return template.replace("/*STYLE*/", styles).replace("/*APP*/", scripts).replace("/*DATA*/", data)
 
 
 def dashboard(args, home: Path | None) -> None:

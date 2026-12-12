@@ -107,12 +107,12 @@ function updateDates(){
 $('source').textContent=stage+' · '+dates.length.toLocaleString('en-US')+' sessions · USD';
 const scoringDetails=()=>modal('Scoring window',`<p><b>${period}</b> · ${dates.length} sessions</p><p>Metric differences use the selected benchmark. All research checks use the original thresholds and the complete run. Use the chart range controls to inspect shorter periods without changing the research window.</p><p>${basis}</p>`);
 $('help').onclick=()=>modal('Reading the dashboard',`<p>${basis}</p>
-<p><b>Overview</b> compares the strategy with buy-and-hold SPY and a passive 80% SPY, 20% BIL portfolio that drifts after entry. Differences are in percentage points (pp).</p>
+<p><b>Overview</b> compares the strategy with buy-and-hold SPY and a passive 80% SPY, 20% BIL portfolio that drifts after entry. Differences are in percentage points (pp). Select CAGR or Max drawdown to see the formula and saved balances.</p>
 <p><b>Equity curve</b> shows net wealth. The legend reports returns over the selected period. Shorter periods start at the last close on or before the calendar boundary. Drawdowns always use the running peak since entry.</p>
 <p>Drag across a chart to zoom. Drag the handles below it to resize the range or drag the selected area to pan. Use the calendar for exact dates. Blue ▲ marks trades into SPY and amber ▼ marks trades into BIL. Select a marker for context. Toggle lines in the legend. Inspect a session with the pointer, arrow keys, Home or End.</p>
-<p><b>Timeline</b> lines up net wealth, drawdown, relative wealth, rolling measures and positions. Move across any chart, click or tap to pin a date, then use the arrow keys to step through closes. Escape releases the pin. Select a trade to see its signal and fees.</p>
+<p><b>Timeline</b> lines up net wealth, drawdown, relative wealth, rolling measures and positions. Move across any chart, click or tap to pin a date, then use the arrow keys to step through closes. Escape releases the pin. Select a trade to see its signal and fees. Select a heatmap value to zoom to the exact window, then restore the previous view.</p>
 <p><b>Drawdowns</b> compares losses and rebounds on common SPY dates. The holding strips show the position earning each interval. Inspect a close to see the position held afterward.</p>
-<p><b>Diagnostics</b> explains the screen. Select a date in <b>Trade ledger</b> to trace a decision. <b>Run details</b> records the evidence stage and assumptions.</p>
+<p><b>Diagnostics</b> explains the screen. The waterfall separates exposure, timing and costs versus SPY. Select a date in <b>Trade ledger</b> to trace a decision. <b>Run details</b> records the evidence stage and assumptions.</p>
 `);
 function menu(trigger,id,items) {
   const button=$(trigger), popup=$(id);
@@ -193,15 +193,17 @@ function cards(){
   }
   const fields=[
     ['Total return','net_growth',w,'var(--accent)','Net growth from initial cash after all modeled fees. The line shows wealth over the full sample.'],
-    ['CAGR','cagr',rolling,'var(--spy)','Compound annual growth over elapsed calendar days. The line shows trailing 252-session returns.'],
-    ['Max drawdown','max_drawdown',losses[0],'var(--red)','Deepest decline from a prior high, including starting cash. A less negative value is better. The line shows daily drawdowns.'],
+    ['CAGR','cagr',rolling,'var(--spy)',null],
+    ['Max drawdown','max_drawdown',losses[0],'var(--red)',null],
     ['Annualized volatility','volatility_annualized',vol,'var(--mix)','Sample standard deviation of daily net returns after entry, scaled by √252. The line shows trailing 63-session volatility.']
   ];
   $('cards').innerHTML=fields.map(([name,key,series,color,description],i)=>{
     const factor=i===2?-1:1;
     const value=trend[key]===null?null:factor*trend[key];
     const diff=value-factor*control[key];
-    tips[key]=[name,description+' The comparison shows the strategy minus '+label+' in percentage points.'];
+    tips[key]=[name,key==='cagr' || key==='max_drawdown'
+      ? metricDetails(key,benchmark)
+      : description+' The comparison shows the strategy minus '+label+' in percentage points.'];
     const delta=value===null?NA:`<b class="${diff===0?'':(i===3?diff<0:diff>0)?'good':'bad'}">${diff===0?'':icon(diff>0?'rise':'fall',14,2.3)}${pp(diff)}</b> vs ${label}`;
     return `<div class="metric">
       <button class="metric-label" data-tip="${key}" aria-label="About ${name}">${name}${icon('info',14)}</button>
@@ -573,12 +575,8 @@ function sensitivity(metric) {
 }
 // Contributions are additive in log space. Show the relative wealth ratio separately.
 function growthBreakdown() {
-  const a=diag.attribution;
   const years=Object.entries(diag.annual_log_excess_vs_mix);
-  const effects=[
-    ['SPY exposure',a.less_equity], ['Timing',a.timing],
-    ['Extra trading costs',a.trading_costs], ['Net log difference',a.relative_log_growth]
-  ];
+  const points=value=>signed(value)+fmt(100*value);
   function bars(rows,highlight) {
     const extent=Math.max(...rows.map(([,v])=>Math.abs(v)))||1;
     return '<div class="contributions">'+rows.map(([label,v])=>{
@@ -587,22 +585,17 @@ function growthBreakdown() {
       return `<div class="${highlight===label?'highlight':''}">
         <span>${esc(label)}</span>
         <div class="bar-axis" aria-hidden="true"><i class="${tone}" style="width:${size}%;left:${v<0?50-size:50}%"></i></div>
-        <b>${pct(v,2,true)}</b></div>`;
+        <b>${points(v)}</b></div>`;
     }).join('')+'</div>';
   }
   const total=years.reduce((sum,[,value])=>sum+Number(value),0);
-  const relative=pct(Math.expm1(+a.relative_log_growth),2,true);
   return `<div class="breakdown">
-    ${panel('Sources of growth vs SPY',
-      note('The first three contributions add up to the cumulative log difference. Exposure uses the actual time invested in SPY.')+
-      bars(effects,'Net log difference')+
-      `<p class="result">Ending wealth relative to SPY <b>${relative}</b></p>`+
-      note('Relative wealth is the ratio of the two ending balances minus one. The timing estimate uses hindsight and cannot establish predictive skill.'))}
+    ${attributionWaterfall()}
     ${panel('Annual contributions vs 80/20',
-      note(`The concentration test removes ${esc(diag.removed_year)}, the largest contribution to log growth relative to the mix. Positions stay unchanged.`)+
+      note(`Values are in log points. The concentration test removes ${esc(diag.removed_year)}, the largest contribution vs the mix. Positions stay unchanged.`)+
       bars(years,diag.removed_year)+
-      `<p class="result">Log excess · all years <b>${pct(total,2,true)}</b></p>
-       <p class="result">Log excess · without ${esc(diag.removed_year)} <b>${pct(diag.remaining_log_excess,2,true)}</b></p>`)}
+      `<p class="result">Log points · all years <b>${points(total)}</b></p>
+       <p class="result">Log points · without ${esc(diag.removed_year)} <b>${points(diag.remaining_log_excess)}</b></p>`)}
   </div>`;
 }
 function diagnostics(){

@@ -68,6 +68,113 @@ async function pan(page, mobile) {
   }
 }
 
+async function traces(page, activate, id, key) {
+  const loc = s => page.locator(s);
+  const before = await loc("#overviewNav output").innerText();
+  for (const [metric,card] of [["cagr",accounting.cards[1]],["max_drawdown",accounting.cards[2]]]) {
+    const trigger = '#cards [data-tip="' + metric + '"]';
+    await activate(trigger);
+    const trace = loc('#content [data-metric="' + metric + '"]');
+    assert.equal(await trace.locator(".metric-gap").innerText(), card[key]);
+    assert.equal(await trace.locator('[data-path="0"] strong').innerText(), card.value);
+    const benchmark = trace.locator('[data-path="' + id + '"]');
+    if (metric === "cagr") {
+      assert.match(await trace.innerText(), /365\.25 \/ 8/);
+      assert.match(await benchmark.innerText(), /\$100\.05/);
+    } else {
+      assert.match(await benchmark.innerText(), /Unrecovered/);
+      const peak = benchmark.locator("dt:text-is('Peak') + dd");
+      assert.match(await peak.innerText(), id === 1 ? /Initial cash/ : /Dec 21, 2026/);
+      assert.match(await trace.locator('[data-path="0"] dt:text-is("Recovery") + dd').innerText(), /Dec 22, 2026/);
+    }
+    await activate("#content summary");
+    const detail = trace.locator("details");
+    const label = metric === "cagr" ? "Final close · 2026-12-22" : "Trough · 2026-12-21";
+    const saved = await detail.locator('dt:text-is("' + label + '") + dd code').first().innerText();
+    near(saved, accounting.wealth[0][metric === "cagr" ? 6 : 5]);
+    assert.ok(saved.length > 20, "retain the archived decimal");
+    assert.ok(await loc("#info").evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.keyboard.press("Escape");
+    await loc("#info").waitFor({state:"hidden"});
+    assert.equal(await loc("#overviewNav output").innerText(), before);
+  }
+}
+
+const signedFixed = x => (x > 0 ? "+" : "") + x.toFixed(2);
+
+async function heatmap(page, activate, daily) {
+  const loc = s => page.locator(s);
+  const bounds = () => loc("#timelineNav [role=slider]").evaluateAll(
+    els => els.map(el => Number(el.getAttribute("aria-valuenow"))));
+  const original = await bounds();
+  await loc("#measure").selectOption("volatility");
+  await loc("#stack").press("Home");
+  const pin = await loc("#session").innerText();
+  const ends = new Map(daily.map((row,i) => [row.session.slice(0,7),i]));
+  for (const [id,key] of [["1","buy_hold_spy"],["2","buy_hold_80_20"]]) {
+    await loc("#baseline").selectOption(id);
+    assert.match(await loc("#heatmap h2").innerText(), id === "1" ? /SPY/ : /80\/20/);
+    for (const years of [1,3,5]) {
+      await activate('#heatHorizon button[value="' + years + '"]');
+      const cells = await loc("#heatmap [data-month]").evaluateAll(nodes => nodes.map(el =>
+        [el.dataset.month, +el.dataset.start, +el.dataset.end, el.innerText]));
+      const n = years * 252;
+      assert.equal(cells.length, [...ends.values()].filter(i => i>=n).length);
+      assert.equal(new Set(cells.map(row => row[0])).size, cells.length);
+      for (const [month,start,end,text] of cells) {
+        assert.equal(end, ends.get(month));
+        assert.equal(start, end - n);
+        const factor = asset => (daily[end][asset]/daily[start][asset]) ** (1/years);
+        const gap = factor("trend") - factor(key);
+        // The demo has proportional SPY stretches. Tiny differences in
+        // independently rounded balances fall within the documented tie rule.
+        assert.equal(text, Math.abs(gap) <= 8*Number.EPSILON ? "0.00" : signedFixed(100*gap));
+      }
+    }
+  }
+  const first = loc("#heatmap tbody tr:last-child td:first-of-type");
+  assert.equal(await first.innerText(), "");
+  assert.ok(await first.evaluate(el => el.hasAttribute("data-partial")));
+  const selected = "#heatmap [data-month='2015-12']";
+  await loc(selected).press("Home");
+  assert.ok(await loc("#heatmap [data-month='2015-01']:focus").isVisible());
+  await activate(selected);
+  assert.deepEqual(await bounds(), [daily.length-1261,daily.length-1]);
+  assert.equal(await loc("#session").innerText(), "Dec 31, 2015");
+  assert.equal(await loc("#measure").inputValue(), "growth");
+  assert.equal(await loc("#horizon [aria-pressed=true]").innerText(), "5Y");
+  await activate("#fitWindow");
+  assert.deepEqual(await bounds(), original);
+  assert.equal(await loc("#session").innerText(), pin);
+  assert.equal(await loc("#measure").inputValue(), "volatility");
+  await activate("nav [href='#overview']");
+  await activate("#cards [data-tip=max_drawdown]");
+  await page.keyboard.press("Escape");
+  await activate("#traceRange");
+  await loc("#timeline").waitFor();
+  assert.equal(await loc("#session").innerText(), pin);
+  assert.ok(await loc("#release").isVisible());
+  assert.deepEqual(await bounds(), original);
+}
+
+async function waterfall(page, activate, daily) {
+  await activate("nav [href='#diagnostics']");
+  await page.locator("#diagnostics").waitFor();
+  const ratio = daily.at(-1).trend / daily.at(-1).buy_hold_spy;
+  const chart = page.locator("#attribution");
+  assert.match(await chart.locator("h2").innerText(), /vs SPY/);
+  assert.equal(await chart.locator(".wf-ratio").innerText(), ratio.toFixed(4) + "×");
+  assert.equal(await chart.locator(".wf-relative").innerText(), signedFixed(100*(ratio-1)) + "%");
+  const values = await chart.locator(".wf-value").allInnerTexts();
+  assert.equal(values.length, 4);
+  assert.equal(values[3], signedFixed(100*Math.log(ratio)));
+  assert.ok(Math.abs(+values[0] + +values[1] + +values[2] - 100*Math.log(ratio)) <= .015);
+  assert.ok(await page.locator(".breakdown .contributions .highlight").isVisible());
+  const mix = Math.log(daily.at(-1).trend / daily.at(-1).buy_hold_80_20);
+  assert.equal(await page.locator(".breakdown .result:text('all years') b").innerText(), signedFixed(100*mix));
+  await audit(page);
+}
+
 async function demo(page, activate, mobile) {
   const loc = s => page.locator(s);
   assert.equal(await loc("#stage").innerText(), "Synthetic demo");
@@ -139,6 +246,8 @@ async function demo(page, activate, mobile) {
     }
   }
   assert.equal(rolling.length, row);
+  await heatmap(page, activate, daily);
+  await waterfall(page, activate, daily);
   await activate("nav [href='#drawdowns']");
   await loc("#rankBy").selectOption("time");
   await audit(page);
@@ -207,6 +316,7 @@ async function hand(page, activate) {
   await audit(page);
   for (const [id, key] of [[1,"spy"],[2,"mix"]]) {
     await loc("#baseline").selectOption(String(id));
+    await traces(page, activate, id, key);
     assert.deepEqual(await loc(".metric strong").allInnerTexts(), cards.map(c => c.value));
     assert.deepEqual(await loc(".metric small b").allInnerTexts(), cards.map(c => c[key]));
     await activate("#traceRange");
@@ -216,6 +326,8 @@ async function hand(page, activate) {
     assert.deepEqual(await loc("#stack .lane:nth-child(2) b").allInnerTexts(),
       [0,id].map(i => (losses[i][5]*100).toFixed(2) + "%"));
     assert.ok(await loc("#measure").isDisabled());
+    assert.equal(await loc("#heatHorizon button:enabled").count(), 0);
+    assert.match(await loc("#heatBody").innerText(), /253 saved closes/);
     await activate("nav [href='#overview']");
     await loc("#overview").waitFor();
   }
