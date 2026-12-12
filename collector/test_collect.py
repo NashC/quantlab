@@ -24,7 +24,11 @@ class CollectorTests(unittest.TestCase):
         self.enterContext(patch.object(c, "now", side_effect=lambda: self.clock))
         self.enterContext(patch.object(c, "token", return_value=self.secret))
         self.enterContext(patch.object(c, "request", side_effect=self.reply))
-        self.enterContext(patch.object(c.time, "sleep"))
+
+        def advance(seconds):
+            self.clock += timedelta(seconds=seconds)
+
+        self.enterContext(patch.object(c.time, "sleep", side_effect=advance))
         self.enterContext(patch.object(c.shutil, "disk_usage")).return_value.free = 10**10
 
     def reply(self, symbol, endpoint, first, last, key):
@@ -149,6 +153,23 @@ class CollectorTests(unittest.TestCase):
                 path.write_text(json.dumps(receipt))
                 with self.assertRaisesRegex(c.Reject, "Revision mismatch"):
                     c.collect(root, audit=True)
+
+    def test_restored_export_with_missing_last_call_fails_before_use(self):
+        c.collect(self.root)
+        with tempfile.TemporaryDirectory() as tmp:
+            # Exports contain the immutable calls and weeks, without the Pi's local marker.
+            restored = Path(tmp)
+            for folder in ("calls", "weeks"):
+                c.shutil.copytree(self.root / folder, restored / folder)
+            self.assertIn("verified archive", c.collect(restored, audit=True))
+            self.assertFalse((restored / ".lock").exists())
+            self.assertFalse((restored / ".quota.json").exists())
+            (restored / "calls/2026-12-12-05").unlink()
+            with self.assertRaisesRegex(c.Reject, "quota history"):
+                c.collect(restored, audit=True)
+            with self.assertRaisesRegex(c.Reject, "quota history"):
+                c.reserve(restored)
+        self.assertEqual(len(self.calls), 6)
 
     def test_audit_detects_damaged_current_batch_without_fetching(self):
         c.collect(self.root)

@@ -53,16 +53,85 @@ review. Treat volumes as vendor-reported. A split needs separate share-unit reco
 Inspect failure.json, missed.json and any started.json without a completion receipt. Preserve the
 week directory and investigate the service log before the next collection. Automatic retry is
 bounded to two additional attempts per transient request. A long Retry-After defers to review.
-The local limit is 18 reservations per UTC day, including six reserved for the Mac check on
-December 12, 2026, with at least 6.1 seconds between reservations. Other clients share the EODHD
-account allowance. Keep the Mac comparison tool manual. Archive the private state directory
-including calls and weeks on independent encrypted storage. Restore a copy and verify hashes
-before relying on a backup. The root-owned encrypted credential is bound to the Pi host key.
+Archive the private state directory including calls and weeks on independent encrypted storage.
+Restore a copy and verify hashes before relying on a backup. The root-owned encrypted
+credential is bound to the Pi host key.
+
+## Shared EODHD quota
+
+All cooperating jobs for this account must use the same private Pi state directory and
+the collector's file access identity. They serialize on `.lock`, which also coordinates
+with the backup exporter. Keep the Mac comparison tool manual. A separate machine, a
+copy of the directory or any client that bypasses the lock is invisible to this ledger.
+
+The local budget is **18 calls per UTC day** out of the provider's 20. Unused calls expire
+at midnight. The six Mac qualification calls on December 12, 2026 count as `prior_usage`
+on that day only. Reservations are at least 6.1 seconds apart across processes, restarts
+and UTC midnight, with at most ten in a rolling minute. Every attempt, including retries,
+needs a fresh reservation. Timeouts, failed sends and interruptions consume their slots.
+
+The weekly transport records backoff on HTTP 429, HTTP 5xx and transient network failures.
+Other jobs using this ledger inherit that delay, even after the final retry, a restart or
+a UTC reset. A delay longer than 180 seconds stops the run immediately. A malformed
+Retry-After stops the run and retains the normal retry delay. The budget report includes
+`next_allowed_at` in UTC. This is the earliest possible time under the current ledger,
+subject to the job deadline and any new spending. Checking it reserves nothing.
+
+The weekly collector requires six available calls and enough time for at least five
+6.1-second gaps after the first permitted start. When this check fails it stops before
+reading the credential or writing a start marker. A manual run after a cooldown or UTC
+reset can still collect within the weekend window. Network latency and retries can still
+exhaust the remaining time or calls. Leave room for both when planning other jobs.
+
+After installing this version, run the following with the same state access as the
+collector. Neither command needs a token or contacts EODHD. The first prints a JSON
+snapshot of the budget. **The second spends one slot** for an immediate external attempt.
+
+```sh
+python3 -I -B /opt/quantlab-collector/collect.py --quota /var/lib/quantlab-eodhd
+python3 -I -B /opt/quantlab-collector/collect.py --reserve /var/lib/quantlab-eodhd
+```
+
+Check the exit code before sending. Use the returned `reserved_at` only for that attempt
+on the reported `utc_day`. Never stockpile reservations. If the send is delayed, skipped
+or uncertain, forfeit that slot. External clients must coordinate actual send times.
+For a Python job on the Pi, keep the lock through the request and reserve immediately
+before each send, including each retry. Use `quota.defer(seconds)` inside the lock to
+share an observed server delay. A client using only the external reservation command
+must handle its own response and cannot automatically report provider delays.
+
+```python
+from pathlib import Path
+import collect
+
+with collect.account(Path("/var/lib/quantlab-eodhd")) as quota:
+    if quota.status()["remaining"]:
+        quota.reserve()
+        send_one_request()  # The job's own single-attempt transport
+```
+
+### Recovery and verification
+
+The ledger reuses the existing `calls/YYYY-MM-DD-NN` files and UTC timestamps without
+conversion. Before a send, the manager syncs a new reservation, then atomically replaces
+`.quota.json` in the Pi state directory. This private checkpoint records the count and
+digest of the confirmed reservations and the current cooldown. An interruption between
+writes can leave extra reservations. They still count. Missing or changed confirmed
+reservations, invalid records, gaps and clock regressions block further spending.
+
+The checkpoint is local to the Pi. The existing encrypted export keeps the immutable
+reservations and weekly receipts. Offline verification checks their order, daily limits
+and at least six reservations inside every completed batch. It does not create a lock
+or checkpoint. If both the ledger and its checkpoint are lost or rolled back together,
+a restore alone cannot establish current spending or a pending provider delay. Compare
+against the last verified backup, preserve discrepancies and reconcile missing evidence.
+When spending is uncertain, wait for a new UTC day and any applicable provider delay
+before resuming.
 
 ## Deployment
 
 Python 3.13 and systemd are sufficient on the Pi. The active collector and calendar live in
-/opt/quantlab-collector. The Pi deployment keeps copies of both collector versions in
+/opt/quantlab-collector. The Pi deployment keeps copies of all collector versions in
 the versions subdirectory, named by their SHA-256. Match the code field in each receipt
 to the corresponding file. The host credential is loaded by systemd at runtime. Provision it once
 on a new Pi with a hidden prompt. Keep it outside Git, synced folders and shell arguments.
@@ -76,8 +145,9 @@ sudo chmod 600 /etc/credstore.encrypted/quantlab-eodhd.cred
 From this directory on the Pi run the following after provisioning.
 
 ```sh
-python3 -B -m unittest -v test_collect
-sudo install -d -m 755 /opt/quantlab-collector
+python3 -B -m unittest -v test_collect test_quota
+sudo install -d -m 755 /opt/quantlab-collector/versions
+sudo install -m 644 collect.py "/opt/quantlab-collector/versions/$(sha256sum collect.py | cut -d' ' -f1).py"
 sudo install -m 644 collect.py xnys.txt /opt/quantlab-collector/
 sudo install -m 644 quantlab-eodhd.service quantlab-eodhd.timer /etc/systemd/system/
 sudo systemd-analyze verify /etc/systemd/system/quantlab-eodhd.service /etc/systemd/system/quantlab-eodhd.timer

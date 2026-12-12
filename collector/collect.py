@@ -9,6 +9,8 @@ import shutil
 import stat
 import sys
 import time
+from bisect import bisect_left, bisect_right
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from email.utils import parsedate_to_datetime
@@ -24,6 +26,11 @@ ENDPOINTS = ("eod", "div", "splits")
 LIMIT = 2_000_000
 DAY = timedelta(days=1)
 CALENDAR_SHA256 = "2a3ff34a92159bedf3a3d6bad18be024017866f83c48f21981a86b55aab75300"
+DAILY_LIMIT = 18
+MINUTE_LIMIT = 10
+SPACING = timedelta(seconds=6.1)
+# Six calls from the Mac qualification shared the first UTC day's allowance.
+PRIOR_USAGE = {date(2026, 12, 12): 6}
 
 
 class Reject(Exception):
@@ -107,23 +114,190 @@ def sessions(today, saturday):
     return expected
 
 
+class Quota:
+    """A single locked account ledger. Acquire through account() for each job."""
+
+    def __init__(self, root, lock):
+        self.lock = lock
+        self.calls = root / "calls"
+        self.checkpoint = root / ".quota.json"
+        self.counts = {}
+        self.times = []
+        self.digest = hashlib.sha256()
+        self.retry_at = None
+        if self.calls.is_symlink() or (self.calls.exists() and not self.calls.is_dir()):
+            raise Reject("Invalid quota directory")
+        paths = sorted(self.calls.iterdir()) if self.calls.exists() else []
+        # The marker covers a prefix. A crash after publishing a call can leave
+        # extra charged slots, but a previously confirmed slot must never vanish.
+        marker = {}
+        count = 0
+        if self.checkpoint.exists() or self.checkpoint.is_symlink():
+            try:
+                if not stat.S_ISREG(self.checkpoint.lstat().st_mode):
+                    raise Reject("Invalid quota checkpoint")
+                marker = read(self.checkpoint)
+                count = marker["count"]
+                if type(count) is not int or not 0 < count <= len(paths):
+                    raise Reject("Incomplete quota history at checkpoint")
+                if marker["retry_at"] is not None:
+                    self.retry_at = datetime.fromisoformat(marker["retry_at"])
+                    if self.retry_at.utcoffset() != timedelta(0):
+                        raise Reject("Invalid quota checkpoint")
+            except (OSError, ValueError, TypeError, KeyError):
+                raise Reject("Unreadable quota checkpoint") from None
+        for i, path in enumerate(paths, 1):
+            self._load(path)
+            if i == count and marker.get("digest") != self.digest.hexdigest():
+                raise Reject("Quota checkpoint mismatch")
+        self._check_receipts(root)
+
+    def _check_receipts(self, root):
+        # Legacy archives and restored exports may have no local checkpoint.
+        for path in (root / "weeks").glob("*/receipt.json"):
+            try:
+                start = datetime.fromisoformat(read(path.parent / "started.json")["started"])
+                end = datetime.fromisoformat(read(path)["completed"])
+                attempts = bisect_right(self.times, end) - bisect_left(self.times, start)
+            except (OSError, ValueError, TypeError, KeyError):
+                raise Reject("Invalid quota receipt") from None
+            if attempts < len(SYMBOLS) * len(ENDPOINTS):
+                raise Reject("Insufficient quota history for completed week")
+
+    def _save(self):
+        marker = dict(count=len(self.times), digest=self.digest.hexdigest(),
+                      retry_at=self.retry_at.isoformat() if self.retry_at else None)
+        with NamedTemporaryFile(dir=self.checkpoint.parent, delete_on_close=False) as tmp:
+            tmp.write(json.dumps(marker, sort_keys=True).encode())
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            os.replace(tmp.name, self.checkpoint)
+        sync_directory(self.checkpoint.parent)
+
+    def _record(self, at, data):
+        self.counts[at.date()] = self.counts.get(at.date(), 0) + 1
+        self.times.append(at)
+        self.digest.update(hashlib.sha256(data).digest())
+
+    def _load(self, path):
+        try:
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise Reject("Invalid quota file")
+            data = path.read_bytes()
+            at = datetime.fromisoformat(json.loads(data)["reserved"])
+        except (OSError, ValueError, KeyError, TypeError):
+            raise Reject("Unreadable quota reservation") from None
+        day = at.date()
+        index = self.counts.get(day, 0)
+        if (at.utcoffset() != timedelta(0) or path.name != f"{day}-{index:02}"
+                or index + PRIOR_USAGE.get(day, 0) >= DAILY_LIMIT
+                or (self.times and at <= self.times[-1])):
+            raise Reject("Invalid quota history")
+        self._record(at, data)
+
+    def _clock(self):
+        if self.lock is None or self.lock.closed:
+            raise Reject("Quota lock released")
+        clock = now()
+        if self.times and clock < self.times[-1]:
+            raise Reject("Clock moved backwards")
+        return clock
+
+    def _earliest(self, clock):
+        earliest = max(clock, self.retry_at or clock)
+        if self.times:
+            earliest = max(earliest, self.times[-1] + SPACING)
+            # Imported reservations may have been spaced more tightly.
+            if len(self.times) >= MINUTE_LIMIT:
+                earliest = max(earliest, self.times[-MINUTE_LIMIT] + timedelta(minutes=1))
+        return earliest
+
+    def status(self):
+        clock = self._clock()
+        day = clock.date()
+        reserved = self.counts.get(day, 0)
+        prior = PRIOR_USAGE.get(day, 0)
+        remaining = DAILY_LIMIT - prior - reserved
+        earliest = self._earliest(clock)
+        if not remaining:
+            earliest = max(earliest, datetime.combine(day + DAY, datetime.min.time(), UTC))
+        return dict(utc_day=str(day), provider_limit=20, local_limit=DAILY_LIMIT,
+                    reserved=reserved, prior_usage=prior, remaining=remaining,
+                    next_allowed_at=earliest.isoformat())
+
+    def _index(self, day):
+        index = self.counts.get(day, 0)
+        if index + PRIOR_USAGE.get(day, 0) >= DAILY_LIMIT:
+            raise Reject("Local daily quota exhausted")
+        return index
+
+    def defer(self, seconds):
+        """Share provider backoff across attempts, jobs and process restarts."""
+        clock = self._clock()
+        if not self.times:
+            raise Reject("Missing quota reservation")
+        self.retry_at = max(self.retry_at or clock, clock + timedelta(seconds=seconds))
+        self._save()
+
+    def _ready(self, clock, cutoff):
+        earliest = self._earliest(clock)
+        if cutoff is not None and earliest >= cutoff:
+            raise Reject("Request deadline elapsed")
+        if earliest - clock > timedelta(seconds=180):
+            raise Reject("Retry-After exceeds run budget")
+        return earliest
+
+    def preflight(self, attempts, cutoff):
+        if self.status()["remaining"] < attempts:
+            raise Reject("Insufficient daily quota for weekly batch")
+        # Even instantaneous responses cannot finish faster than reservation pacing.
+        self._ready(self._clock(), cutoff - (attempts - 1) * SPACING)
+
+    def reserve(self, *, cutoff=None):
+        """Charge one attempt before sending. Never refund or reuse a reservation."""
+        clock = self._clock()
+        self._index(clock.date())
+        earliest = self._ready(clock, cutoff)
+        if clock < earliest:
+            time.sleep((earliest - clock).total_seconds())
+            clock = self._clock()
+            if clock < earliest:
+                raise Reject("Quota pacing interrupted")
+        if cutoff is not None and clock >= cutoff:
+            raise Reject("Request deadline elapsed")
+        day = clock.date()
+        index = self._index(day)
+        ensure_directory(self.calls)
+        body = json.dumps({"reserved": clock.isoformat()}, indent=2).encode()
+        write(self.calls / f"{day}-{index:02}", body)
+        self._record(clock, body)
+        self.retry_at = None
+        self._save()
+        published = self._clock()
+        if published.date() != day:
+            raise Reject("UTC day changed while reserving")
+        if cutoff is not None and published >= cutoff:
+            raise Reject("Request deadline elapsed")
+        return clock
+
+
+@contextmanager
+def account(root):
+    """Serialize jobs with one another and the exporter's shared archive lock."""
+    with (root / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield Quota(root, lock)
+
+
 def reserve(root):
-    # Reservations survive interruptions. Space all sends, including retries, across runs.
-    calls = root / "calls"
-    ensure_directory(calls)
-    previous = max((p.stat().st_mtime for p in calls.iterdir()), default=0)
-    wait = previous + 6.1 - time.time()
-    if wait > 30:
-        raise Reject("Clock moved backwards")
-    if wait > 0:
-        time.sleep(wait)
-    today = now().date()
-    used = len(list(calls.glob(f"{today}-*")))
-    # Six calls from the Mac qualification share the initial UTC day's allowance.
-    allowance = 12 if today == date(2026, 12, 12) else 18
-    if used >= allowance:
-        raise Reject("Local daily quota exhausted")
-    write(calls / f"{today}-{used:02}", {"reserved": now()})
+    """Reserve one attempt for an external caller using this account."""
+    tomorrow = datetime.combine(now().date() + DAY, datetime.min.time(), UTC)
+    with account(root) as quota:
+        stamp = quota.reserve(cutoff=tomorrow)
+        status = quota.status()
+        if status["utc_day"] != str(stamp.date()):
+            raise Reject("UTC day changed while reserving")
+        return dict(status, reserved_at=stamp.isoformat())
 
 
 def request(symbol, endpoint, first, last, key):
@@ -145,30 +319,44 @@ def request(symbol, endpoint, first, last, key):
 
 def backoff(header, attempt):
     delay = 10 * 2**attempt
-    if header:
+    if not header:
+        return delay
+    header = header.strip()
+    try:
         if header.isdecimal():
-            delay = max(delay, int(header))
+            seconds = int(header)
         else:
-            delay = max(delay, (parsedate_to_datetime(header) - now()).total_seconds())
-    if delay > 180:
-        raise Reject("Retry-After exceeds run budget")
-    return delay
+            until = parsedate_to_datetime(header)
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=UTC)
+            seconds = (until - now()).total_seconds()
+        # Validate representability before attempting to persist the cooldown.
+        now() + timedelta(seconds=seconds)
+    except (TypeError, ValueError, OverflowError):
+        raise Reject("Invalid Retry-After header") from None
+    return max(delay, seconds)
 
 
-def fetch(root, symbol, endpoint, first, last, key, cutoff):
+def fetch(quota, symbol, endpoint, first, last, key, cutoff):
     for attempt in range(3):
-        reserve(root)
-        if now() >= cutoff:
-            raise Reject("Weekend deadline elapsed")
+        quota.reserve(cutoff=cutoff)
         try:
             status, retry, data = request(symbol, endpoint, first, last, key)
         except (TimeoutError, ConnectionResetError, http.client.IncompleteRead):
             status, retry = 504, None
         if status == 200:
             return data
-        if attempt == 2 or not (status == 429 or 500 <= status < 600):
-            raise Reject(f"{symbol} {endpoint} HTTP {status}")
-        time.sleep(backoff(retry, attempt))
+        if status == 429 or 500 <= status < 600:
+            try:
+                delay = backoff(retry, attempt)
+            except Reject:
+                # Fail the job, but leave at least the ordinary delay for other callers.
+                quota.defer(backoff(None, attempt))
+                raise
+            quota.defer(delay)
+            if attempt < 2:
+                continue
+        raise Reject(f"{symbol} {endpoint} HTTP {status}")
 
 
 def positive(value):
@@ -301,7 +489,7 @@ def needs_review(kind, data, revised):
     return bool(revised is None or revised or (kind == "splits" and data) or (kind == "div" and not data))
 
 
-def capture(root, folder, previous, start, cutoff, clock):
+def capture(root, quota, folder, previous, start, cutoff, clock):
     if shutil.disk_usage(root).free < 5 * 2**30:
         raise Reject("Less than 5 GiB available")
     key = token()
@@ -316,7 +504,7 @@ def capture(root, folder, previous, start, cutoff, clock):
         for kind in ENDPOINTS:
             name = f"{symbol}-{kind}.json"
             end = str(today) if kind == "splits" else dates[-1]
-            raw = fetch(root, symbol, kind, dates[0], end, key, cutoff)
+            raw = fetch(quota, symbol, kind, dates[0], end, key, cutoff)
             received = now()
             if not last_received <= received <= cutoff:
                 raise Reject("Clock moved backwards or batch arrived late")
@@ -353,8 +541,6 @@ def inspect_weeks(weeks, start, cutoff, clock, *, audit=False):
     through = date.fromisoformat(existing[-1].name) if audit else start.date()
     while week <= through:
         folder = weeks / str(week)
-        if not audit:
-            ensure_directory(folder)
         if (folder / "receipt.json").exists():
             status = verify(folder, previous)
             previous = folder
@@ -369,6 +555,7 @@ def inspect_weeks(weeks, start, cutoff, clock, *, audit=False):
         elif audit:
             raise Reject(f"Missing or incomplete batch {week}")
         elif week < start.date() or clock > cutoff:
+            ensure_directory(folder)
             if not (folder / "missed.json").exists():
                 write(folder / "missed.json", {"detected": clock})
                 print(f"Missed batch {week}")
@@ -378,6 +565,15 @@ def inspect_weeks(weeks, start, cutoff, clock, *, audit=False):
 
 
 def collect(root, *, audit=False):
+    if audit:
+        Quota(root, None)  # Validate archived reservations without creating a lock or checkpoint.
+        return _collect(root, None)
+    with account(root) as quota:
+        return _collect(root, quota)
+
+
+def _collect(root, quota):
+    audit = quota is None
     clock = now()
     start, cutoff = window(clock)
     if clock < start:
@@ -395,11 +591,13 @@ def collect(root, *, audit=False):
         return "already collected (review)" if status == "review" else "already collected"
     if clock > cutoff or (current / "missed.json").exists():
         raise Reject("Batch missed")
-    if any(current.iterdir()):
+    if current.exists() and any(current.iterdir()):
         raise Reject("Incomplete prior attempt, review required")
+    quota.preflight(len(SYMBOLS) * len(ENDPOINTS), cutoff)
+    ensure_directory(current)
     write(current / "started.json", dict(started=clock, deadline=cutoff))
     try:
-        return capture(root, current, previous, start, cutoff, clock)
+        return capture(root, quota, current, previous, start, cutoff, clock)
     except Exception as error:
         reason = str(error) if isinstance(error, Reject) else "Invalid response or operational error"
         if not (current / "receipt.json").exists():
@@ -410,16 +608,23 @@ def collect(root, *, audit=False):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--verify", type=Path, metavar="STATE_DIRECTORY",
-                        help="Verify a private archive offline, without writing or fetching")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--verify", type=Path, metavar="STATE_DIRECTORY",
+                       help="Verify a private archive offline, without writing or fetching")
+    modes.add_argument("--quota", type=Path, metavar="STATE_DIRECTORY",
+                       help="Show the shared UTC budget without spending a call")
+    modes.add_argument("--reserve", type=Path, metavar="STATE_DIRECTORY",
+                       help="Charge one external attempt without sending a request")
     args = parser.parse_args()
     if args.verify:
         print("EODHD secondary feed:", collect(args.verify, audit=True))
-        return
-    root = Path(os.environ["STATE_DIRECTORY"])
-    with (root / ".lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        print("EODHD secondary feed:", collect(root))
+    elif args.quota:
+        with account(args.quota) as quota:
+            print(json.dumps(quota.status(), sort_keys=True))
+    elif args.reserve:
+        print(json.dumps(reserve(args.reserve), sort_keys=True))
+    else:
+        print("EODHD secondary feed:", collect(Path(os.environ["STATE_DIRECTORY"])))
 
 
 if __name__ == "__main__":
