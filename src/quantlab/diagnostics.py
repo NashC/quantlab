@@ -94,6 +94,11 @@ def comparisons(result):
             for p in others}
 
 
+def stress_passes(name, relief, cost):
+    """Common SPY thresholds for the evaluator and the archived result view."""
+    return relief > 0 and (name not in ("fee", "delay") or cost <= LIMIT)
+
+
 def verdict(base, events, cycles, stresses, remaining, warnings, *, valid=True):
     if not valid:
         return "invalid", ["Validation failed"]
@@ -115,8 +120,7 @@ def verdict(base, events, cycles, stresses, remaining, warnings, *, valid=True):
         "Fewer than two protected episodes": sum(e["relief"] > 0 for e in events) >= 2,
         "No observed recovery": any(e["recovery"] for e in events),
         "Missing or failed stress": set(stresses) == {"180", "220", "fee", "delay"} and all(
-            v["comparison"][SPY]["relief"] > 0 and
-            (key not in ("fee", "delay") or v["comparison"][SPY]["cost"] <= LIMIT)
+            stress_passes(key, **v["comparison"][SPY])
             for key, v in stresses.items()
         ),
         "Excess depends on the best year": remaining is not None and remaining > 0,
