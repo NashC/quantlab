@@ -109,7 +109,10 @@ def _verify(folder, previous, quota):
         # Historical sources are evidence only. Never execute code from an archive.
         if len(digest) != 64 or bytes.fromhex(digest).hex() != digest:
             raise c.Reject("Invalid daily fingerprint")
-        archived = Path(__file__).with_name("versions") / f"{digest}.py"
+        versions = folder.parent.parent / "versions"
+        if not versions.exists():
+            versions = Path(__file__).with_name("versions")
+        archived = versions / f"{digest}.py"
         if not archived.is_file() or c.sha(_file(archived)) != digest:
             raise c.Reject("Missing or changed daily code version")
     names = {f"{symbol}-{kind}.json" for symbol, kind in universe.PLAN}
@@ -193,8 +196,19 @@ def verify(root):
     clock = c.now()
     today = clock.astimezone(c.NY).date()
     completed, failed, incomplete, folders, sessions = _history(root, today)
-    if not completed:
+    marker = root / "daily-start.txt"
+    if marker.exists() or marker.is_symlink():
+        # A newly deployed feed can have no observations, including after
+        # an interrupted first attempt. Account for gaps from activation.
+        raw = _file(marker).decode("ascii")
+        start = date.fromisoformat(raw.rstrip("\n")).isoformat()
+        if (raw != start + "\n" or not "2026-01-01" <= start <= "2028-12-31"
+                or start > str(today) or (folders and folders[0].name < start)):
+            raise c.Reject("Invalid daily activation date")
+    elif not completed:
         raise c.Reject("No completed daily observations")
+    else:
+        start = folders[0].name
     previous = None
     reviews = {}
     for folder in completed:
@@ -203,7 +217,7 @@ def verify(root):
             reviews[folder.name] = flags
         previous = folder
     present = {p.name for p in folders}
-    missed = [s for s in sessions if folders[0].name <= s <= str(today)
+    missed = [s for s in sessions if start <= s <= str(today)
               and s not in present and clock >= window(date.fromisoformat(s))[1]]
-    return dict(verified=len(completed), latest=previous.name, review=reviews,
+    return dict(verified=len(completed), latest=previous.name if previous else None, review=reviews,
                 failed=failed, incomplete=incomplete, missed=missed)

@@ -34,12 +34,18 @@ REPOS = {"collector": str(BASE / "collector.restic"),
 ENV = {"HOME": str(HOME), "PATH": "/usr/bin:/bin:/opt/homebrew/bin", "LANG": "en_US.UTF-8"}
 SECURITY = "/usr/bin/security"
 GIB = 1 << 30
-MAX_EXPORT = 256 << 20
+MAX_EXPORT = 512 << 20
+DAILY_MODULES = ("collect.py", "daily.py", "daily_audit.py", "revisions.py", "universe.py")
+DAILY_DEPLOYMENT = {*DAILY_MODULES, ".quota.json", "daily-start.txt",
+                    "quantlab-eodhd-daily.service", "quantlab-eodhd-daily.timer"}
 DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 MEMBER = re.compile(
     rf"calls/{DATE}-[0-9]{{2}}|weeks/{DATE}/"
     r"(?:started|receipt|failure|missed|(?:SPY|BIL)-(?:eod|div|splits))\.json"
-    r"|collect\.py|versions/[0-9a-f]{64}\.py|xnys\.txt|quantlab-eodhd\.(?:service|timer)"
+    rf"|daily-index/{DATE}\.json|days/{DATE}/"
+    r"(?:started|receipt|failure|(?:SPY|BIL)-(?:eod|div|splits)|"
+    r"(?:QQQ|IWM|EFA|EEM|TLT|IEF|GLD|VNQ)-eod)\.json"
+    r"|versions/[0-9a-f]{64}\.py|xnys\.txt|quantlab-eodhd\.(?:service|timer)"
 )
 
 
@@ -123,21 +129,41 @@ def fingerprint(entries):
     return sha(json.dumps(entries, sort_keys=True).encode())
 
 
-def inspect_export(data, folder):
+def verify_daily(folder, seen):
+    require(DAILY_DEPLOYMENT <= seen.keys()
+            and (folder / "days").is_dir() and (folder / "daily-index").is_dir(),
+            "incomplete daily deployment evidence")
+    for module in DAILY_MODULES:
+        require(f"versions/{seen[module]}.py" in seen, "missing deployed daily code")
+    for receipt in folder.glob("days/*/receipt.json"):
+        for digest in json.loads(receipt.read_bytes())["code"].values():
+            require(f"versions/{digest}.py" in seen, "missing historical daily code")
+    raw = run([sys.executable, "-I", "-B", str(TOOLS / "daily.py"), "--verify", str(folder)],
+              label="offline daily verification")
+    return dict(start=(folder / "daily-start.txt").read_text().strip(), **json.loads(raw))
+
+
+def inspect_export(data, folder, *, daily=None):
     # Only decode explicitly allowed regular files. Never execute the Pi's copy of the code.
     require(0 < len(data) <= MAX_EXPORT and data.endswith(bytes(1024)), "incomplete export")
     require(not folder.exists(), "restore destination already exists")
     folder.mkdir(mode=0o700)
     seen = {}
+    directories = set()
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as archive:
         for member in archive:
-            if member.isdir():
-                require(re.fullmatch(rf"calls|versions|weeks(?:/{DATE})?", member.name),
-                        "unexpected export directory")
-                continue
             name = member.name
-            require(member.isreg() and MEMBER.fullmatch(name) and name not in seen
-                    and 0 <= member.size <= 2_000_000, "unexpected export member")
+            if member.isdir():
+                require(re.fullmatch(rf"calls|versions|daily-index|(?:weeks|days)(?:/{DATE})?", name)
+                        and name not in directories and member.size == 0, "unexpected export directory")
+                directories.add(name)
+                (folder / name).mkdir(parents=True, exist_ok=True)
+                continue
+            # A broad correction can create thousands of per-field revision entries.
+            limit = 8 << 20 if name.startswith("days/") and name.endswith("/receipt.json") else 2_000_000
+            require(member.isreg() and member.sparse is None and name not in seen
+                    and (name in DAILY_DEPLOYMENT or MEMBER.fullmatch(name))
+                    and 0 <= member.size <= limit, "unexpected export member")
             path = folder / name
             path.parent.mkdir(parents=True, exist_ok=True)
             raw = archive.extractfile(member).read()
@@ -172,7 +198,17 @@ def inspect_export(data, folder):
         require(f"versions/{version}.py" in seen, "missing historical collector")
     run([sys.executable, "-I", "-B", str(TOOLS / "collect.py"), "--verify", str(folder)],
         label="offline collector verification")
-    history = {k: v for k, v in seen.items() if k.startswith(("calls/", "weeks/", "versions/"))}
+    history = {k: v for k, v in seen.items()
+               if k.startswith(("calls/", "weeks/", "versions/", "days/", "daily-index/"))
+               or k == "daily-start.txt"}
+    if ((DAILY_DEPLOYMENT - {"collect.py"}) & seen.keys()
+            or (folder / "days").exists() or (folder / "daily-index").exists()):
+        report = verify_daily(folder, seen)
+        if daily is not None:
+            daily.update(report)
+        # Also retain empty attempt directories left by an interrupted writer.
+        for day in (folder / "days").iterdir():
+            history[f"days/{day.name}/"] = sha(b"")
     return history, receipts[-1].parent.name
 
 
@@ -230,15 +266,20 @@ def collector(previous, force, tmp):
     rows = inventory("collector", previous)
     if not needs_restore(previous, digest, force):
         return previous
+    require(shutil.disk_usage(tmp).free > GIB + 2 * len(data), "low space for collector restore")
     history, through = inspect_export(data, tmp / "source")
     protect_history(previous.get("history", {}), history)
     head = snapshot("collector", previous, rows, digest,
                     ["--host", "pi5", "--stdin", "--stdin-filename", "collector.tar"], data)
+    del data
     restored = restic("collector", "dump", head, "/collector.tar")
     require(sha(restored) == digest, "restored collector hash mismatch")
-    inspect_export(restored, tmp / "restored")
-    return dict(snapshot=head, digest=digest, history=history, through=through,
-                restored=stamp())
+    daily = {}
+    inspect_export(restored, tmp / "restored", daily=daily)
+    result = dict(snapshot=head, digest=digest, history=history, through=through, restored=stamp())
+    if daily:
+        result["daily"] = daily
+    return result
 
 
 def research(previous, force, tmp):
