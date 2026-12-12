@@ -34,7 +34,9 @@ python3 -B -m unittest discover
 
 The `quantlab-eodhd-daily.timer` wakes the service at 18:15 New York time on
 weekdays. The service uses the weekly dynamic user, state directory, credential and lock.
-Only a pinned XNYS session can start a batch, from 18:15 local until 23:50 UTC that day.
+Before any request, the installed service checks for an activation date, the quota
+checkpoint, the weekly history and both daily directories. Restore missing state from
+verified evidence before resuming. Only a pinned XNYS session can start a batch, from 18:15 local until 23:50 UTC that day.
 The UTC cutoff keeps Friday spending separate from Saturday's weekly batch across both
 daylight and standard time. A delayed timer outside this window makes no requests.
 The [free plan](https://eodhd.com/help/plans) covers one trailing year and the
@@ -215,6 +217,10 @@ before resuming.
 
 Use a trusted release of this directory on each host. Upgrade between runs, after
 a successful weekly collection. Keep the existing credential and both vaults.
+For a subsequent daily upgrade stop the daily timer with
+`sudo systemctl stop quantlab-eodhd-daily.timer` between collections. Leave it enabled.
+The installer replays existing daily history with the candidate verifier before
+replacing the active modules. Restart the timer after verifying the upgraded backup.
 
 1. On the Mac run `sh backup/install-mac.sh --stage` with both LaunchAgents already
    loaded. Check a forced restore of the weekly archive using the new verifier.

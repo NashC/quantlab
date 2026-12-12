@@ -257,6 +257,38 @@ def protect_history(prior, current):
     require(all(current.get(k) == v for k, v in prior.items()), "saved history lost or changed")
 
 
+def replay_checksum(result):
+    # Detect accidental damage to the local replay cache between full restores.
+    keys = ("snapshot", "digest", "history", "through", "daily", "quota", "restored")
+    return fingerprint({k: result.get(k) for k in keys})
+
+
+def restored_evidence(head, digest, folder):
+    restored = restic("collector", "dump", head, "/collector.tar")
+    require(sha(restored) == digest, "restored collector hash mismatch")
+    daily = {}
+    history, through = inspect_export(restored, folder, daily=daily)
+    result = dict(snapshot=head, digest=digest, history=history, through=through, restored=stamp())
+    if daily:
+        result["daily"] = daily
+        result["quota"] = json.loads((folder / ".quota.json").read_bytes())
+    result["replay_checksum"] = replay_checksum(result)
+    return result
+
+
+def protect_quota(previous, folder):
+    # A crash can leave more reservations than confirmed slots. Confirmed slots
+    # cannot disappear, and a cooldown clears only on a subsequent reservation.
+    prior = previous.get("quota")
+    if prior is None:
+        return
+    current = json.loads((folder / ".quota.json").read_bytes())
+    require(current["count"] >= prior["count"], "quota checkpoint rolled back")
+    if current["count"] == prior["count"] and prior["retry_at"]:
+        require(current["retry_at"] and datetime.fromisoformat(current["retry_at"]) >=
+                datetime.fromisoformat(prior["retry_at"]), "quota cooldown rolled back")
+
+
 def collector(previous, force, tmp):
     command = ("/usr/bin/nc -d -U -w 120 /run/quantlab-export.sock"
                f" | /usr/bin/head -c {MAX_EXPORT + 1}")
@@ -264,22 +296,27 @@ def collector(previous, force, tmp):
     require(0 < len(data) <= MAX_EXPORT, "Pi export unavailable or too large")
     digest = sha(data)
     rows = inventory("collector", previous)
+    if previous:
+        require(any(row["id"] == previous["snapshot"] and
+                    "quantlab-" + previous["digest"] in (row.get("tags") or [])
+                    for row in rows), "collector snapshot tag mismatch")
+        if previous.get("replay_checksum") != replay_checksum(previous):
+            # Upgrade older checkpoints and repair stale summaries using the
+            # independent vault before trusting the Pi's current history.
+            prior = restored_evidence(previous["snapshot"], previous["digest"], tmp / "prior")
+            protect_history(previous["history"], prior["history"])
+            previous = {**{k: previous[k] for k in ("verified_ids", "checked_all") if k in previous},
+                        **prior}
     if not needs_restore(previous, digest, force):
         return previous
     require(shutil.disk_usage(tmp).free > GIB + 2 * len(data), "low space for collector restore")
-    history, through = inspect_export(data, tmp / "source")
+    history, _ = inspect_export(data, tmp / "source")
     protect_history(previous.get("history", {}), history)
+    protect_quota(previous, tmp / "source")
     head = snapshot("collector", previous, rows, digest,
                     ["--host", "pi5", "--stdin", "--stdin-filename", "collector.tar"], data)
     del data
-    restored = restic("collector", "dump", head, "/collector.tar")
-    require(sha(restored) == digest, "restored collector hash mismatch")
-    daily = {}
-    inspect_export(restored, tmp / "restored", daily=daily)
-    result = dict(snapshot=head, digest=digest, history=history, through=through, restored=stamp())
-    if daily:
-        result["daily"] = daily
-    return result
+    return restored_evidence(head, digest, tmp / "restored")
 
 
 def research(previous, force, tmp):

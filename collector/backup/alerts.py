@@ -14,6 +14,8 @@ import backup
 
 BASE = backup.BASE
 MESSAGES = {
+    "deployment": "Pi deployment differs from the Mac release. Check collector files and systemd units.",
+    "export": "Pi backup export socket disabled or unhealthy.",
     "daily_quality": "Daily check unavailable. Inspect status.json and the pinned calendar.",
     "daily_timer": "Pi daily timer disabled or unhealthy. Check quantlab-eodhd-daily.timer.",
     "daily_service": "Pi daily service failed. Check the quantlab-eodhd-daily journal.",
@@ -40,7 +42,7 @@ ROUTINE = {"review", "daily_review", "daily_gap"}
 DAILY_FAILURES = {"FAILED": "daily_failed", "INCOMPLETE": "daily_incomplete",
                   "MISSED": "daily_missed"}
 PROBE = ("/usr/bin/systemctl show --no-pager "
-         "--property=Id,LoadState,ActiveState,UnitFileState,Result "
+         "--all --property=Id,LoadState,ActiveState,UnitFileState,Result,NeedDaemonReload,DropInPaths "
          "quantlab-eodhd.timer quantlab-eodhd.service")
 SCRIPT = b'''on run argv
     display notification (item 1 of argv) with title "QuantLab" subtitle (item 2 of argv)
@@ -48,12 +50,33 @@ end run
 '''
 
 
+SEPARATOR = "\n--quantlab-release--\n"
+
+
+def release_hashes():
+    # Only fixed non-secret filenames are compared. The Mac's installed release
+    # supplies the expected bytes, independently of the Pi's exported versions.
+    here = Path(__file__).resolve().parent
+    app = here if (here / "collect.py").is_file() else here.parent
+    scripts = (*backup.DAILY_MODULES, "xnys.txt")
+    units = ("quantlab-eodhd.timer", "quantlab-eodhd.service",
+             "quantlab-eodhd-daily.timer", "quantlab-eodhd-daily.service")
+    files = {"/opt/quantlab-collector/" + f: app / f for f in scripts}
+    files.update({"/etc/systemd/system/" + f: app / f for f in units})
+    files.update({"/etc/systemd/system/" + f: here / f
+                  for f in ("quantlab-export.socket", "quantlab-export@.service")})
+    return {f: backup.sha(p.read_bytes()) for f, p in files.items()}
+
+
 def pi_issues(daily=False):
     try:
         probe = PROBE
         if daily:
-            probe += " quantlab-eodhd-daily.timer quantlab-eodhd-daily.service"
+            expected = release_hashes()
+            probe += " quantlab-eodhd-daily.timer quantlab-eodhd-daily.service quantlab-export.socket"
+            probe += " && printf '\\n--quantlab-release--\\n' && /usr/bin/sha256sum " + " ".join(expected)
         output = backup.run([*backup.SSH, backup.HOST, probe], timeout=25).decode()
+        output, _, hashes = output.partition(SEPARATOR)
         units = {}
         for block in output.strip().split("\n\n"):
             unit = dict(line.split("=", 1) for line in block.splitlines())
@@ -62,6 +85,14 @@ def pi_issues(daily=False):
         services = [("quantlab-eodhd", "")]
         if daily:
             services.append(("quantlab-eodhd-daily", "daily_"))
+            socket = units.get("quantlab-export.socket", {})
+            if (socket.get("LoadState") != "loaded" or socket.get("ActiveState") != "active"
+                    or socket.get("UnitFileState") != "enabled" or socket.get("Result") != "success"):
+                issues.add("export")
+            if (hashes.splitlines() != [f"{digest}  {name}" for name, digest in expected.items()]
+                    or any(unit.get("NeedDaemonReload") != "no" or unit.get("DropInPaths") != ""
+                           for unit in units.values())):
+                issues.add("deployment")
         for name, prefix in services:
             timer = units.get(name + ".timer", {})
             service = units.get(name + ".service", {})
@@ -147,6 +178,7 @@ def backup_issues(now, metadata=None):
         try:
             job = status[name]
             if job.get("pending") is True:
+                metadata.setdefault("pending", set()).add(name)
                 if now - modified > timedelta(minutes=45) or modified > now + timedelta(minutes=5):
                     issues.add(name + "_late")
                 continue
@@ -199,6 +231,18 @@ def check(now, *, retry=False):
         time.sleep(30)
         now = datetime.now(UTC)
         issues, metadata = observe(now, metadata["daily_active"])
+    # A job in progress has no new outcome. Preserve outstanding failures and
+    # their reminder timestamps until we have an actual result.
+    pending = metadata.get("pending", set())
+    prior_issues = previous.get("issues")
+    if isinstance(prior_issues, list):
+        if "collector" in pending:
+            carry = {"collector", "week", "quality", "review", "investigate",
+                     "daily_quality", *DAILY_FAILURES.values()}
+            issues.update(key for key in carry if key in prior_issues)
+            metadata["incident"] = previous.get("incident")
+        if "research" in pending and "research" in prior_issues:
+            issues.add("research")
     # A new quality incident can arrive before the previous reminder expires.
     incident = metadata.get("incident")
     # Retain successful submissions across transient backup failures and pending jobs.
@@ -206,6 +250,8 @@ def check(now, *, retry=False):
     seen = previous.get("daily_seen", {})
     if not isinstance(seen, dict):
         seen = {}
+    if "collector" in pending and "daily_gap" in seen:
+        metadata["daily_gap"] = seen["daily_gap"]
     for key in ("daily_review", "daily_gap"):
         # A late same-day receipt can leave an older gap as the last recorded one.
         if key in issues and isinstance(seen.get(key), str) and metadata[key] <= seen[key]:
@@ -238,7 +284,7 @@ def check(now, *, retry=False):
             sent.update(dict.fromkeys(due, stamp))
     if "daily_review" in sent:
         seen["daily_review"] = metadata["daily_review"]
-    if "daily_gap" in sent or set(sent).intersection(DAILY_FAILURES.values()):
+    if "daily_gap" in metadata and ("daily_gap" in sent or set(sent).intersection(DAILY_FAILURES.values())):
         seen["daily_gap"] = metadata["daily_gap"]
     backup.save(path, dict(checked=stamp, issues=sorted(issues), sent=sent, incident=incident,
                            daily_seen=seen, daily_active=metadata["daily_active"]))

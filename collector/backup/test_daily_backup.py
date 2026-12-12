@@ -80,6 +80,18 @@ class DailyBackupTests(DailyFixture):
         with self.assertRaises(b.Failure):
             b.protect_history(current, prior)
 
+    def test_quota_cannot_revert_to_a_valid_earlier_prefix(self):
+        first = c.read(self.root / ".quota.json")
+        daily.run(self.root)
+        current = c.read(self.root / ".quota.json")
+        b.protect_quota(dict(quota=first), self.root)
+        (self.root / ".quota.json").write_text(json.dumps(first))
+        with self.assertRaisesRegex(b.Failure, "checkpoint rolled back"):
+            b.protect_quota(dict(quota=current), self.root)
+        cooldown = dict(first, retry_at="2026-01-03T16:00:00+00:00")
+        with self.assertRaisesRegex(b.Failure, "cooldown rolled back"):
+            b.protect_quota(dict(quota=cooldown), self.root)
+
     def test_tampering_and_unexpected_files_are_rejected(self):
         daily.run(self.root)
         directory = self.days / "2026-01-05"
@@ -170,6 +182,16 @@ class DailyBackupTests(DailyFixture):
         self.assertEqual(result["daily"]["verified"], 2)
         self.assertEqual(result["daily"]["review"], {"2026-01-06": ["GLD-eod.json"]})
         self.assertEqual(result["daily"]["latest"], "2026-01-06")
+        # A damaged local cache cannot silently remove a verified review.
+        result["daily"]["review"].clear()
+        with patch.object(b, "run", side_effect=local):
+            updated = b.collector(result, False, self.work)
+            self.assertEqual(updated["daily"]["review"], {"2026-01-06": ["GLD-eod.json"]})
+            self.assertEqual(updated["snapshot"], result["snapshot"])
+            self.assertEqual(updated["replay_checksum"], b.replay_checksum(updated))
+            stale = dict(updated, digest="0" * 64)
+            with self.assertRaisesRegex(b.Failure, "tag mismatch"):
+                b.collector(stale, False, self.work)
         run([*restic, "check", "--read-data"])
 
 

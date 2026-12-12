@@ -4,6 +4,7 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import daily
 import activate_daily
 import collect as c
 import test_collect
@@ -38,6 +39,28 @@ class ActivationTests(unittest.TestCase):
         (self.root / ".quota.json").unlink()
         with self.assertRaisesRegex(c.Reject, "Incomplete existing"):
             activate_daily.prepare(self.root)
+
+    def test_deployed_run_requires_complete_activation_before_a_request(self):
+        activate_daily.prepare(self.root)
+        self.fixture.clock = datetime(2026, 12, 14, 23, 15, tzinfo=UTC)
+        originals = list(self.fixture.calls)
+        token = self.enterContext(unittest.mock.patch.object(c, "token"))
+        for name in ("daily-start.txt", ".quota.json", "days", "daily-index", "weeks"):
+            with self.subTest(missing=name):
+                path = self.root / name
+                hidden = path.rename(self.root / "hidden")
+                with self.assertRaises(c.Reject):
+                    daily.run(self.root, deployed=True)
+                hidden.rename(path)
+        marker = self.root / "daily-start.txt"
+        for bad in (b"2026-12-15\n", b"2026-12-12", b"broken"):
+            marker.write_bytes(bad)
+            with self.assertRaises(c.Reject):
+                daily.run(self.root, deployed=True)
+        token.assert_not_called()
+        self.assertEqual(originals, self.fixture.calls)
+        marker.write_bytes(b"2026-12-12\n")
+        daily.check_activation(self.root, self.fixture.clock.date())
 
     def test_empty_invalid_or_late_state_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(c.Reject):

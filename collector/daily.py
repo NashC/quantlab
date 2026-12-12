@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import sys
+from datetime import date
 from pathlib import Path
 
 if __name__ == "__main__":
@@ -15,11 +16,33 @@ import daily_audit
 import universe
 
 
-def run(root: Path) -> str:
+def check_activation(root, today):
+    # A lost mount or partial restore must never become a fresh baseline.
+    marker = root / "daily-start.txt"
+    if (not marker.is_file() or marker.is_symlink()
+            or any(not (root / name).is_dir() or (root / name).is_symlink()
+                   for name in ("weeks", "calls", "days", "daily-index"))
+            or not (root / ".quota.json").is_file()
+            or not any((root / "weeks").glob("*/receipt.json"))):
+        raise collect.Reject("Missing daily deployment state")
+    try:
+        raw = marker.read_bytes()
+        start = date.fromisoformat(raw.decode("ascii").strip())
+        if raw != f"{start}\n".encode() or not date(2026, 1, 1) <= start <= today:
+            raise ValueError
+    except ValueError:
+        raise collect.Reject("Invalid daily activation date") from None
+    if any(p.name < str(start) for p in (root / "days").iterdir()):
+        raise collect.Reject("Activation postdates daily history")
+
+
+def run(root: Path, *, deployed=False) -> str:
     """Only today's session can be collected. Never reconstruct missed observations."""
     with collect.account(root) as quota:
         clock = collect.now()
         today = clock.astimezone(collect.NY).date()
+        if deployed:
+            check_activation(root, today)
         start, cutoff = daily_audit.window(today)
         if not start <= clock < cutoff:
             return "outside daily window"
@@ -110,7 +133,7 @@ def main():
     elif args.verify:
         print(json.dumps(daily_audit.verify(args.verify), sort_keys=True))
     else:
-        print("EODHD daily secondary feed:", run(Path(os.environ["STATE_DIRECTORY"])))
+        print("EODHD daily secondary feed:", run(Path(os.environ["STATE_DIRECTORY"]), deployed=True))
 
 
 if __name__ == "__main__":

@@ -44,9 +44,26 @@ preserve() {
 (
     flock -n 9
     /usr/bin/python3 -I -B ./collect.py --verify "$state"
-    preserve "$app/collect.py"
-    for source in collect.py daily.py daily_audit.py revisions.py universe.py; do
+    # Replay the entire existing daily archive with the candidate verifier before
+    # touching live code. Use the installed version directory as data only.
+    if [ -e "$state/daily-start.txt" ] || systemctl is-enabled --quiet quantlab-eodhd-daily.timer; then
+        /usr/bin/python3 -I -B - "$state" "$app" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path.cwd()))
+import collect, daily, daily_audit
+root = Path(sys.argv[1])
+daily.check_activation(root, collect.now().astimezone(collect.NY).date())
+# Historical modules are never imported.
+daily_audit.verify(root, versions=Path(sys.argv[2]) / "versions")
+PY
+    fi
+    modules="collect.py daily.py daily_audit.py revisions.py universe.py"
+    for source in $modules; do
+        if [ -f "$app/$source" ]; then preserve "$app/$source"; fi
         preserve "$source"
+    done
+    for source in $modules; do
         publish "$source" "$app/$source"
     done
     publish activate_daily.py "$app/activate_daily.py"

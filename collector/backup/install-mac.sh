@@ -12,7 +12,9 @@ install -d -m 700 "$base/bin"
 case "${1-}" in
     --alerts-only) test -f "$base/bin/backup.py" ;;
     --stage|"") install -m 600 ../collect.py ../daily.py ../daily_audit.py ../universe.py \
-                  ../revisions.py ../xnys.txt backup.py "$base/bin/" ;;
+                  ../revisions.py ../xnys.txt ../quantlab-eodhd.service ../quantlab-eodhd.timer \
+                  ../quantlab-eodhd-daily.service ../quantlab-eodhd-daily.timer \
+                  quantlab-export.socket quantlab-export@.service backup.py "$base/bin/" ;;
     *) exit 2 ;;
 esac
 install -m 600 quality.py daily_quality.py alerts.py "$base/bin/"

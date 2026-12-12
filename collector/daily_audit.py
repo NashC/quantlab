@@ -83,7 +83,7 @@ def _timestamp(value):
     return stamp
 
 
-def _verify(folder, previous, quota):
+def _verify(folder, previous, quota, *, versions=None):
     today = date.fromisoformat(folder.name)
     start, cutoff = window(today)
     dates = trading_dates(today)
@@ -109,9 +109,10 @@ def _verify(folder, previous, quota):
         # Historical sources are evidence only. Never execute code from an archive.
         if len(digest) != 64 or bytes.fromhex(digest).hex() != digest:
             raise c.Reject("Invalid daily fingerprint")
-        versions = folder.parent.parent / "versions"
-        if not versions.exists():
-            versions = Path(__file__).with_name("versions")
+        if versions is None:
+            versions = folder.parent.parent / "versions"
+            if not versions.exists():
+                versions = Path(__file__).with_name("versions")
         archived = versions / f"{digest}.py"
         if not archived.is_file() or c.sha(_file(archived)) != digest:
             raise c.Reject("Missing or changed daily code version")
@@ -190,7 +191,7 @@ def latest(root, today, quota):
     return completed[-1]
 
 
-def verify(root):
+def verify(root, *, versions=None):
     """Replay without credentials, network access or state writes, including on a restore."""
     quota = c.Quota(root, None)
     clock = c.now()
@@ -212,7 +213,7 @@ def verify(root):
     previous = None
     reviews = {}
     for folder in completed:
-        flags = _verify(folder, previous, quota)
+        flags = _verify(folder, previous, quota, versions=versions)
         if flags:
             reviews[folder.name] = flags
         previous = folder

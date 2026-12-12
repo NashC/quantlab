@@ -42,7 +42,11 @@ research files before recording success. An interrupted run can leave a private
 repository tag and source digest match. The restore must still pass. Partial uploads
 can remain in Restic. Do not select a snapshot solely by date or tag.
 
-Unchanged sources reuse the verified snapshot. Every seven days each vault gets
+Unchanged sources reuse the verified snapshot. The collector checks the snapshot's
+digest tag and a local checksum of its replay summary before reuse. A missing or
+damaged summary checksum triggers another restore from the recorded ID. A conflicting
+history, regressed confirmed reservation count or shortened cooldown without a new
+reservation stops the backup. Preserve the vault and checkpoint for investigation. Every seven days each vault gets
 another restore and a full Restic data read. The job checks that all snapshot IDs
 recorded as verified are still present on each successful inventory check.
 A missing checkpoint with existing snapshots and no pending upload blocks automatic
@@ -168,6 +172,12 @@ conditions through macOS Notification Center.
 - A failed collector or research backup, including a failed restore or full read.
   A missing Mac job, unreadable status, pending job over 45 minutes or last check
   over 100 minutes old also triggers an alert.
+
+After daily activation the monitor also checks the export socket and compares
+the Pi's collector scripts, exchange calendar, timers, services and exporter files
+with the installed Mac release. Unexpected systemd overrides or a pending daemon
+reload trigger a deployment notice. Keep both installations on the same release.
+An in-progress backup retains prior active collection failures until the job finishes.
 
 The monitor rechecks connectivity and stale status once after 30 seconds to allow
 wake-up. New issues are grouped. Each ongoing issue gets at most one successful

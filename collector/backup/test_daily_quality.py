@@ -11,7 +11,12 @@ import alerts
 import daily_quality as quality
 from test_alerts import HEALTHY
 
-BOTH = HEALTHY + b"\n" + HEALTHY.replace(b"quantlab-eodhd", b"quantlab-eodhd-daily")
+HEALTHY = HEALTHY.replace(b"LoadState=", b"NeedDaemonReload=no\nDropInPaths=\nLoadState=")
+SOCKET = HEALTHY.split(b"\n\n")[0].replace(b"quantlab-eodhd.timer", b"quantlab-export.socket")
+RELEASE = (alerts.SEPARATOR + "".join(f"{digest}  {name}\n"
+                                    for name, digest in alerts.release_hashes().items())).encode()
+BOTH = (HEALTHY + b"\n" + HEALTHY.replace(b"quantlab-eodhd", b"quantlab-eodhd-daily")
+        + b"\n" + SOCKET + RELEASE)
 MON = "2026-12-14"
 TUE = "2026-12-15"
 WED = "2026-12-16"
@@ -107,13 +112,35 @@ class DailyNotificationTests(unittest.TestCase):
         self.send.assert_not_called()
         self.run.return_value = HEALTHY + b"\n" + HEALTHY.replace(
             b"quantlab-eodhd", b"quantlab-eodhd-daily").replace(
-            b"enabled", b"disabled").replace(b"inactive", b"failed")
+            b"enabled", b"disabled").replace(b"inactive", b"failed") + b"\n" + SOCKET + RELEASE
         self.assertEqual(alerts.pi_issues(daily=True), {"daily_service", "daily_timer"})
         self.assertEqual(alerts.pi_issues(), set())
         self.run.return_value = HEALTHY
         summary = self.check(12, None)
         for issue in ("daily_quality", "daily_service", "daily_timer"):
             self.assertIn(alerts.MESSAGES[issue], summary)
+
+    def test_pi_drift_and_export_socket_outage(self):
+        self.assertFalse(alerts.pi_issues(True))
+        for original, changed in [(b"NeedDaemonReload=no", b"NeedDaemonReload=yes"),
+                                  (b"DropInPaths=", b"DropInPaths=/override"),
+                                  (RELEASE, RELEASE[:-3])]:
+            self.run.return_value = BOTH.replace(original, changed, 1)
+            self.assertEqual(alerts.pi_issues(True), {"deployment"})
+        self.run.return_value = BOTH.replace(SOCKET, SOCKET.replace(b"enabled", b"disabled"))
+        self.assertEqual(alerts.pi_issues(True), {"export"})
+
+    def test_pending_does_not_clear_or_rearm_an_active_miss(self):
+        self.assertIn("unconfirmed", self.check(14, checkpoint()))
+        now = datetime(2026, 12, 14, 23, 41, tzinfo=UTC)
+        path = self.root / "status.json"
+        path.write_text(json.dumps(dict(collector=dict(pending=True), research=dict(pending=True))))
+        os.utime(path, (now.timestamp(),) * 2)
+        alerts.check(now)
+        self.assertIn("unconfirmed", alerts.report(now))
+        self.assertIn("unconfirmed", self.check(14, checkpoint(), 45))
+        self.send.assert_called_once()
+        self.assertEqual(self.check(14, checkpoint(MON), 50), "OK")
 
     def test_active_miss_failure_and_recovery(self):
         self.assertIn("unconfirmed", self.check(14, checkpoint()))
