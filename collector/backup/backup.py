@@ -338,6 +338,16 @@ def due_week(now):
     return sunday - timedelta(days=1)
 
 
+def daily_status(checkpoint, export_at):
+    # Re-evaluate freshness even when the verified archive has not changed.
+    try:
+        sys.path.insert(0, str(TOOLS))
+        import daily_quality
+        return daily_quality.status(checkpoint, now=export_at)
+    except Exception:
+        return dict(ok=False, error="daily quality check unavailable")
+
+
 def quality_status(through):
     # Never turn a review or a broken analyzer into a failed backup.
     try:
@@ -377,6 +387,7 @@ def main():
                             "invalid checkpoint")
                 require(shutil.disk_usage(BASE).free > GIB, "less than 1 GiB free on Mac")
                 with tempfile.TemporaryDirectory(prefix="check-", dir=BASE) as tmp:
+                    export_at = datetime.now(UTC)
                     result = job(previous, args.verify, Path(tmp))
                 last_check = previous.get("checked_all", "1970-01-01T00:00:00+00:00")
                 if args.verify or datetime.now(UTC) - datetime.fromisoformat(last_check) >= timedelta(days=7):
@@ -403,6 +414,8 @@ def main():
                     status[name]["last_verified"] = previous["snapshot"]
             if name == "collector" and status[name]["ok"]:
                 status[name]["quality"] = quality_status(status[name]["through"])
+                if "daily" in result:
+                    status[name]["daily"] = daily_status(result, export_at)
             if shutil.disk_usage(BASE).free < 5 * GIB:
                 status[name]["warning"] = "less than 5 GiB free on Mac"
             save(BASE / "status.json", status)

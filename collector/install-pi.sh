@@ -1,0 +1,69 @@
+#!/bin/sh
+# Upgrade the existing weekly archive. Leave the daily timer off until Mac verification.
+set -eu
+umask 077
+cd "$(dirname "$0")"
+app=/opt/quantlab-collector
+units=/etc/systemd/system
+state=/var/lib/quantlab-eodhd
+test "$(id -u)" = 0
+test -f /etc/credstore.encrypted/quantlab-eodhd.cred
+test -d "$state/weeks"
+test -d "$app/versions"
+cmp xnys.txt "$app/xnys.txt"
+cmp quantlab-eodhd.service "$units/quantlab-eodhd.service"
+cmp quantlab-eodhd.timer "$units/quantlab-eodhd.timer"
+cmp backup/quantlab-export.socket "$units/quantlab-export.socket"
+systemctl is-active --quiet quantlab-export.socket
+systemctl is-active --quiet quantlab-eodhd.timer
+test "$(systemctl show -p ActiveState --value quantlab-eodhd.service)" = inactive
+if systemctl is-active --quiet quantlab-eodhd-daily.timer ||
+   systemctl is-active --quiet quantlab-eodhd-daily.service; then
+    echo "Pause the daily timer and wait for any collection to finish before upgrading." >&2
+    exit 1
+fi
+systemd-analyze verify --man=no ./quantlab-eodhd-daily.service ./quantlab-eodhd-daily.timer \
+    ./backup/quantlab-export.socket ./backup/quantlab-export@.service
+
+# Never truncate a hard-linked historical source when replacing the executable.
+publish() {
+    temp=$(mktemp "$2.XXXXXXXX")
+    install -o root -g root -m 644 "$1" "$temp"
+    mv -T "$temp" "$2"
+}
+preserve() {
+    digest=$(sha256sum "$1" | cut -d' ' -f1)
+    version="$app/versions/$digest.py"
+    if [ -f "$version" ]; then
+        cmp "$1" "$version"
+    else
+        publish "$1" "$version"
+    fi
+}
+
+(
+    flock -n 9
+    /usr/bin/python3 -I -B ./collect.py --verify "$state"
+    preserve "$app/collect.py"
+    for source in collect.py daily.py daily_audit.py revisions.py universe.py; do
+        preserve "$source"
+        publish "$source" "$app/$source"
+    done
+    publish activate_daily.py "$app/activate_daily.py"
+    for unit in quantlab-eodhd-daily.service quantlab-eodhd-daily.timer; do
+        publish "$unit" "$units/$unit"
+    done
+) 9<"$state/.lock"
+
+# Use the same dynamic identity and private state mount as both collectors.
+# The migration has no network or token. An interrupted preparation is repeatable.
+systemd-run --quiet --wait --pipe --collect --property=DynamicUser=yes \
+    --property=User=quantlab-eodhd --property=StateDirectory=quantlab-eodhd \
+    --property=StateDirectoryMode=0700 --property=PrivateNetwork=yes \
+    --property=NoNewPrivileges=yes --property=ProtectSystem=strict \
+    --property=ProtectHome=yes --property=RuntimeMaxSec=2min \
+    /usr/bin/python3 -I -B "$app/activate_daily.py"
+publish backup/quantlab-export@.service "$units/quantlab-export@.service"
+systemctl daemon-reload
+systemctl is-active quantlab-eodhd.timer quantlab-export.socket
+echo "Verify a fresh encrypted Mac restore before enabling quantlab-eodhd-daily.timer."

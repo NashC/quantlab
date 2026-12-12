@@ -12,9 +12,9 @@ A failed or interrupted start blocks further attempts for that weekend.
 
 ## Daily ten-ETF archive
 
-**Built for offline testing.** The existing encrypted export and quality notifications
-cover weekly observations. They omit `days/` and `daily-index/`. Keep the daily units
-disabled until the export, restore verifier and monitoring support both directories.
+The [encrypted backup and monitoring job](backup/README.md) verifies each new daily
+snapshot after restoring it on the Mac. The Pi collects independently while the Mac
+sleeps. The Mac catches up with the intervening receipts when it reconnects.
 
 | Funds | Endpoints per session | Planned calls |
 |---|---|---:|
@@ -32,7 +32,7 @@ python3 -I -B daily.py --plan
 python3 -B -m unittest discover
 ```
 
-The proposed `quantlab-eodhd-daily.timer` wakes the service at 18:15 New York time on
+The `quantlab-eodhd-daily.timer` wakes the service at 18:15 New York time on
 weekdays. The service uses the weekly dynamic user, state directory, credential and lock.
 Only a pinned XNYS session can start a batch, from 18:15 local until 23:50 UTC that day.
 The UTC cutoff keeps Friday spending separate from Saturday's weekly batch across both
@@ -72,11 +72,13 @@ python3 -I -B daily.py --verify "$RESTORED_STATE"
 Replay verifies completed batches against the pinned calendar, file checksums, request
 bounds, row counts, code fingerprints, reservation timestamps including retries, and
 the preceding successful daily batch. Use trusted verifier code. Keep historical Python
-sources in `versions/<sha256>.py` beside the verifier for fingerprint checks. A mismatch
-or absence of any complete batch exits nonzero. A successful replay still reports
-`failed`, `incomplete`, `missed` and `review` separately. Gaps start at the earliest
-surviving daily folder and run through elapsed deadlines on the pinned calendar. Check
-the launch date and last independent backup for lost history at the edges.
+sources in `versions/<sha256>.py` in the restored archive or beside the installed
+verifier for fingerprint checks. A mismatch exits nonzero. The activation marker
+`daily-start.txt` records the first monitored New York calendar date. With this marker
+the verifier accepts zero completed days and computes gaps from activation through
+elapsed deadlines. Older test archives without a marker require a completed batch
+and begin at the earliest surviving folder. Review `failed`, `incomplete`, `missed`
+and `review` even after a successful replay.
 
 Inspect `files[filename].revision` in each day's `receipt.json`. The first receipt sets
 a baseline. Later reports compare overlapping sessions only, with prior and current
@@ -200,14 +202,52 @@ digest of the confirmed reservations and the current cooldown. An interruption b
 writes can leave extra reservations. They still count. Missing or changed confirmed
 reservations, invalid records, gaps and clock regressions block further spending.
 
-The checkpoint is local to the Pi. The existing encrypted export keeps the immutable
-reservations and weekly receipts. Offline verification checks their order, daily limits
+The daily-enabled encrypted export includes the checkpoint, immutable reservations,
+daily index, activation date and daily and weekly receipts. Offline verification checks their order, daily limits
 and at least six reservations inside every completed batch. It does not create a lock
 or checkpoint. If both the ledger and its checkpoint are lost or rolled back together,
 a restore alone cannot establish current spending or a pending provider delay. Compare
 against the last verified backup, preserve discrepancies and reconcile missing evidence.
 When spending is uncertain, wait for a new UTC day and any applicable provider delay
 before resuming.
+
+## Upgrade an existing weekly installation
+
+Use a trusted release of this directory on each host. Upgrade between runs, after
+a successful weekly collection. Keep the existing credential and both vaults.
+
+1. On the Mac run `sh backup/install-mac.sh --stage` with both LaunchAgents already
+   loaded. Check a forced restore of the weekly archive using the new verifier.
+2. On the Pi run the offline checks below. The installer verifies the existing
+   units and calendar, preserves historical code, seals the existing call ledger
+   under the collector identity and loads the expanded exporter. It leaves the
+   new timer off. Repeating preparation preserves the original activation date.
+
+```sh
+python3 -B -m unittest discover
+(cd backup && python3 -B -m unittest discover)
+sudo sh install-pi.sh
+```
+
+3. On the Mac [force a verified restore](backup/README.md#operation). Require both
+   vaults to succeed, the expected weekly date and a healthy daily check. Before
+   the first session the daily status should be `WAITING`. A temporary disabled
+   timer notice is possible during preparation.
+4. On the Pi enable the timer and inspect the next run. On the Mac run
+   `alerts.py` from the installed directory followed by `alerts.py --report`.
+
+```sh
+sudo systemctl enable --now quantlab-eodhd-daily.timer
+systemctl list-timers --all 'quantlab-*'
+sudo journalctl -u quantlab-eodhd-daily.service -n 20 --no-pager
+```
+
+After the first eligible collection confirm ten ETFs, fourteen response files,
+the day's index and restored receipt, and the expected ledger charge including
+any retries. Pause with `sudo systemctl disable --now quantlab-eodhd-daily.timer`.
+Leave the expanded exporter and existing state intact for recovery. A paused timer
+and missing sessions remain visible in alerts. Never rewrite the start marker to
+hide a missed session.
 
 ## Weekly deployment
 

@@ -7,7 +7,7 @@ tries again. Collection on the Pi runs independently. No cloud storage is involv
 
 | Originals | Encrypted Restic repository | Keychain service, account restic |
 |---|---|---|
-| Pi calls, weeks, receipts, calendar, scripts, versions and collector units | Mac `~/Library/Application Support/QuantLab/Backup/collector.restic` | `quantlab.backup.collector` |
+| Pi calls, quota checkpoint, weekly and daily receipts, daily index, activation, calendar, scripts, versions and collector units | Mac `~/Library/Application Support/QuantLab/Backup/collector.restic` | `quantlab.backup.collector` |
 | Mac `~/.quantlab` and `~/..quantlab-trend-v1-2016-2025`, including the recovery bundle, uv.lock, prior, receipts and journal | Pi `/home/nash/.quantlab-vault/research` | `quantlab.backup.research` |
 
 **Save both recovery passwords separately.** Use Keychain Access on the Mac, search the
@@ -71,12 +71,40 @@ even when an older archive was backed up successfully. Check the Pi journal and
 the [collector recovery instructions](../README.md) if this happens.
 
 Mac free space below 5 GiB adds a status warning. Keep at least 1 GiB plus space
-for a full isolated restore. The Pi export limit is 256 MiB. The temporary restore
+for a full isolated restore. The Pi export limit is 512 MiB. The temporary restore
 directory is private and automatically removed
 on normal exit. A hard crash may leave a check-* directory in the backup folder.
 Treat it as sensitive. To pause, run
 `launchctl bootout "gui/$(id -u)/local.quantlab.backup"` and move its plist out of
 LaunchAgents for a persistent pause. To resume run the installer below.
+
+## Daily coverage and revisions
+
+The [daily upgrade](../README.md#upgrade-an-existing-weekly-installation) expands
+the export while retaining support for old weekly snapshots. The Mac uses its own
+verifier to replay the Pi export and the Restic restore. It checks the index, all
+completed response hashes, row counts, session dates, reservation times and revision
+details. Archived source files serve as hash evidence only. The checkpoint protects
+previous daily directories, files and the activation date against disappearance or
+changes. The mutable quota checkpoint is validated against the reservations.
+Failed attempts remain evidence. A successful backup can contain a failed collection.
+
+Read `collector.daily` in the Mac's `status.json`. Each successful export check
+recomputes coverage from the activation date, including checks that reuse a snapshot.
+
+| Status | Meaning |
+|---|---|
+| WAITING | No session due yet. |
+| CLEAR | Latest expected observation verified without review flags. |
+| REVIEW | Check the flagged files in the daily receipt for revisions or action issues. |
+| FAILED or INCOMPLETE | The latest attempt failed or stopped mid-run. Inspect the service journal. |
+| MISSED | A session lacks a receipt at the 18:35 New York check. A late capture can still arrive before 23:50 UTC. |
+
+Historical dates remain in the summary after recovery. The alert job checks both
+service and timer pairs, sends a grouped notice for new historical gaps or review
+flags, and reports active failures until resolved. A daily analyzer error appears
+as `ok=false` inside the daily entry. These checks cover EODHD revisions and
+availability. Cross-provider comparisons remain weekly and limited to SPY and BIL.
 
 ## Data quality
 
@@ -213,13 +241,14 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import backup
 root = Path(sys.argv[2])
-_, week = backup.inspect_export((root / "collector.tar").read_bytes(), root / "verified")
-print("Verified through", week)
+daily = {}
+_, week = backup.inspect_export((root / "collector.tar").read_bytes(), root / "verified", daily=daily)
+print("Weekly through", week, "daily replay", daily)
 PY
 ```
 
-Compare the reported date with your latest collection record. Keep calls and weeks
-together. Preserve the versioned code and calendar. Reprovision the API credential
+Compare the reported date with your latest collection record. Keep calls, weeks, days, daily-index,
+daily-start.txt and .quota.json together. Preserve the versioned code and calendar. Reprovision the API credential
 separately on replacement hardware. Do not overwrite a running collector.
 
 ## Installation on this pair of devices
@@ -244,7 +273,7 @@ and the agent is already loaded, `sh install-mac.sh --stage` updates the files.
 Run the full verification command before starting another scheduled job.
 
 ```sh
-/opt/homebrew/bin/python3.13 -B -m unittest -v test_backup test_alerts test_quality
+/opt/homebrew/bin/python3.13 -B -m unittest discover
 sh install-mac.sh --stage
 program="$HOME/Library/Application Support/QuantLab/Backup/bin/backup.py"
 /opt/homebrew/bin/python3.13 -I -B "$program" --init collector
