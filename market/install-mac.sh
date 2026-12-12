@@ -17,7 +17,7 @@ install -m 600 warehouse.py investigate.py health.py health.css refresh.py pypro
 install -m 600 ../collector/collect.py ../collector/daily.py ../collector/daily_audit.py \
   ../collector/universe.py ../collector/revisions.py ../collector/xnys.txt "$app/collector/"
 install -m 600 ../collector/backup/backup.py ../collector/backup/alerts.py \
-  ../collector/backup/quality.py "$app/collector/backup/"
+  ../collector/backup/quality.py ../collector/backup/daily_quality.py "$app/collector/backup/"
 (cd "$app/market" && UV_PROJECT_ENVIRONMENT="$app/venv" uv sync --locked --no-build --python "$python")
 "$app/venv/bin/python" -I -B "$app/market/refresh.py"
 "$python" -I - "$plist" "$label" "$app" <<'PY'

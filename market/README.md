@@ -29,10 +29,15 @@ complete daily receipt. It never fills gaps from weekly data. Scroll across on
 narrow screens for endpoints and review flags. SPY and BIL include dividend and
 split requests. The other eight symbols have bars only.
 
-- **Current** refers to the expected session at the last verified export. Stale
-  rows can still show the last known bars. Compare the capture, export, check
-  and page times before relying on them. A failed or missed day stays in the
-  coverage notes after a later capture succeeds.
+- **Current** requires a matching warehouse snapshot and a verified export
+  covering the session due when the page was generated. At 18:35 New York time
+  on a trading day, an earlier export without today's receipt becomes **Stale**.
+  The page keeps the previous bars visible. Only a later export can establish
+  a missed session. A known failure remains visible after the deadline, and
+  the coverage notes preserve past gaps after collection recovers.
+- **Conflicting flags** means the latest receipt and the backup monitor disagree
+  on which endpoints need review. The affected row becomes unavailable. Check
+  the daily receipt and the matching backup before relying on that symbol.
 - **Baseline** means the first receipt. Changed fields count differences across
   the full shared request window with the preceding completed daily receipt,
   including dates before the local Parquet cutoff. Removing a payment can change

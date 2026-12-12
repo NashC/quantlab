@@ -31,11 +31,15 @@ No running server, Pi connection, API token or private archive is needed.
 - Desktop at 1360 × 900 and touch emulation at 390 × 844 exercise both dashboard
   themes. The standalone health page has a single theme. Emulation does not test
   hardware, mobile Safari or a screen reader.
-- Check keyboard focus, chart dates, trade details and recovery links. Compare
+- Check keyboard focus, date limits, trade details and recovery links. Drag the
+  selected period with the mouse or an emulated touch gesture, then check that
+  Overview and Timeline still agree on the exact closes. Compare
   visible numbers and downloaded CSV rows with [hand calculations](../fixtures/dashboard-hand.cjs)
   and independently recompute rolling returns from the daily download.
-- Check ten ETF rows in both health views, repeat with a missing manifest and
-  check a simulated frozen result awaiting replay. This uses a disposable receipt
+- Check ten ETF rows in both health views, including keyboard scrolling when
+  columns extend beyond the screen. Repeat with a missing manifest and with a
+  backup taken before the latest deadline. Check a simulated frozen result
+  awaiting replay. This uses a disposable receipt
   and invented prices without calling the release command.
 
 A failure reports the viewport, theme, page and failing assertion. Check console

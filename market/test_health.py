@@ -108,6 +108,7 @@ class DailyCoverageTests(unittest.TestCase):
         self.assertIn(">Review</b>", html)
 
     def test_history_collapses_and_keeps_every_gap(self):
+        self.daily["start"] = "2026-12-08"
         self.daily["missed"] = ["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"]
         html = self.panel()
         self.assertIn('<details class="mh-notes"><summary>4 coverage notes', html)
@@ -141,7 +142,55 @@ class DailyCoverageTests(unittest.TestCase):
         self.assertIn(">Attention</b>", html)
         self.assertNotIn(">Current</td>", html)
 
+    def test_more_recent_deadline_requires_new_evidence_without_inventing_a_miss(self):
+        # The backup was taken one hour before the next session was due.
+        deadline = datetime(2026, 12, 15, 23, 35, tzinfo=UTC)
+        export = (deadline - timedelta(hours=1)).isoformat()
+        self.job.update(export_at=export, checked=export)
+        self.status["research"]["checked"] = export
+        self.now = deadline - timedelta(seconds=1)
+        self.assertEqual(self.panel().count(">Current</td>"), 10)
+        self.now = deadline
+        html = self.panel()
+        self.assertEqual(html.count(">Stale</td>"), 10)
+        self.assertIn("2026-12-15 session is now due", html)
+        self.assertIn(">Attention</b>", html)
+        self.assertNotIn("Daily missed", html)
+
+    def test_known_early_failure_remains_failed_after_deadline(self):
+        self.now += timedelta(days=1)
+        export = self.now.replace(minute=30).isoformat()
+        self.job.update(export_at=export, checked=export)
+        self.daily.update(status="FAILED", failed=["2026-12-15"])
+        self.assertEqual(self.panel().count(">Failed</td>"), 10)
+
+    def test_unverified_counts_clock_order_and_calendar_are_visible(self):
+        for container, override in (
+            (self.job, {"export_at": "2026-12-14T23:40:00+00:00"}),
+            (self.batch, {"completed": "2026-12-14T23:42:00+00:00"}),
+            (self.batch, {"completed": "2026-12-11T23:23:00+00:00"}),
+            (self.daily, {"verified": 2}),
+            (self.daily, {"start": "2026-12-11"}),  # Omitted a session due at export.
+        ):
+            with self.subTest(override=override), patch.dict(container, override):
+                self.assertEqual(self.panel().count(">Unavailable</td>"), 10)
+                self.assertIn(">Attention</b>", self.panel())
+        with patch.object(h.c, "CALENDAR_SHA256", "invalid"):
+            self.assertIn(">Attention</b>", self.panel())
+            self.assertNotIn(">Current</td>", self.panel())
+
+    def test_conflicting_flags_affect_only_the_disputed_etf(self):
+        self.daily.update(status="REVIEW", review={"2026-12-14": ["SPY-div.json"]})
+        self.sources["SPY"]["splits"]["flagged"] = True
+        html = self.panel()
+        self.assertEqual(html.count(">Current</td>"), 9)
+        self.assertEqual(html.count(">Conflicting flags</td>"), 1)
+        self.assertIn(">Attention</b>", html)
+
     def test_failed_capture_never_uses_older_bars_as_current(self):
+        self.now += timedelta(days=1)
+        self.job.update(export_at=self.now.isoformat(), checked=self.now.isoformat())
+        self.status["research"]["checked"] = self.now.isoformat()
         for state in ("FAILED", "INCOMPLETE"):
             self.daily.update(status=state, expected="2026-12-15", **{state.lower(): ["2026-12-15"]})
             html = self.panel()
@@ -156,7 +205,8 @@ class DashboardTests(unittest.TestCase):
         self.now = datetime(2026, 12, 12, 23, tzinfo=UTC)
         base = dict(ok=True, checked=self.now.isoformat())
         self.status = dict(research=base.copy(), collector=dict(**base, through="2026-12-12",
-            snapshot="abc", daily=dict(ok=True, status="WAITING", expected=None, latest=None,
+            snapshot="abc", export_at=self.now.isoformat(),
+            daily=dict(ok=True, status="WAITING", start="2026-12-12", verified=0, expected=None, latest=None,
                                        missed=[], incomplete=[], failed=[], review={}),
             quality=dict(ok=True, week="2026-12-12", status="CLEAR", incident="review")))
         self.manifest = dict(snapshot="abc", batches={"key": dict(completed=self.now.isoformat())},

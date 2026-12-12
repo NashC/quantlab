@@ -48,6 +48,15 @@ test('saved accounting view matches both passive controls, fees and full-run uni
   assert.deepEqual(metrics.portfolios.map(p => p.portfolio), portfolios);
   const cagr = hand.wealth.map(w => (w[6] / hand.cash) ** (365.25 / 8) - 1);
   const depth = hand.losses.map(row => -Math.min(...row));
+  assert.deepEqual(metrics.trend_exit_cycles,
+    {completed_count:0, completed:[], open_exit_session:hand.dates[5]});
+
+  // The rule holds SPY at five of seven closes, but earns SPY on five of
+  // six intervals. The mix owns the same shares even after its weights drift.
+  const mixAtSwitch = 80 / 102;
+  const mixAtEnd = (80 * 190 / 196) / hand.wealth[2][6];
+  const earned = [5/6, 1, (5 * .8 + mixAtSwitch) / 6];
+  const weights = [[0, 5/7, 1], [1, 1, 1], [mixAtEnd, (5 * .8 + mixAtSwitch + mixAtEnd) / 7, .8]];
   for (const [p, summary] of metrics.portfolios.entries()) {
     const w = hand.wealth[p];
     for (const [i, date] of hand.dates.entries()) {
@@ -62,7 +71,14 @@ test('saved accounting view matches both passive controls, fees and full-run uni
     close(summary.gross_growth, p === 0 ? 0.02 : w[6] / 100 - 1, 'gross return');
     close(summary.max_drawdown, depth[p], 'positive headline depth');
     close(summary.cagr, cagr[p], 'calendar CAGR');
-    close(summary.volatility_annualized, volatility(w[5]/100 - 1, w[6]/w[5] - 1, 6), 'annual volatility');
+    const first = w[5]/100 - 1, second = w[6]/w[5] - 1;
+    close(summary.volatility_annualized, volatility(first, second, 6), 'annual volatility');
+    close(summary.average_earned_spy_weight, earned[p], 'SPY exposure');
+    assert.equal(summary.close_spy_weight_range.length, 3);
+    weights[p].forEach((value, i) => close(summary.close_spy_weight_range[i], value, 'closing SPY weight'));
+    // SPY has only two return levels. The regression slope is the difference
+    // of conditional means (one down day vs five flat days) over the SPY move.
+    close(summary.spy_beta, (second - first/5) / (-6/196), 'SPY beta');
     assert.equal(summary.drawdown_open_at_last_mark, p !== 0);
     assert.deepEqual(summary.recovery_sessions, [[hand.dates[6]], [], [hand.dates[5]]][p]);
     if (p) {
@@ -91,10 +107,34 @@ test('cash and the $102 mix peak survive the switch, including two unrecovered d
   close(risk.returnSample(hand.wealth[0], 5, 6, 1).values[0], 0.02, 'one interval after switch');
 });
 
-test('rolling CSV includes the initial tie and two moves for each control at unrounded precision', () => {
-  // Prepend flat $100 marks to make exactly three 252-return windows.
-  // Intercept the actual export at the CSV writer, before browser download.
-  const wealth = hand.wealth.map(w => [...Array(248).fill(100), ...w]);
+function checkWindow(row, b, years, i) {
+  const n = 252 * years;
+  assert.equal(row.outcome, ['tied','behind','ahead'][i]);
+  const rule = hand.wealth[0][4+i], passive = hand.wealth[b][4+i];
+  const annual = balance => Math.expm1(Math.log(balance / 100) / years);
+  close(row.strategy_annual_return, annual(rule), 'rule fraction');
+  close(row.benchmark_annual_return, annual(passive), 'benchmark fraction');
+  close(row.annual_return_gap, annual(rule) - annual(passive), 'fractional gap');
+  close(row.relative_wealth_since_entry, rule / passive, 'wealth multiple');
+  for (const [name,p] of [['strategy',0], ['benchmark',b]]) {
+    const w = hand.wealth[p];
+    const first = i ? w[5]/100 - 1 : 0, second = i===2 ? w[6]/w[5] - 1 : 0;
+    const vol = volatility(first, second, n);
+    close(row[name+'_volatility'], vol, 'annual volatility');
+    const sharpe = row[name+'_sharpe_zero'], sortino = row[name+'_sortino_zero'];
+    const annualMean = (first + second) / years;
+    if (vol) close(sharpe, annualMean/vol, 'Sharpe');
+    else assert.equal(sharpe, null);
+    const downside = Math.hypot(Math.min(0,first), Math.min(0,second)) / Math.sqrt(years);
+    if (downside) close(sortino, annualMean/downside, 'Sortino');
+    else assert.equal(sortino, null);
+  }
+}
+
+test('rolling CSV preserves ties, annualization and precision for both controls at 1Y, 3Y and 5Y', () => {
+  // Exactly three 5Y windows. The shorter horizons include extra flat
+  // windows and finish with the same tie, switch and final move.
+  const wealth = hand.wealth.map(w => [...Array(5 * 252 + 3 - w.length).fill(100), ...w]);
   const dates = wealth[0].map((_, i) => 'close-' + i);
   const last = dates.length - 1;
   const metrics = {stage:'exploratory', data_kind:'synthetic', portfolios:portfolios.map(portfolio => ({portfolio}))};
@@ -109,39 +149,34 @@ test('rolling CSV includes the initial tie and two moves for each control at unr
   };
   vm.runInNewContext(source('rolling.js') + '\n' + source('timeline.js'), app);
   const timeline = app.createTimeline();
-  const growth = wealth.map(path => app.rollingSeries(path, 1).growth);
   for (const b of [1,2]) {
     baseline.value = b;
-    assert.equal(app.windowStats(growth[0], growth[b], 0, 251), null);
-    const stats = app.windowStats(growth[0], growth[b], 0, last);
-    assert.deepEqual([stats.count, stats.wins, stats.ties, stats.median, stats.worst.i, stats.best.i],
-      [3, 1, 1, 0, 253, 254]);
     timeline.exportWindows();
     assert.equal(output.filename, 'rolling-' + portfolios[b]);
-    assert.equal(output.rows.length, 3);
-    output.rows.forEach((row, i) => {
-      assert.equal(row.benchmark, portfolios[b]);
-      assert.equal(row.sessions, 252);
-      assert.equal(row.start_close, dates[i]);
-      assert.equal(row.end_close, dates[252+i]);
-      assert.equal(row.outcome, ['tied','behind','ahead'][i]);
-      const rule = hand.wealth[0][4+i], passive = hand.wealth[b][4+i];
-      close(row.strategy_annual_return, rule / 100 - 1, 'rule fraction');
-      close(row.benchmark_annual_return, passive / 100 - 1, 'benchmark fraction');
-      close(row.annual_return_gap, (rule - passive) / 100, 'fractional gap');
-      close(row.relative_wealth_since_entry, rule / passive, 'wealth multiple');
-      for (const [name,p] of [['strategy',0], ['benchmark',b]]) {
-        const w = hand.wealth[p];
-        const first = i ? w[5]/100 - 1 : 0, second = i===2 ? w[6]/w[5] - 1 : 0;
-        const vol = volatility(first, second, 252);
-        close(row[name+'_volatility'], vol, 'annual volatility');
-        const sharpe = row[name+'_sharpe_zero'], sortino = row[name+'_sortino_zero'];
-        if (vol) close(sharpe, (first+second)/vol, 'Sharpe');
-        else assert.equal(sharpe, null);
-        const downside = Math.hypot(Math.min(0,first), Math.min(0,second));
-        if (downside) close(sortino, (first+second)/downside, 'Sortino');
-        else assert.equal(sortino, null);
-      }
-    });
+    let offset = 0;
+    for (const years of [1,3,5]) {
+      const n = 252 * years, count = dates.length - n;
+      const a = app.rollingSeries(wealth[0], years).growth;
+      const control = app.rollingSeries(wealth[b], years).growth;
+      assert.equal(app.windowStats(a, control, 0, n-1), null);
+      const stats = app.windowStats(a, control, 0, last);
+      assert.deepEqual([stats.count, stats.wins, stats.ties, stats.median, stats.worst.i, stats.best.i],
+        [count, 1, count-2, 0, last-1, last]);
+
+      const rows = output.rows.slice(offset, offset + count);
+      offset += count;
+      assert.equal(rows.length, count);
+      assert.equal(rows[0].start_close, dates[0]);
+      assert.equal(rows[0].end_close, dates[n]);
+      rows.slice(-3).forEach((row, i) => {
+        const end = last - 2 + i;
+        assert.equal(row.benchmark, portfolios[b]);
+        assert.equal(row.sessions, n);
+        assert.equal(row.start_close, dates[end-n]);
+        assert.equal(row.end_close, dates[end]);
+        checkWindow(row, b, years, i);
+      });
+    }
+    assert.equal(output.rows.length, offset);
   }
 });

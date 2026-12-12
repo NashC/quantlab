@@ -15,12 +15,12 @@ def _dates(items):
     return set(items)
 
 
-def _evaluate(checkpoint, now):
+def evaluate(daily, completed, now):
+    """Evaluate the daily summary against independently known complete receipt dates."""
     if now.tzinfo is None:
         raise ValueError("timezone required")
     local = now.astimezone(c.NY)
     today = local.date()
-    daily = checkpoint["daily"]
     start = daily["start"]
     activated = date.fromisoformat(start)
     if not (date(2026, 1, 1) <= activated <= today <= date(2028, 12, 31)
@@ -37,8 +37,6 @@ def _evaluate(checkpoint, now):
     if (local.hour, local.minute) < (18, 35):
         due.discard(str(today))
 
-    completed = {name.removeprefix("daily-index/").removesuffix(".json")
-                 for name in checkpoint["history"] if name.startswith("daily-index/")}
     failed = _dates(daily["failed"])
     incomplete = _dates(daily["incomplete"])
     present = completed | failed | incomplete
@@ -81,6 +79,8 @@ def _evaluate(checkpoint, now):
 def status(checkpoint, now=None):
     """Return only fixed error text. Analyzer failure never invalidates a backup."""
     try:
-        return _evaluate(checkpoint, now or datetime.now(UTC))
+        completed = {name.removeprefix("daily-index/").removesuffix(".json")
+                     for name in checkpoint["history"] if name.startswith("daily-index/")}
+        return evaluate(checkpoint["daily"], completed, now or datetime.now(UTC))
     except Exception:
         return dict(ok=False, error="daily quality check unavailable")

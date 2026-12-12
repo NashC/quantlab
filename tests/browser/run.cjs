@@ -15,10 +15,13 @@ async function audit(page) {
     const unnamed = page.getByRole(role, {name: "", exact: true});
     assert.deepEqual(await unnamed.evaluateAll(nodes => nodes.map(n => n.outerHTML.slice(0, 120))), []);
   }
-  const issues = await page.evaluate(() => {
+  const issues = await page.evaluate(width => {
     const problems = [];
     const clipped = (mode, delta) => (mode === "clip" || mode === "hidden") && delta > 1;
-    if (document.documentElement.scrollWidth > innerWidth) problems.push("page wider than viewport");
+    // Mobile Chrome can widen innerWidth to fit overflowing content. Compare
+    // against the configured device width so that a zoomed-out page fails.
+    if (document.documentElement.scrollWidth > width || innerWidth > width)
+      problems.push("page wider than " + width + "px");
     for (const el of document.querySelectorAll("body *")) {
       if (el.closest("details:not([open]) > :not(summary)")) continue;
       if (!(el instanceof HTMLElement) || !el.getClientRects().length) continue;
@@ -35,11 +38,37 @@ async function audit(page) {
       }
     }
     return problems;
-  });
+  }, page.viewportSize().width);
   assert.deepEqual(issues, [], page.url());
 }
 
-async function demo(page, activate) {
+async function pan(page, mobile) {
+  const selected = page.locator("#overviewNav .selection");
+  await selected.evaluate(el => el.scrollIntoView({block:"center"}));
+  const box = await selected.boundingBox();
+  const from = box.x + box.width / 2, to = box.x + box.width / 4, y = box.y + box.height / 2;
+  if (mobile) {
+    // Playwright's touchscreen API only taps. Send a real Chrome touch sequence
+    // so the browser handles hit testing, pointer capture and touch-action.
+    const session = await page.context().newCDPSession(page);
+    const touch = (type, x) => session.send("Input.dispatchTouchEvent",
+      {type, touchPoints: x == null ? [] : [{x, y}]});
+    try {
+      await touch("touchStart", from);
+      await touch("touchMove", to);
+      await touch("touchEnd");
+    } finally {
+      await session.detach();
+    }
+  } else {
+    await page.mouse.move(from, y);
+    await page.mouse.down();
+    await page.mouse.move(to, y, {steps:4});
+    await page.mouse.up();
+  }
+}
+
+async function demo(page, activate, mobile) {
   const loc = s => page.locator(s);
   assert.equal(await loc("#stage").innerText(), "Synthetic demo");
   await loc("#theme").press("Tab");
@@ -53,13 +82,30 @@ async function demo(page, activate) {
   await audit(page);
   await activate("#ranges button:text-is('3Y')");
   const start = loc("#overviewNav [data-part=start]");
-  const first = Number(await start.getAttribute("aria-valuenow"));
+  const end = loc("#overviewNav [data-part=end]");
+  const index = async slider => Number(await slider.getAttribute("aria-valuenow"));
+  const first = await index(start), last = await index(end);
   assert.ok(first > 0);
+  // The handles must never cross, even if the requested date is out of range.
+  await start.press("End");
+  assert.equal(await index(start), last - 1);
+  await end.press("Home");
+  assert.equal(await index(end), last);
+  await activate("#overviewNav .resetRange");
+  assert.deepEqual([await index(start), await index(end)], [0, last]);
+  await activate("#ranges button:text-is('3Y')");
+  await pan(page, mobile);
+  const left = await index(start), right = await index(end);
+  assert.ok(left > 0 && left < first);
+  assert.equal(right - left, last - first);
   await start.press("ArrowRight");
-  assert.equal(Number(await start.getAttribute("aria-valuenow")), first + 1);
+  assert.equal(await index(start), left + 1);
   const range = await loc("#overviewNav output").innerText();
   await activate("#traceRange");
+  await loc("#timeline").waitFor();
   assert.equal(await loc("#spanLabel").innerText(), range);
+  assert.deepEqual(await loc("#timelineNav [role=slider]").evaluateAll(
+    sliders => sliders.map(el => Number(el.getAttribute("aria-valuenow")))), [left+1, right]);
   await activate("#stack .lane:first-child svg");
   assert.ok(await loc("#release").isVisible());
   const close = await loc("#session").innerText();
@@ -130,14 +176,30 @@ function near(actual, expected) {
   assert.ok(actual && Math.abs(Number(actual) - expected) < 1e-12, actual + " vs " + expected);
 }
 
+// The same portfolio table transposes on the phone. Read only the visible
+// version so a missing or mislabeled value in either layout fails the test.
+async function portfolioRow(page, label) {
+  const rows = await page.locator("#measures table:visible").evaluate(table =>
+    Array.from(table.rows, row => Array.from(row.cells, cell => cell.innerText.trim())));
+  if (rows[0][0] === "Metric") return rows.find(row => row[0] === label).slice(1);
+  const column = rows[0].indexOf(label);
+  assert.ok(column > 0, label);
+  return rows.slice(1).map(row => row[column]);
+}
+
 async function hand(page, activate) {
   const loc = s => page.locator(s);
   const {cards, losses, dates, trades, wealth, held} = accounting;
   assert.equal(await loc("#stage").innerText(), "Synthetic fixture");
   await activate("#dates");
-  await loc("#dateFrom").fill("2026-12-22");
+  const from = page.getByLabel("From", {exact:true});
+  const through = page.getByLabel("Through", {exact:true});
+  assert.equal(await through.inputValue(), dates.at(-1));
+  await from.fill("2026-12-13");
   assert.ok(await loc("#applyDates").isDisabled());
-  await loc("#dateFrom").fill("2026-12-21");
+  await from.fill(dates.at(-1));
+  assert.ok(await loc("#applyDates").isDisabled());
+  await from.fill(dates.at(-2));
   await activate("#applyDates");
   assert.equal(await loc("#legend b").first().innerText(), "+2.00%");
   await loc("#frequency").selectOption("21");
@@ -157,6 +219,12 @@ async function hand(page, activate) {
     await activate("nav [href='#overview']");
     await loc("#overview").waitFor();
   }
+
+  // Five SPY intervals out of six versus five closes out of seven.
+  assert.deepEqual(await portfolioRow(page, "SPY exposure"), ["83.3%", "100.0%", "79.7%"]);
+  await activate("#comparison button:text-is('Exposure & costs')");
+  assert.deepEqual(await portfolioRow(page, "SPY mean"), ["71.4%", "100.0%", "79.4%"]);
+  assert.deepEqual(await portfolioRow(page, "Fees"), ["$0.15", "$0.05", "$0.05"]);
 
   // Downloads must retain all closes, both controls and sub-cent precision under zoom.
   const daily = await csv(page, activate, "Daily wealth");
@@ -216,21 +284,34 @@ async function pending(page, activate) {
   assert.equal(await loc("#details dt:text-is('Matching replay') + dd").innerText(), "None recorded");
 }
 
-async function health(page, activate, embedded, missing) {
+async function health(page, activate, embedded, state) {
   if (embedded) {
     await activate("#market-health > summary");
     assert.match(await page.locator("#research-source").innerText(),
       /Invented data · Jan 7, 2008 – Dec 31, 2015 · Snapshot [a-f0-9]{12}/);
   }
-  const rows = page.locator("#mh-daily tbody tr");
+  assert.equal(await page.locator("#market-health > summary b").innerText(),
+    state === "Current" ? "Clear" : "Attention");
+  if (state === "Stale") {
+    assert.match(await page.locator("#mh-daily").innerText(), /2026-12-15 session is now due/);
+    assert.doesNotMatch(await page.locator("#market-health").innerText(), /Daily missed/);
+  }
+  // The last columns must remain accessible when they are off screen.
+  const region = page.getByRole("region", {name:"Daily ETF coverage"});
+  if (await region.evaluate(el => el.scrollWidth > el.clientWidth)) {
+    assert.equal(await region.evaluate(el => el.tabIndex), 0);
+    await region.press("ArrowRight");
+    await page.waitForFunction(() => document.querySelector("#mh-daily .mh-scroll").scrollLeft > 0);
+  }
+  const rows = region.locator("tbody tr");
   await rows.first().waitFor();
   const symbols = ["SPY","BIL","QQQ","IWM","EFA","EEM","TLT","IEF","GLD","VNQ"];
   assert.deepEqual((await rows.locator("td:first-child").allInnerTexts()).sort(), symbols.sort());
   for (const row of await rows.all()) {
     const [symbol, ...cells] = await row.locator("td").allInnerTexts();
     const scope = ["SPY","BIL"].includes(symbol) ? "Bars + dividends + splits" : "Bars only";
-    assert.deepEqual(cells, missing ? Array(5).fill("Unavailable")
-      : ["Current", "2026-12-14", scope, "Baseline", "None"], symbol);
+    assert.deepEqual(cells, state === "Unavailable" ? Array(5).fill("Unavailable")
+      : [state, "2026-12-14", scope, "Baseline", "None"], symbol);
   }
   await audit(page);
 }
@@ -259,18 +340,17 @@ async function check(browser, folder, mobile, light) {
   };
   try {
     await open("demo");
-    await demo(page, activate);
+    await demo(page, activate, mobile);
     await open("pending");
     await pending(page, activate);
     await open("hand");
     await hand(page, activate);
-    for (const missing of [false, true]) {
-      const prefix = missing ? "missing-" : "";
+    for (const [prefix, state] of [["", "Current"], ["missing-", "Unavailable"], ["stale-", "Stale"]]) {
       await open(prefix + "dashboard");
-      await health(page, activate, true, missing);
+      await health(page, activate, true, state);
       if (!light) { // The standalone health page has no theme switch.
         await open(prefix + "health", false);
-        await health(page, activate, false, missing);
+        await health(page, activate, false, state);
       }
     }
     assert.deepEqual(errors, []);

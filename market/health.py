@@ -9,6 +9,7 @@ from html import escape
 
 import warehouse as w
 import alerts
+import daily_quality
 
 b, c = w.b, w.c
 
@@ -41,7 +42,7 @@ def local(stamp):
 ENDPOINTS = {"eod": "Bars", "div": "Dividends", "splits": "Splits"}
 
 
-def coverage_row(symbol, sources, session, state):
+def coverage_row(symbol, sources, session, state, reviews):
     """Report only endpoints observed in the selected daily receipt."""
     planned = [kind for ticker, kind in w.universe.PLAN if ticker == symbol]
     if not isinstance(sources, dict):
@@ -69,31 +70,66 @@ def coverage_row(symbol, sources, session, state):
 
     comparisons = {sources[k]["comparison"] for k in present}
     count = sum(sources[k]["revisions"] for k in present)
-    flags = ", ".join(ENDPOINTS[k] for k in present if sources[k]["flagged"]) or "None"
+    observed = [k for k in present if sources[k]["flagged"]]
+    flags = ", ".join(ENDPOINTS[k] for k in observed) or "None"
     changes = "Baseline" if comparisons == {"baseline"} else str(count)
     if "insufficient_overlap" in comparisons:
         changes = f"{count} · limited overlap"
     if state == "Current":
-        if any(sources[k]["through"] != session for k in present):
+        # A matched snapshot must agree on the specific endpoints under review.
+        # Never transfer a flag to a different symbol or to an earlier vintage.
+        reported = [k for k in planned if f"{symbol}-{k}.json" in reviews]
+        if reported != observed:
+            state, flags = "Unavailable", "Conflicting flags"
+        elif any(sources[k]["through"] != session for k in present):
             state = "Stale"
-        elif count or flags != "None" or "insufficient_overlap" in comparisons:
+        elif count or observed or "insufficient_overlap" in comparisons:
             state = "Review"
     return symbol, state, latest, scope, changes, flags
 
 
-def daily_coverage(manifest, job, daily_status, backup):
+def capture_state(daily, completed, job, batch, now):
+    """Separate a missed capture at export from a later deadline the export cannot assess."""
+    try:
+        exported = datetime.fromisoformat(job["export_at"])
+        checked = datetime.fromisoformat(job["checked"])
+        if exported > checked:
+            raise ValueError
+        if completed:
+            capture = datetime.fromisoformat(batch["completed"])
+            if capture.tzinfo is None or str(capture.astimezone(c.NY).date()) != max(completed) or capture > checked:
+                raise ValueError
+        at_export = daily_quality.evaluate(daily, completed, exported)
+        if any(daily.get(key) != value for key, value in at_export.items()):
+            raise ValueError
+        refreshed = daily_quality.evaluate(daily, completed, now)
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        return "Unavailable", "Daily receipt dates, backup times or calendar checks disagree."
+
+    if now - exported > timedelta(minutes=100):
+        return "Stale", "The most recent export is over 100 minutes old."
+    if refreshed["missed"] != daily["missed"]:
+        return "Stale", (f'The {refreshed["expected"]} session is now due. '
+                         'A later export is needed to check collection.')
+    if daily["status"] in alerts.DAILY_FAILURES or daily["status"] == "WAITING":
+        return daily["status"].title(), None
+    return "Current", None
+
+
+def daily_coverage(manifest, job, daily_status, backup, now):
     # Never mix a weekly pair with the daily universe or project a newer
     # backup's revision flags onto the local warehouse's older capture.
     batches = manifest["batches"] if manifest else {}
-    key = max((k for k in batches if k.startswith("days/")), default=None)
-    batch = batches.get(key, {})
-    session = key.split("/")[1] if key else None
+    captures = {k.split("/")[1]: value for k, value in batches.items() if k.startswith("days/")}
+    session = max(captures, default=None)
+    batch = captures.get(session, {})
+    reason = None
     daily = job.get("daily", {})
     expected, latest = daily.get("expected"), daily.get("latest")
     captured = local(batch.get("completed"))
     checked = local(job.get("checked"))
     exported = local(job.get("export_at"))
-    if not manifest or backup in {"Unavailable", "Pending"} or (session and captured == "Unavailable"):
+    if not manifest or backup in {"Unavailable", "Pending"}:
         state = "Unavailable"
     elif backup != "Verified":
         state = backup
@@ -101,26 +137,20 @@ def daily_coverage(manifest, job, daily_status, backup):
         state = "Unavailable"
     elif job.get("snapshot") != manifest["snapshot"] or session != latest:
         state = "Stale"
-    elif daily_status in alerts.DAILY_FAILURES:
-        state = daily_status.title()
-    elif daily_status == "WAITING" and not session and not expected:
-        state = "Waiting"
-    elif not session or daily_status == "WAITING" or exported == "Unavailable":
-        state = "Unavailable"
-    elif expected and session < expected:
-        state = "Stale"
     else:
-        state = "Current"
+        state, reason = capture_state(daily, set(captures), job, batch, now)
 
     sources = batch.get("coverage")
     if not isinstance(sources, dict):
         sources = {}
-    rows = [coverage_row(symbol, sources.get(symbol) or {}, session, state)
+    reviews = daily["review"].get(session, []) if state == "Current" else []
+    rows = [coverage_row(symbol, sources.get(symbol) or {}, session, state, reviews)
             for symbol in w.universe.SYMBOLS]
     states = {row[1] for row in rows}
     severity = ("Attention" if states - {"Waiting", "Current", "Review"}
                 else "Review" if "Review" in states else "Clear")
     expected = expected or ("None due" if "expected" in daily else "Unavailable")
+    notice = f'<p class="mh-Attention">{escape(reason)}</p>' if reason else ""
     info = (("Expected at export", expected), ("Latest in backup", latest or "Unavailable"),
             ("Daily capture", captured), ("Export started", exported), ("Backup check", checked))
     metadata = "".join(f"<div><dt>{label}</dt><dd>{escape(value)}</dd></div>" for label, value in info)
@@ -129,7 +159,7 @@ def daily_coverage(manifest, job, daily_status, backup):
     return severity, f"""<div id="mh-daily"><h3>Daily ETF coverage</h3>
     <p>EODHD · Secondary feed. Each daily capture covers the whole set. Expected sessions
     and gaps refer to the backup export. Rows show the latest local daily capture.</p>
-    <dl>{metadata}</dl>{content}
+    <dl>{metadata}</dl>{notice}{content}
     <p>Changes count revised fields since the prior complete capture. Baseline means no earlier
     capture. Flags also cover limited overlap, a split or an empty dividend response.
     Bars only means dividends and splits were not requested.</p></div>"""
@@ -159,8 +189,8 @@ def health(status, manifest, now, alert):
     weekly_status = wq if wq in {"CLEAR", "REVIEW", "INVESTIGATE"} else "UNKNOWN"
     daily_note = ("No session due at check" if daily_status == "WAITING"
                   else f'Latest verified · {daily.get("latest") or "—"}')
-    coverage_status, coverage = daily_coverage(manifest, job, daily_status, cards[0][1])
-    cards.append(("Daily ETFs", "Unavailable" if daily_status == "UNKNOWN" else daily_status.title(), daily_note))
+    coverage_status, coverage = daily_coverage(manifest, job, daily_status, cards[0][1], now)
+    cards.append(("Daily at export", "Unavailable" if daily_status == "UNKNOWN" else daily_status.title(), daily_note))
     if ready and (job.get("overdue") or job.get("through", "") < str(alerts.expected_week(
             datetime.fromisoformat(job["checked"])))):
         weekly_status = "OVERDUE"
