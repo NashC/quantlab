@@ -76,15 +76,14 @@ mv "$HOME/Library/LaunchAgents/local.quantlab.market.plist" "$base/MarketTools/"
 
 ### Include the research dashboard
 
-This checkout has an optional adapter for the separate research dashboard.
-Use its trusted source directory and its synced Python environment. Select an
-existing completed development UUID from the private archive. The renderer verifies
+From the repository root, use the synced research environment and set
+`DEVELOPMENT_ID` to an existing completed development UUID from the private archive. The renderer verifies
 archived artifacts. The adapter pins its rendered HTML by digest. The scheduled
 job only inserts updated health information into a copy of that page. Repeat after
 choosing a different run or changing the research UI.
 
 ```sh
-PYTHONPATH="$DASHBOARD_CHECKOUT/src" "$RESEARCH_PYTHON" -B market/health.py --run "$DEVELOPMENT_ID"
+uv run --locked --offline python -B market/health.py --run "$DEVELOPMENT_ID"
 ```
 
 The script uses the local ~/.quantlab archive. The combined page contains private

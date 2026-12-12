@@ -15,17 +15,17 @@ The first product is a decision about whether one simple rule deserves another h
 | S3 · Paper operation | Recovery and missed-week drills passed on synthetic data | Wait for H2 before starting H3. Follow the recorded disposition |
 | [Pi collection](collector/README.md) | Weekly SPY/BIL collection verified. Daily ten-ETF timer, quota sharing and revision checks deployed | Verify the first live daily receipt after 18:15 New York time on 14 December |
 | [Backups and alerts](collector/backup/README.md) | Both encrypted repositories restored. Timer, deployment and coverage checks active | Confirm the first daily receipt survives restore and reaches the Mac monitor |
-| [Market data and dashboard](market/README.md) | Versioned Parquet, DuckDB queries and the offline health page verified. The development view uses a separate renderer | Confirm all ten symbols appear in the same daily capture. Continue tracking the two SPY volume and eight cash differences |
+| [Market data and dashboard](market/README.md) | Versioned Parquet, DuckDB queries and the offline health page verified. The integrated dashboard pins a development run while market health refreshes | Confirm all ten symbols appear in the same daily capture. Continue tracking the two SPY volume and eight cash differences |
 
-The integration at `87d7b88` contains all ten completed feature branches through
-`fd9d490`. The research package, specs, protocol and research lockfile are unchanged
-from `3ad80b7`. The revision and test suite changed, so use the original clean
-checkout and its environment for the frozen workflow. The private run journal
+The dashboard joins the ten feature branches integrated at `87d7b88`.
+The CLI now renders archived runs and shares stress checks with the evaluator.
+The specs, protocol and research lockfile remain unchanged from `3ad80b7`.
+Use that original clean checkout and its environment for the frozen workflow. The private run journal
 takes precedence over this dated summary. EODHD remains a secondary comparison.
 
 ### Verify the combined build offline
 
-From a clean Git checkout with Python 3.13.5 and uv, run the following command.
+From a clean Git checkout with Python 3.13.5, uv and Node.js with `node --test`, run the following command.
 
 ```sh
 python3.13 -I -B verify.py
@@ -39,7 +39,7 @@ archive.
 
 The [verifier](verify.py) checks the imported research source, reproduces the
 collector calendar in temporary storage, checks installer syntax and runs the
-research, collector, backup and market suites in separate processes. It rejects
+research, collector, backup, market and dashboard JavaScript suites in separate processes. It rejects
 a dirty checkout or a changed revision. The tests use synthetic inputs and
 temporary archives. They leave the private evaluation and market quota untouched.
 
@@ -67,13 +67,13 @@ All weekly limits include operations, research and review. Reserve up to two add
 
 ## Research dashboard roadmap
 
-**Available on `codex/research-dashboard`** · The [offline dashboard](README.md#open-the-research-dashboard) includes a research summary, synchronized charts, a shared date range, trade markers, rolling performance, relative wealth, return distributions and drawdown recovery.
+**Integrated into `main`** · The [offline dashboard](README.md#open-the-research-dashboard) includes a research summary, synchronized charts, a shared date range, trade markers, rolling performance, relative wealth, return distributions and drawdown recovery.
 
 The priorities below guide dashboard work within the S0–S6 schedule and weekly time budget. Keep exploratory views separate from the frozen verdict. Use synthetic inputs for development and verification. Preserve the original revision for replay, and leave the registered rule, scoring window and thresholds unchanged.
 
 ### P0 · Integration and reliability
 
-- [ ] **Integrate the dashboard with the application.** Verify the CLI and market health adapter together in a clean checkout. Refreshing health information must preserve the selected run, archived figures and replay status.
+- [x] **Integrate the dashboard with the application.** The CLI and market health adapter share a regression test. It refreshes health twice with the synthetic archive offline and checks the selected run, archived figures and replay status.
 - [ ] **Make data quality visible.** Show the source, capture time, missing sessions, stale prices, revisions and unresolved differences. Distinguish current feed health from the snapshot used for the displayed result.
 - [ ] **Automate browser regression tests.** Cover desktop and mobile layouts, both themes, keyboard and touch controls, linked dates, trade details and exports. Compare displayed values with synthetic fixtures and verify that the page works offline.
 

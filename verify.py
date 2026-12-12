@@ -34,6 +34,8 @@ def verify(tmp, prepare):
     expected = (ROOT / ".python-version").read_text().strip()
     if platform.python_version() != expected:
         raise SystemExit(f"Use Python {expected} to match the checkout.")
+    if not shutil.which("node"):
+        raise SystemExit("Install Node.js to run the dashboard tests.")
     head = revision()
     print(f"Checking {head}", flush=True)
     env = {k: v for k, v in os.environ.items() if k not in (
@@ -68,6 +70,11 @@ def verify(tmp, prepare):
         print(f"Running {directory if directory != '.' else start}", flush=True)
         subprocess.run([*interpreter, "-B", "-m", "unittest", "discover", "-s", start, "-v"],
                        cwd=ROOT / directory, env=env, check=True)
+    print("Running dashboard JavaScript tests", flush=True)
+    scripts = sorted((ROOT / "tests").glob("dashboard*.test.cjs"))
+    if not scripts:
+        raise SystemExit("Missing dashboard JavaScript tests.")
+    subprocess.run(["node", "--test", *scripts], cwd=ROOT, env=env, check=True)
     if revision() != head:
         raise SystemExit("The checkout changed during verification.")
     print(f"Verified {head}. Review any platform-specific skips above.")

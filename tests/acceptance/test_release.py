@@ -81,7 +81,7 @@ class ReleaseAcceptance(unittest.TestCase):
         for module in (release, cli, paper):
             self.enterContext(patch.object(module, "_provenance", return_value=self.provenance))
 
-    def freeze_synthetic(self):
+    def development_synthetic(self):
         bundle = self.home.parent / "bundle"
         bundle.mkdir()
         raw, _ = test_sprint1.SprintOneAcceptance.synthetic_exports(bundle)
@@ -96,6 +96,38 @@ class ReleaseAcceptance(unittest.TestCase):
         self.command(*dev)
         original = self.latest("develop")
         self.replay(original)
+        return bundle, template, dev, original
+
+    def test_dashboard_health_refresh_preserves_replayed_development_run(self):
+        _, _, _, original = self.development_synthetic()
+        output = self.home.parent / "view.html"
+        self.command("dashboard", "--run", original["run_id"], "--out", output)
+        page = output.read_text()
+        data = page.split('<script type="application/json" id="data">', 1)[1].split("</script>", 1)[0]
+        view = json.loads(data)
+        self.assertEqual(view["run"], original["run_id"])
+        self.assertEqual(view["replay"], self.latest("replay")["run_id"])
+        self.assertEqual(view["metrics"]["snapshot_sha256"], original["snapshot_sha256"])
+
+        # The market adapter normally runs as a standalone script with sibling imports.
+        with patch.dict(sys.modules), patch.object(sys, "path", [str(ROOT / "market"), *sys.path]):
+            import health
+
+            root = self.home.parent / "market"
+            root.mkdir(mode=0o700)
+            pinned = health.development(self.home, original["run_id"])
+            self.assertEqual(pinned, page)
+            health.select(root, pinned)
+            self.home.rename(self.home.parent / "offline")
+            for minute in (0, 1):
+                now = datetime(2031, 1, 1, 12, minute, tzinfo=UTC)
+                refreshed = health.update(root, None, {}, now, None).read_text()
+                self.assertEqual(refreshed.count('id="market-health"'), 1)
+                self.assertIn(health.local(now.isoformat()), refreshed)
+                self.assertIn(data, refreshed)
+
+    def freeze_synthetic(self):
+        bundle, template, dev, original = self.development_synthetic()
         self.command("decide", "--run", original["run_id"], "--disposition", "finish", "--note", "test")
         self.command(*dev)
         candidate = self.latest("develop")
