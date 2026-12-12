@@ -1,4 +1,4 @@
-schema_version = 1
+schema_version = 2
 experiment = "trend-v1"
 status = "draft"
 drafted_on = 2026-12-12

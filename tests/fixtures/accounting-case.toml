@@ -1,4 +1,4 @@
-schema_version = 1
+schema_version = 2
 data_kind = "synthetic"
 case = "distribution_reverse_split_and_switch"
 bars = "accounting-bars.csv"
@@ -18,6 +18,18 @@ cutoff_utc = 2026-12-20T23:00:00Z
 fill_session = 2026-12-21
 target = "BIL"
 
+[[actions]]
+symbol = "SPY"
+session = 2026-12-15
+kind = "distribution"
+amount_usd_per_share = "2"
+
+[[actions]]
+symbol = "SPY"
+session = 2026-12-16
+kind = "split"
+new_shares_per_old_share = "0.5"
+
 [expected]
 entry_exposure_usd = "100.00"
 wealth_after_distribution_usd = "100.00"
@@ -25,4 +37,6 @@ wealth_after_split_usd = "100.00"
 sale_proceeds_after_fee_usd = "99.95"
 switch_exposure_usd = "99.900050"
 ending_wealth_usd = "101.898051"
+passive_spy_ending_wealth_usd = "96.938776"
+passive_80_20_ending_wealth_usd = "99.991020"
 absolute_tolerance_usd = "0.000001"

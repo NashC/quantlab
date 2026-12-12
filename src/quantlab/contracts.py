@@ -1,11 +1,11 @@
-"""Version 1 of the interfaces shared by import, evaluation, and reporting."""
+"""Interfaces shared by import, evaluation, and reporting."""
 
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class DataKind(StrEnum):
@@ -75,16 +75,25 @@ class DecisionSession:
 
 
 @dataclass(frozen=True, slots=True)
+class SignalDecision:
+    schedule: DecisionSession
+    signal_adjusted_close: Decimal
+    trailing_mean: Decimal
+    target_symbol: str
+    signal_sources: tuple[SourceRow, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class EvaluationSettings:
     experiment: str
     stage: Stage
-    first_mark: date
-    last_mark: date
+    first_fill_session: date
+    last_mark_session: date
+    signal_symbol: str
+    defensive_symbol: str
     lookback_sessions: int
     starting_cash_usd: Decimal
     fee_basis_points_per_leg: Decimal
-    decision_timezone: str
-    decision_time: time
     passive_spy_weight: Decimal
     passive_bil_weight: Decimal
 
@@ -93,10 +102,11 @@ class EvaluationSettings:
 class LedgerRow:
     portfolio: Portfolio
     session: date
-    spy_weight_before_fill: Decimal
-    bil_weight_before_fill: Decimal
-    spy_weight_after_fill: Decimal
-    bil_weight_after_fill: Decimal
+    spy_weight_for_interval: Decimal
+    bil_weight_for_interval: Decimal
+    spy_weight_after_close: Decimal
+    bil_weight_after_close: Decimal
+    gross_interval_return: Decimal
     wealth_before_fees_usd: Decimal
     wealth_after_fees_usd: Decimal
     traded_usd: Decimal
@@ -118,6 +128,7 @@ class EvaluationResult:
     snapshot_sha256: str
     data_kind: DataKind
     stage: Stage
+    decisions: tuple[SignalDecision, ...]
     ledger: tuple[LedgerRow, ...]
     summaries: tuple[PortfolioSummary, ...]
     warnings: tuple[str, ...] = ()

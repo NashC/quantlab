@@ -1,6 +1,6 @@
 # Synthetic accounting reference
 
-`accounting-bars.csv` contains invented daily bars for two familiar symbols. Its rows illustrate the normalized input. `accounting-case.toml` describes the two scheduled decisions and records expected values.
+`accounting-bars.csv` contains invented daily prices and volumes. `accounting-case.toml` supplies their two scheduled decisions, known corporate actions and expected values. The CSV represents the price fields of the normalized input. Sprint 1 will attach synthetic source references and receipt timestamps when building a `ValidatedDataset`.
 
 Use the supplied targets for this accounting test. The eight sessions are sufficient to check cash, distributions, splits and the fill boundary. Signal calculation needs its own warm-up fixture.
 
@@ -8,4 +8,6 @@ With 5 basis points charged per traded dollar, $100.05 buys $100 of SPY at the f
 
 Selling SPY costs $0.05 and leaves $99.95. Buying BIL costs 0.0005 times the amount invested, so $99.95 ÷ 1.0005 buys $99.900049975… of exposure. BIL jumps from $100 to $110 before the switch. The account earns the change from $110 to $112.20 after the switch, finishing at **$101.898051** to six decimals.
 
-The fixture checks accounting and schedule treatment. It contains no market observations or evidence about strategy performance.
+The passive alternatives share the first fill and the final mark. The SPY-only path ends at $100 × 190 ÷ 196 = **$96.938776**. The 80/20 path ends at $80 × 190 ÷ 196 + $20 × 112.20 ÷ 100 = **$99.991020**.
+
+Sprint 0 checks the fixture and the hand arithmetic. Sprint 1 can assert these same outcomes against the evaluator.

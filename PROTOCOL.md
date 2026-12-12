@@ -1,6 +1,6 @@
 # QuantLab | Evaluation protocol for trend-v1
 
-Companion to the [design](DESIGN.md), [sprint roadmap](ROADMAP.md) and [data plan](DATA.md). These are proposed interfaces. No program, snapshot, registration or performance result exists yet. External documentation checked 12 December 2026.
+Companion to the [design](DESIGN.md), [sprint roadmap](ROADMAP.md) and [data plan](DATA.md). The [Sprint 0 baseline](README.md) contains the draft spec, shared types and synthetic checks. The commands below describe the planned evaluator. External documentation checked 12 December 2026.
 
 ## Owner workflow and replay
 
