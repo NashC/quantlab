@@ -348,6 +348,7 @@ def main() -> None:
     observe = commands.add_parser("observe", help="Reconcile paper marks and record a timely decision or misses")
     observe.add_argument("--freeze", required=True)
     observe.add_argument("--bundle", type=Path)
+    observe.add_argument("--recover", help="Verify and finish an interrupted journaled receipt by run ID")
     observe.add_argument("--through", help="Last included XNYS session (YYYY-MM-DD)")
     observe.add_argument("--reconcile-only", action="store_true")
     observe.add_argument("--close", action="store_true")

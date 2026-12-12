@@ -9,9 +9,9 @@ from quantlab import records, vintages
 from quantlab.codec import digest, json_bytes
 from quantlab.contracts import DecisionSession, Portfolio, Stage
 from quantlab.ingest import import_window, read_bundle
-from quantlab.lineage import _completed_receipt, _provenance, _verified_files
+from quantlab.lineage import _completed_receipt, _provenance, _verified_files, verified_finish
 from quantlab.records import attempt, complete, publish, read_json, record, run_path
-from quantlab.release import MARKET, FROZEN, authority, frozen
+from quantlab.release import MARKET, FROZEN, authority, frozen, verified_claim
 from quantlab.signal import trend_decisions
 from quantlab.spec import evaluation_settings
 
@@ -19,21 +19,20 @@ PAPER = Stage.PROSPECTIVE_PAPER
 TREND, SPY, MIX = Portfolio
 
 
-def authorization(home, plan, release_id):
+def authorization(home, plan, release_id, *, live_claim=None):
     run = run_path(home, release_id)
     receipt = _completed_receipt(run)
     if (receipt["operation"] != "evaluate" or receipt["freeze"] != plan["freeze"]
             or receipt["stage"] != FROZEN or receipt["data_kind"] != MARKET):
         raise ValueError("Require a matching historical release")
     files = _verified_files(run, receipt)
-    decision = read_json(run / "03-decision.json")
-    verdict = json.loads(files["diagnostics.json"])["disposition"]
-    replay = _completed_receipt(run_path(home, decision["replay_run_id"]))
-    if (decision["owner_disposition"] != "finish" or decision["report_sha256"] != digest(files["report.md"])
-            or verdict not in ("extend_paper", "archive", "inconclusive") or verdict != decision["computed_disposition"]
-            or decision["run_id"] != release_id or replay["operation"] != "replay" or replay["parent"] != release_id
-            or replay["verified_sha256"] != receipt["artifacts"]):
-        raise ValueError("Require an authorized, replayed release")
+    claim = verified_claim(plan, run, receipt, files)
+    if live_claim is not None and live_claim != claim:
+        raise ValueError("Authoritative claim differs from the verified release")
+    decision = verified_finish(home, receipt)
+    verdict = receipt["disposition"]
+    if verdict not in ("extend_paper", "archive", "inconclusive"):
+        raise ValueError("Require a valid, replayed release")
     return dict(release=release_id, verdict=verdict, decision_hash=digest(json_bytes(decision)),
                 authorized=decision["recorded_at_utc"], plan_hash=digest(json_bytes(plan)),
                 stage=PAPER, data_kind=MARKET, freeze=plan["freeze"])
@@ -123,7 +122,7 @@ def advance(state, plan, auth, settings, request, dataset):
     short = auth["verdict"] != "extend_paper"
     with localcontext(prec=50):
         marks = reconcile(state, dataset, settings) if dataset else []
-    misses, target = [], None
+    misses, target, deferred = [], None, None
     for week in plan["schedule"][state["next_week"] - 1:]:
         if short and (state["pending"] or state["last"]):
             break
@@ -137,11 +136,13 @@ def advance(state, plan, auth, settings, request, dataset):
             continue
         if request["only"] or at < datetime.fromisoformat(week["opens"]) or not dataset:
             break
-        if state["pending"]:
-            raise ValueError("Prior target awaits its fill")
         signal = date.fromisoformat(week["signal"])
-        if dataset.bars[-1].session != signal:
-            raise ValueError("Stale endpoint for scheduled commitment")
+        if state["pending"] or dataset.bars[-1].session != signal:
+            # Preserve older fills and due misses without issuing a stale decision.
+            deferred = "Prior target awaits its fill" if state["pending"] else "Stale endpoint for scheduled commitment"
+            if not marks and not misses:
+                raise ValueError(deferred)
+            break
         session = DecisionSession(signal, cutoff, date.fromisoformat(week["fill"]))
         decision, = trend_decisions(dataset.bars, [session], settings)
         target = dict(run=request["run"], week=week["week"], target=decision.target_symbol,
@@ -153,20 +154,28 @@ def advance(state, plan, auth, settings, request, dataset):
     if request["close"]:
         if state["pending"] or (state["last"] and not dataset) or (not state["last"] and not state["closed"]):
             raise ValueError("Reconcile outstanding fills and marks before closure")
+        if not short and state["last"]:
+            overdue = [date.fromisoformat(w["signal"]) for w in plan["schedule"]
+                       if datetime.fromisoformat(w["cutoff"]) < at]
+            if overdue and state["last"] < overdue[-1]:
+                raise ValueError("Missing marks for elapsed paper weeks")
         state["closed"] = True
     if short and state["last"] and not state["pending"]:
         state["closed"] = True
     if not (marks or misses or target or state["closed"] or request["only"] and dataset):
         raise ValueError("No due miss or eligible new commitment")
-    return dict(marks=marks, missed=misses, commitment=target, state=state.copy())
+    return dict(marks=marks, missed=misses, commitment=target, deferred=deferred, state=state.copy())
 
 
-def rebuild(home, plan, auth, settings, chain):
+def rebuild(home, plan, auth, settings, chain, *, recovering=None):
     state, previous, prior_at = initial(), None, auth["authorized"]
     prefix = []
     for ref in chain:
         run = run_path(home, ref["run"])
-        receipt = _completed_receipt(run)
+        if recovering and ref == chain[-1]:
+            receipt = recovering
+        else:
+            receipt = _completed_receipt(run)
         if (receipt["operation"] != "observe" or receipt["stage"] != PAPER or receipt["freeze"] != plan["freeze"]
                 or receipt["data_kind"] != MARKET or receipt["provenance"] != plan["provenance"]):
             raise ValueError("Unexpected paper parent")
@@ -191,14 +200,33 @@ def rebuild(home, plan, auth, settings, chain):
     return state, previous, datetime.fromisoformat(prior_at)
 
 
+def recover_tail(home, plan, auth, settings, chain, committed, requested):
+    """Restore only the completion receipt for a durably journaled event."""
+    if (not chain or chain[-1]["run"] != requested or requested in committed
+            or committed != {ref["run"] for ref in chain[:-1]}):
+        raise ValueError("Recovery requires exactly one interrupted final journal entry")
+    run = run_path(home, requested)
+    started = read_json(run / "01-started.json")
+    if started["run_id"] != requested or (run / "02-completed.json").exists():
+        raise ValueError("Invalid or already completed paper receipt")
+    sha = chain[-1]["hash"]
+    outcome = dict(snapshot_sha256=sha, artifacts={"manifest.json": sha}, provenance=plan["provenance"],
+                   parent=chain[-2]["run"] if len(chain) > 1 else auth["release"])
+    rebuild(home, plan, auth, settings, chain, recovering={**started, **outcome})
+    complete(run, started, **outcome)
+    return sha
+
+
 def observe(args, home):
-    with attempt(home, "observe", MARKET, PAPER, freeze=args.freeze) as (run, started):
+    operation = "recover-paper" if args.recover else "observe"
+    with attempt(home, operation, MARKET, PAPER, freeze=args.freeze) as (run, started):
         plan, spec = frozen(home, args.freeze)
         root = authority(home)
         with (root / "claim.json").open("rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            release_id = json.load(lock)["run_id"]
-            auth = authorization(home, plan, release_id)
+            claim = json.load(lock)
+            release_id = claim["run_id"]
+            auth = authorization(home, plan, release_id, live_claim=claim)
             settings = evaluation_settings(spec, FROZEN)
             journal = root / "weeks"
             pointers = sorted(journal.glob("*.json"))
@@ -207,6 +235,15 @@ def observe(args, home):
             chain = [read_json(p) for p in pointers]
             committed = {e["run_id"] for e in records.list_runs(home)
                          if e["operation"] == "observe" and e.get("freeze") == args.freeze and e["status"] == "completed"}
+            if args.recover:
+                if args.bundle or args.through or args.reconcile_only or args.close:
+                    raise ValueError("Recovery cannot accept a new observation")
+                sha = recover_tail(home, plan, auth, settings, chain, committed, args.recover)
+                complete(run, started, parent=args.recover, snapshot_sha256=sha)
+                print(f"Recovered paper receipt {args.recover} · snapshot {sha}")
+                return
+            if chain and chain[-1]["run"] not in committed:
+                raise ValueError("Check interrupted paper receipt with --recover " + chain[-1]["run"])
             if committed != {item["run"] for item in chain}:
                 raise ValueError("Paper journal and archive diverged. Review recovery before continuing")
             state, previous, prior_at = rebuild(home, plan, auth, settings, chain)
@@ -226,11 +263,12 @@ def observe(args, home):
             event = advance(state, plan, auth, settings, request, dataset)
             body = json_bytes(dict(authorization=auth, parents=chain, request=request, event=event, snapshot=snapshot))
             hashes = publish(run, {"manifest.json": body})
-            if event["commitment"] and records.now() > event["commitment"]["cutoff"]:
-                raise ValueError("Deadline passed before commitment")
-            record(journal / f"{len(chain)+1:06}.json", dict(run=run.name, hash=digest(body)))
+            deadline = event["commitment"]["cutoff"] if event["commitment"] else None
+            record(journal / f"{len(chain)+1:06}.json", dict(run=run.name, hash=digest(body)), deadline=deadline)
             complete(run, started, snapshot_sha256=digest(body), artifacts=hashes, provenance=plan["provenance"],
                      parent=chain[-1]["run"] if chain else release_id)
+    if event["deferred"]:
+        print(f"Reconciled only. {event['deferred']}. Submit a current pair before cutoff.")
     print(f"Paper receipt {run.name} · snapshot {digest(body)} · misses {event['missed']} · "
           f"target {event['commitment'] and event['commitment']['target']} · closed {state['closed']}")
 

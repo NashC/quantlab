@@ -49,6 +49,9 @@ class EconomicChecks(unittest.TestCase):
         base[MIX].update(relief=D(".01"), cost=0)
         self.assertEqual(score(), "extend_paper")
         self.assertEqual(score(1), "inconclusive")
+        variants["delay"]["warnings"] = ["Unresolved BIL leg"]
+        self.assertEqual(score(), "inconclusive")
+        variants["delay"]["warnings"] = []
         variants.pop("fee")
         self.assertEqual(score(), "inconclusive")
         base[SPY]["cost"] += D("1e-20")
@@ -145,3 +148,61 @@ class EconomicChecks(unittest.TestCase):
             with ThreadPoolExecutor(max_workers=4) as workers:
                 results = list(workers.map(claim, range(8)))
             self.assertEqual([x for x in results if x is not None], [read_json(path)["winner"]])
+
+    def test_portfolio_recovery_uses_first_trough_and_latest_peak(self):
+        days = ["initial_cash"] + [date(2026, 1, n) for n in range(1, 7)]
+        path = list(map(D, [100, 101, 101, 80, 80, 97, 101]))
+        detail = q.drawdown_detail(days, path)
+        self.assertEqual((detail["peak"], detail["trough"], detail["recovery"]), (days[2], days[3], days[6]))
+        self.assertEqual(detail["days_from_trough"], 3)
+        open_loss = q.drawdown_detail(days[:-1], path[:-1])
+        self.assertIsNone(open_loss["recovery"])
+        self.assertEqual(open_loss["days_from_trough"], 2)
+        self.assertIsNone(q.drawdown_detail(days, sorted(path)))
+        self.assertEqual(q.points(D(".0232")), "+2.32 pp")
+
+    def test_block_bootstrap_charges_entry_once(self):
+        # Constant post-entry wealth yields a single known observation in every draw.
+        paths = {p: [D(100)] + [D(98 if p == TREND else 99)] * 601 for p in Portfolio}
+        for controls in q.uncertainty(paths, 731).values():
+            for control in (SPY, MIX):
+                for value in controls[control]["relief"]:
+                    self.assertAlmostEqual(value, -.01)
+                for value in controls[control]["cost"]:
+                    self.assertAlmostEqual(value, .99 ** (365.25 / 731) - .98 ** (365.25 / 731))
+
+    def test_late_publication_does_not_create_a_commitment(self):
+        from quantlab.records import record
+        from unittest.mock import patch
+        cutoff = datetime(2026, 12, 27, 23, tzinfo=UTC)
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "000001.json"
+            with patch("quantlab.records.now", return_value=cutoff + timedelta(microseconds=1)):
+                with self.assertRaisesRegex(ValueError, "Deadline passed"):
+                    record(path, {"target": "SPY"}, deadline=cutoff)
+            self.assertFalse(path.exists())
+
+    def test_reconcile_prior_fill_despite_stale_weekend_and_block_premature_close(self):
+        from quantlab.codec import json_bytes
+        import json
+        weeks = opportunities(datetime(2026, 12, 23, tzinfo=UTC))
+        plan = json.loads(json_bytes(dict(schedule=weeks)))
+        fill = weeks[0]["fill"]
+        at = weeks[1]["opens"].isoformat()
+        auth = dict(authorized=weeks[0]["opens"].isoformat(), verdict="extend_paper")
+        state = paper.initial()
+        state.update(next_week=2, pending=dict(target="SPY", fill=fill, run="first"))
+        settings = load_evaluation_settings(ROOT / "specs/trend-v1.toml", Stage.FROZEN_HISTORICAL)
+        prices = Row(bars=[Row(session=fill, symbol=s, adjusted_close=D(100), raw_close=D(100),
+                               adjusted_source=None, raw_source=None, close_utc=None,
+                               first_seen_at_utc=weeks[1]["opens"]) for s in ("SPY", "BIL")])
+        request = dict(at=at, received=at, only=False, close=False)
+        event = paper.advance(state, plan, auth, settings, request, prices)
+        self.assertIsNone(event["commitment"])
+        self.assertIn("Stale", event["deferred"])
+        self.assertEqual(len(event["marks"]), 3)
+        self.assertEqual(state["next_week"], 2)
+        self.assertEqual(state["holding"], "SPY")
+        late = (weeks[1]["cutoff"] + timedelta(hours=1)).isoformat()
+        with self.assertRaisesRegex(ValueError, "Missing marks"):
+            paper.advance(state, plan, auth, settings, dict(request, at=late, only=True, close=True), prices)

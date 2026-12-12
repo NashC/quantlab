@@ -51,7 +51,7 @@ To trace a price or distribution, match its source SHA-256 in the report artifac
 
 ## Sprint 2 candidate and protected evaluation
 
-Keep the same private archive. Restore and replay the finished Sprint 1 run from its original checkout first. On a clean candidate commit, rerun development with the original registration and preparation, then replay that new ID. The new diagnostics are exploratory. Only the base rule can receive a frozen disposition.
+Keep the same private archive. Restore and replay the finished Sprint 1 run from its original checkout first. On a clean candidate commit, rerun development with the original registration and preparation, then replay that new ID. The new diagnostics are exploratory. Only the base rule can receive a frozen disposition. Unresolved liquidity warnings on any of the five paths block extension. The report separates each portfolio’s worst drawdown and recovery from rebounds measured on common SPY dates. Differences are in percentage points (pp).
 
 The freeze command compares the two ledgers, decisions, schedules, metrics, registrations, priors and data identities. The planned release must be a future UTC timestamp or omitted to plan for now. The schedule starts on the next full weekend. Freezing is an owner decision.
 
@@ -78,7 +78,7 @@ uv run --locked --offline python -m quantlab replay --run "$RELEASE_ID" --snapsh
 uv run --locked --offline python -m quantlab decide --run "$RELEASE_ID" --disposition finish --note "$OWNER_REASON"
 ```
 
-If interrupted after claim, use `evaluate --freeze "$FREEZE_ID" --resume "$RELEASE_ID"` from the same checkout and archive. Never re-download to resume. A failed pre-claim check retains its input hashes and failure record. Investigate any discrepancy before retrying. `records` includes attempted runs and replays. A replay adds no release.
+If interrupted after claim, use `evaluate --freeze "$FREEZE_ID" --resume "$RELEASE_ID"` from the same checkout and archive. Never re-download to resume. If a seal survives without the authoritative claim, the period stays blocked. Compare both directories against the verified backup before attempting recovery. A failed pre-claim check retains its input hashes and failure record. Investigate any discrepancy before retrying. `records` includes attempted runs and replays. A replay adds no release.
 
 The authoritative archive uses a sibling directory named `.<archive-name>-trend-v1-2016-2025` for the exclusive freeze, claim and ordered paper pointers. Back up both directories, the exact code and lockfile to independent encrypted storage. Restored copies support replay. Missing or conflicting authority records require investigation. Do not reset the marker or start a separate archive to recover a consumed period. These local checks assume an honest operator and a reliable system clock.
 
@@ -92,3 +92,11 @@ uv run --locked --offline python -m quantlab observe --freeze "$FREEZE_ID" --bun
 ```
 
 Use the printed run ID and manifest hash with `replay` to reconstruct the ordered series. The paper manifest contains the receipt, cutoff, snapshot, target, daily marks, misses and resulting holdings. Archive and inconclusive verdicts allow one operational rehearsal, ending after reconciliation or two missed initial opportunities. No orders are sent.
+
+A batch covering an earlier fill can reconcile it even if the current weekend's close is missing. In that case the receipt says “Reconciled only” and the current decision stays open until the cutoff. Before closing an extended series, cover the elapsed weeks and any pending fill.
+
+If the final paper journal entry was saved just before an interruption, the next observation identifies the run to recover. Use the command below with that exact ID. It verifies the chain, inputs and original timestamps, then completes only the missing receipt. It cannot accept a replacement bundle or issue a new target.
+
+```sh
+uv run --locked --offline python -m quantlab observe --freeze "$FREEZE_ID" --recover "$INTERRUPTED_PAPER_RUN"
+```

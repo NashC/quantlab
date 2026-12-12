@@ -125,6 +125,12 @@ class ReleaseAcceptance(unittest.TestCase):
             claim = records.read_json(claimed)
             self.assertIn("interrupted", self.command("records"))
             self.command(*evaluate, error="already claimed")
+            # An older authority directory can retain the freeze while losing the claim.
+            missing = claimed.with_suffix(".saved")
+            claimed.rename(missing)
+            with patch.object(release, "read_bundle", side_effect=AssertionError("reopened inputs")):
+                self.command(*evaluate, error="without its claim")
+            missing.rename(claimed)
             self.command("evaluate", "--freeze", frozen, "--resume", claim["run_id"])
             self.command(*evaluate, error="already claimed")
             with patch.dict(os.environ, QL_HOME=str(stale)):
@@ -137,12 +143,28 @@ class ReleaseAcceptance(unittest.TestCase):
         weeks = release.opportunities(planned)
         self.assertEqual(len(weeks), 52)
         observe = ("observe", "--freeze", frozen, "--bundle", bundle, "--through")
+        claimed.write_bytes(json_bytes(dict(claim, snapshot_sha256="0" * 64)))
+        self.command("observe", "--freeze", frozen, error="Authoritative claim differs")
+        claimed.write_bytes(json_bytes(claim))
+        signoff = records.run_path(self.home, result["run_id"]) / "03-decision.json"
+        signed = records.read_json(signoff)
+        signoff.write_bytes(json_bytes(dict(signed, snapshot_sha256="0" * 64)))
+        self.command("observe", "--freeze", frozen, error="finish decision does not match")
+        signoff.write_bytes(json_bytes(signed))
         for i, week in enumerate(weeks[:2]):
             at = week["opens"] + timedelta(hours=1)
             pair(bundle, template, at - timedelta(minutes=5), week["signal"])
             with patch.object(records, "now", return_value=at):
                 if not i:
-                    self.command(*observe, week["signal"])
+                    # Crash after the exclusive pointer is durable but before completion.
+                    with patch.object(paper, "complete", side_effect=OSError("injected write failure")):
+                        self.command(*observe, week["signal"], error="injected write failure")
+                    tail = records.read_json(claimed.parent / "weeks/000001.json")
+                    self.command(*observe, week["signal"], error="--recover")
+                    self.command("observe", "--freeze", frozen, "--recover", tail["run"])
+                    self.command("observe", "--freeze", frozen, "--recover", tail["run"], error="interrupted final")
+                    self.assertEqual(self.latest("observe")["snapshot_sha256"], tail["hash"])
+                    self.assertIn("injected write failure", self.latest("observe")["failure_before_recovery"]["error"])
                     self.command(*observe, week["signal"], error="No due")
                 else:
                     self.command(*observe, week["signal"], "--reconcile-only", "--close")

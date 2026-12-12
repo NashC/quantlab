@@ -28,13 +28,15 @@ def _sync(directory: Path) -> None:
         os.close(descriptor)
 
 
-def record(path: Path, entry) -> None:
+def record(path: Path, entry, *, deadline=None) -> None:
     """Publish a fully written event exclusively, even with concurrent CLI callers."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=path.parent) as temporary:
         temporary.write(json_bytes(entry))
         temporary.flush()
         os.fsync(temporary.fileno())
+        if deadline is not None and now() > deadline:
+            raise ValueError("Deadline passed before commitment")
         os.link(temporary.name, path)
         _sync(path.parent)
 
@@ -110,6 +112,9 @@ def list_runs(home: Path):
             if path.is_file():
                 entry = read_json(path)
                 break
+        failure = run / "02-failed.json"
+        if entry["status"] == "completed" and failure.is_file():
+            entry["failure_before_recovery"] = read_json(failure)
         decision = run / "03-decision.json"
         if decision.exists():
             entry["owner_decision"] = read_json(decision)

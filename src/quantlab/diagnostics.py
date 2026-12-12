@@ -120,7 +120,7 @@ def verdict(base, events, cycles, stresses, remaining, warnings, *, valid=True):
             for key, v in stresses.items()
         ),
         "Excess depends on the best year": remaining is not None and remaining > 0,
-        "Unresolved liquidity warnings": not warnings,
+        "Unresolved liquidity warnings": not warnings and not any(v.get("warnings") for v in stresses.values()),
     }
     failures = [reason for reason, passed in checks.items() if not passed]
     return ("inconclusive" if failures else "extend_paper"), failures
@@ -144,6 +144,24 @@ def stress_tests(dataset, schedule, settings):
     return results
 
 
+def drawdown_detail(days, path):
+    """Latest peak before the first worst loss, with recovery censored at the last mark."""
+    peak = start = trough = 0
+    worst = D(0)
+    for i, value in enumerate(path):
+        if value >= path[peak]:
+            peak = i
+        loss = 1 - value / path[peak]
+        if loss > worst:
+            worst, start, trough = loss, peak, i
+    if not worst:
+        return None
+    recovery = next((i for i in range(trough + 1, len(path)) if path[i] >= path[start]), None)
+    return dict(peak=days[start], trough=days[trough], loss=worst,
+                recovery=days[recovery] if recovery is not None else None,
+                days_from_trough=((days[recovery] if recovery is not None else days[-1]) - days[trough]).days)
+
+
 def diagnose(result, dataset, schedule, settings):
     with localcontext(prec=50):
         rows = {p: [r for r in result.ledger if r.portfolio == p] for p in Portfolio}
@@ -162,6 +180,9 @@ def diagnose(result, dataset, schedule, settings):
         disposition, reasons = verdict(base, events, cycles, stresses, remaining, result.warnings)
         return dict(
             snapshot_sha256=result.snapshot_sha256, stage=result.stage, data_kind=result.data_kind,
+            drawdowns={p: drawdown_detail(days, paths[p]) for p in Portfolio},
+            exposure={p: sum(row.spy_weight_for_interval for row in rows[p][1:]) / (len(rows[p]) - 1)
+                      for p in Portfolio},
             episodes=events, cycles=cycles, worst_missed_rebound={
                 p: max((e["missed_rebound"][p] for e in events), default=None) for p in (SPY, MIX)
             }, attribution=attribution(rows, dataset.bars), annual_log_excess_vs_mix=annual,
@@ -172,10 +193,32 @@ def diagnose(result, dataset, schedule, settings):
         )
 
 
+def points(value):
+    return f"{value * 100:+.2f} pp"
+
+
 def render_checks(info):
     label = "Exploratory screen only" if info["disposition"] == "exploratory" else "Frozen screen pending replay"
     lines = [
         "", f"## {label} · {info['screen']}", "", *[f"- {x}" for x in info["reasons"]],
+        "", "The weekly rule aims to soften declines without giving up too much growth. "
+        "Extension requires at least 5 points of drawdown relief and at most 2 points of annual growth "
+        "cost versus SPY, a smaller drawdown and no growth sacrifice versus the passive mix, "
+        "and successful episode, stress, concentration and liquidity checks.",
+        "", "## Exposure and recovery from each portfolio’s worst drawdown", "",
+        "| Portfolio | Average SPY weight | Peak | Trough | Recovery | Days since trough |",
+        "|---|---:|---|---|---|---:|",
+    ]
+    for p, detail in info["drawdowns"].items():
+        prefix = f"| {p} | {info['exposure'][p]:.1%} |"
+        if detail is None:
+            lines.append(prefix + " — | — | — | — |")
+        else:
+            lines.append(prefix + f" {detail['peak']} | {detail['trough']} | {detail['recovery'] or 'Open'} | "
+                         f"{detail['days_from_trough']} |")
+    lines += [
+        "", "Days run from the trough to recovery or the last mark for open drawdowns.",
+        "", "## Common SPY declines",
         "", f"{len(info['episodes'])} distinct SPY declines of at least 10% and {info['cycles']} completed exit cycles.",
         "", "| Peak | Trough | Recovery | SPY loss | Trend loss | Mix loss | Relief |",
         "|---|---|---|---:|---:|---:|---:|",
@@ -183,7 +226,21 @@ def render_checks(info):
     for e in info["episodes"]:
         losses = e["loss"]
         lines.append(f"| {e['peak']} | {e['trough']} | {e['recovery'] or 'Open'} | {losses[SPY]:.2%} | "
-                     f"{losses[TREND]:.2%} | {losses[MIX]:.2%} | {e['relief']:+.2%} |")
+                     f"{losses[TREND]:.2%} | {losses[MIX]:.2%} | {points(e['relief'])} |")
+    if info["episodes"]:
+        lines += ["", "Rebounds use the same SPY trough and recovery dates for all three portfolios. "
+                  "Open declines show gains only through the last mark.", "",
+                  "| From trough | Through | SPY gain | Trend gain | Mix gain |",
+                  "|---|---|---:|---:|---:|"]
+        for e in info["episodes"]:
+            gains = e["recovered_gain"] if e["recovery"] else e["open_rebound"]
+            lines.append(f"| {e['trough']} | {e['recovery'] or 'Last mark'} | {gains[SPY]:+.2%} | "
+                         f"{gains[TREND]:+.2%} | {gains[MIX]:+.2%} |")
+        for control in (SPY, MIX):
+            event = max(info["episodes"], key=lambda e: e["missed_rebound"][control])
+            lines.append(f"\nLargest rebound gap ({control} minus trend) was "
+                         f"{points(info['worst_missed_rebound'][control])} from {event['trough']} "
+                         f"through {event['recovery'] or 'the last mark'}.")
     a = info["attribution"]
     lines += [
         "", f"Log growth relative to SPY {a['relative_log_growth']:+.5f} = exposure {a['less_equity']:+.5f} "
@@ -196,13 +253,13 @@ def render_checks(info):
     for name, v in info["stresses"].items():
         c = v["comparison"]
         title = {"fee": "15 bp per leg", "delay": "Second close"}.get(name, name + " sessions")
-        lines.append(f"| {title} | {c[SPY]['relief']:+.2%} | {c[SPY]['cost']:+.2%} | "
-                     f"{c[MIX]['relief']:+.2%} | {c[MIX]['cost']:+.2%} | {len(v['warnings'])} |")
+        lines.append(f"| {title} | {points(c[SPY]['relief'])} | {points(c[SPY]['cost'])} | "
+                     f"{points(c[MIX]['relief'])} | {points(c[MIX]['cost'])} | {len(v['warnings'])} |")
     lines += ["", "## Paired path sensitivity", "",
               "5th–95th percentiles across 2,000 circular resamples per block size. "
               "Block joins break position continuity. These ranges cannot establish odds of success.", ""]
     for block, controls in info["paired_intervals"].items():
         for p, c in controls.items():
-            lines.append(f"- {block} sessions vs {p} · relief {c['relief'][0]:+.2%} to {c['relief'][1]:+.2%}, "
-                         f"growth cost {c['cost'][0]:+.2%} to {c['cost'][1]:+.2%}")
+            lines.append(f"- {block} sessions vs {p} · relief {points(c['relief'][0])} to {points(c['relief'][1])}, "
+                         f"growth cost {points(c['cost'][0])} to {points(c['cost'][1])}")
     return ("\n".join(lines) + "\n").encode()

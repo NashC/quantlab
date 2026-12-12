@@ -13,7 +13,7 @@ from quantlab.contracts import DataKind, Stage
 from quantlab.diagnostics import diagnose, render_checks
 from quantlab.evaluate import evaluate
 from quantlab.ingest import import_development, import_window, read_bundle
-from quantlab.lineage import ROOT, _completed_receipt, _provenance, _verified_files, matching_replay
+from quantlab.lineage import ROOT, _completed_receipt, _provenance, _verified_files, matching_replay, verified_finish
 from quantlab.records import attempt, complete, list_runs, publish, read_json, record, run_path
 from quantlab.report import outputs, render_report
 from quantlab.spec import evaluation_settings
@@ -62,11 +62,7 @@ def development(home, run_id):
 
 def compare(home, original, candidate, provenance):
     old, _ = development(home, original)
-    decision = read_json(run_path(home, original) / "03-decision.json")
-    if (decision["owner_disposition"] != "finish" or decision["run_id"] != original
-            or decision["report_sha256"] != old["artifacts"]["report.md"]
-            or decision["snapshot_sha256"] != old["snapshot_sha256"]):
-        raise ValueError("Require a verified Sprint 1 finish decision")
+    verified_finish(home, old)
     current, files = development(home, candidate)
     if (original == candidate or current["provenance"] != provenance or provenance["dirty"]
             or current["snapshot_sha256"] != old["snapshot_sha256"]
@@ -93,7 +89,7 @@ def freeze(args, home):
         if planned.utcoffset() != timedelta(0) or planned < started["started_at_utc"]:
             raise ValueError("Expected a current or future UTC release plan")
         plan = dict(family=FAMILY, freeze=run.name, planned_release=planned, schedule=opportunities(planned),
-                    candidate=candidate["run_id"], candidate_hashes=candidate["artifacts"],
+                    spec_sha256=digest(spec), candidate=candidate["run_id"], candidate_hashes=candidate["artifacts"],
                     development_snapshot=candidate["snapshot_sha256"], provenance=provenance)
         files = {"spec.toml": spec, "plan.json": json_bytes(plan)}
         hashes = publish(run, files)
@@ -113,7 +109,8 @@ def frozen(home, freeze_id, *, replay=False):
         raise ValueError("Expected a completed freeze")
     files = _verified_files(run, receipt)
     plan = json.loads(files["plan.json"])
-    if plan["freeze"] != freeze_id or plan["family"] != FAMILY or plan["provenance"] != receipt["provenance"]:
+    if (plan["freeze"] != freeze_id or plan["family"] != FAMILY or plan["provenance"] != receipt["provenance"]
+            or plan["spec_sha256"] != digest(files["spec.toml"])):
         raise ValueError("Freeze lineage mismatch")
     if not replay:
         marker = authority(home) / "freeze.json"
@@ -152,7 +149,7 @@ def validate_pair(home, plan, spec, batch):
 
 
 def calculate(home, run, plan, spec, claim):
-    if (claim["run_id"] != run.name or claim["freeze"] != plan["freeze"]
+    if (claim["run_id"] != run.name or claim["freeze"] != plan["freeze"] or claim["family"] != FAMILY
             or claim["freeze_hash"] != digest(json_bytes(plan))):
         raise ValueError("Release claim mismatch")
     dataset, schedule, settings, snapshot = validate_pair(home, plan, spec, claim)
@@ -208,30 +205,42 @@ def release(args, home):
         if not args.release_once or not args.bundle:
             raise ValueError("Supply --bundle and explicitly authorize --release-once")
         plan, spec = frozen(home, args.freeze)
-        if guard.exists():
-            raise ValueError("Evaluation already claimed by " + read_json(guard)["run_id"])
-        history = list(list_runs(home))
-        if any(e["operation"] == "evaluate" and e["status"] == "completed" for e in history):
-            raise ValueError("Release exists without its claim. Recovery is replay-only")
-        files = read_bundle(args.bundle, records.now())
-        batch = dict(objects=vintages.store(home, files), received=records.now().isoformat(),
-                     run_id=run.name, freeze=args.freeze, family=FAMILY)
-        record(run / "batch.json", batch)
-        dataset, _, _, _ = validate_pair(home, plan, spec, batch)
-        counts = {op: sum(e["operation"] == op for e in history) for op in ("develop", "evaluate")}
-        claim = dict(**batch, attempts=counts, snapshot_sha256=dataset.manifest.snapshot_sha256,
-                     claimed_at_utc=records.now().isoformat(), freeze_hash=digest(json_bytes(plan)))
-        record(run / "sealed.json", claim)
-        record(guard, claim)
+        # Serialize sealing as well as claiming. A surviving seal means the
+        # period might already have been consumed even without a completion.
+        with (authority(home) / "freeze.json").open("rb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if guard.exists():
+                raise ValueError("Evaluation already claimed by " + read_json(guard)["run_id"])
+            history = list(list_runs(home))
+            if (any((home / "runs").glob("*/sealed.json"))
+                    or any(e["operation"] == "evaluate" and e["status"] == "completed" for e in history)):
+                raise ValueError("Release seal or completion exists without its claim. Recovery is replay-only")
+            files = read_bundle(args.bundle, records.now())
+            batch = dict(objects=vintages.store(home, files), received=records.now().isoformat(),
+                         run_id=run.name, freeze=args.freeze, family=FAMILY)
+            record(run / "batch.json", batch)
+            dataset, _, _, _ = validate_pair(home, plan, spec, batch)
+            counts = {op: sum(e["operation"] == op for e in history) for op in ("develop", "evaluate")}
+            claim = dict(**batch, attempts=counts, snapshot_sha256=dataset.manifest.snapshot_sha256,
+                         claimed_at_utc=records.now().isoformat(), freeze_hash=digest(json_bytes(plan)))
+            record(run / "sealed.json", claim)
+            record(guard, claim)
         finish(home, run, started, plan, spec, claim)
+
+
+def verified_claim(plan, original, receipt, archived):
+    claim = read_json(original / "sealed.json")
+    if (claim["freeze_hash"] != digest(json_bytes(plan)) or claim["snapshot_sha256"] != receipt["snapshot_sha256"]
+            or claim["run_id"] != original.name or claim["freeze"] != plan["freeze"]
+            or archived["claim.json"] != json_bytes(claim) or receipt["provenance"] != plan["provenance"]
+            or json.loads(archived["diagnostics.json"])["disposition"] != receipt["disposition"]
+            or receipt["stage"] != FROZEN or receipt["data_kind"] != MARKET):
+        raise ValueError("Frozen receipt mismatch")
+    return claim
 
 
 def replay_release(home, original, receipt, archived):
     plan, spec = frozen(home, receipt["freeze"], replay=True)
-    claim = read_json(original / "sealed.json")
-    if (claim["freeze_hash"] != digest(json_bytes(plan)) or claim["snapshot_sha256"] != receipt["snapshot_sha256"]
-            or receipt["stage"] != FROZEN or receipt["data_kind"] != MARKET):
-        raise ValueError("Frozen receipt mismatch")
-    computed = calculate(home, original, plan, spec, claim)
-    if computed != archived or json.loads(computed["diagnostics.json"])["disposition"] != receipt["disposition"]:
+    claim = verified_claim(plan, original, receipt, archived)
+    if calculate(home, original, plan, spec, claim) != archived:
         raise ValueError("Frozen replay differs from the release")
