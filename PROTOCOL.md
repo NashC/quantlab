@@ -1,6 +1,6 @@
 # QuantLab | Evaluation protocol for trend-v1
 
-Companion to the [design](DESIGN.md), [sprint roadmap](ROADMAP.md) and [data plan](DATA.md). The [Sprint 0 baseline](README.md) contains the draft spec, shared types and synthetic checks. The commands below describe the planned evaluator. External documentation checked 12 December 2026.
+Companion to the [design](DESIGN.md), [sprint roadmap](ROADMAP.md) and [data plan](DATA.md). The [local workflow](README.md) covers registration, the Sprint 1 evaluator and replay. Protected evaluation and paper operations below describe later milestones. External documentation checked 12 December 2026.
 
 ## Owner workflow and replay
 
@@ -12,7 +12,7 @@ uv run --locked --offline python -m quantlab fixture
 uv run --locked --offline python -m quantlab replay --run "$RUN_ID" --snapshot "$SNAPSHOT_SHA256"
 ```
 
-The fixture command uses committed, invented rows and marks **every artifact as synthetic**. For real replay, export the two IDs from the original receipt. Verify input, calendar, spec, lock and code hashes. Rebuild in a new directory and compare the canonical ledger and metrics. Exclude volatile run times and IDs from deterministic hashes, retaining market and decision times. A fresh download cannot stand in for the named snapshot.
+The fixture command uses committed, invented rows and marks the run and its result artifacts as synthetic. For development replay, use the two IDs from the original receipt. Verify input, calendar, spec, lock and code hashes. Rebuild the canonical ledger and metrics, then render the report again using its original run ID. Keep run IDs and receipt times outside the canonical ledger and metrics hashes. Decisions bind the verified report hash and replay ID.
 
 For a paper replay, `SNAPSHOT_SHA256` identifies a **manifest of the entire recorded sequence**. Pin the frozen code, spec, schedule, ordered snapshot hashes, cutoffs, commitments, misses, fills, marks, corrections and terminal state. Reject any missing parent or changed order. Replay uses recorded clocks, never wall time. Restore copies are read-only for release purposes.
 
@@ -20,11 +20,11 @@ For a paper replay, `SNAPSHOT_SHA256` identifies a **manifest of the entire reco
 
 | Proposed action | Required transition |
 |---|---|
-| `register specs/trend-v1.toml` | Bind the dated prior from H0. Record hypothesis, rival, calendar, costs, benchmarks, variants, metrics, thresholds, access rules, review dates and prior knowledge before opening prices. |
-| `develop --bundle PATH` | Accept only the development span. No evaluation rows on disk in development. Run the [input checks](#records-and-input-checks), produce an exploratory report and replay it from a clean checkout. No model selection planned. Log any change of mind. |
+| `register specs/trend-v1.toml --prior PATH` | Bind the dated prior from H0. Record hypothesis, rival, calendar, costs, benchmarks, variants, metrics, thresholds, access rules, review dates and prior knowledge before opening prices. |
+| `develop --registration ID --bundle PATH` | Accept only the development span. No evaluation rows on disk in development. Run the [input checks](#records-and-input-checks), produce an exploratory report and replay it from a clean checkout. No model selection planned. Log any change of mind. |
 | `freeze --spec trend-v1 --dev DEV_ID` | Owner seals a clean commit, locked environment, development snapshot, expected source and date ranges, decision criteria and all comparisons. Pin the first paper weekend and schedule. Refuse dirty or untracked source. No protected prices needed. |
 | `evaluate --freeze ID --bundle PATH --release-once` | Owner obtains the new files after freeze. Validate and seal the exact snapshot ID in a second receipt. Atomically claim the family's single release before computing outcomes or revealing outcome-bearing diagnostics. Run all registered comparisons together. |
-| `decide --run ID` | Append the owner's decision. Keep the computed disposition visible even in disagreement. |
+| `decide --run ID --disposition finish --note NOTE` | After development replay, append the owner's decision. Keep the computed disposition visible even in disagreement. |
 | `observe --freeze ID --bundle PATH` | Reconcile outstanding paper marks independently of whether a new commitment is eligible. Append a timely target or a due miss. |
 | `observe --freeze ID --bundle PATH --reconcile-only --close` | Reconcile remaining marks without generating a target. Close the series only when nothing remains pending. Later submissions cannot reopen it. |
 

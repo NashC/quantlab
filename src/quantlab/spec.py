@@ -11,8 +11,10 @@ from quantlab.contracts import SCHEMA_VERSION, EvaluationSettings, Stage
 def load_evaluation_settings(path: Path, stage: Stage) -> EvaluationSettings:
     """Read execution settings for one historical window without registering a run."""
     with path.open("rb") as source:
-        spec = tomllib.load(source, parse_float=Decimal)
+        return evaluation_settings(tomllib.load(source, parse_float=Decimal), stage)
 
+
+def evaluation_settings(spec: dict, stage: Stage) -> EvaluationSettings:
     if spec["schema_version"] != SCHEMA_VERSION:
         raise ValueError(f"Expected research spec schema {SCHEMA_VERSION}")
     stage = Stage(stage)

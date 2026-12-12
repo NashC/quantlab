@@ -1,0 +1,29 @@
+# Copy to the private incoming directory as bundle.toml.
+# Use the two original export names. A grouped CSV with symbols also works.
+raw_file = "unadjusted.zip"
+adjusted_file = "adjusted.zip"
+source_url = "https://marilux.dev/en/data"
+terms_reference = "" # Record the dated terms reference you verified.
+# Optional actual download timestamp. Import receipt time is used when unknown.
+# retrieved_at_utc = 2026-12-12T15:00:00Z
+
+[settings]
+provider = "Marilux"
+frequency = "daily"
+session = "regular"
+timezone = "America/New_York"
+currency = "USD"
+volume_basis = "as_traded_shares"
+raw_adjustment = "unadjusted"
+adjusted_adjustment = "splits_and_dividends"
+
+# Add a documented distribution for each symbol. Use the issuer's ex-date,
+# cash amount per share as a quoted decimal and a source URL/reference.
+# [[actions]]
+# symbol = "SPY"
+# session = <date>
+# kind = "distribution"
+# value = "<cash amount>"
+# source = "<issuer reference>"
+#
+# Add a split sample if needed. For it, value is new shares per old share.

@@ -1,0 +1,338 @@
+"""Sprint 1 commands for local registration, development and exact replay."""
+
+import csv
+import os
+import platform
+import subprocess
+import sys
+import tomllib
+from argparse import ArgumentParser
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal, DecimalException
+from importlib.metadata import distributions, version
+from pathlib import Path
+from zipfile import BadZipFile
+
+from quantlab.codec import digest, json_bytes
+from quantlab.contracts import DataKind, Stage
+from quantlab.evaluate import evaluate
+from quantlab.fixture import load_fixture
+from quantlab.ingest import EXPORT_SETTINGS, FIRST_SIGNAL, LAST_MARK, STARTS, import_development, read_bundle
+from quantlab.records import attempt, complete, list_runs, now, publish, read_json, record, run_path
+from quantlab.report import outputs, render_report
+from quantlab.spec import evaluation_settings
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURES = ("accounting-case.toml", "accounting-bars.csv")
+STAGE = Stage.EXPLORATORY
+
+
+def _archive() -> Path:
+    location = os.environ.get("QL_HOME")
+    if not location:
+        raise ValueError("Set QL_HOME to a private archive directory outside the checkout")
+    home = Path(location).expanduser().resolve()
+    if home == ROOT or ROOT in home.parents:
+        raise ValueError("QL_HOME must be outside the checkout")
+    return home
+
+
+def _git(*args: str) -> bytes:
+    return subprocess.check_output(["git", "-C", str(ROOT), *args], stderr=subprocess.DEVNULL)
+
+
+def _provenance() -> dict:
+    names = _git(
+        "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
+        "src", "specs", "tests", "pyproject.toml", "uv.lock", ".python-version", "PROTOCOL.md", "DESIGN.md", "DATA.md",
+    )
+    files = {}
+    for name in sorted(set(os.fsdecode(name) for name in names.split(b"\0") if name)):
+        path = ROOT / name
+        if path.is_symlink():
+            raise ValueError(f"Code lineage cannot use a symlink: {name}")
+        files[name] = digest(path.read_bytes()) if path.is_file() else None
+    return {
+        "commit": _git("rev-parse", "HEAD").decode().strip(),
+        "code_sha256": digest(json_bytes(files)),
+        "lock_sha256": files["uv.lock"],
+        "dirty": bool(_git("status", "--porcelain", "--untracked-files=normal")),
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "uv": subprocess.check_output(["uv", "--version"], text=True).strip(),
+        "packages": sorted([[item.metadata["Name"], item.version] for item in distributions()]),
+    }
+
+
+def _registered_settings(spec_bytes: bytes):
+    spec = tomllib.loads(spec_bytes.decode(), parse_float=Decimal)
+    data = spec["data"]
+    if any(data[key] != EXPORT_SETTINGS[key] for key in ("provider", "frequency", "session", "timezone", "currency")):
+        raise ValueError("Registration must use the design's daily US Eastern regular-session export")
+    window = spec["windows"]["development"]
+    rule = spec["rule"]
+    settings = evaluation_settings(spec, STAGE)
+    if (
+        window["start_by_symbol"] != STARTS or window["first_signal_session"] != FIRST_SIGNAL
+        or window["last_mark_session"] != LAST_MARK or settings.first_fill_session.isoformat() != "2008-01-07"
+    ):
+        raise ValueError("Registration must use the bounded 2007–2015 development window")
+    if (
+        str(rule["decision_time_local"]) != "18:00:00" or rule["decision_weekday"] != "Sunday"
+        or rule["fill_after_signal_sessions"] != 1 or settings.lookback_sessions != 200
+        or settings.experiment != "trend-v1" or data["calendar"] != "XNYS"
+        or settings.fee_basis_points_per_leg != 5 or settings.starting_cash_usd != 10000
+    ):
+        raise ValueError("Registration must use the Sprint 1 trend-v1 accounting and schedule")
+    _check_research_commitments(spec)
+    return settings
+
+
+def _check_research_commitments(spec: dict) -> None:
+    research = spec.get("research", {})
+    if not all(
+        isinstance(research.get(key), str) and research[key].strip()
+        for key in ("question", "hypothesis", "rival", "decision")
+    ):
+        raise ValueError("Registration requires a question, hypothesis, rival and intended decision")
+    decision = spec.get("decision", {})
+    required = {
+        "min_spy_loss_relief_pp", "max_spy_growth_cost_pp", "episode_spy_loss_pct",
+        "min_spy_episodes", "min_exit_cycles", "min_episodes_with_positive_relief", "min_recoveries",
+        "min_mix_loss_relief_pp_exclusive", "max_mix_growth_cost_pp",
+        "require_positive_excess_after_removing_best_year", "allow_unresolved_liquidity_warning",
+        "archive_if_mix_matches_or_dominates", "archive_if_no_relief_after_qualifying_spy_loss",
+    }
+    if not required.issubset(decision) or decision.get("evaluation_order") != [
+        "invalid", "archive", "insufficient_episodes", "extend_paper", "inconclusive",
+    ]:
+        raise ValueError("Registration requires the complete ordered decision criteria")
+    diagnostics = spec.get("diagnostics", {})
+    if not {
+        "lookback_stress_sessions", "fee_stress_basis_points_per_leg", "delay_stress_sessions",
+        "liquidity_lookback_sessions", "liquidity_warning_pct_of_median_dollar_volume",
+        "bootstrap_block_sessions", "bootstrap_draws", "bootstrap_seed", "bootstrap_percentiles",
+    }.issubset(diagnostics):
+        raise ValueError("Registration requires the planned stress tests, liquidity screen and uncertainty settings")
+    if diagnostics["liquidity_lookback_sessions"] != 20 or diagnostics["liquidity_warning_pct_of_median_dollar_volume"] != Decimal("0.1"):
+        raise ValueError("Registration must use the Sprint 1 trailing 20-session, 0.1% liquidity screen")
+
+
+def _owner_prior(prior_bytes: bytes, receipt_time: datetime) -> datetime:
+    prior = tomllib.loads(prior_bytes.decode())
+    keys = ("owner_prior", "decision_this_could_change", "prior_knowledge_and_trials", "personal_data_access_basis")
+    if prior.get("experiment") != "trend-v1" or prior.get("status") != "owner_recorded" or any(
+        not isinstance(prior.get(key), str) or not prior[key].strip() for key in keys
+    ):
+        raise ValueError("Complete the dated owner prior and set status to owner_recorded")
+    timestamp = prior.get("recorded_at_utc")
+    if isinstance(timestamp, str):
+        timestamp = datetime.fromisoformat(timestamp)
+    if not isinstance(timestamp, datetime) or timestamp.utcoffset() != timedelta(0) or timestamp > receipt_time:
+        raise ValueError("The owner prior requires a UTC timestamp at or before registration")
+    return timestamp.astimezone(UTC)
+
+
+def _register(args, home: Path) -> None:
+    with attempt(home, "register", DataKind.MARKET, STAGE) as (run, started):
+        spec, prior = args.spec.read_bytes(), args.prior.read_bytes()
+        _registered_settings(spec)
+        timestamp = _owner_prior(prior, started["recorded_at_utc"])
+        provenance = _provenance()
+        artifacts = publish(run, {"spec.toml": spec, "owner-prior.toml": prior})
+        complete(run, started, artifacts=artifacts, prior_recorded_at_utc=timestamp, provenance=provenance)
+    print(f"Registered trend-v1 · registration {run.name}")
+
+
+def _verified_files(run: Path, receipt: dict) -> dict[str, bytes]:
+    result = {}
+    for name, expected in receipt["artifacts"].items():
+        path = Path(name)
+        if path.is_absolute() or ".." in path.parts:
+            raise ValueError("Invalid archived artifact path")
+        content = (run / "artifacts" / path).read_bytes()
+        if digest(content) != expected:
+            raise ValueError(f"Archived artifact hash mismatch: {name}")
+        result[name] = content
+    return result
+
+
+def _completed_receipt(run: Path) -> dict:
+    receipt = read_json(run / "02-completed.json")
+    if receipt["run_id"] != run.name or receipt["status"] != "completed":
+        raise ValueError("Completed receipt does not match its run directory")
+    return receipt
+
+
+def _calculate(operation: str, inputs: dict[str, bytes], received: datetime):
+    if operation == "fixture":
+        dataset, schedule, settings, fixture_targets = load_fixture(inputs)
+        snapshot = {"availability_basis": "synthetic_fixture"}
+    elif operation == "develop":
+        settings = _registered_settings(inputs["spec.toml"])
+        export_files = {name.removeprefix("export/"): value for name, value in inputs.items() if name.startswith("export/")}
+        dataset, schedule, snapshot = import_development(export_files, received)
+        fixture_targets = None
+    else:
+        raise ValueError("Only completed fixture and development runs can be replayed")
+    result = evaluate(dataset, schedule, settings, fixture_targets=fixture_targets)
+    computed = outputs(result, dataset, schedule, settings, fixture_targets)
+    computed["snapshot.json"] = json_bytes({
+        **snapshot, "manifest": dataset.manifest, "stage": result.stage, "data_kind": result.data_kind,
+    })
+    return result, settings, computed
+
+
+def _run(args, home: Path) -> None:
+    fixture = args.command == "fixture"
+    kind = DataKind.SYNTHETIC if fixture else DataKind.MARKET
+    clock = now
+    if fixture and args.clock:
+        fixed = datetime.fromisoformat(args.clock)
+        if fixed.utcoffset() != timedelta(0):
+            raise ValueError("The fixture clock requires a UTC timestamp")
+        clock = lambda: fixed.astimezone(UTC)
+
+    context = {} if fixture else {"registration": args.registration}
+    with attempt(home, args.command, kind, STAGE, clock=clock, **context) as (run, started):
+        provenance = _provenance()
+        received = started["recorded_at_utc"]
+        if fixture:
+            inputs = {name: (ROOT / "tests" / "fixtures" / name).read_bytes() for name in FIXTURES}
+        else:
+            registration = run_path(home, args.registration)
+            if not (registration / "02-completed.json").is_file():
+                raise ValueError("Complete a valid registration before opening a development bundle")
+            registered = _completed_receipt(registration)
+            if (
+                registered["operation"] != "register" or registered["data_kind"] != DataKind.MARKET
+                or registered["stage"] != STAGE
+            ):
+                raise ValueError("Develop requires a completed owner registration")
+            inputs = _verified_files(registration, registered)
+            if set(inputs) != {"spec.toml", "owner-prior.toml"}:
+                raise ValueError("Registration must bind the spec and owner prior")
+            registered_at = datetime.fromisoformat(registered["recorded_at_utc"])
+            _registered_settings(inputs["spec.toml"])
+            if _owner_prior(inputs["owner-prior.toml"], registered_at).isoformat() != registered["prior_recorded_at_utc"]:
+                raise ValueError("Owner prior timestamp does not match its registration receipt")
+            received = now()
+            downloads = read_bundle(args.bundle, registered_at, received)
+            inputs.update({f"export/{name}": content for name, content in downloads.items()})
+        result, settings, computed = _calculate(args.command, inputs, received)
+        if _provenance() != provenance:
+            raise ValueError("Checkout or environment changed during the run")
+        computed["report.md"] = render_report(result, settings, run.name)
+        computed.update({f"inputs/{name}": contents for name, contents in inputs.items()})
+        hashes = publish(run, computed)
+        complete(
+            run, started, clock=clock, artifacts=hashes, snapshot_sha256=result.snapshot_sha256,
+            provenance=provenance, input_received_at_utc=received,
+        )
+    print(computed["report.md"].decode(), end="")
+    print(f"Archived report {run / 'artifacts' / 'report.md'}")
+
+
+def _replay(args, home: Path) -> None:
+    original = run_path(home, args.run)
+    receipt = _completed_receipt(original)
+    if receipt["operation"] not in {"develop", "fixture"}:
+        raise ValueError("Replay requires a completed development or fixture run")
+    with attempt(
+        home, "replay", receipt["data_kind"], receipt["stage"], parent=args.run,
+        requested_snapshot_sha256=args.snapshot,
+    ) as (run, started):
+        if receipt["snapshot_sha256"] != args.snapshot:
+            raise ValueError("Snapshot does not match the original receipt")
+        current = _provenance()
+        for key in ("commit", "code_sha256", "lock_sha256", "python", "uv", "packages"):
+            if current[key] != receipt["provenance"][key]:
+                raise ValueError(f"Replay requires the recorded {key}")
+        archived = _verified_files(original, receipt)
+        inputs = {name.removeprefix("inputs/"): content for name, content in archived.items() if name.startswith("inputs/")}
+        received = datetime.fromisoformat(receipt["input_received_at_utc"])
+        result, settings, computed = _calculate(receipt["operation"], inputs, received)
+        if (
+            result.snapshot_sha256 != args.snapshot or result.data_kind != receipt["data_kind"]
+            or result.stage != receipt["stage"]
+        ):
+            raise ValueError("Recomputed snapshot or evidence labels differ from the original receipt")
+        computed["report.md"] = render_report(result, settings, original.name)
+        if set(archived) - {f"inputs/{name}" for name in inputs} != set(computed):
+            raise ValueError("Archived output set differs from the expected output set")
+        for name, content in computed.items():
+            if content != archived[name]:
+                raise ValueError(f"Replay differs from the original {name}")
+        if current != _provenance():
+            raise ValueError("Checkout or environment changed during replay")
+        complete(run, started, snapshot_sha256=args.snapshot,
+                 verified_sha256=receipt["artifacts"])
+    print(f"Replayed {original.name} · {receipt['data_kind']} · {receipt['stage']} · matched all archived artifacts")
+
+
+def _decide(args, home: Path) -> None:
+    run = run_path(home, args.run)
+    receipt = _completed_receipt(run)
+    if receipt["operation"] != "develop" or receipt["data_kind"] != DataKind.MARKET or receipt["stage"] != STAGE:
+        raise ValueError("Owner decisions require a completed market development run")
+    if not args.note.strip():
+        raise ValueError("Record the reason for your decision")
+    replays = (
+        entry for entry in list_runs(home)
+        if entry["operation"] == "replay" and entry.get("parent") == args.run and entry["status"] == "completed"
+        and entry.get("snapshot_sha256") == receipt["snapshot_sha256"]
+        and entry.get("verified_sha256") == receipt["artifacts"]
+        and entry["data_kind"] == receipt["data_kind"] and entry["stage"] == receipt["stage"]
+    )
+    replay = max(replays, key=lambda entry: (entry["recorded_at_utc"], entry["run_id"]), default=None)
+    if replay is None:
+        raise ValueError("Complete a matching replay before recording the development decision")
+    _verified_files(run, receipt)
+    record(run / "03-decision.json", {
+        "recorded_at_utc": now(), "run_id": run.name, "snapshot_sha256": receipt["snapshot_sha256"],
+        "replay_run_id": replay["run_id"], "report_sha256": replay["verified_sha256"]["report.md"],
+        "data_kind": receipt["data_kind"], "stage": receipt["stage"],
+        "owner_disposition": args.disposition, "note": args.note,
+    })
+    print(f"Recorded owner decision for {run.name}")
+
+
+def _records(args, home: Path) -> None:
+    for entry in list_runs(home):
+        print(json_bytes(entry).decode(), end="")
+
+
+def main() -> None:
+    parser = ArgumentParser(prog="quantlab", description="Replayable local exploratory investment research")
+    parser.add_argument("--version", action="version", version=version("quantlab"))
+    commands = parser.add_subparsers(dest="command")
+    register = commands.add_parser("register", help="Bind a dated private owner prior to the research spec")
+    register.add_argument("spec", type=Path)
+    register.add_argument("--prior", type=Path, required=True)
+    fixture = commands.add_parser("fixture", help="Run the invented hand-accounting case")
+    fixture.add_argument("--clock", help="Override the UTC clock for synthetic testing")
+    develop = commands.add_parser("develop", help="Run the owner-only bounded development comparison")
+    develop.add_argument("--registration", required=True)
+    develop.add_argument("--bundle", type=Path, required=True)
+    replay = commands.add_parser("replay", help="Verify archived inputs and rebuild a completed result")
+    replay.add_argument("--run", required=True)
+    replay.add_argument("--snapshot", required=True)
+    commands.add_parser("records", help="List completed, failed and interrupted attempts")
+    decide = commands.add_parser("decide", help="Record the owner's development decision after replay")
+    decide.add_argument("--run", required=True)
+    decide.add_argument("--disposition", choices=("finish", "fix", "stop"), required=True)
+    decide.add_argument("--note", required=True)
+    args = parser.parse_args()
+    if args.command is None:
+        parser.print_help()
+        return
+    handlers = {
+        "register": _register, "fixture": _run, "develop": _run,
+        "replay": _replay, "records": _records, "decide": _decide,
+    }
+    try:
+        handlers[args.command](args, _archive())
+    except (BadZipFile, OSError, ValueError, KeyError, TypeError, DecimalException, csv.Error,
+            subprocess.CalledProcessError) as exc:
+        print(f"quantlab: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
