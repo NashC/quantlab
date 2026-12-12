@@ -297,6 +297,19 @@ def due_week(now):
     return sunday - timedelta(days=1)
 
 
+def quality_status(through):
+    # Never turn a review or a broken analyzer into a failed backup.
+    try:
+        raw = run([sys.executable, "-I", "-B", str(TOOLS / "quality.py")],
+                  timeout=240, label="quality")
+        result = json.loads(raw)
+        require(result["week"] == through and result["status"] in {"CLEAR", "REVIEW", "INVESTIGATE"},
+                "bad quality summary")
+        return dict(ok=True, **result)
+    except Exception:
+        return dict(ok=False, error="quality check unavailable")
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -347,6 +360,8 @@ def main():
                 status[name] = dict(ok=False, checked=stamp(), error=reason)
                 if isinstance(previous, dict) and re.fullmatch("[a-f0-9]{64}", str(previous.get("snapshot"))):
                     status[name]["last_verified"] = previous["snapshot"]
+            if name == "collector" and status[name]["ok"]:
+                status[name]["quality"] = quality_status(status[name]["through"])
             if shutil.disk_usage(BASE).free < 5 * GIB:
                 status[name]["warning"] = "less than 5 GiB free on Mac"
             save(BASE / "status.json", status)

@@ -114,6 +114,41 @@ class CollectorTests(unittest.TestCase):
         with self.assertRaises(c.Reject):
             c.normalize("[]", "eod", [day], day)
 
+    def test_volume_revision_across_a_missed_week_survives_restore(self):
+        self.assertEqual(c.collect(self.root), "collected")
+        first = self.root / "weeks/2026-12-12"
+        original = (first / "SPY-eod.json").read_bytes()
+        self.clock += timedelta(days=14)
+
+        def revised(symbol, kind, *args):
+            status, retry, body = self.reply(symbol, kind, *args)
+            if symbol == "SPY" and kind == "eod":
+                rows = json.loads(body)
+                for row in rows:
+                    row["adjusted_close"] *= 2  # Uniform rebase is immaterial.
+                    if row["date"] in ("2026-12-10", "2026-12-11"):
+                        row["volume"] += 1
+                body = json.dumps(rows).encode()
+            return status, retry, body
+
+        with patch.object(c, "request", side_effect=revised):
+            self.assertEqual(c.collect(self.root), "review")
+        self.assertEqual((first / "SPY-eod.json").read_bytes(), original)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = c.shutil.copytree(self.root, Path(tmp) / "restored")
+            self.assertTrue((root / "weeks/2026-12-19/missed.json").is_file())
+            path = root / "weeks/2026-12-26/receipt.json"
+            receipt = c.read(path)
+            self.assertEqual(receipt["previous"], first.name)
+            self.assertEqual(receipt["flags"], ["SPY-eod.json"])
+            item = receipt["files"]["SPY-eod.json"]
+            self.assertEqual(item["revised"], ["2026-12-10", "2026-12-11"])
+            with patch.object(c, "request", side_effect=AssertionError):
+                self.assertIn("2026-12-26 (review)", c.collect(root, audit=True))
+                item["revised"] = []
+                path.write_text(json.dumps(receipt))
+                with self.assertRaisesRegex(c.Reject, "Revision mismatch"):
+                    c.collect(root, audit=True)
 
     def test_audit_detects_damaged_current_batch_without_fetching(self):
         c.collect(self.root)

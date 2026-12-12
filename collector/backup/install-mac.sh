@@ -14,7 +14,7 @@ case "${1-}" in
     --stage|"") install -m 600 backup.py ../collect.py ../xnys.txt "$base/bin/" ;;
     *) exit 2 ;;
 esac
-install -m 600 alerts.py "$base/bin/"
+install -m 600 quality.py alerts.py "$base/bin/"
 if [ "${1-}" = "--stage" ]; then
     exit 0
 fi

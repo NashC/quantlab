@@ -78,6 +78,50 @@ Treat it as sensitive. To pause, run
 `launchctl bootout "gui/$(id -u)/local.quantlab.backup"` and move its plist out of
 LaunchAgents for a persistent pause. To resume run the installer below.
 
+## Data quality
+
+After each successful collector backup check, the Mac runs `quality.py` before backing up research.
+New weeks, updated comparison data or changed monitor code trigger a restore of the verified collector
+snapshot by ID and offline verification. Unchanged runs check cached report hashes. A Mac that missed
+several collections checks each new receipt. Analysis failures raise separate alerts and leave the vault
+outcomes intact. No extra market data requests occur.
+
+Read `~/Library/Application Support/QuantLab/Backup/quality.json` for coverage, findings and report names.
+Dated reports in `~/.quantlab/providers/eodhd/quality/` enter the encrypted research backup. Each records
+its receipt, reference and code hashes, raw difference dates, adjusted return comparisons, action checks,
+liquidity screens and eligible weekly decision comparisons. No check changes a feed or a paper commitment.
+
+| Status | Interpretation |
+|---|---|
+| CLEAR | No alert condition. Check coverage and raw differences before relying on comparability. |
+| REVIEW | Includes revisions, cross-feed volume gaps above 1%, cash differences above $0.000001, missing distributions, an older reference or insufficient weekly comparisons. One notice per review incident. |
+| INVESTIGATE | Includes a close difference, return or adjustment factor gap above 1 bp, ex-date mismatch, split, insufficient prior overlap, changed eligible target or changed liquidity warning. |
+
+The 1% threshold only filters cross-provider volume notices. All Pi raw revisions remain reportable.
+Split events suspend volume and factor checks for the affected series pending unit review.
+Liquidity uses a $10,000 leg and 0.1% of trailing 20-session median dollar volume. Signal checks
+use the strict inclusive 200-session SPY mean on the last common eligible sessions of each week.
+After successful submission of a routine notice, `alerts.py --report` remains operationally healthy.
+Material discrepancies, check failures and notification delivery errors stay visible.
+
+### Refreshing the primary comparison
+
+Restore the initial 2026 `reference.json` and its verified `reference.sha256` together under
+`~/.quantlab/providers/eodhd/`. On first installation verify the hash against the private
+qualification receipt before recording the pin. Missing or altered inputs trigger a check failure.
+
+After a paper observation, run this from the Sprint 3 checkout with the locked test environment
+and completed observation ID. It verifies the journal pointer, hashes and input snapshot before
+publishing a separate reference. It excludes pre-2026 rows and decisions. Paper references contain
+sampled distributions only. The command rejects historical runs and misses.
+
+```sh
+QL_HOME="$HOME/.quantlab" PYTHONPATH=src "$UV_PROJECT_ENVIRONMENT/bin/python" -B -m collector.paper_reference --run "$PAPER_RUN_ID"
+```
+
+The next successful collector backup check uses the latest reference. Until refreshed, sessions
+after the primary endpoint remain visibly unchecked. Earlier report files stay intact.
+
 ## Failure notifications
 
 The independent Mac LaunchAgent `local.quantlab.alerts` runs at login and at
@@ -88,8 +132,8 @@ The monitor never starts or retries a collection. It reports the following
 conditions through macOS Notification Center.
 
 - A failed Pi service, unavailable Pi status, or disabled or unhealthy timer.
-  A successful oneshot normally remains inactive. A data review flag alone
-  does not trigger an alert.
+  A successful oneshot normally remains inactive.
+- A failed quality check, a new data review or a material discrepancy.
 - A missing weekly receipt in a successful export checked from Saturday 09:30
   New York time onward, or a Sunday overdue flag. A missing receipt at this
   early check can still arrive before the Sunday cutoff.
@@ -200,7 +244,7 @@ and the agent is already loaded, `sh install-mac.sh --stage` updates the files.
 Run the full verification command before starting another scheduled job.
 
 ```sh
-/opt/homebrew/bin/python3.13 -B -m unittest -v test_backup test_alerts
+/opt/homebrew/bin/python3.13 -B -m unittest -v test_backup test_alerts test_quality
 sh install-mac.sh --stage
 program="$HOME/Library/Application Support/QuantLab/Backup/bin/backup.py"
 /opt/homebrew/bin/python3.13 -I -B "$program" --init collector

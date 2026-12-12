@@ -14,6 +14,9 @@ import backup
 
 BASE = backup.BASE
 MESSAGES = {
+    "quality": "Data quality check unavailable. Check the primary reference and quality.json.",
+    "investigate": "Price, action, coverage or decision discrepancy. Inspect quality.json.",
+    "review": "Data revisions, volume, payouts or reference coverage need review. See quality.json.",
     "timer": "Pi collection timer disabled or unhealthy.",
     "service": "Pi collection service failed. Check its journal.",
     "pi": "Cannot check the Pi. Check network and SSH.",
@@ -72,7 +75,18 @@ def expected_week(checked):
     return saturday
 
 
-def backup_issues(now):
+def quality_issue(job):
+    quality = job.get("quality", {})
+    if quality.get("ok") is not True or quality.get("week") != job["through"]:
+        return "quality"
+    if quality.get("status") == "CLEAR":
+        return None
+    if quality.get("status") not in ("REVIEW", "INVESTIGATE") or not quality.get("incident"):
+        return "quality"
+    return quality["status"].lower()
+
+
+def backup_issues(now, metadata=None):
     issues = set()
     try:
         backup.run(["/bin/launchctl", "print", f"gui/{os.getuid()}/local.quantlab.backup"],
@@ -102,6 +116,10 @@ def backup_issues(now):
                 through = date.fromisoformat(job["through"])
                 if job.get("overdue") or through < expected_week(datetime.fromisoformat(job["checked"])):
                     issues.add("week")
+                if issue := quality_issue(job):
+                    issues.add(issue)
+                    if metadata is not None and issue in {"review", "investigate"}:
+                        metadata["incident"] = job["quality"]["incident"]
         except (KeyError, ValueError, TypeError, AttributeError):
             issues.add("status")
     return issues
@@ -113,29 +131,41 @@ def notify(subtitle, message):
 
 
 def check(now, *, retry=False):
-    issues = backup_issues(now) | pi_issues()
+    metadata = {}
+    issues = backup_issues(now, metadata) | pi_issues()
     # At login or wake, launchd can start both jobs before Wi-Fi is up.
     if retry and issues.intersection({"pi", "agent", "status", "collector_late", "research_late"}):
         time.sleep(30)
         now = datetime.now(UTC)
-        issues = backup_issues(now) | pi_issues()
+        metadata.clear()
+        issues = backup_issues(now, metadata) | pi_issues()
+    # A new quality incident can arrive before the previous reminder expires.
+    incident = metadata.get("incident")
     path = BASE / "alerts.json"
+    previous = {}
     try:
         previous = json.loads(path.read_bytes())
         sent = {key: previous["sent"][key] for key in issues
                 if key in previous["sent"] and age(now, previous["sent"][key]) < timedelta(days=1)}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        sent = {}
+        sent, previous = {}, {}
+    if incident:
+        if previous.get("incident") != incident:
+            sent.pop("review", None)
+            sent.pop("investigate", None)
+        elif "review" in issues and "review" in previous.get("sent", {}):
+            # Routine review notices are once per finding, not a daily service failure.
+            sent["review"] = previous["sent"]["review"]
     due = sorted(issues - sent.keys())
     stamp = now.isoformat(timespec="seconds")
     if due:
         try:
-            notify("Action needed", " ".join(MESSAGES[key] for key in due))
+            notify("Data review" if due == ["review"] else "Action needed", " ".join(MESSAGES[key] for key in due))
         except (OSError, subprocess.TimeoutExpired, backup.Failure):
             pass  # The next run retries. The independent check can see unsent issues.
         else:
             sent.update(dict.fromkeys(due, stamp))
-    backup.save(path, dict(checked=stamp, issues=sorted(issues), sent=sent))
+    backup.save(path, dict(checked=stamp, issues=sorted(issues), sent=sent, incident=incident))
     return int(set(sent) != issues)
 
 
@@ -148,7 +178,7 @@ def report(now):
         issues = state["issues"]
         if not isinstance(issues, list) or not isinstance(state["sent"], dict):
             raise ValueError
-        lines = [MESSAGES[key] for key in issues]
+        lines = [MESSAGES[key] for key in issues if key != "review" or key not in state["sent"]]
         if set(state["sent"]) != set(issues):
             lines.append("Mac notification submission failed. Check Script Editor notifications.")
         return " ".join(lines) or "OK"

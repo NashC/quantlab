@@ -100,3 +100,27 @@ If the final paper journal entry was saved just before an interruption, the next
 ```sh
 uv run --locked --offline python -m quantlab observe --freeze "$FREEZE_ID" --recover "$INTERRUPTED_PAPER_RUN"
 ```
+
+### Sprint 3 recovery drills
+
+From this checkout with the locked test environment above, run both drills offline.
+They use temporary storage, invented prices, test clocks and simulated provider replies.
+Neither drill needs a personal archive or API token.
+
+```sh
+PYTHONPATH=src:tests "$UV_PROJECT_ENVIRONMENT/bin/python" -B -m unittest -v \
+  acceptance.test_release.ReleaseAcceptance.test_restore_miss_two_vintages_and_quarantined_volume_revision
+(cd collector && python3.13 -B -m unittest -v \
+  test_collect.CollectorTests.test_volume_revision_across_a_missed_week_survives_restore)
+```
+
+The first drill misses the opening weekend, commits on the second, rejects an overlap
+volume change and reconciles from a separate valid fixture on the third. It restores
+the archive and its sibling authority into an empty directory, replays the chain in
+a fresh process, rejects new observations from the copy and detects damage to an
+earlier export. The second drill verifies that the Pi archive names revised sessions
+even across a missed collection and detects an edited revision list.
+
+A passing drill covers the recording and replay mechanics. The owner still reviews
+the historical release before paper observation, and any provider discrepancy stays
+under review separately. Never edit a downloaded file to reproduce the clean fixture.

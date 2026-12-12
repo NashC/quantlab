@@ -35,7 +35,54 @@ class MonitorTests(unittest.TestCase):
         self.status = self.root / "status.json"
         self.data = dict(collector=dict(ok=True, through="2026-12-12", checked=self.now.isoformat()),
                          research=dict(ok=True, checked=self.now.isoformat()))
+        self.data["collector"]["quality"] = dict(ok=True, week="2026-12-12", status="CLEAR")
         self.save()
+
+    def test_quality_notice_and_escalation(self):
+        result = self.data["collector"]["quality"]
+        result.update(status="REVIEW", incident="one")
+        self.save()
+        a.check(self.now)
+        self.assertEqual(self.send.call_count, 1)
+        self.assertEqual(a.report(self.now), "OK")
+        self.data["collector"]["checked"] = self.data["research"]["checked"] = (self.now + timedelta(days=2)).isoformat()
+        self.save()
+        later = self.now + timedelta(days=2)
+        a.check(later)
+        self.assertEqual(self.send.call_count, 1)
+        result.update(incident="two")
+        self.save()
+        a.check(later)
+        self.assertEqual(self.send.call_count, 2)
+        result.update(status="INVESTIGATE")
+        self.save()
+        a.check(later)
+        self.assertIn("discrepancy", a.report(later))
+        result.update(incident="three")
+        self.save()
+        a.check(later)
+        self.assertEqual(self.send.call_count, 4)
+        result.update(ok=False)
+        self.save()
+        a.check(later)
+        self.assertIn("quality check unavailable", a.report(later))
+
+    def test_bad_quality_state_and_failed_delivery(self):
+        job = self.data["collector"]
+        job["quality"].update(status="REVIEW", incident="x")
+        self.save()
+        self.send.side_effect = a.backup.Failure("private")
+        self.assertEqual(a.check(self.now), 1)
+        self.assertIn("submission failed", a.report(self.now))
+        self.send.side_effect = None
+        self.assertEqual(a.check(self.now), 0)
+        self.assertEqual(self.send.call_count, 2)
+        job["quality"]["week"] = "2026-12-05"
+        self.save()
+        self.assertEqual(a.backup_issues(self.now), {"quality"})
+        del job["quality"]
+        self.save()
+        self.assertEqual(a.backup_issues(self.now), {"quality"})
 
     def save(self):
         self.status.write_text(json.dumps(self.data))
@@ -77,6 +124,7 @@ class MonitorTests(unittest.TestCase):
             self.assertEqual(a.expected_week(due), due.date())
             self.assertEqual(a.expected_week(due - timedelta(seconds=1)), due.date() - timedelta(days=7))
         self.data["collector"]["through"] = "2026-12-05"
+        self.data["collector"]["quality"]["week"] = "2026-12-05"
         self.save()
         self.assertEqual(a.backup_issues(self.now), {"week"})
 

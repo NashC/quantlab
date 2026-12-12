@@ -4,10 +4,12 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import unittest
 from contextlib import redirect_stdout, redirect_stderr
 from datetime import date, datetime, timedelta, UTC
+from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -79,7 +81,7 @@ class ReleaseAcceptance(unittest.TestCase):
         for module in (release, cli, paper):
             self.enterContext(patch.object(module, "_provenance", return_value=self.provenance))
 
-    def test_claim_interruption_stale_restore_and_ordered_paper(self):
+    def freeze_synthetic(self):
         bundle = self.home.parent / "bundle"
         bundle.mkdir()
         raw, _ = test_sprint1.SprintOneAcceptance.synthetic_exports(bundle)
@@ -105,6 +107,10 @@ class ReleaseAcceptance(unittest.TestCase):
             self.command(*freeze, error="clean checkout")
         self.command(*freeze)
         frozen = self.latest("freeze")["run_id"]
+        return bundle, template, planned, frozen
+
+    def test_claim_interruption_stale_restore_and_ordered_paper(self):
+        bundle, template, planned, frozen = self.freeze_synthetic()
         stale = self.home.parent / "restored"
         shutil.copytree(self.home, stale)
         evaluate = ("evaluate", "--freeze", frozen, "--bundle", bundle, "--release-once")
@@ -190,3 +196,127 @@ class ReleaseAcceptance(unittest.TestCase):
         last["snapshot_sha256"] = last["artifacts"]["manifest.json"] = digest(manifest.read_bytes())
         (folder / "02-completed.json").write_bytes(json_bytes(last))
         self.command("replay", "--run", last["run_id"], "--snapshot", last["snapshot_sha256"], error="diverged")
+
+    def test_restore_miss_two_vintages_and_quarantined_volume_revision(self):
+        bundle, template, planned, frozen = self.freeze_synthetic()
+        pair(bundle, template, planned - timedelta(hours=1))
+        with patch.object(records, "now", return_value=planned):
+            self.command("evaluate", "--freeze", frozen, "--bundle", bundle, "--release-once")
+        result = self.latest("evaluate")
+        self.assertEqual(result["disposition"], "archive")
+        self.replay(result)
+        self.command("decide", "--run", result["run_id"], "--disposition", "finish", "--note", "test only")
+
+        def manifest(entry):
+            return records.read_json(records.run_path(self.home, entry["run_id"]) / "artifacts/manifest.json")
+
+        # A missing first weekend leaves the series in cash. Never backfill it.
+        first, second, third = release.opportunities(planned)[:3]
+        observe = ("observe", "--freeze", frozen)
+        with patch.object(records, "now", return_value=first["cutoff"]):
+            self.command(*observe, error="No due")
+        with patch.object(records, "now", return_value=first["cutoff"] + timedelta(seconds=1)):
+            self.command(*observe)
+        miss = self.latest("observe")
+        event = manifest(miss)["event"]
+        self.assertEqual(event["missed"], [1])
+        self.assertIsNone(event["commitment"])
+        self.assertEqual(event["state"]["holding"], "cash")
+        self.assertFalse(event["marks"])
+
+        at = second["opens"] + timedelta(hours=1)
+        pair(bundle, template, at - timedelta(minutes=5), second["signal"])
+        with patch.object(records, "now", return_value=at):
+            self.command(*observe, "--bundle", bundle, "--through", second["signal"])
+        entry = self.latest("observe")
+        original = manifest(entry)
+        target = original["event"]["commitment"]
+        self.assertEqual((target["week"], target["previous"], target["target"]), (2, "cash", "BIL"))
+        self.assertEqual(target["fill"], str(second["fill"]))
+        self.assertEqual(original["event"]["missed"], [])
+
+        # A volume-only correction in both files passes unit checks but fails overlap.
+        at = third["opens"] + timedelta(hours=1)
+        pair(bundle, template, at - timedelta(minutes=5), third["signal"])
+        key = f"SPY,{second['signal']},96,96,96,96,"
+        for name in ("raw.csv", "adjusted.csv"):
+            path = bundle / name
+            text = path.read_text()
+            self.assertEqual(text.count(key + "1000000\n"), 1)
+            path.write_text(text.replace(key + "1000000\n", key + "980000.25\n"))
+        close = (*observe, "--bundle", bundle, "--through", third["signal"], "--reconcile-only", "--close")
+        with patch.object(records, "now", return_value=at):
+            self.command(*close, error=f"Raw overlap revision for SPY on {second['signal']}")
+        failure = [e for e in records.list_runs(self.home) if e["operation"] == "observe"][-1]
+        self.assertEqual(failure["status"], "failed")
+        failed = records.read_json(records.run_path(self.home, failure["run_id"]) / "batch.json")
+        self.assertEqual(self.latest("observe")["run_id"], entry["run_id"])
+        self.assertEqual(manifest(entry), original)
+
+        # Independent clean fixture. A uniform adjustment rebase must leave returns intact.
+        pair(bundle, template, at + timedelta(minutes=5), third["signal"])
+        adj = bundle / "adjusted.csv"
+        adj.write_text(adj.read_text().replace(",96,96,96,96,", ",48,48,48,48,"))
+        with patch.object(records, "now", return_value=at + timedelta(minutes=10)):
+            self.command(*close)
+        last = self.latest("observe")
+        final = manifest(last)
+        self.assertEqual(final["parents"], [
+            {"run": e["run_id"], "hash": e["snapshot_sha256"]} for e in (miss, entry)])
+        self.assertEqual(final["snapshot"]["overlap"]["previous_snapshot"], target["snapshot"])
+        self.assertNotEqual(final["snapshot"]["manifest"]["snapshot_sha256"], target["snapshot"])
+        self.assertIn(str(second["signal"]), final["snapshot"]["overlap"]["checked_signals"])
+        self.assertEqual(Decimal(final["snapshot"]["overlap"]["max_return_difference"]), 0)
+        event = final["event"]
+        self.assertTrue(event["state"]["closed"])
+        self.assertIsNone(event["state"]["pending"])
+        self.assertIsNone(event["commitment"])
+        self.assertEqual(event["missed"], [])
+        marks = event["marks"]
+        self.assertEqual(len(marks), 15)  # Five sessions, three portfolios
+        self.assertEqual({m["session"] for m in marks if m["commitment"]}, {str(second["fill"])})
+        self.assertEqual([m["commitment"] for m in marks if m["commitment"]], [entry["run_id"]] * 3)
+        self.assertTrue(all(Decimal(m["gross_return"]) == 0 for m in marks))
+        self.assertEqual(sum(Decimal(m["fees"]) > 0 for m in marks), 3)
+
+        # Only a verified paper vintage may supply the secondary feed monitor.
+        from collector.paper_reference import publish
+        with self.assertRaisesRegex(ValueError, "Only accepted"):
+            publish(self.home, result["run_id"])
+        with self.assertRaisesRegex(ValueError, "no accepted"):
+            publish(self.home, miss["run_id"])
+        reference = publish(self.home, entry["run_id"])
+        self.assertEqual(reference, publish(self.home, entry["run_id"]))
+        self.assertEqual(digest(reference.read_bytes()), reference.stem)
+        payload = records.read_json(reference)
+        self.assertEqual(payload["days"][-1], str(second["signal"]))
+        self.assertFalse(payload["complete_cash"])
+        self.assertEqual(set(payload["bars"]), {"SPY", "BIL"})
+        self.assertNotIn("event", payload)
+        self.assertNotIn("commitment", payload)
+
+        # Move both originals out of reach. Rebuild from a clean copy in a new process.
+        with TemporaryDirectory() as tmp:
+            restored = Path(tmp).resolve() / "archive"
+            shutil.copytree(self.home, restored)
+            shutil.copytree(release.authority(self.home), release.authority(restored))
+            for path in (bundle, self.home, release.authority(self.home)):
+                path.rename(path.with_suffix(".offline"))
+            env = dict(os.environ, QL_HOME=str(restored), PYTHONPATH=str(ROOT / "src"))
+            check = subprocess.run(
+                [sys.executable, "-B", "-m", "quantlab", "replay", "--run", last["run_id"],
+                 "--snapshot", last["snapshot_sha256"]], env=env, capture_output=True, text=True, cwd=ROOT)
+            self.assertEqual(check.returncode, 0, check.stderr)
+            self.assertIn("matched all", check.stdout)
+            for name, sha in failed["objects"].items():
+                self.assertEqual(digest((restored / "objects" / sha).read_bytes()), sha, name)
+            with patch.dict(os.environ, QL_HOME=str(restored)):
+                self.assertIn(failure["run_id"], self.command("records"))
+                self.command(*observe, error="replay-only")
+                self.replay(miss)
+                self.replay(entry)
+                # An intact latest receipt cannot mask a damaged prior vintage.
+                old = restored / "objects" / original["request"]["objects"]["raw.csv"]
+                old.write_bytes(b"corruption")
+                self.command("replay", "--run", last["run_id"], "--snapshot", last["snapshot_sha256"],
+                             error="Content store hash mismatch")
