@@ -13,8 +13,8 @@ A failed or interrupted start blocks further attempts for that weekend.
 ## Daily ten-ETF archive
 
 **Built for offline testing.** The existing encrypted export and quality notifications
-cover weekly observations. They omit `days/`. Keep the daily units disabled until the
-export, restore verifier and monitoring support the new files.
+cover weekly observations. They omit `days/` and `daily-index/`. Keep the daily units
+disabled until the export, restore verifier and monitoring support both directories.
 
 | Funds | Endpoints per session | Planned calls |
 |---|---|---:|
@@ -40,14 +40,26 @@ daylight and standard time. A delayed timer outside this window makes no request
 The [free plan](https://eodhd.com/help/plans) covers one trailing year and the
 [provider budget](https://eodhd.com/help/limits) resets at midnight GMT. On an unused
 day, 14 requests leave four local slots for retries. The job checks remaining time and
-quota before it starts and again between endpoints.
+quota before it starts and before each attempt. Retries must leave enough slots and
+minimum pacing time for every remaining endpoint. A clock regression before the next
+reservation stops the batch.
 
 Each session queries the trailing 365 calendar days through today's close. A missing
-session, including a delayed latest bar, fails the batch. Check `days/YYYY-MM-DD/`
+session, including a delayed latest bar, fails the batch. Duplicate JSON keys and
+identical raw price and volume histories under two different symbols also fail.
+This check cannot detect every mislabeled series. Check `days/YYYY-MM-DD/`
 for a start marker, the exact validated response bytes and either a final receipt or
 evidence of a failed or interrupted attempt. A completed day is immutable. A started
 attempt cannot be rerun. The next trading day uses the last complete daily batch, even
 after a gap. A subsequent download cannot recreate what was available on a missed day.
+
+Each completed day has a separate `daily-index/YYYY-MM-DD.json` containing SHA-256
+checksums of its start marker and receipt. The collector checks every index entry
+before spending and replays the latest successful batch. Preserve both directories
+together with the quota ledger. If interrupted between the receipt and index writes,
+collection stops for investigation. Compare with independent evidence before recovery.
+The local index cannot prove integrity if both it and the underlying history are rolled
+back together.
 
 ### Replay and review
 
@@ -69,7 +81,10 @@ the launch date and last independent backup for lost history at the edges.
 Inspect `files[filename].revision` in each day's `receipt.json`. The first receipt sets
 a baseline. Later reports compare overlapping sessions only, with prior and current
 values for raw OHLC or volume changes, dividend and split corrections, additions and
-removals. A null action value means the event was absent. Adjusted returns use
+removals. For dividends the report also tracks optional declaration, record and
+payment dates from the [corporate actions response](https://eodhd.com/financial-apis/api-splits-dividends).
+A null amount denotes an absent event. A null date means the field was unavailable.
+A future payment date is allowed for an observed ex-date. Adjusted returns use
 consecutive closes within each vintage. Only a difference strictly above one basis point
 triggers a return revision. A uniform rescaling alone leaves returns unchanged.
 Insufficient overlap, any split or an empty core dividend history also warrants review.

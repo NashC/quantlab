@@ -10,6 +10,14 @@ PLAN = tuple(
 )
 
 
+def check_distinct(seen, symbol, bars):
+    """Detect a repeated raw series even when JSON order or adjustment factors differ."""
+    series = tuple(bars[day][:5] for day in sorted(bars))
+    if series in seen:
+        raise collect.Reject(f"Duplicate price and volume history for {seen[series]} and {symbol}")
+    seen[series] = symbol
+
+
 def describe():
     """Offline plan for a fresh UTC budget. Actual spending requires ledger preflight."""
     return {

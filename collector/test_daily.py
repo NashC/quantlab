@@ -38,11 +38,10 @@ class DailyFixture(unittest.TestCase):
         rows = []
         if kind == "eod":
             rows = [dict(date=d, open=2, high=3, low=1, close=2, adjusted_close=2,
-                         volume=100) for d in sessions]
+                         volume=100 + universe.SYMBOLS.index(symbol)) for d in sessions]
         elif kind == "div":
             rows = [dict(date="2026-04-01", currency="USD", unadjustedValue=0.1)]
         return 200, None, json.dumps(rows).encode()
-
 
 
 class DailyTests(DailyFixture):
@@ -108,7 +107,7 @@ class DailyTests(DailyFixture):
         self.request.assert_not_called()
         self.assertFalse(self.days.exists())
 
-    def test_retry_spends_remaining_headroom_and_stops_impossible_batch(self):
+    def test_retry_stops_before_spending_a_required_slot(self):
         for _ in range(4):
             collect.reserve(self.root)
 
@@ -120,13 +119,68 @@ class DailyTests(DailyFixture):
         self.request.side_effect = transient
         with self.assertRaisesRegex(collect.Reject, "quota"):
             daily.run(self.root)
-        self.assertEqual(self.request.call_count, 2)
-        collect.time.sleep.assert_any_call(30)
-        self.assertTrue((self.first / "SPY-eod.json").exists())
+        self.request.assert_called_once()
+        self.assertFalse((self.first / "SPY-eod.json").exists())
         self.assertTrue((self.first / "failure.json").exists())
         self.assertFalse((self.first / "receipt.json").exists())
         with collect.account(self.root) as quota:
-            self.assertEqual(quota.status()["reserved"], 6)
+            self.assertEqual(quota.status()["reserved"], 5)
+            self.assertEqual(quota.status()["next_allowed_at"],
+                             (self.clock + timedelta(seconds=30)).isoformat())
+
+    def test_retry_cannot_spend_time_needed_to_finish(self):
+        self.clock = self.clock.replace(minute=48, second=30)
+        self.request.side_effect = None
+        self.request.return_value = (503, "20", b"")
+        with self.assertRaisesRegex(collect.Reject, "deadline"):
+            daily.run(self.root)
+        self.request.assert_called_once()
+        collect.time.sleep.assert_not_called()
+
+    def test_clock_rollback_after_slow_response_stops_before_next_send(self):
+        original = collect.write
+
+        def slow(*args):
+            self.advance(20)
+            return self.reply(*args)
+
+        def jump(path, data):
+            original(path, data)
+            if path.name == "SPY-eod.json":
+                self.advance(-10)
+
+        self.request.side_effect = slow
+        with patch.object(collect, "write", side_effect=jump):
+            with self.assertRaisesRegex(collect.Reject, "backwards"):
+                daily.run(self.root)
+        self.request.assert_called_once()
+        self.assertFalse((self.first / "receipt.json").exists())
+
+    def test_mislabeled_reordered_and_rebased_bars_fail_closed(self):
+        def repeated(symbol, kind, *args):
+            status, retry, data = self.reply("SPY", kind, *args)
+            if symbol == "BIL":
+                rows = json.loads(data)
+                for row in rows:
+                    row["adjusted_close"] *= 2
+                data = json.dumps(rows[::-1]).encode()
+            return status, retry, data
+
+        self.request.side_effect = repeated
+        with self.assertRaisesRegex(collect.Reject, "SPY and BIL"):
+            daily.run(self.root)
+        self.assertEqual(self.request.call_count, 4)
+        self.assertFalse((self.first / "receipt.json").exists())
+
+    def test_ambiguous_bar_never_becomes_a_revision(self):
+        def duplicate(*args):
+            status, retry, data = self.reply(*args)
+            return status, retry, data.replace(b'"close": 2', b'"close": 1, "close": 2', 1)
+
+        self.request.side_effect = duplicate
+        with self.assertRaisesRegex(collect.Reject, "Duplicate JSON"):
+            daily.run(self.root)
+        self.request.assert_called_once()
 
     def test_stale_response_is_not_a_new_vintage_and_next_session_uses_last_success(self):
         self.assertEqual(daily.run(self.root), "collected")

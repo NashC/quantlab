@@ -253,9 +253,11 @@ class Quota:
         # Even instantaneous responses cannot finish faster than reservation pacing.
         self._ready(self._clock(), cutoff - (attempts - 1) * SPACING)
 
-    def reserve(self, *, cutoff=None):
+    def reserve(self, *, cutoff=None, not_before=None):
         """Charge one attempt before sending. Never refund or reuse a reservation."""
         clock = self._clock()
+        if not_before is not None and clock < not_before:
+            raise Reject("Clock moved backwards before reservation")
         self._index(clock.date())
         earliest = self._ready(clock, cutoff)
         if clock < earliest:
@@ -337,9 +339,13 @@ def backoff(header, attempt):
     return max(delay, seconds)
 
 
-def fetch(quota, symbol, endpoint, first, last, key, cutoff):
+def fetch(quota, symbol, endpoint, first, last, key, cutoff, *, remaining=1, not_before=None):
+    # A retry must leave at least one paced attempt for each subsequent endpoint.
+    latest = cutoff - (remaining - 1) * SPACING
     for attempt in range(3):
-        quota.reserve(cutoff=cutoff)
+        if remaining > 1:
+            quota.preflight(remaining, cutoff)
+        quota.reserve(cutoff=latest, not_before=not_before)
         try:
             status, retry, data = request(symbol, endpoint, first, last, key)
         except (TimeoutError, ConnectionResetError, http.client.IncompleteRead):
@@ -366,8 +372,34 @@ def positive(value):
     return x
 
 
-def normalize(raw, kind, expected, today):
-    rows = json.loads(raw, parse_float=Decimal)
+def _unique_fields(pairs):
+    values = dict(pairs)
+    if len(values) != len(pairs):
+        raise Reject("Duplicate JSON field")
+    return values
+
+
+def _dividend(row, include_dates):
+    if row["currency"] != "USD":
+        raise Reject("Unexpected distribution currency")
+    amount = positive(row["unadjustedValue"])
+    if not include_dates:
+        return amount  # Weekly price and cash comparisons use scalar amounts.
+    result = {"unadjustedValue": amount}
+    for field in ("declarationDate", "recordDate", "paymentDate"):
+        value = row.get(field)
+        if value is not None:
+            try:
+                if date.fromisoformat(value).isoformat() != value:
+                    raise ValueError
+            except (TypeError, ValueError):
+                raise Reject("Invalid dividend date") from None
+        result[field] = value
+    return result
+
+
+def normalize(raw, kind, expected, today, *, include_dates=False):
+    rows = json.loads(raw, parse_float=Decimal, object_pairs_hook=_unique_fields)
     if not isinstance(rows, list):
         raise Reject("Expected JSON array")
     values = {}
@@ -387,9 +419,7 @@ def normalize(raw, kind, expected, today):
                 raise Reject("Fractional volume")
             values[day] = bar
         elif kind == "div":
-            if row["currency"] != "USD":
-                raise Reject("Unexpected distribution currency")
-            values[day] = positive(row["unadjustedValue"])
+            values[day] = _dividend(row, include_dates)
         else:
             numerator, denominator = row["split"].split("/")
             values[day] = positive(numerator) / positive(denominator)

@@ -34,21 +34,30 @@ def _bars(old, new, days):
         previous = day
 
 
+def _fields(kind, value):
+    if isinstance(value, dict):
+        return value
+    return {_ACTIONS[kind]: value}
+
+
 def _actions(kind, old, new, days):
     for day in days:
-        a, b = old.get(day), new.get(day)
-        if a != b:
-            yield dict(date=day, field=_ACTIONS[kind],
-                       prior=None if a is None else str(a),
-                       current=None if b is None else str(b))
+        before = _fields(kind, old.get(day))
+        after = _fields(kind, new.get(day))
+        for field in sorted(before.keys() | after.keys()):
+            a, b = before.get(field), after.get(field)
+            if a != b:
+                yield dict(date=day, field=field,
+                           prior=None if a is None else str(a),
+                           current=None if b is None else str(b))
 
 
 def compare(kind, old, new, old_sessions, sessions):
     """Return JSON-ready evidence for one endpoint normalized by collect.normalize.
 
     The caller supplies sorted sessions from the same pinned calendar. Only shared
-    sessions count, including for sparse actions. A null prior/current marks an
-    addition/removal. Values are decimal strings and returns are fractions of one.
+    sessions count, including for sparse actions. Null denotes an absent event or
+    missing optional date. Numeric values are strings and returns are fractions of one.
     A single common bar still allows raw comparisons but cannot establish a return.
     """
     if kind != "eod" and kind not in _ACTIONS:

@@ -64,18 +64,19 @@ def _capture(quota, key, folder, previous, dates, started, cutoff):
                    calendar=collect.CALENDAR_SHA256, code=daily_audit.fingerprints(),
                    files={}, flags=[])
     last_received = started
+    seen = {}
     for i, (symbol, kind) in enumerate(universe.PLAN):
-        # Prior retries may have made a complete snapshot impossible.
-        if i:
-            quota.preflight(len(universe.PLAN) - i, cutoff)
         name = f"{symbol}-{kind}.json"
         before = len(quota.times)
-        raw = collect.fetch(quota, symbol, kind, first, today, key, cutoff)
+        raw = collect.fetch(quota, symbol, kind, first, today, key, cutoff,
+                            remaining=len(universe.PLAN) - i, not_before=last_received)
         received = collect.now()
         if not last_received <= received < cutoff or received < quota.times[-1]:
             raise collect.Reject("Clock moved backwards or daily response arrived late")
         last_received = received
-        data = collect.normalize(raw, kind, dates, today)
+        data = collect.normalize(raw, kind, dates, today, include_dates=True)
+        if kind == "eod":
+            universe.check_distinct(seen, symbol, data)
         collect.write(folder / name, raw)
         revision = daily_audit.revision(previous, name, kind, data, dates)
         if revision["review"]:
@@ -91,7 +92,7 @@ def _capture(quota, key, folder, previous, dates, started, cutoff):
         raise collect.Reject("Clock moved backwards or daily batch arrived late")
     status = "review" if receipt["flags"] else "collected"
     receipt.update(completed=completed.isoformat(), status=status)
-    collect.write(folder / "receipt.json", receipt)
+    daily_audit.publish(folder, receipt)
     return status
 
 

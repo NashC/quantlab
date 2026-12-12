@@ -32,11 +32,39 @@ def _file(path):
     return path.read_bytes()
 
 
+def _evidence(folder):
+    return {name: c.sha(_file(folder / name)) for name in ("started.json", "receipt.json")}
+
+
+def publish(folder, receipt):
+    """Seal completed observations separately so a vanished day cannot reset the baseline."""
+    index = folder.parent.parent / "daily-index"
+    c.ensure_directory(index)
+    c.write(folder / "receipt.json", receipt)
+    c.write(index / f"{folder.name}.json", _evidence(folder))
+
+
+def _check_index(root, completed):
+    index = root / "daily-index"
+    if index.is_symlink() or (index.exists() and not index.is_dir()):
+        raise c.Reject("Invalid daily index")
+    entries = {p.name for p in index.iterdir()} if index.exists() else set()
+    if entries != {f"{folder.name}.json" for folder in completed}:
+        raise c.Reject("Missing daily receipt or index entry")
+    for folder in completed:
+        try:
+            entry = json.loads(_file(index / f"{folder.name}.json"))
+            if entry != _evidence(folder):
+                raise c.Reject("Daily receipt or start marker changed")
+        except (OSError, ValueError):
+            raise c.Reject("Unreadable daily receipt index") from None
+
+
 def _values(folder, name, kind, meta):
     raw = _file(folder / name)
     if c.sha(raw) != meta["files"][name]["sha256"]:
         raise c.Reject("Daily archive checksum mismatch")
-    return c.normalize(raw, kind, meta["sessions"], meta["today"])
+    return c.normalize(raw, kind, meta["sessions"], meta["today"], include_dates=True)
 
 
 def revision(previous, name, kind, data, sessions):
@@ -89,6 +117,7 @@ def _verify(folder, previous, quota):
             or {p.name for p in folder.iterdir()} != names | {"started.json", "receipt.json"}):
         raise c.Reject("Unexpected or incomplete daily files")
     flags = []
+    seen = {}
     last_received = began
     cursor = bisect_left(quota.times, began)
     for symbol, kind in universe.PLAN:
@@ -104,6 +133,8 @@ def _verify(folder, previous, quota):
         cursor += len(attempts)
         last_received = received
         data = _values(folder, name, kind, receipt)
+        if kind == "eod":
+            universe.check_distinct(seen, symbol, data)
         if (item["first"] != dates[0] or item["through"] != dates[-1]
                 or item["rows"] != len(data)):
             raise c.Reject("Daily request metadata mismatch")
@@ -143,6 +174,7 @@ def _history(root, today):
             failed.append(folder.name)
         else:
             incomplete.append(folder.name)
+    _check_index(root, completed)
     return completed, failed, incomplete, folders, sessions
 
 

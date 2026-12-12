@@ -84,6 +84,18 @@ class RevisionTests(unittest.TestCase):
         fresh = compare("div", {A: Decimal(1)}, {E: Decimal(1)}, DAYS[:-1], DAYS[1:])
         self.assertFalse(fresh["review"])
 
+    def test_optional_dates_allow_future_payment_and_reject_malformed_dates(self):
+        first = dict(date=A, currency="USD", unadjustedValue=1, paymentDate="2027-01-04")
+        raw = json.dumps([first])
+        self.assertEqual(collect.normalize(raw, "div", DAYS, E), {A: Decimal(1)})
+        daily = collect.normalize(raw, "div", DAYS, E, include_dates=True)
+        self.assertEqual(daily[A]["paymentDate"], "2027-01-04")
+        self.assertIsNone(daily[A]["recordDate"])
+        for invalid in ("2026-02-30", "20270104", 20270104):
+            raw = json.dumps([dict(first, paymentDate=invalid)])
+            with self.assertRaisesRegex(collect.Reject, "dividend date"):
+                collect.normalize(raw, "div", DAYS, E, include_dates=True)
+
     def test_empty_prior_action_set_is_not_a_baseline(self):
         report = compare("splits", {}, {D: Decimal("0.5")}, DAYS, DAYS)
         self.assertEqual(report["changes"],
