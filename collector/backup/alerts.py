@@ -14,6 +14,14 @@ import backup
 
 BASE = backup.BASE
 MESSAGES = {
+    "daily_quality": "Daily check unavailable. Inspect status.json and the pinned calendar.",
+    "daily_timer": "Pi daily timer disabled or unhealthy. Check quantlab-eodhd-daily.timer.",
+    "daily_service": "Pi daily service failed. Check the quantlab-eodhd-daily journal.",
+    "daily_failed": "Daily collection failed. Check the Pi failure receipt.",
+    "daily_incomplete": "Daily collection interrupted. Inspect the Pi daily archive.",
+    "daily_missed": "Daily collection unconfirmed. Check the timer and daily receipts.",
+    "daily_review": "Daily ETF revisions or action flags. Review status.json and daily receipts.",
+    "daily_gap": "Past daily collection gaps detected. See status.json for dates.",
     "quality": "Data quality check unavailable. Check the primary reference and quality.json.",
     "investigate": "Price, action, coverage or decision discrepancy. Inspect quality.json.",
     "review": "Data revisions, volume, payouts or reference coverage need review. See quality.json.",
@@ -28,6 +36,9 @@ MESSAGES = {
     "collector_late": "Pi archive backup stalled or stale.",
     "research_late": "Research backup stalled or stale.",
 }
+ROUTINE = {"review", "daily_review", "daily_gap"}
+DAILY_FAILURES = {"FAILED": "daily_failed", "INCOMPLETE": "daily_incomplete",
+                  "MISSED": "daily_missed"}
 PROBE = ("/usr/bin/systemctl show --no-pager "
          "--property=Id,LoadState,ActiveState,UnitFileState,Result "
          "quantlab-eodhd.timer quantlab-eodhd.service")
@@ -37,23 +48,30 @@ end run
 '''
 
 
-def pi_issues():
+def pi_issues(daily=False):
     try:
-        output = backup.run([*backup.SSH, backup.HOST, PROBE], timeout=25).decode()
+        probe = PROBE
+        if daily:
+            probe += " quantlab-eodhd-daily.timer quantlab-eodhd-daily.service"
+        output = backup.run([*backup.SSH, backup.HOST, probe], timeout=25).decode()
         units = {}
         for block in output.strip().split("\n\n"):
             unit = dict(line.split("=", 1) for line in block.splitlines())
             units[unit["Id"]] = unit
-        timer = units["quantlab-eodhd.timer"]
-        service = units["quantlab-eodhd.service"]
         issues = set()
-        if (timer["LoadState"] != "loaded" or timer["ActiveState"] != "active"
-                or timer["UnitFileState"] != "enabled" or timer["Result"] != "success"):
-            issues.add("timer")
-        # A successful oneshot normally sits inactive between runs.
-        if (service["LoadState"] != "loaded" or service["ActiveState"] == "failed"
-                or service["Result"] != "success"):
-            issues.add("service")
+        services = [("quantlab-eodhd", "")]
+        if daily:
+            services.append(("quantlab-eodhd-daily", "daily_"))
+        for name, prefix in services:
+            timer = units.get(name + ".timer", {})
+            service = units.get(name + ".service", {})
+            if (timer.get("LoadState") != "loaded" or timer.get("ActiveState") != "active"
+                    or timer.get("UnitFileState") != "enabled" or timer.get("Result") != "success"):
+                issues.add(prefix + "timer")
+            # A successful oneshot normally sits inactive between runs.
+            if (service.get("LoadState") != "loaded" or service.get("ActiveState") == "failed"
+                    or service.get("Result") != "success"):
+                issues.add(prefix + "service")
         return issues
     except (backup.Failure, subprocess.TimeoutExpired, OSError, KeyError, ValueError):
         return {"pi"}
@@ -86,7 +104,33 @@ def quality_issue(job):
     return quality["status"].lower()
 
 
+def daily_issues(daily, metadata):
+    """Surface current failures and batch any previously unseen historical findings."""
+    try:
+        state = daily["status"]
+        if daily["ok"] is not True or state not in {*DAILY_FAILURES, "CLEAR", "WAITING", "REVIEW"}:
+            return {"daily_quality"}
+        issues = set()
+        reviews = daily["review"]
+        gaps = daily["missed"] + daily["failed"] + daily["incomplete"]
+        if not isinstance(reviews, dict) or not isinstance(gaps, list):
+            return {"daily_quality"}
+        if reviews:
+            metadata["daily_review"] = date.fromisoformat(max(reviews)).isoformat()
+            issues.add("daily_review")
+        if gaps:
+            metadata["daily_gap"] = date.fromisoformat(max(gaps)).isoformat()
+            issues.add(DAILY_FAILURES.get(state, "daily_gap"))
+        if (state == "REVIEW" and daily["latest"] not in reviews) or (state in DAILY_FAILURES and not gaps):
+            return {"daily_quality"}
+        return issues
+    except (KeyError, TypeError, ValueError):
+        return {"daily_quality"}
+
+
 def backup_issues(now, metadata=None):
+    if metadata is None:
+        metadata = {}
     issues = set()
     try:
         backup.run(["/bin/launchctl", "print", f"gui/{os.getuid()}/local.quantlab.backup"],
@@ -113,12 +157,17 @@ def backup_issues(now, metadata=None):
             elif job["ok"] is not True:
                 issues.add("status")
             elif name == "collector":
+                if "daily" in job:
+                    metadata["daily_active"] = True
+                    issues.update(daily_issues(job["daily"], metadata))
+                elif metadata.get("daily_active"):
+                    issues.add("daily_quality")
                 through = date.fromisoformat(job["through"])
                 if job.get("overdue") or through < expected_week(datetime.fromisoformat(job["checked"])):
                     issues.add("week")
                 if issue := quality_issue(job):
                     issues.add(issue)
-                    if metadata is not None and issue in {"review", "investigate"}:
+                    if issue in {"review", "investigate"}:
                         metadata["incident"] = job["quality"]["incident"]
         except (KeyError, ValueError, TypeError, AttributeError):
             issues.add("status")
@@ -130,42 +179,69 @@ def notify(subtitle, message):
     backup.run(["/usr/bin/osascript", "-", message, subtitle], data=SCRIPT, timeout=15)
 
 
+def observe(now, daily_active):
+    metadata = {"daily_active": daily_active}
+    issues = backup_issues(now, metadata)
+    return issues | pi_issues(metadata["daily_active"]), metadata
+
+
 def check(now, *, retry=False):
-    metadata = {}
-    issues = backup_issues(now, metadata) | pi_issues()
+    path = BASE / "alerts.json"
+    try:
+        previous = json.loads(path.read_bytes())
+        if not isinstance(previous, dict):
+            previous = {}
+    except (OSError, ValueError):
+        previous = {}
+    issues, metadata = observe(now, previous.get("daily_active") is True)
     # At login or wake, launchd can start both jobs before Wi-Fi is up.
     if retry and issues.intersection({"pi", "agent", "status", "collector_late", "research_late"}):
         time.sleep(30)
         now = datetime.now(UTC)
-        metadata.clear()
-        issues = backup_issues(now, metadata) | pi_issues()
+        issues, metadata = observe(now, metadata["daily_active"])
     # A new quality incident can arrive before the previous reminder expires.
     incident = metadata.get("incident")
-    path = BASE / "alerts.json"
-    previous = {}
-    try:
-        previous = json.loads(path.read_bytes())
-        sent = {key: previous["sent"][key] for key in issues
-                if key in previous["sent"] and age(now, previous["sent"][key]) < timedelta(days=1)}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        sent, previous = {}, {}
-    if incident:
-        if previous.get("incident") != incident:
-            sent.pop("review", None)
-            sent.pop("investigate", None)
-        elif "review" in issues and "review" in previous.get("sent", {}):
-            # Routine review notices are once per finding, not a daily service failure.
-            sent["review"] = previous["sent"]["review"]
+    # Retain successful submissions across transient backup failures and pending jobs.
+    # After recovery notify once about gaps first seen while the Mac was asleep.
+    seen = previous.get("daily_seen", {})
+    if not isinstance(seen, dict):
+        seen = {}
+    for key in ("daily_review", "daily_gap"):
+        # A late same-day receipt can leave an older gap as the last recorded one.
+        if key in issues and isinstance(seen.get(key), str) and metadata[key] <= seen[key]:
+            issues.discard(key)
+    sent = {}
+    # Previously seen routine daily findings were removed above.
+    for key in issues - {"daily_review", "daily_gap"}:
+        try:
+            stamp = previous["sent"][key]
+            if age(now, stamp) < timedelta(days=1) or key == "review":
+                sent[key] = stamp
+        except (KeyError, ValueError, TypeError):
+            continue
+    if incident and previous.get("incident") != incident:
+        sent.pop("review", None)
+        sent.pop("investigate", None)
+    # A new failed session warrants a notice even inside the reminder interval.
+    if metadata.get("daily_gap") != seen.get("daily_gap"):
+        for key in DAILY_FAILURES.values():
+            sent.pop(key, None)
     due = sorted(issues - sent.keys())
     stamp = now.isoformat(timespec="seconds")
     if due:
         try:
-            notify("Data review" if due == ["review"] else "Action needed", " ".join(MESSAGES[key] for key in due))
+            title = "Data review" if set(due) <= ROUTINE else "Action needed"
+            notify(title, " ".join(MESSAGES[key] for key in due))
         except (OSError, subprocess.TimeoutExpired, backup.Failure):
             pass  # The next run retries. The independent check can see unsent issues.
         else:
             sent.update(dict.fromkeys(due, stamp))
-    backup.save(path, dict(checked=stamp, issues=sorted(issues), sent=sent, incident=incident))
+    if "daily_review" in sent:
+        seen["daily_review"] = metadata["daily_review"]
+    if "daily_gap" in sent or set(sent).intersection(DAILY_FAILURES.values()):
+        seen["daily_gap"] = metadata["daily_gap"]
+    backup.save(path, dict(checked=stamp, issues=sorted(issues), sent=sent, incident=incident,
+                           daily_seen=seen, daily_active=metadata["daily_active"]))
     return int(set(sent) != issues)
 
 
@@ -178,7 +254,7 @@ def report(now):
         issues = state["issues"]
         if not isinstance(issues, list) or not isinstance(state["sent"], dict):
             raise ValueError
-        lines = [MESSAGES[key] for key in issues if key != "review" or key not in state["sent"]]
+        lines = [MESSAGES[key] for key in issues if key not in ROUTINE or key not in state["sent"]]
         if set(state["sent"]) != set(issues):
             lines.append("Mac notification submission failed. Check Script Editor notifications.")
         return " ".join(lines) or "OK"
