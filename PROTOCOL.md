@@ -1,6 +1,6 @@
 # QuantLab | Evaluation protocol for trend-v1
 
-Companion to the [design](DESIGN.md), [sprint roadmap](ROADMAP.md) and [data plan](DATA.md). The [local workflow](README.md) covers registration, the Sprint 1 evaluator and replay. Protected evaluation and paper operations below describe later milestones. External documentation checked 12 December 2026.
+Companion to the [design](DESIGN.md), [sprint roadmap](ROADMAP.md) and [data plan](DATA.md). The [local workflow](README.md) covers registration, historical evaluation, paper observation and replay. External documentation checked 12 December 2026.
 
 ## Owner workflow and replay
 
@@ -23,11 +23,11 @@ For a paper replay, `SNAPSHOT_SHA256` identifies a **manifest of the entire reco
 | `register specs/trend-v1.toml --prior PATH` | Bind the dated prior from H0. Record hypothesis, rival, calendar, costs, benchmarks, variants, metrics, thresholds, access rules, review dates and prior knowledge before opening prices. |
 | `prepare-development --registration ID --source PATH` | If the owner already has full-history downloads, create validated bounded copies after registering. Preserve the originals privately and record original and selected hashes and a CSV row map for tracebacks. Record any prior look in the owner prior. |
 | `develop --registration ID --bundle PATH` or `--prepared ID` | Pass only bounded inputs to the development evaluator and its replay. Run the [input checks](#records-and-input-checks), produce an exploratory report and replay it from a clean checkout. No model selection planned. Log any change of mind. |
-| `freeze --spec trend-v1 --dev DEV_ID` | Owner seals a clean commit, locked environment, development snapshot, expected source and date ranges, decision criteria and all comparisons. Pin the first paper weekend and schedule. Refuse dirty or untracked source. No protected prices needed. |
+| `freeze --spec trend-v1 --dev DEV_ID --candidate CANDIDATE_ID` | Owner seals a clean commit, locked environment, development snapshot, expected source and date ranges, decision criteria and all comparisons. Pin the first paper weekend and schedule. Refuse dirty or untracked source. No protected prices needed. |
 | `evaluate --freeze ID --bundle PATH --release-once` | Owner obtains the new files after freeze. Validate and seal the exact snapshot ID in a second receipt. Atomically claim the family's single release before computing outcomes or revealing outcome-bearing diagnostics. Run all registered comparisons together. |
 | `decide --run ID --disposition finish --note NOTE` | After development replay, append the owner's decision. Keep the computed disposition visible even in disagreement. |
-| `observe --freeze ID --bundle PATH` | Reconcile outstanding paper marks independently of whether a new commitment is eligible. Append a timely target or a due miss. |
-| `observe --freeze ID --bundle PATH --reconcile-only --close` | Reconcile remaining marks without generating a target. Close the series only when nothing remains pending. Later submissions cannot reopen it. |
+| `observe --freeze ID --bundle PATH --through SESSION` | Reconcile outstanding paper marks independently of whether a new commitment is eligible. Append a timely target or a due miss. |
+| `observe --freeze ID --bundle PATH --through SESSION --reconcile-only --close` | Reconcile remaining marks without generating a target. Close the series only when nothing remains pending. Later submissions cannot reopen it. |
 
 The owner runs real commands in a separate personal account or with private storage unmounted from the assistant's environment. No command flag or Git ignore rule enforces read isolation. Keep evaluation files, screenshots and reports out of routine development. Give the assistant code and synthetic examples.
 

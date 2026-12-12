@@ -110,20 +110,27 @@ def select_development(files: dict[str, bytes]) -> tuple[dict[str, bytes], dict]
 def import_development(
     files: dict[str, bytes], received: datetime,
 ) -> tuple[ValidatedDataset, tuple[DecisionSession, ...], dict]:
+    return import_window(files, received, STARTS, LAST_MARK, FIRST_SIGNAL, development=True)
+
+
+SPLIT = date(2017, 11, 30)
+
+
+def import_window(files, received, starts, last, first_signal, *, development=False):
     config = tomllib.loads(files["bundle.toml"].decode("utf-8"))
     _check_settings(config)
     retrieved = _retrieval_time(config, received)
     names = _export_names(config)
     if set(files) != {"bundle.toml", *names}:
-        raise ValueError("Development inputs must contain only bundle.toml and its two named exports")
+        raise ValueError("Inputs must contain only bundle.toml and its two named exports")
 
-    calendar = xnys(min(STARTS.values()), LAST_MARK)
+    calendar = xnys(min(starts.values()), last)
     closes = {
         session.date(): calendar.session_close(session).to_pydatetime()
-        for session in calendar.sessions_in_range(min(STARTS.values()), LAST_MARK)
+        for session in calendar.sessions_in_range(min(starts.values()), last)
     }
-    raw, raw_members = _parse_group(names[0], files[names[0]], closes)
-    adjusted, adjusted_members = _parse_group(names[1], files[names[1]], closes)
+    raw, raw_members = _parse_group(names[0], files[names[0]], closes, starts, last, development)
+    adjusted, adjusted_members = _parse_group(names[1], files[names[1]], closes, starts, last, development)
     if raw.keys() != adjusted.keys():
         raise ValueError("Unadjusted and adjusted exports have different symbol/session keys")
 
@@ -131,23 +138,32 @@ def import_development(
     for session, symbol in sorted(raw):
         raw_values, raw_ref = raw[session, symbol]
         adj_values, adj_ref = adjusted[session, symbol]
+        if not development:
+            multiplier = 2 if symbol == "BIL" and session < SPLIT else 1
+            if raw_values[4] != multiplier * adj_values[4]:
+                raise ValueError(f"Unexpected raw/adjusted share units for {symbol} on {session}")
         bar = SessionBar(
             symbol, session, closes[session], *raw_values, adj_values[3], raw_ref, adj_ref, retrieved, received,
         )
-        validate_bar(bar)
+        validate_bar(bar, fractional=not development and session >= date(2026, 2, 23))
         if min(retrieved, received) < bar.close_utc:
             raise ValueError(f"Export retrieval or import receipt predates {symbol} close on {session}")
-        if session >= STARTS[symbol]:
+        if session >= starts[symbol]:
             bars.append(bar)
     bars = tuple(bars)
-    validate_coverage(bars, calendar, STARTS, LAST_MARK)
+    validate_coverage(bars, calendar, starts, last)
     for symbol, minimum in (("SPY", 220), ("BIL", 20)):
-        if sum(row.symbol == symbol and row.session <= FIRST_SIGNAL for row in bars) < minimum:
+        if sum(row.symbol == symbol and row.session <= first_signal for row in bars) < minimum:
             raise ValueError(f"Insufficient {symbol} warm-up")
+    if min(starts.values()) < SPLIT <= last and not any(
+        item["symbol"] == "BIL" and item["session"] == SPLIT and item["kind"] == "split"
+        and Decimal(item["value"]) == Decimal("0.5") for item in config["actions"]
+    ):
+        raise ValueError("Missing BIL reverse split evidence")
     action_checks = validate_actions(bars, config.get("actions", []))
     with localcontext(prec=40):
         scales = {
-            bar.symbol: bar.raw_close / bar.adjusted_close for bar in bars if bar.session == LAST_MARK
+            bar.symbol: bar.raw_close / bar.adjusted_close for bar in bars if bar.session == last
         }
     # A common finite Decimal multiplier keeps ordinary price ties intact.
     rebased = []
@@ -161,8 +177,8 @@ def import_development(
     details = {
         "settings": EXPORT_SETTINGS, "source_url": config["source_url"], "terms_reference": config["terms_reference"],
         "calendar": calendar.name, "calendar_version": version("exchange-calendars"),
-        "schema_version": SCHEMA_VERSION, "parser_version": 3, "actions": config["actions"],
-        "start_by_symbol": STARTS, "end_session": LAST_MARK, "source_sha256": source_hashes,
+        "schema_version": SCHEMA_VERSION, "parser_version": 3 if development else 4, "actions": config["actions"],
+        "start_by_symbol": starts, "end_session": last, "source_sha256": source_hashes,
         "members": [raw_members, adjusted_members], "data_kind": DataKind.MARKET,
     }
     normalized = [
@@ -179,7 +195,12 @@ def import_development(
         retrieval_time_basis="owner_reported" if "retrieved_at_utc" in config else "import_receipt_upper_bound",
         availability_basis="modeled_historical_cutoff", action_checks=action_checks,
     )
-    return ValidatedDataset(manifest, rebased), weekly_schedule(calendar, FIRST_SIGNAL, LAST_MARK), receipt
+    if first_signal == last:
+        receipt["availability_basis"] = "observed_paper_receipt"
+        schedule = ()
+    else:
+        schedule = weekly_schedule(calendar, first_signal, last)
+    return ValidatedDataset(manifest, rebased), schedule, receipt
 
 
 def _check_settings(config: dict) -> None:
@@ -241,7 +262,7 @@ def _export_rows(filename: str, original: bytes, *, per_symbol: bool):
 
 
 def _parse_group(
-    name: str, content: bytes, closes: dict[date, datetime],
+    name: str, content: bytes, closes: dict[date, datetime], starts, last, development,
 ) -> tuple[dict, list[dict]]:
     members = _export_members(name, content)
     bars = {}
@@ -253,9 +274,9 @@ def _parse_group(
         member_symbols = set()
         for count, session, symbol, row in rows:
             member_symbols.add(symbol)
-            start = BIL_INCEPTION if symbol == "BIL" else STARTS[symbol]
-            if session < start or session > LAST_MARK:
-                raise ValueError(f"Development row outside registered span: {symbol} {session}")
+            start = BIL_INCEPTION if development and symbol == "BIL" else starts[symbol]
+            if session < start or session > last:
+                raise ValueError(f"Export row outside registered span: {symbol} {session}")
             if session not in closes:
                 raise ValueError(f"Not a regular XNYS session: {symbol} {session}")
             key = session, symbol

@@ -17,10 +17,10 @@ ONE = Decimal(1)
 
 def evaluate(
     dataset: ValidatedDataset, schedule: Sequence[DecisionSession], settings: EvaluationSettings,
-    *, fixture_targets: Mapping[date, str] | None = None,
+    *, delayed_entry: bool = False, fixture_targets: Mapping[date, str] | None = None,
 ) -> EvaluationResult:
-    if settings.stage is not Stage.EXPLORATORY:
-        raise ValueError("Sprint 1 supports exploratory evaluation only")
+    if settings.stage not in (Stage.EXPLORATORY, Stage.FROZEN_HISTORICAL):
+        raise ValueError("Historical evaluation requires a historical stage")
     if fixture_targets is not None and dataset.manifest.data_kind is not DataKind.SYNTHETIC:
         raise ValueError("Scheduled fixture targets require synthetic inputs")
     bars = {(bar.session, bar.symbol): bar for bar in dataset.bars}
@@ -30,7 +30,7 @@ def evaluate(
     symbols = (settings.signal_symbol, settings.defensive_symbol)
     signals = [decision.signal_session for decision in schedule]
     fills = [decision.fill_session for decision in schedule]
-    if not fills or fills[0] != days[0] or fills != sorted(set(fills)) or signals != sorted(set(signals)):
+    if not fills or fills[0] != days[int(delayed_entry)] or fills != sorted(set(fills)) or signals != sorted(set(signals)):
         raise ValueError("Expected an ordered schedule starting at the first scoring close")
     for decision in schedule:
         signal_bar = bars.get((decision.signal_session, symbols[0]))
@@ -64,6 +64,12 @@ def evaluate(
             previous = None
             held_symbol = None
             for day in days:
+                if day < fills[0]:
+                    rows.append(LedgerRow(
+                        portfolio, day, ZERO, ZERO, ZERO, ZERO, ZERO,
+                        starting_cash, starting_cash, ZERO, ZERO, (),
+                    ))
+                    continue
                 current = tuple(bars[day, symbol] for symbol in symbols)
                 wealth_previous = sum(balances) if previous else starting_cash
                 earned = tuple(value / wealth_previous for value in balances)

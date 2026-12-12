@@ -1,31 +1,32 @@
-"""Sprint 1 commands for local registration, development and exact replay."""
+"""Local registration, historical research, paper observation and exact replay."""
 
 import csv
 import json
 import os
-import platform
 import subprocess
 import sys
 import tomllib
 from argparse import ArgumentParser
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, DecimalException
-from importlib.metadata import distributions, version
+from importlib.metadata import version
 from pathlib import Path
 from zipfile import BadZipFile
 
+from quantlab import paper, release
 from quantlab.codec import digest, json_bytes
 from quantlab.contracts import DataKind, Stage
+from quantlab.diagnostics import diagnose, render_checks
 from quantlab.evaluate import evaluate
 from quantlab.fixture import load_fixture
 from quantlab.ingest import (
     EXPORT_SETTINGS, FIRST_SIGNAL, LAST_MARK, STARTS, import_development, read_bundle, select_development,
 )
 from quantlab.records import attempt, complete, list_runs, now, publish, read_json, record, run_path
+from quantlab.lineage import ROOT, _completed_receipt, _provenance, _verified_files, matching_replay
 from quantlab.report import outputs, render_report
 from quantlab.spec import evaluation_settings
 
-ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ("accounting-case.toml", "accounting-bars.csv")
 STAGE = Stage.EXPLORATORY
 
@@ -38,33 +39,6 @@ def _archive() -> Path:
     if home == ROOT or ROOT in home.parents:
         raise ValueError("QL_HOME must be outside the checkout")
     return home
-
-
-def _git(*args: str) -> bytes:
-    return subprocess.check_output(["git", "-C", str(ROOT), *args], stderr=subprocess.DEVNULL)
-
-
-def _provenance() -> dict:
-    names = _git(
-        "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--",
-        "src", "specs", "tests", "pyproject.toml", "uv.lock", ".python-version", "PROTOCOL.md", "DESIGN.md", "DATA.md",
-    )
-    files = {}
-    for name in sorted(set(os.fsdecode(name) for name in names.split(b"\0") if name)):
-        path = ROOT / name
-        if path.is_symlink():
-            raise ValueError(f"Code lineage cannot use a symlink: {name}")
-        files[name] = digest(path.read_bytes()) if path.is_file() else None
-    return {
-        "commit": _git("rev-parse", "HEAD").decode().strip(),
-        "code_sha256": digest(json_bytes(files)),
-        "lock_sha256": files["uv.lock"],
-        "dirty": bool(_git("status", "--porcelain", "--untracked-files=normal")),
-        "python": platform.python_version(),
-        "platform": platform.platform(),
-        "uv": subprocess.check_output(["uv", "--version"], text=True).strip(),
-        "packages": sorted([[item.metadata["Name"], item.version] for item in distributions()]),
-    }
 
 
 def _registered_settings(spec_bytes: bytes):
@@ -147,26 +121,6 @@ def _register(args, home: Path) -> None:
     print(f"Registered trend-v1 · registration {run.name}")
 
 
-def _verified_files(run: Path, receipt: dict) -> dict[str, bytes]:
-    result = {}
-    for name, expected in receipt["artifacts"].items():
-        path = Path(name)
-        if path.is_absolute() or ".." in path.parts:
-            raise ValueError("Invalid archived artifact path")
-        content = (run / "artifacts" / path).read_bytes()
-        if digest(content) != expected:
-            raise ValueError(f"Archived artifact hash mismatch: {name}")
-        result[name] = content
-    return result
-
-
-def _completed_receipt(run: Path) -> dict:
-    receipt = read_json(run / "02-completed.json")
-    if receipt["run_id"] != run.name or receipt["status"] != "completed":
-        raise ValueError("Completed receipt does not match its run directory")
-    return receipt
-
-
 def _registration(home: Path, registration_id: str) -> tuple[dict[str, bytes], datetime]:
     registration = run_path(home, registration_id)
     if not (registration / "02-completed.json").is_file():
@@ -230,7 +184,7 @@ def _prepared_inputs(
 
 
 def _calculate(
-    operation: str, inputs: dict[str, bytes], received: datetime, *, expected_snapshot: str | None = None,
+    operation: str, inputs: dict[str, bytes], received: datetime, run_id: str, *, expected_snapshot: str | None = None,
 ):
     if operation == "fixture":
         dataset, schedule, settings, fixture_targets = load_fixture(inputs)
@@ -248,6 +202,11 @@ def _calculate(
         raise ValueError("Development snapshot differs from the preparation receipt")
     result = evaluate(dataset, schedule, settings, fixture_targets=fixture_targets)
     computed = outputs(result, dataset, schedule, settings, fixture_targets)
+    computed["report.md"] = render_report(result, settings, run_id)
+    if operation == "develop":
+        checks = diagnose(result, dataset, schedule, settings)
+        computed["diagnostics.json"] = json_bytes(checks)
+        computed["report.md"] += render_checks(checks)
     computed["snapshot.json"] = json_bytes({
         **snapshot, "manifest": dataset.manifest, "stage": result.stage, "data_kind": result.data_kind,
     })
@@ -280,10 +239,9 @@ def _run(args, home: Path) -> None:
                 received = now()
                 downloads = read_bundle(args.bundle, received, registered_at=registered_at)
                 inputs.update({f"export/{name}": content for name, content in downloads.items()})
-        result, settings, computed = _calculate(args.command, inputs, received, expected_snapshot=expected_snapshot)
+        result, settings, computed = _calculate(args.command, inputs, received, run.name, expected_snapshot=expected_snapshot)
         if _provenance() != provenance:
             raise ValueError("Checkout or environment changed during the run")
-        computed["report.md"] = render_report(result, settings, run.name)
         computed.update({f"inputs/{name}": contents for name, contents in inputs.items()})
         hashes = publish(run, computed)
         complete(
@@ -297,8 +255,8 @@ def _run(args, home: Path) -> None:
 def _replay(args, home: Path) -> None:
     original = run_path(home, args.run)
     receipt = _completed_receipt(original)
-    if receipt["operation"] not in {"develop", "fixture"}:
-        raise ValueError("Replay requires a completed development or fixture run")
+    if receipt["operation"] not in {"develop", "fixture", "evaluate", "observe"}:
+        raise ValueError("Replay requires a completed historical, paper or fixture run")
     with attempt(
         home, "replay", receipt["data_kind"], receipt["stage"], parent=args.run,
         requested_snapshot_sha256=args.snapshot,
@@ -310,20 +268,24 @@ def _replay(args, home: Path) -> None:
             if current[key] != receipt["provenance"][key]:
                 raise ValueError(f"Replay requires the recorded {key}")
         archived = _verified_files(original, receipt)
-        inputs = {name.removeprefix("inputs/"): content for name, content in archived.items() if name.startswith("inputs/")}
-        received = datetime.fromisoformat(receipt["input_received_at_utc"])
-        result, settings, computed = _calculate(receipt["operation"], inputs, received)
-        if (
-            result.snapshot_sha256 != args.snapshot or result.data_kind != receipt["data_kind"]
-            or result.stage != receipt["stage"]
-        ):
-            raise ValueError("Recomputed snapshot or evidence labels differ from the original receipt")
-        computed["report.md"] = render_report(result, settings, original.name)
-        if set(archived) - {f"inputs/{name}" for name in inputs} != set(computed):
-            raise ValueError("Archived output set differs from the expected output set")
-        for name, content in computed.items():
-            if content != archived[name]:
-                raise ValueError(f"Replay differs from the original {name}")
+        if receipt["operation"] == "evaluate":
+            release.replay_release(home, original, receipt, archived)
+        elif receipt["operation"] == "observe":
+            paper.replay(home, original, receipt, archived)
+        else:
+            inputs = {name.removeprefix("inputs/"): content for name, content in archived.items() if name.startswith("inputs/")}
+            received = datetime.fromisoformat(receipt["input_received_at_utc"])
+            result, settings, computed = _calculate(receipt["operation"], inputs, received, original.name)
+            if (
+                result.snapshot_sha256 != args.snapshot or result.data_kind != receipt["data_kind"]
+                or result.stage != receipt["stage"]
+            ):
+                raise ValueError("Recomputed snapshot or evidence labels differ from the original receipt")
+            if set(archived) - {f"inputs/{name}" for name in inputs} != set(computed):
+                raise ValueError("Archived output set differs from the expected output set")
+            for name, content in computed.items():
+                if content != archived[name]:
+                    raise ValueError(f"Replay differs from the original {name}")
         if current != _provenance():
             raise ValueError("Checkout or environment changed during replay")
         complete(run, started, snapshot_sha256=args.snapshot,
@@ -334,25 +296,18 @@ def _replay(args, home: Path) -> None:
 def _decide(args, home: Path) -> None:
     run = run_path(home, args.run)
     receipt = _completed_receipt(run)
-    if receipt["operation"] != "develop" or receipt["data_kind"] != DataKind.MARKET or receipt["stage"] != STAGE:
+    expected = {"develop": STAGE, "evaluate": Stage.FROZEN_HISTORICAL}
+    if receipt["operation"] not in expected or receipt["data_kind"] != DataKind.MARKET or receipt["stage"] != expected[receipt["operation"]]:
         raise ValueError("Owner decisions require a completed market development run")
     if not args.note.strip():
         raise ValueError("Record the reason for your decision")
-    replays = (
-        entry for entry in list_runs(home)
-        if entry["operation"] == "replay" and entry.get("parent") == args.run and entry["status"] == "completed"
-        and entry.get("snapshot_sha256") == receipt["snapshot_sha256"]
-        and entry.get("verified_sha256") == receipt["artifacts"]
-        and entry["data_kind"] == receipt["data_kind"] and entry["stage"] == receipt["stage"]
-    )
-    replay = max(replays, key=lambda entry: (entry["recorded_at_utc"], entry["run_id"]), default=None)
-    if replay is None:
-        raise ValueError("Complete a matching replay before recording the development decision")
+    replay = matching_replay(home, receipt)
     _verified_files(run, receipt)
     record(run / "03-decision.json", {
         "recorded_at_utc": now(), "run_id": run.name, "snapshot_sha256": receipt["snapshot_sha256"],
         "replay_run_id": replay["run_id"], "report_sha256": replay["verified_sha256"]["report.md"],
         "data_kind": receipt["data_kind"], "stage": receipt["stage"],
+        "computed_disposition": receipt.get("disposition"),
         "owner_disposition": args.disposition, "note": args.note,
     })
     print(f"Recorded owner decision for {run.name}")
@@ -380,11 +335,27 @@ def main() -> None:
     development_input = develop.add_mutually_exclusive_group(required=True)
     development_input.add_argument("--bundle", type=Path)
     development_input.add_argument("--prepared", help="ID from prepare-development")
+    freeze = commands.add_parser("freeze", help="Seal the replayed candidate and 52 paper weekends")
+    freeze.add_argument("--spec", required=True, choices=["trend-v1"])
+    freeze.add_argument("--dev", required=True)
+    freeze.add_argument("--candidate", required=True)
+    freeze.add_argument("--planned-release", help="Planned UTC release timestamp, default now")
+    evaluate_once = commands.add_parser("evaluate", help="Claim a single frozen historical release")
+    evaluate_once.add_argument("--freeze", required=True)
+    evaluate_once.add_argument("--bundle", type=Path)
+    evaluate_once.add_argument("--release-once", action="store_true")
+    evaluate_once.add_argument("--resume", help="Interrupted claimed run ID")
+    observe = commands.add_parser("observe", help="Reconcile paper marks and record a timely decision or misses")
+    observe.add_argument("--freeze", required=True)
+    observe.add_argument("--bundle", type=Path)
+    observe.add_argument("--through", help="Last included XNYS session (YYYY-MM-DD)")
+    observe.add_argument("--reconcile-only", action="store_true")
+    observe.add_argument("--close", action="store_true")
     replay = commands.add_parser("replay", help="Verify archived inputs and rebuild a completed result")
     replay.add_argument("--run", required=True)
     replay.add_argument("--snapshot", required=True)
     commands.add_parser("records", help="List completed, failed and interrupted attempts")
-    decide = commands.add_parser("decide", help="Record the owner's development decision after replay")
+    decide = commands.add_parser("decide", help="Record the owner's historical decision after replay")
     decide.add_argument("--run", required=True)
     decide.add_argument("--disposition", choices=("finish", "fix", "stop"), required=True)
     decide.add_argument("--note", required=True)
@@ -394,6 +365,7 @@ def main() -> None:
         return
     handlers = {
         "register": _register, "fixture": _run, "prepare-development": _prepare, "develop": _run,
+        "freeze": release.freeze, "evaluate": release.release, "observe": paper.observe,
         "replay": _replay, "records": _records, "decide": _decide,
     }
     try:

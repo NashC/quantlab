@@ -8,7 +8,7 @@ from exchange_calendars.exchange_calendar import ExchangeCalendar
 from quantlab.contracts import SessionBar
 
 
-def validate_bar(bar: SessionBar) -> None:
+def validate_bar(bar: SessionBar, *, fractional=False) -> None:
     values = (
         bar.raw_open, bar.raw_high, bar.raw_low, bar.raw_close, bar.raw_volume_shares, bar.adjusted_close,
     )
@@ -19,7 +19,7 @@ def validate_bar(bar: SessionBar) -> None:
         <= max(bar.raw_open, bar.raw_close) <= bar.raw_high
     ):
         raise ValueError(f"Inconsistent OHLC for {bar.symbol} on {bar.session}")
-    if bar.raw_volume_shares != bar.raw_volume_shares.to_integral_value():
+    if not fractional and bar.raw_volume_shares != bar.raw_volume_shares.to_integral_value():
         raise ValueError(f"Expected whole as-traded shares for {bar.symbol} on {bar.session}")
 
 

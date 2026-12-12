@@ -1,6 +1,6 @@
 # QuantLab
 
-QuantLab runs a local exploratory comparison of a weekly SPY/BIL trend rule against buy-and-hold SPY and a buy-and-hold 80/20 SPY/BIL portfolio. [Design](DESIGN.md) · [Roadmap](ROADMAP.md) · [Protocol](PROTOCOL.md)
+QuantLab runs a local comparison of a weekly SPY/BIL trend rule against buy-and-hold SPY and a buy-and-hold 80/20 SPY/BIL portfolio. [Design](DESIGN.md) · [Roadmap](ROADMAP.md) · [Protocol](PROTOCOL.md)
 
 ## Run the synthetic accounting check
 
@@ -34,7 +34,7 @@ The adapter accepts two grouped CSVs with a symbol column or two ZIPs with one S
 
 The development evaluator accepts only the registered exploratory market window, with the documented allowance for early BIL rows in bounded downloads. It stops on missing, duplicate, invalid or out-of-span prices. The snapshot receipt records the source rows and expected and observed factors for the issuer action checks. When the download time is unknown, the receipt labels import time as an upper bound.
 
-Each completed development run archives the exact bounded inputs, their hashes and the result. Replay requires the recorded commit, source fingerprint, lockfile, Python, uv and package versions. It rebuilds the ledger, metrics and report. An owner decision binds the matching replay ID and report hash. Commit the implementation before creating any run you want to restore from a clean checkout. `records` includes failed and interrupted attempts. The protected and prospective workflows are future roadmap items.
+Each completed development run archives the exact bounded inputs, their hashes and the result. Replay requires the recorded commit, source fingerprint, lockfile, Python, uv and package versions. It rebuilds the ledger, metrics and report. An owner decision binds the matching replay ID and report hash. Commit the implementation before creating any run you want to restore from a clean checkout. `records` includes failed and interrupted attempts.
 
 ### If you already have full-history downloads
 
@@ -48,3 +48,47 @@ uv run --locked --offline python -m quantlab develop --registration "$REGISTRATI
 Save the preparation ID printed by the first command. The command filters each fund by its registered starting session and the December 31, 2015 cutoff. It validates the pair and archives the bounded copies with both original and selected hashes. Development and replay use the bounded copies.
 
 To trace a price or distribution, match its source SHA-256 in the report artifacts to the CSV's `selected_sha256` in `selection.json`. The bounded data row number gives its position in `original_row_numbers`, counting from one and excluding the header. Check that original data row against the original CSV and its `original_sha256`. Keep the full downloads in private storage. Obtain the protected evaluation files separately after the freeze.
+
+## Sprint 2 candidate and protected evaluation
+
+Keep the same private archive. Restore and replay the finished Sprint 1 run from its original checkout first. On a clean candidate commit, rerun development with the original registration and preparation, then replay that new ID. The new diagnostics are exploratory. Only the base rule can receive a frozen disposition.
+
+The freeze command compares the two ledgers, decisions, schedules, metrics, registrations, priors and data identities. The planned release must be a future UTC timestamp or omitted to plan for now. The schedule starts on the next full weekend. Freezing is an owner decision.
+
+```sh
+uv run --locked --offline python -m quantlab freeze --spec trend-v1 --dev "$FINISHED_RUN" --candidate "$REPLAYED_CANDIDATE" --planned-release "$PLANNED_RELEASE_UTC"
+```
+
+Only after freeze, obtain a fresh grouped pair for **2015-01-02 through 2025-12-31**. Use the same bundle format with an explicit top-level TOML UTC `retrieved_at_utc` for the pair. Include `published_at_utc` if known. Record an issuer distribution sample for each fund inside the new window and this extra action after independently checking the source.
+
+```toml
+[[actions]]
+symbol = "BIL"
+session = 2017-11-30
+kind = "split"
+value = "0.5"
+source = "https://www.ssga.com/library-content/products/fund-docs/etfs/us/tax-documents/SPDR-Bloomberg-Barclays-1-3-Month-T-Bill-ETF-2017-Form-8937.pdf"
+```
+
+Review the quota, rights, sampled session evidence, development warnings and all previous attempts before authorizing the single release. A successful structural check immediately consumes the family's release when run with this flag. The release runs all five paths together. Read the report and diagnostics, replay and then record an owner disposition. Only `finish` enables paper observation.
+
+```sh
+uv run --locked --offline python -m quantlab evaluate --freeze "$FREEZE_ID" --bundle "$FRESH_PAIR" --release-once
+uv run --locked --offline python -m quantlab replay --run "$RELEASE_ID" --snapshot "$SNAPSHOT_SHA256"
+uv run --locked --offline python -m quantlab decide --run "$RELEASE_ID" --disposition finish --note "$OWNER_REASON"
+```
+
+If interrupted after claim, use `evaluate --freeze "$FREEZE_ID" --resume "$RELEASE_ID"` from the same checkout and archive. Never re-download to resume. A failed pre-claim check retains its input hashes and failure record. Investigate any discrepancy before retrying. `records` includes attempted runs and replays. A replay adds no release.
+
+The authoritative archive uses a sibling directory named `.<archive-name>-trend-v1-2016-2025` for the exclusive freeze, claim and ordered paper pointers. Back up both directories, the exact code and lockfile to independent encrypted storage. Restored copies support replay. Missing or conflicting authority records require investigation. Do not reset the marker or start a separate archive to recover a consumed period. These local checks assume an honest operator and a reliable system clock.
+
+### Paper observation
+
+Use the frozen plan's final regular session as `--through`. Collect both exports from that date minus 364 calendar days through the session inclusive, with fresh timing and in-window distribution evidence. Submit between Saturday 08:00 and Sunday 18:00 New York time. The first accepted batch covering a pending fill reconciles it. Use `observe --freeze "$FREEZE_ID"` without files to record overdue misses. Failed data checks leave pending work visible.
+
+```sh
+uv run --locked --offline python -m quantlab observe --freeze "$FREEZE_ID" --bundle "$WEEKLY_PAIR" --through "$SESSION"
+uv run --locked --offline python -m quantlab observe --freeze "$FREEZE_ID" --bundle "$FINAL_PAIR" --through "$FINAL_SESSION" --reconcile-only --close
+```
+
+Use the printed run ID and manifest hash with `replay` to reconstruct the ordered series. The paper manifest contains the receipt, cutoff, snapshot, target, daily marks, misses and resulting holdings. Archive and inconclusive verdicts allow one operational rehearsal, ending after reconciliation or two missed initial opportunities. No orders are sent.

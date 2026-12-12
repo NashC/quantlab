@@ -168,6 +168,8 @@ def _metrics(summary, rows: Sequence[LedgerRow], asset_returns: Sequence[Decimal
 
 def render_report(result: EvaluationResult, settings: EvaluationSettings, run_id: str) -> bytes:
     heading = "Synthetic accounting check" if result.data_kind == "synthetic" else "Exploratory development comparison"
+    if result.stage == "frozen_historical":
+        heading = "Frozen historical comparison"
     replay = f"uv run --locked --offline python -m quantlab replay --run {run_id} --snapshot {result.snapshot_sha256}"
     lines = [
         f"# {heading}", "", f"Data kind **{result.data_kind}** · Stage **{result.stage}**",
