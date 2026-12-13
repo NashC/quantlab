@@ -329,7 +329,8 @@ def reference_panel(job, now):
                       rows, "Reference data"))
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
         level, body = "Attention", "<p>Reference collection or restore replay unavailable.</p>"
-    return level, '<section id="mh-references"><h3>Reference data</h3>' + body + '</section>'
+    # The embedded research page reserves main section elements for top-level navigation.
+    return level, '<div id="mh-references"><h3>Reference data</h3>' + body + '</div>'
 
 
 def panel(manifest, status, now, alert, expanded=False):
