@@ -8,7 +8,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation, localcontext
 from io import StringIO
 from pathlib import Path
-from tempfile import mkstemp
+from tempfile import TemporaryDirectory, mkstemp
 
 from quantlab.calendar import xnys
 from quantlab.codec import json_bytes
@@ -16,11 +16,13 @@ from quantlab.contracts import DataKind, Portfolio, Stage
 from quantlab.diagnostics import LIMIT, drawdown_detail, episodes, stress_passes
 from quantlab.lineage import ROOT, _completed_receipt, _verified_files, matching_replay
 from quantlab.records import run_path
+from quantlab.registry import history, review
+from quantlab.dashboard.catalog import catalog
 
 ASSETS = Path(__file__).parent
 
 
-def archived(home: Path, run_id: str) -> dict:
+def archived(home: Path, run_id: str, *, registry=False) -> dict:
     run = run_path(home, run_id)
     receipt = _completed_receipt(run)
     expected = {
@@ -50,6 +52,7 @@ def archived(home: Path, run_id: str) -> dict:
             view["provider"] = provider.strip()
     if receipt["operation"] == "evaluate" and (
         not view["diagnostics"] or view["diagnostics"]["disposition"] != receipt["disposition"]
+        or view["diagnostics"]["screen"] != receipt["disposition"]
     ):
         raise ValueError("Frozen disposition differs from the receipt")
     try:
@@ -58,6 +61,12 @@ def archived(home: Path, run_id: str) -> dict:
         if "Complete a matching replay" not in str(exc):
             raise
         replay = None
+    if registry and receipt["operation"] == "evaluate" and not replay:
+        raise ValueError("Frozen replay changed during registry generation")
+    if registry or receipt["operation"] == "evaluate":
+        decision = review(home, receipt, files, replay)
+        if decision:
+            view["ownerDecision"] = decision
     return dict(view, run=run_id, recorded=receipt["recorded_at_utc"], commit=receipt["provenance"]["commit"],
                 replay=replay and replay["run_id"], report=files["report.md"].decode())
 
@@ -288,23 +297,64 @@ def render(view: dict) -> str:
     return template.replace("/*STYLE*/", styles).replace("/*APP*/", scripts).replace("/*DATA*/", data)
 
 
+def _private_page(path: Path, page: str) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as output:
+        output.write(page)
+
+
+def render_registry(home: Path, *, pages: Path | None = None) -> str:
+    counts, receipts = history(home)
+
+    def views():
+        for receipt in receipts:
+            view = archived(home, receipt["run_id"], registry=True)
+            if _completed_receipt(run_path(home, view["run"])) != receipt:
+                raise ValueError("Historical receipt changed during registry generation")
+            if pages is not None:
+                _private_page(pages / (view["run"] + ".html"), render(dict(view, linkedRegistry=True)))
+            yield receipt, view
+
+    return catalog(counts, views(), linked=pages is not None)
+
+
+def export_registry(home: Path, destination: Path) -> Path:
+    """Stage an entire linked snapshot privately. A damaged later run publishes nothing."""
+    folder = destination.expanduser().resolve()
+    if ROOT in folder.parents or home in folder.parents or folder.exists():
+        raise ValueError("Choose a new registry directory outside the checkout and archive")
+    with TemporaryDirectory(dir=folder.parent) as tmp:
+        pages = Path(tmp) / "pages"
+        pages.mkdir(mode=0o700)
+        _private_page(pages / "index.html", render_registry(home, pages=pages))
+        pages.rename(folder)
+    return folder / "index.html"
+
+
 def dashboard(args, home: Path | None) -> None:
-    if args.run is not None:
-        view = archived(home, args.run)
+    registry = getattr(args, "registry", False)
+    if getattr(args, "pages", None) is not None:
+        if not registry:
+            raise ValueError("--pages requires --registry")
+        print(f"Open {export_registry(home, args.pages).as_uri()}")
+        return
+    if registry:
+        page = render_registry(home)
+    elif args.run is not None:
+        page = render(archived(home, args.run))
     else:
         from quantlab.dashboard.demo import demo_files
-        view = payload(demo_files())
-    page = render(view)
+        page = render(payload(demo_files()))
     if args.out:
         path = args.out.expanduser().resolve()
         if path.suffix.lower() != ".html":
             raise ValueError("Choose a new .html file")
-        if args.run and (ROOT in path.parents or home in path.parents):
+        if (registry or args.run) and (ROOT in path.parents or home in path.parents):
             raise ValueError("Save private views outside the checkout and archive")
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        _private_page(path, page)
     else:
         fd, name = mkstemp(prefix="quantlab-", suffix=".html")
         path = Path(name)
-    with os.fdopen(fd, "w", encoding="utf-8") as output:
-        output.write(page)
+        with os.fdopen(fd, "w", encoding="utf-8") as output:
+            output.write(page)
     print(f"Open {path.as_uri()}")

@@ -10,11 +10,12 @@ sys.path[:0] = [str(HERE.parents[1] / "src"), str(HERE), str(HERE.parent / "fixt
 
 from quantlab.codec import json_bytes
 from quantlab.contracts import DataKind, Stage
-from quantlab.dashboard import archived, payload, render
+from quantlab.dashboard import archived, payload, render, export_registry
 from quantlab.dashboard.demo import demo_files
 from quantlab.records import attempt, complete, publish
 
 from dashboard_input import accounting_view
+from registry_archive import make_archive
 from health_examples import pages
 
 
@@ -51,4 +52,8 @@ if __name__ == "__main__":
     (output / "demo.html").write_text(html)
     (output / "pending.html").write_text(render(pending(demo)))
     (output / "hand.html").write_text(render(accounting_view()))
+    with TemporaryDirectory() as tmp:
+        home = Path(tmp)
+        make_archive(home, demo)
+        export_registry(home, output / "registry")
     pages(output, html)

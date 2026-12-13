@@ -507,6 +507,28 @@ async function check(browser, folder, mobile, light) {
     assert.equal(csvRows.filter(row => row.end_close==="2015-12-30").length,3);
     await open("pending");
     await pending(page, activate);
+    await page.emulateMedia({colorScheme: light ? "light" : "dark"});
+    await open("registry/index", false);
+    assert.equal(await page.locator("h1").innerText(), "Research registry");
+    const archived = page.locator("article[data-stage='frozen_historical']");
+    assert.match(await archived.locator(".tag").innerText(), /Archived/i);
+    assert.equal(await archived.locator("tbody tr").count(), 3);
+    await audit(page);
+    const disclosure = archived.locator("details > summary");
+    if (mobile) await disclosure.tap();
+    else await disclosure.press("Enter");
+    assert.match(await archived.locator("details").innerText(), /--run [a-f0-9-]{36}/);
+    await audit(page);
+    await activate("article a");
+    await page.locator("#notice").waitFor();
+    if (light) await activate("#theme");
+    assert.match(await page.locator("#notice").innerText(), /Archived/i);
+    await activate("nav [href='#details']");
+    await page.locator("#details").waitFor();
+    assert.match(await page.locator("#details dt:text-is('Owner decision') + dd").innerText(), /Stop/);
+    await audit(page);
+    await activate("#details [href='index.html']");
+    await page.getByRole("heading", {name:"Research registry", exact:true}).waitFor();
     await open("hand");
     await hand(page, activate);
     for (const [prefix, state] of [["", "Current"], ["missing-", "Unavailable"], ["stale-", "Stale"]]) {

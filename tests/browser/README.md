@@ -50,6 +50,8 @@ No running server, Pi connection, API token or private archive is needed.
   awaiting replay. This uses a disposable receipt
   and invented prices without calling the release command.
 
+- Open a linked research registry, expand evidence by keyboard or tap, follow a stopped frozen run and check the archived notice and decision. Return to the index from Run details. All events in these pages are synthetic.
+
 A failure reports the viewport, theme, page and failing assertion. Check console
 or network errors in the output. The suite also rejects unnamed controls,
 unreachable controls and clipped content in the tested views.

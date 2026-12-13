@@ -265,6 +265,12 @@ function monthly(index=0) {
 }
 const frozen = metrics.stage==='frozen_historical';
 const pending = frozen && !data.replay;
+const owner = data.ownerDecision;
+const ownerStatus = {
+  stop:'Archived by owner. Paper observation is closed.',
+  finish:'Owner decision recorded as finish. Check the frozen protocol for observation limits.',
+  fix:'Owner requested a fix. Paper observation is closed.'
+}[owner?.owner_disposition] || 'No owner decision was recorded when this page was created.';
 const screen = {archive:'Archive',extend_paper:frozen?'Extend paper':'Meets criteria',
   inconclusive:'Inconclusive',invalid:'Invalid'}[diag?.screen]||'Unavailable';
 function screenTag() {
@@ -299,7 +305,7 @@ function researchBrief(){
   const evidence=diag ? `${reasons.length?esc(reasons.join('. '))+'. ':''}<b>${stresses.filter(Boolean).length} of ${stresses.length}</b> stress tests passed. Excluding ${esc(diag.removed_year)}, the best year vs the mix, leaves <b>${signed(diag.remaining_log_excess)}${fmt(100*diag.remaining_log_excess)} log points</b> vs the mix.`
     : 'No archived screen is available for this run.';
   const scope=synthetic?basis:pending?'The frozen result needs a matching replay before review.':
-    frozen?'A matching replay was recorded. Check the owner decision separately.':'Exploratory results cannot qualify for extension.';
+    frozen?'A matching replay was recorded. '+ownerStatus:'Exploratory results cannot qualify for extension.';
   $('findings').innerHTML=item('Net performance',`Starting with ${usd(cash)}, the strategy ended at <b>${usd(ending)}</b> after fees. The difference in ending wealth vs ${names[b]} was <b>${pct(relative,2,true)}</b>.`,'timeline','Trace relative wealth')
     +item('Downside risk',`Maximum drawdown was <b>${pct(-trend.max_drawdown)}</b> vs ${pct(-other.max_drawdown)} for ${names[b]}. ${protection}`,events.length?'drawdowns':'timeline',events.length?'Review declines':'Review drawdowns')
     +item('Evidence',evidence,diag?'diagnostics':'details',diag?'Inspect diagnostics':'View run details')
@@ -623,13 +629,14 @@ function diagnostics(){
   })];
   const warnings=tests.flatMap(([name,_,list])=>list.map(message=>`<p>${name} · ${esc(message)}</p>`));
   const notices=[];
+  if(frozen && owner) notices.push(ownerStatus);
   if(pending) notices.push('Frozen screen pending replay. No matching replay was found when this dashboard was created.');
   if(warnings.length) notices.push('Liquidity warnings in this run. See Diagnostics before interpreting the screen.');
   $('notice').textContent=notices.join(' ');
   const reason=diag.reasons.length ? diag.reasons.map(esc).join('. ')+'.' : 'All numerical checks passed.';
   const scope=synthetic?'Illustrative screen':diag.disposition==='exploratory'?'Exploratory screen':'Frozen screen';
   const verdict=synthetic?basis:diag.disposition==='exploratory'?'Development results cannot qualify for extension.':
-    data.replay?'Check the owner decision separately.':'Pending replay. No extension is authorized.';
+    data.replay?ownerStatus:'Pending replay. No extension is authorized.';
   const summary=`<div class="summary">
     <div><strong>${scope} · ${pending?'Pending replay':screen}</strong>${reason}<br>${verdict}</div>
     <div><strong>Protection vs SPY</strong>${events.filter(e=>+e.relief>0).length} of ${events.length} declines protected · ${events.filter(e=>e.recovery).length} recoveries · ${diag.cycles} completed exit cycles.</div>
@@ -713,6 +720,8 @@ function details(){
     ['Sessions',fmt(dates.length,0)], ['Snapshot',esc(snapshot)]
   ];
   if(data.run) meta.push(['Run',esc(data.run)],['Recorded',esc(data.recorded)],['Commit',esc(data.commit)],['Matching replay',esc(data.replay||'None recorded')]);
+  if(owner) meta.push(['Owner decision',esc(owner.owner_disposition[0].toUpperCase()+owner.owner_disposition.slice(1))],
+    ['Decision time',esc(owner.recorded_at_utc)],['Decision replay',esc(owner.replay_run_id)],['Report SHA-256',esc(owner.report_sha256)]);
   const provenance=data.run?'The dashboard verified the archived hashes when it was created. Check the archive for later replays and owner decisions.':
     'This demo created no archive, replay or owner decision.';
   const step=(title,body)=>`<li><b>${title}</b><p>${body}</p></li>`;
@@ -721,7 +730,11 @@ function details(){
   $('details').innerHTML=`<article class="copy">
     <h2>${icon('layers')} Run record</h2><p>${basis}</p>
     <dl>${meta.map(([label,value])=>`<dt>${label}</dt><dd>${value}</dd>`).join('')}</dl>
-    <p>${provenance}</p></article>
+    <p>${provenance}</p>
+    <h3>Research registry</h3>
+    ${data.linkedRegistry ? '<p><a href="index.html">Return to research registry</a></p>' : ''}
+    <p>Review completed market runs and owner decisions in a separate private page.
+    From the checkout with your private QL_HOME set, run <code>uv run --locked --offline python -m quantlab dashboard --registry</code>.</p></article>
     <article class="copy">
       <h2>${icon('pulse')} Strategy and accounting</h2>
       <ol>${step('Set the target',rule)}

@@ -1,0 +1,46 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f5f6f7,#0b0d10);
+  --panel: light-dark(white,#13161b);
+  --muted: light-dark(#56616f,#acb4c1);
+  --line: light-dark(#dce1e6,#282d36);
+  --accent: light-dark(#02755d,#54e6b3);
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: light-dark(#131a22,#f3f5f7);
+  font: 14px/1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+main { width: min(960px,92%); margin: 40px auto; overflow-wrap: anywhere }
+header, footer, .dates, dt { color: var(--muted) }
+header p:first-child, summary { color: var(--accent); font-weight: 600 }
+h1, h2 { margin: 0; line-height: 1.25; letter-spacing: -.03em }
+h1 { color: light-dark(#131a22,#f3f5f7); margin: 10px 0 18px; font-size: 34px }
+h2 { font-size: 20px }
+p { margin: 4px 0 }
+article { margin: 22px 0; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: clamp(14px,3vw,26px) }
+.title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px }
+.tag { border-radius: 20px; font-size: 13px; font-weight: 600; padding: 4px 12px; color: var(--accent); background: color-mix(in srgb,currentColor 10%,transparent) }
+.pending { font-weight: 600 }
+.outcome { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin: 18px 0; align-items: center }
+.outcome p:last-child { margin-top: 12px }
+table { width: 100%; border-collapse: collapse; text-align: right }
+th, td { padding: 6px 0; font-weight: 500 }
+th:first-child { text-align: left }
+thead { color: var(--muted); font-size: 13px }
+tr { border-bottom: 1px solid var(--line) }
+article a { display: inline-block; color: var(--accent); font-weight: 600; text-underline-offset: 4px; padding: 8px 0 }
+summary { cursor: pointer; padding: 12px 0 }
+summary:focus-visible { outline: 2px solid currentColor }
+dl { display: grid; grid-template-columns: 180px minmax(0,1fr); gap: 6px }
+dd { margin: 0 }
+dd, code { font: 13px/1.5 ui-monospace, monospace }
+code { display: block; padding: 12px; background: var(--bg); border-radius: 8px }
+@media (max-width: 760px) {
+  .outcome, dl { display: block }
+  table { margin-top: 16px }
+  dt { margin-top: 10px }
+  th { padding-right: 4px }
+}

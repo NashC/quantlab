@@ -324,8 +324,12 @@ def main() -> None:
     parser.add_argument("--version", action="version", version=version("quantlab"))
     commands = parser.add_subparsers(dest="command")
     view = commands.add_parser("dashboard", help="Write an offline research dashboard (synthetic by default)")
-    view.add_argument("--run", help="Completed development, frozen historical or fixture run UUID")
-    view.add_argument("--out", type=Path, help="New .html path (default: private temporary file)")
+    source = view.add_mutually_exclusive_group()
+    source.add_argument("--run", help="Completed development, frozen historical or fixture run UUID")
+    source.add_argument("--registry", action="store_true", help="Browse recorded research and owner decisions")
+    destination = view.add_mutually_exclusive_group()
+    destination.add_argument("--out", type=Path, help="New .html path (default: private temporary file)")
+    destination.add_argument("--pages", type=Path, help="New private directory for a linked registry and dashboards")
     register = commands.add_parser("register", help="Bind a dated private owner prior to the research spec")
     register.add_argument("spec", type=Path)
     register.add_argument("--prior", type=Path, required=True)
@@ -374,7 +378,7 @@ def main() -> None:
         "replay": _replay, "records": _records, "decide": _decide,
     }
     try:
-        home = None if args.command == "dashboard" and args.run is None else _archive()
+        home = None if args.command == "dashboard" and not args.registry and args.run is None else _archive()
         handlers[args.command](args, home)
     except (BadZipFile, OSError, ValueError, KeyError, TypeError, DecimalException, csv.Error,
             subprocess.CalledProcessError) as exc:
