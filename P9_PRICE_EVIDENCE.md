@@ -16,7 +16,8 @@ Both CSVs are optional. Exit zero means the report was created. It always
 says `REVIEW` and cannot approve research, select a preferred vendor, repair
 data or establish that a source is independent. The report records input
 SHA-256 values. Compare those to the original receipts or regenerated reports.
-It checks the supplied reversals against their prices and the calendar. It
+It checks the supplied reversals against their prices, reported basis points,
+threshold flags, split basis, feasible comparison counts and calendar. It
 does not replay source captures, authenticate transcriptions, fetch URLs or
 detect findings removed along with their counts.
 
@@ -34,7 +35,8 @@ link without credentials or a query string.
 
 For newspaper rows supply the reported last and signed dollar change at
 cent precision. A printed change can imply a prior close only when the
-candidate has an action ledger and reports no split that session. Verify
+candidate has an action ledger and reports no split that session. Known
+split dates and possible reimports also suppress this inference. Verify
 whether the publication adjusted for a distribution before relying on this
 inference. A published last price can differ from the official close.
 

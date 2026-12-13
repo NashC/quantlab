@@ -27,7 +27,9 @@ def synthetic_report():
     funds["SPY"].update(close_gaps=2, reversals=1, economic_flags=1, extreme_ohl=1)
     funds["GLD"].update(compared=3, close_gaps=3, reversals=2, reference="Example sponsor")
     funds["TLT"].update(compared=0, close_gaps=None, reversals=None, reference=None)
-    funds["IEF"]["paired_returns"] = 0
+    funds["IEF"].update(paired_returns=0, action_basis="CONDITIONAL", payment_issues={},
+                        matched_payment_dates=1, payment_timing="MODELED", uncovered_split_intervals=4,
+                        drift=dict(daily_flags=0, peak_date="2024-01-10", peak_bp="1.83", terminal_bp="-0.04"))
     return dict(schema=1, purpose="historical_audit", start="2024-01-08", through="2024-01-12",
                 expected_sessions=5, status="BLOCKED", pilot_status="BLOCKED",
                 research_authorized=False, funds=funds, pilot_blockers=["Missing paired data"],
@@ -80,10 +82,42 @@ class AuditViewTests(unittest.TestCase):
         report["funds"]["IEF"].update(paired_returns=4)
         self.assertIn("pilot checked", render_history_audit(report))
 
+    def test_issuer_drift_is_visible_even_if_all_daily_gaps_are_small(self):
+        report = synthetic_report()
+        page = render_history_audit(report)
+        self.assertIn("Peak cumulative drift</dt><dd>+1.83 bp", page)
+        self.assertIn("Ending cumulative drift</dt><dd>-0.04 bp", page)
+        self.assertIn("Issuer cash return flags</dt><dd>0", page)
+        row = report["funds"]["IEF"]
+        row["drift"]["peak_bp"] = "1.00001"
+        self.assertIn("+1.00001 bp", render_history_audit(report))
+        for change in (dict(peak_date="2024-01-07"), dict(peak_bp="NaN"), dict(terminal_bp="3"),
+                       dict(daily_flags=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                report["funds"]["IEF"] = dict(row, drift=dict(row["drift"], **change))
+                render_history_audit(report)
+        for change in (dict(uncovered_split_intervals=0), dict(payment_timing="WITHHELD"),
+                       dict(payment_issues={"2024-01-08": {}}, payment_timing="WITHHELD")):
+            with self.assertRaises(ValueError):
+                report["funds"]["IEF"] = dict(row, **change)
+                render_history_audit(report)
+
+    def test_evidence_tiers_reconcile_to_intervals_and_distinct_dates(self):
+        report = synthetic_report()
+        evidence = dict(reversals=3, unique_endpoints=5, material_endpoints=3,
+                        material_by_tier={"printed": 1, "missing": 2}, both_direct=0)
+        report["price_evidence"] = evidence
+        self.assertIn("Missing <b>2</b>", render_history_audit(report))
+        for change in (dict(unique_endpoints=7), dict(material_endpoints=4), dict(reversals=2),
+                       dict(both_direct=True), dict(material_by_tier={"verified": 3})):
+            with self.assertRaises(ValueError):
+                render_history_audit(dict(report, price_evidence=dict(evidence, **change)))
+
     def test_invalid_authority_or_inconsistent_comparisons(self):
         for change in (dict(research_authorized=True), dict(status="PASS"), dict(expected_sessions=6),
                        dict(schema=True), dict(pilot_status="AUTHORIZED"), dict(funds={}),
-                       dict(status="REVIEW"), dict(pilot_blockers=[]), dict(captures={})):
+                       dict(status="REVIEW"), dict(pilot_blockers=[]), dict(captures={}),
+                       dict(start="2024-01-07"), dict(through="2024-01-13")):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 render_history_audit(dict(synthetic_report(), **change))
         for change in (dict(compared=6), dict(reference=None), dict(close_gaps=True), dict(pilot=False),

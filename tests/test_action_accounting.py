@@ -122,6 +122,14 @@ class LedgerTests(unittest.TestCase):
             self.assertEqual(problems[EX]["reason"], reason)
 
 
+    def test_invalid_provider_date_cannot_be_reinvested(self):
+        for raw in ("2024-02-30", "20240105", "2024-01-05T12:00:00"):
+            matched, issues = _timing({EX: "1"}, {EX: PAY}, {EX: raw})
+            self.assertFalse(matched)
+            self.assertEqual(issues[EX]["reason"], "invalid_payment_date")
+            self.assertEqual(issues[EX]["provider"], raw)
+
+
 class ReplayTests(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -168,9 +176,14 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(item["payment_issues"][EX]["issuer"], NEXT)
         self.assertIn(EX, item["ledger"]["events"])
 
+    def test_accounting_subset_cannot_invent_or_repeat_a_fund(self):
+        for symbols in (["IEF", "IEF"], ["BIL"], []):
+            with self.subTest(symbols=symbols), self.assertRaises(ValueError):
+                audit(self.home, self.key, self.folder, start=self.start, through=self.end, symbols=symbols)
+
     def test_cli_is_review_only_and_never_authorizes(self):
         argv = ["accounting", "--snapshot", self.key, "--home", str(self.home), "--issuer", str(self.folder),
-                "--start", FIRST, "--through", LAST]
+                "--start", FIRST, "--through", LAST, "--symbols", "IEF"]
         with patch("sys.argv", argv), patch("builtins.print") as output, self.assertRaises(SystemExit) as exit_:
             main()
         self.assertEqual(exit_.exception.code, 2)

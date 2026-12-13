@@ -161,6 +161,7 @@ def published(report, root=w.ROOT):
     def matches(path):
         page = path.read_text()
         return (page.count('id="mh-daily"') == 1 and block in page
+                and page.count("Collector snapshot <code>") == 1
                 and f'Collector snapshot <code>{report["snapshot"][:12]}</code>' in page)
 
     report["pages"] = {name: matches(root / name) for name in ("health.html", "dashboard.html")}
@@ -172,7 +173,8 @@ def published(report, root=w.ROOT):
                             and (not report["daily"] or datetime.fromisoformat(monitor["checked"]) >=
                                  datetime.fromisoformat(job["checked"])))
     b.require((root / "CURRENT").read_text().strip() == report["manifest"]
-              and c.read(b.BASE / "status.json")["collector"] == job, "publication changed during replay")
+              and c.read(b.BASE / "status.json")["collector"] == job
+              and c.read(b.BASE / "alerts.json") == monitor, "publication changed during replay")
 
 
 def commissioning(report):
@@ -192,16 +194,29 @@ def commissioning(report):
         pending = [row["vintage"] for row in report["daily"] if row["vintage"] >= actions["start"]
                    and row["vintage"] not in actions["completed"]
                    and row["vintage"] not in actions["failed"] + actions["missed"]]
+    # An insufficient overlap on an already completed capture is permanent for
+    # that pair. A later successful comparison cannot resolve the original gap.
+    gaps = [row["vintage"] for row in report["daily"][1:] if row["compared"] != len(w.universe.PLAN)]
+    action_gaps = [row["vintage"] for row in report["supplements"]
+                   if row["previous"] is not None and row["compared"] != 2]
+    if gaps:
+        problems.append("revision_comparison")
+    if action_gaps:
+        problems.append("actions_revision_comparison")
     waiting = []
     if not report["first_delivery_verified"]:
-        waiting.append("first_scheduled_delivery")
-    if not report["revisions_verified"]:
+        if report["daily"] or report["first_scheduled_session"] in status["failed"] + status["missed"]:
+            problems.append("first_scheduled_delivery")
+        else:
+            waiting.append("first_scheduled_delivery")
+    if not report["revisions_verified"] and not gaps:
         waiting.append("revision_comparison")
     if pending:
         waiting.append("rotating_actions")
     state = "ATTENTION" if problems else "WAITING" if waiting else "VERIFIED"
     return dict(status=state, scope="live" if report["pi_export_matched"] is True else "local_restore",
                 problems=problems, waiting_for=waiting, pending_action_dates=pending,
+                revision_gap_dates=gaps, action_revision_gap_dates=action_gaps,
                 primary_review_dates=sorted(status["review"]),
                 action_review_dates=sorted(actions["review"]) if actions is not None else [])
 

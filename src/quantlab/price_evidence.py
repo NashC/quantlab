@@ -10,11 +10,12 @@ from fractions import Fraction
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from quantlab.bar_diagnostics import _HALF_CENT, _cent_value
+from quantlab.bar_diagnostics import _HALF_CENT, _bp, _cent_value
 from quantlab.codec import digest, json_bytes
 from quantlab.data_verification import _day, _display
 from quantlab.history_compare import _window
-from quantlab.history_coverage import panel_symbols
+from quantlab.history_coverage import STARTS, panel_symbols
+from quantlab.history_events import _KNOWN_SPLITS
 from quantlab.history_sources import _json, _read
 
 _PRESS = "symbol,date,close,change,source,pdf_sha256"
@@ -58,14 +59,50 @@ def _observations(data, header):
                                   document_sha256=sha or None, change=change)
 
 
+def _count(value, maximum):
+    if type(value) is not int or not 0 <= value <= maximum:
+        raise ValueError("Invalid diagnostic count")
+    return value
+
+
+def _scope(fund, n):
+    coverage, closes = fund["coverage"], fund["closes"]
+    if ("reference" in coverage) != (closes is not None):
+        raise ValueError("Reference coverage and price comparison disagree")
+    usable = _count(coverage["candidate"]["usable_sessions"], n)
+    actions = fund["adjustments"]
+    if actions is not None:
+        checked = _count(actions["checked"], max(0, usable - 1))
+        if checked < 2 * usable - n - 1:
+            raise ValueError("Impossible action interval coverage")
+        _count(actions["splits"], n)
+        if not re.fullmatch("[a-f0-9]{64}", actions["actions_sha256"]):
+            raise ValueError("Missing action identity")
+    if closes is None:
+        return 0
+    other = _count(coverage["reference"]["usable_sessions"], n)
+    compared = _count(closes["compared"], min(usable, other))
+    returns = closes["price_returns"]
+    intervals = _count(returns["compared"], max(0, compared - 1))
+    # Two sets must intersect by at least a+b-n sessions. Each missing
+    # session can eliminate at most two consecutive return comparisons.
+    if compared < usable + other - n or intervals < 2 * compared - n - 1:
+        raise ValueError("Impossible price overlap")
+    if closes["split_basis"] != ("unadjusted" if actions is None else "candidate_reported"):
+        raise ValueError("Split basis differs from candidate action evidence")
+    return _count(returns["direction_flips"], intervals)
+
+
 def _flips(fund, prior, sessions_hash):
-    if (fund["schema"] != 2 or fund["purpose"] != "bar_diagnostics_only" or fund["research_authorized"] is not False
+    if (type(fund["schema"]) is not int or fund["schema"] != 2
+            or fund["purpose"] != "bar_diagnostics_only" or fund["research_authorized"] is not False
             or fund["example_limit"] is not None or fund["sessions_sha256"] != sessions_hash):
         raise ValueError("Require complete schema 2 diagnostics for the same XNYS window")
     group = fund["findings"].get("price_return_direction_flip", {})
     examples = group.get("examples", [])
-    expected = fund["closes"]["price_returns"]["direction_flips"] if fund["closes"] is not None else 0
-    if len(examples) != expected or group.get("count", 0) != expected:
+    expected = _scope(fund, len(prior) + 1)
+    if (not isinstance(examples, list) or len(examples) != expected
+            or _count(group.get("count", 0), len(prior)) != expected):
         raise ValueError("Missing direction reversals")
     seen = set()
     for item in examples:
@@ -74,15 +111,19 @@ def _flips(fund, prior, sessions_hash):
                 or any(not isinstance(item["closes"][k], list) or len(item["closes"][k]) != 2 for k in _SIDES)):
             raise ValueError("Expected unique adjacent reversals")
         seen.add(day)
-        ratio = Fraction(item["split"]) if item["split"] is not None else Fraction(1)
+        ratio = _price(item["split"]) if item["split"] is not None else Fraction(1)
+        if item["split"] is not None and (ratio == 1 or not fund["adjustments"] or not fund["adjustments"]["splits"]):
+            raise ValueError("Unsubstantiated split on a reversal")
         (a, b), (c, d) = [tuple(_price(p) for p in item["closes"][k]) for k in _SIDES]
         left, right = b * ratio / a - 1, d * ratio / c - 1
         if (ratio <= 0 or left * right >= 0 or (_cent_value(b) * ratio - _cent_value(a)) *
                 (_cent_value(d) * ratio - _cent_value(c)) >= 0):
             raise ValueError("Reported reversal inconsistent with prices")
-        yield dict(prior=prior[day], date=day, split=item["split"], closes=item["closes"],
-                   gap_bp=_display((left - right) * 10_000), candidate_bp=_display(left * 10_000),
-                   reference_bp=_display(right * 10_000),
+        values = dict(gap_bp=_bp(left - right, 2), candidate_bp=_bp(left, 2), reference_bp=_bp(right, 2))
+        if (any(item[key] != value for key, value in values.items())
+                or item["over_one_bp"] is not (abs(left - right) * 10000 > 1)):
+            raise ValueError("Reversal returns disagree with the reported closes")
+        yield dict(prior=prior[day], date=day, split=item["split"], closes=item["closes"], **values,
                    candidate_with_reference_prior_bp=_display((b * ratio / c - 1) * 10_000),
                    candidate_with_reference_current_bp=_display((d * ratio / a - 1) * 10_000))
 
@@ -106,10 +147,10 @@ def reconcile_bytes(diagnostics, *, quotes=None, additional=None):
     for data in diagnostics:
         report = _json(data)
         hashes.append(digest(data))
-        if (report["schema"] != 2 or report["research_authorized"] is not False
+        if (type(report["schema"]) is not int or report["schema"] != 2 or report["research_authorized"] is not False
                 or report["purpose"] != "bar_diagnostics_only" or report["calendar"] != "XNYS"):
             raise ValueError("Require schema 2 history diagnose reports")
-        bounds = report["start"], report["through"]
+        bounds = _day(report["start"]), _day(report["through"])
         if window is None:
             window = bounds
             _, days = _window(report["funds"], *(date.fromisoformat(s) for s in bounds), bounds[1])
@@ -121,11 +162,14 @@ def reconcile_bytes(diagnostics, *, quotes=None, additional=None):
             if symbol in funds:
                 raise ValueError("Duplicate fund across reports")
             fund = report["funds"][symbol]
-            if (fund["start"], fund["through"]) != window or fund["expected_sessions"] != len(days):
+            if (bounds[0] < STARTS[symbol].isoformat() or (fund["start"], fund["through"]) != window
+                    or _count(fund["expected_sessions"], len(days)) != len(days)):
                 raise ValueError("Fund window differs from diagnostic window")
             flips = list(_flips(fund, prior, sessions_hash))
             other = report["reference"]
-            if ((other is None) != (fund["closes"] is None) or (other is not None and not other.get("provider"))
+            if ((other is None) != (fund["closes"] is None)
+                    or (other is not None and (not other.get("provider")
+                        or other.get("snapshot") == report["candidate"]["snapshot"]))
                     or not report["candidate"]["provider"]
                     or not re.fullmatch("[a-f0-9]{64}", report["candidate"]["snapshot"])):
                 raise ValueError("Missing reference identity")
@@ -135,7 +179,9 @@ def reconcile_bytes(diagnostics, *, quotes=None, additional=None):
                                  compared=fund["closes"]["compared"] if other else None)
             for row in flips:
                 intervals.append(dict(symbol=symbol, **row))
-                if row["split"] is None and fund["adjustments"] is not None:
+                if (row["split"] is None and fund["adjustments"] is not None
+                        and row["date"] not in _KNOWN_SPLITS.get(symbol, {})
+                        and not fund.get("possible_reimport")):
                     changes[symbol, row["date"]] = row["prior"]
                 for i, day in enumerate((row["prior"], row["date"])):
                     prices = {k: row["closes"][k][i] for k in _SIDES}
@@ -202,7 +248,7 @@ def main():
     parser.add_argument("--additional", type=Path)
     try:
         result = reconcile(**vars(parser.parse_args()))
-    except (ValueError, KeyError, IndexError, TypeError, ZeroDivisionError, OSError, csv.Error) as exc:
+    except (ValueError, KeyError, IndexError, TypeError, AttributeError, ZeroDivisionError, OSError, csv.Error) as exc:
         parser.error(str(exc))
     print(json_bytes(result).decode(), end="")
 

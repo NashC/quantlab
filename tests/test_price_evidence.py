@@ -57,6 +57,7 @@ class PriceEvidenceTests(unittest.TestCase):
             d = report(split=split)
             if not split:
                 d["funds"]["IWM"]["adjustments"] = None
+                d["funds"]["IWM"]["closes"]["split_basis"] = "unadjusted"
             self.diagnostic.write_bytes(json_bytes(d))
             result = reconcile([self.diagnostic], quotes=self.quotes)
             self.assertEqual(result["endpoints"][0]["tier"], "missing")
@@ -98,6 +99,29 @@ class PriceEvidenceTests(unittest.TestCase):
                 flips[0]["closes"]["reference"][1] = "101"
             self.diagnostic.write_bytes(json_bytes(d))
             with self.subTest(edit=edit), self.assertRaises(ValueError):
+                reconcile([self.diagnostic])
+
+    def test_inconsistent_diagnostic_totals_and_returns_are_rejected(self):
+        for field in ("compared", "intervals", "count", "snapshot", "split_basis", "bp", "threshold"):
+            d = report()
+            fund = d["funds"]["IWM"]
+            group = fund["findings"]["price_return_direction_flip"]
+            if field == "compared":
+                fund["closes"]["compared"] = 4
+            elif field == "intervals":
+                fund["closes"]["price_returns"]["compared"] = 1
+            elif field == "count":
+                group["count"] = 2.0
+            elif field == "snapshot":
+                d["reference"]["snapshot"] = d["candidate"]["snapshot"]
+            elif field == "split_basis":
+                fund["closes"]["split_basis"] = "unadjusted"
+            elif field == "bp":
+                group["examples"][0]["gap_bp"] = "0"
+            else:
+                group["examples"][0]["over_one_bp"] = False
+            self.diagnostic.write_bytes(json_bytes(d))
+            with self.subTest(field=field), self.assertRaises(ValueError):
                 reconcile([self.diagnostic])
 
     def test_bad_sources_fail(self):

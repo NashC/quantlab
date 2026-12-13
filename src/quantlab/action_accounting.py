@@ -15,6 +15,7 @@ from quantlab.action_review import _documents
 from quantlab.calendar import xnys
 from quantlab.codec import json_bytes
 from quantlab.history import _blob, verify
+from quantlab.history_coverage import panel_symbols
 from quantlab.history_events import _KNOWN_SPLITS, _check, _read_evidence
 from quantlab.history_sources import state_street_cash
 from quantlab.history_workbooks import _DISTRIBUTIONS, _MONTHS, _sheet
@@ -72,6 +73,13 @@ def _timing(cash, issuer, provider):
         left, right = issuer.get(day), provider.get(day)
         if not isinstance(right, str):
             right = None
+        else:
+            try:
+                if date.fromisoformat(right).isoformat() != right:
+                    raise ValueError
+            except ValueError:
+                issues[day] = dict(reason="invalid_payment_date", issuer=left, provider=right)
+                continue
         if left is None or right is None:
             reason = "missing_payment_date"
         elif min(left, right) < day:
@@ -187,12 +195,15 @@ def _fund(symbol, panel, ledgers, sessions, issuer_pay, provider_pay):
                 payment_timing="WITHHELD" if blocked or issues else "MODELED")
 
 
-def audit(home, snapshot, issuer, *, start, through):
+def audit(home, snapshot, issuer, *, start, through, symbols=None):
     manifest = verify(home, snapshot, current=True)
     if manifest["provider"] != "EODHD":
         raise ValueError("Expected EODHD price and action data")
     objects = home / "history" / "objects"
     panels = json.loads(_blob(objects, manifest["normalized_sha256"]))
+    selected = set(panels) if symbols is None else set(panel_symbols(symbols))
+    if not selected or not selected <= panels.keys():
+        raise ValueError("Select funds present in the EODHD snapshot")
     source, key, ledgers = _read_evidence(issuer, manifest)
     if source != "issuer":
         raise ValueError("Expected issuer action records")
@@ -204,7 +215,8 @@ def audit(home, snapshot, issuer, *, start, through):
         raise ValueError("Expected XNYS session endpoints")
     funds, cache = {}, {}
     review = bool(manifest["issues"])
-    for symbol, panel in panels.items():
+    for symbol in sorted(selected):
+        panel = panels[symbol]
         if "dividends" not in ledgers.get(symbol, {}):
             raise ValueError(f"Missing issuer cash record for {symbol}")
         group = next(g for g in manifest["sources"] if symbol in g["symbols"])
@@ -232,6 +244,7 @@ def main():
     parser.add_argument("--home", type=Path, default=Path(os.environ.get("QL_HOME", Path.home() / ".quantlab")))
     parser.add_argument("--snapshot", required=True)
     parser.add_argument("--issuer", type=Path, required=True)
+    parser.add_argument("--symbols", nargs="+", help="Replay a subset with complete prices and issuer cash records")
     parser.add_argument("--start", type=date.fromisoformat, required=True)
     parser.add_argument("--through", type=date.fromisoformat, required=True)
     result = audit(**vars(parser.parse_args()))

@@ -236,6 +236,28 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(late["problems"], ["actions_missed"])
         self.assertEqual(late["pending_action_dates"], [])
 
+    def test_commissioning_identifies_persistent_revision_gaps_and_retains_reviews(self):
+        report = dict(pages={"dashboard.html": True, "health.html": True}, coverage="Review",
+                      monitor_ok=True, first_delivery_verified=True, revisions_verified=False,
+                      pi_export_matched=True, status=dict(review={"2026-01-06": ["SPY-eod.json"]},
+                                                         failed=[], missed=[], incomplete=[]),
+                      daily=[dict(vintage="2026-01-05", compared=0),
+                             dict(vintage="2026-01-06", compared=13),
+                             dict(vintage="2026-01-07", compared=14)],
+                      supplements=[dict(vintage="2026-01-05", previous=None, compared=0),
+                                   dict(vintage="2026-01-16", previous="2026-01-05", compared=1)])
+        result = verify_delivery.commissioning(report)
+        self.assertEqual(result["status"], "ATTENTION")
+        self.assertEqual(result["revision_gap_dates"], ["2026-01-06"])
+        self.assertEqual(result["action_revision_gap_dates"], ["2026-01-16"])
+        self.assertEqual(result["waiting_for"], [])
+        report["daily"][1]["compared"] = 14
+        report["supplements"][1]["compared"] = 2
+        report["revisions_verified"] = True
+        result = verify_delivery.commissioning(report)
+        self.assertEqual(result["status"], "VERIFIED")
+        self.assertEqual(result["primary_review_dates"], ["2026-01-06"])
+
     def test_delivery_rejects_rehashed_but_incorrect_warehouse(self):
         fixture.daily.run(self.pi.root)
         self.stage()
@@ -276,6 +298,10 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(report["first_scheduled_session"], "2026-01-05")
         self.assertFalse(report["first_delivery_verified"])
         self.assertEqual(report["daily"][0]["vintage"], "2026-01-06")
+        report.update(pages={"dashboard.html": True, "health.html": True}, coverage="Clear", monitor_ok=True)
+        outcome = verify_delivery.commissioning(report)
+        self.assertIn("first_scheduled_delivery", outcome["problems"])
+        self.assertNotIn("first_scheduled_delivery", outcome["waiting_for"])
 
     def test_publication_needs_current_pages_and_post_backup_monitor(self):
         fixture.daily.run(self.pi.root)
@@ -302,6 +328,9 @@ class StoreTests(unittest.TestCase):
                 verify_delivery.published(report, self.root)
                 self.assertTrue(report["pages_match"])
                 self.assertEqual(report["monitor_ok"], expected)
+            (self.root / "dashboard.html").write_text(page + "Collector snapshot <code>old</code>")
+            verify_delivery.published(report, self.root)
+            self.assertFalse(report["pages_match"])
             (self.root / "dashboard.html").write_text(page.replace(point["snapshot"][:12], "old"))
             verify_delivery.published(report, self.root)
             self.assertFalse(report["pages_match"])

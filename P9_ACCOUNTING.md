@@ -11,6 +11,8 @@ uv run --locked --offline python -m quantlab.action_accounting \
 
 Use completed XNYS closes for both endpoints. Every fund needs a full set of bars, matching EODHD dividend and split response windows and a reviewed issuer cash record. The report retains both input hashes, source flags, scoped action checks and differences at the original cash precision.
 
+To reproduce an audit with partial evidence, add `--symbols IEF BIL` or the relevant subset. Each selected fund must occur once and belong to this snapshot. Omitted funds have no accounting result. Missing or malformed provider dates withhold payment timing.
+
 ## Read the evidence first
 
 | `action_basis` | Meaning |

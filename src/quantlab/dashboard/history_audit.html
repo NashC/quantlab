@@ -63,13 +63,14 @@
       <p hidden id="empty">No matching funds. Select another filter.</p>
       <p class="sub explain">Select a fund to inspect blockers. Bars compare the number of close gaps over 1 basis point
         (0.01%) against the largest count across all ten ETFs. A dash means no comparison.</p>
+      {evidence}
     </article>
     <div id="inspector" aria-live="polite">{panels}</div>
   </div>
   <article class="summary">
     <p><strong>How strong is the price evidence?</strong>Missing and partial refer to coverage. With full coverage, disputed means a gap over 1 bp or an opposite move. Aligned means neither occurred. Agreement alone cannot establish independent verification.</p>
     <p><strong>Which checks overlap?</strong>Reversals count opposite signs of adjacent price returns, excluding distributions. Inspect both closes. One close gap may affect two returns. The pilot separately compares adjusted returns from paired Marilux and EODHD snapshots.</p>
-    <p><strong>Why do return flags differ?</strong>Cash flags compare adjusted returns with distributions reinvested at the closing price. Backward adjustment deducts the distribution from the prior close. Both use a 1 bp threshold. A convention can explain a gap without verifying a payment.</p>
+    <p><strong>Why do return flags differ?</strong>Cash flags use provider distributions reinvested at the close. Backward adjustment deducts them from the prior close. Both use a 1 bp threshold. Pilot drift compares cumulative adjusted growth with issuer cash reinvested on ex-dates. Small daily differences can accumulate or reverse.</p>
   </article>
 </main>
 <footer class="wrap"><span>Private audit · Read only</span><a href="#top">Back to top ↑</a></footer>

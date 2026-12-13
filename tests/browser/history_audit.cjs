@@ -51,6 +51,8 @@ async function check(browser, url, width) {
   assert.ok(await page.isVisible("#BIL"));
   await page.locator('[href="#IEF"]').press("Enter");
   assert.equal(await page.locator("#IEF dd").nth(3).textContent(), "0 / 4");
+  assert.ok(await page.getByText("+1.83 bp", {exact:true}).isVisible());
+  await layout();
   await activate("#theme");
   assert.ok(!await page.evaluate(() => document.documentElement.classList.contains("dark")));
   await page.selectOption("#filter", "cash");

@@ -4,6 +4,7 @@ import argparse
 import os
 import re
 from datetime import date
+from decimal import Decimal
 from html import escape
 from pathlib import Path
 
@@ -22,6 +23,61 @@ def _label(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+_TIERS = ("primary_claim", "printed", "inferred", "secondary", "missing")
+
+
+def _price_summary(report):
+    evidence = report.get("price_evidence")
+    if evidence is None:
+        return ""
+    flips = sum(row["reversals"] or 0 for row in report["funds"].values())
+    tiers = evidence["material_by_tier"]
+    points = evidence["unique_endpoints"]
+    material = evidence["material_endpoints"]
+    if (not _count(evidence["reversals"], flips) or evidence["reversals"] != flips
+            or not _count(points, 2 * flips) or points < flips + bool(flips)
+            or not _count(material, points) or not _count(evidence["both_direct"], flips)
+            or not isinstance(tiers, dict) or tiers.keys() - set(_TIERS)
+            or not all(_count(value, material) for value in tiers.values()) or sum(tiers.values()) != material):
+        raise ValueError("Inconsistent price evidence totals")
+    if not flips:
+        return ""
+    labels = ("Primary claims", "Printed", "Inferred", "Secondary", "Missing")
+    counts = "".join(f"<span>{label} <b>{tiers.get(key, 0):,}</b></span>"
+                     for key, label in zip(_TIERS, labels))
+    return f"""<section class="quotes" aria-label="Evidence for opposite moves">
+        <h3>Evidence for {flips:,} opposite moves</h3>
+        <p>{points:,} distinct fund dates · {material:,} with close differences above half a cent</p>
+        <div>{counts}</div><p>Each disputed date counts once by strongest available record.
+        Direct observations cover both ends of {evidence["both_direct"]:,} of {flips:,} intervals.
+        These records have not been authenticated.</p></section>"""
+
+
+def _check_accounting(row, sessions):
+    n = len(sessions) - 1
+    issues = row["payment_issues"]
+    basis = row["action_basis"]
+    if (not row["pilot"] or basis not in ("BLOCKED", "ISSUER_COVERED", "CONDITIONAL")
+            or not isinstance(issues, dict) or not issues.keys() <= set(sessions[1:])
+            or not _count(row["matched_payment_dates"], n - len(issues))):
+        raise ValueError("Inconsistent pilot payment evidence")
+    if not {"payment_timing", "drift", "uncovered_split_intervals"}.intersection(row):
+        return  # Original summaries did not project the accounting ledger.
+    missing = row["uncovered_split_intervals"]
+    if (not _count(missing, n) or (basis == "CONDITIONAL" and not missing)
+            or (basis == "ISSUER_COVERED" and missing)
+            or row["payment_timing"] != ("WITHHELD" if issues or basis == "BLOCKED" else "MODELED")
+            or ("drift" in row) != (basis != "BLOCKED")):
+        raise ValueError("Inconsistent action coverage or timing")
+    if "drift" in row:
+        drift = row["drift"]
+        if (drift["peak_date"] not in sessions or not _count(drift["daily_flags"], n)
+                or not all(re.fullmatch(r"-?\d+(?:\.\d+)?(?:E[+-]?\d{1,4})?", drift[k])
+                           for k in ("peak_bp", "terminal_bp"))
+                or Decimal(drift["peak_bp"]).copy_abs() < Decimal(drift["terminal_bp"]).copy_abs()):
+            raise ValueError("Inconsistent accounting drift")
+
+
 def _check(report):
     if (type(report["schema"]) is not int or report["schema"] != 1
             or report["purpose"] != "historical_audit" or report["research_authorized"] is not False
@@ -31,9 +87,11 @@ def _check(report):
     start, end = (date.fromisoformat(report[k]) for k in ("start", "through"))
     n = report["expected_sessions"]
     if (start.isoformat() != report["start"] or end.isoformat() != report["through"]
-            or start >= end or type(n) is not int or n < 2
-            or len(xnys(start, end).sessions_in_range(start, end)) != n):
+            or start < max(STARTS.values()) or start >= end or type(n) is not int or n < 2):
         raise ValueError("Inconsistent audit dates or XNYS session count")
+    sessions = [d.date().isoformat() for d in xnys(start, end).sessions_in_range(start, end)]
+    if len(sessions) != n or sessions[0] != report["start"] or sessions[-1] != report["through"]:
+        raise ValueError("Expected a complete window between two XNYS closes")
     captures = report["captures"]
     if (not isinstance(captures, dict) or captures.keys() != {row["snapshot"] for row in report["funds"].values()}
             or not isinstance(report["pilot_blockers"], list) or not all(map(_label, report["pilot_blockers"]))
@@ -61,11 +119,9 @@ def _check(report):
                         if row["pilot"] else row["paired_returns"] is None)
                 or row["pilot"] and report["pilot_status"] == "CHECKED" and row["paired_returns"] != n - 1):
             raise ValueError(f"Inconsistent {symbol} audit summary")
-        if {"action_basis", "payment_issues", "matched_payment_dates"}.intersection(row):
-            if (not row["pilot"] or row["action_basis"] not in ("BLOCKED", "ISSUER_COVERED", "CONDITIONAL")
-                    or not isinstance(row["payment_issues"], dict)
-                    or not _count(row["matched_payment_dates"], n - 1 - len(row["payment_issues"]))):
-                raise ValueError("Inconsistent pilot payment evidence")
+        if {"action_basis", "payment_issues", "matched_payment_dates", "payment_timing",
+                "drift", "uncovered_split_intervals"}.intersection(row):
+            _check_accounting(row, sessions)
         compared = row["compared"]
         if row["reference"] is None:
             if (compared or row["close_gaps"] is not None or row["reversals"] is not None
@@ -119,6 +175,15 @@ def _scopes(report):
                    for name, items in groups)
 
 
+def _drift_bp(text):
+    value = Decimal(text)
+    rounded = f"{value:+.2f}"
+    # Preserve the distinction between a breach and an exact 1 bp observation.
+    if Decimal(rounded).copy_abs() == 1 and value.copy_abs() != 1:
+        return f"{value:+} bp"
+    return rounded + " bp"
+
+
 def _panel(symbol, row, n):
     blockers = row["blockers"]
     issues = _issues(blockers[:3]) if blockers else "<p>No fund blockers listed. Study approval is separate.</p>"
@@ -146,6 +211,19 @@ def _panel(symbol, row, n):
             ("Issuer action coverage", row["action_basis"].replace("_", " ").title()),
             ("Payment dates matched", f"{matched:,} / {matched + unresolved:,}" if matched + unresolved else "—"),
         )
+        if "payment_timing" in row:
+            field_counts += (
+                ("Payment timing", row["payment_timing"].title()),
+                ("Intervals without split evidence", _num(row["uncovered_split_intervals"])),
+            )
+        if "drift" in row:
+            drift = row["drift"]
+            field_counts += (
+                ("Issuer cash return flags", _num(drift["daily_flags"])),
+                ("Peak cumulative drift", _drift_bp(drift["peak_bp"])),
+                ("Peak date", drift["peak_date"]),
+                ("Ending cumulative drift", _drift_bp(drift["terminal_bp"])),
+            )
     facts = "".join(f"<dt>{key}</dt><dd>{value}</dd>" for key, value in field_counts)
     return f"""<article class="detail" id="{symbol}" tabindex="-1" aria-labelledby="{symbol}-title">
         <div class="bar"><h2 id="{symbol}-title">{symbol} evidence</h2>
@@ -162,6 +240,7 @@ def render_history_audit(report):
     """Project only the documented fields. Never pass the input JSON to the browser."""
     try:
         _check(report)
+        evidence = _price_summary(report)
     except (KeyError, TypeError, OverflowError) as exc:
         raise ValueError("Invalid historical audit") from exc
     n = report["expected_sessions"]
@@ -191,7 +270,7 @@ def render_history_audit(report):
         css="\n".join((ASSETS / name).read_text() for name in ("style.css", "history_audit.css")),
         script=(ASSETS / "history_audit.js").read_text(), metrics=metrics, start=report["start"],
         end=report["through"], sessions=f"{n:,}", status=report["status"].title(),
-        pilot=report["pilot_status"].lower(), scopes=_scopes(report),
+        pilot=report["pilot_status"].lower(), scopes=_scopes(report), evidence=evidence,
         receipts="1 receipt" if len(report["captures"]) == 1 else f'{len(report["captures"])} receipts',
         rows="".join(_row(s, funds[s], n, largest) for s in symbols),
         panels="".join(_panel(s, funds[s], n) for s in symbols),

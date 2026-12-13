@@ -1,6 +1,8 @@
 """Exercise the ten-ETF audit against three separate tiny reversible receipts."""
 
+import json
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import test_historical_pilot as fixtures
@@ -42,6 +44,33 @@ class HistoricalAuditTests(unittest.TestCase):
             self.assertEqual(row["paired_returns"], 1 if row["pilot"] else None)
             self.assertEqual(row["receipt"], result["captures"][row["snapshot"]]["receipt"])
         self.assertTrue(render_history_audit(result))
+
+    def test_one_missing_cash_ledger_does_not_hide_other_funds(self):
+        path = self.fixture.issuer / "evidence.json"
+        evidence = json.loads(path.read_bytes())
+        del evidence["funds"]["SPY"]["dividends"]
+        path.write_bytes(fixtures.json_bytes(evidence))
+        result = self.run_audit(self.more)
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertNotIn("drift", result["funds"]["SPY"])
+        self.assertIsNotNone(result["accounting_sha256"])
+        for symbol in ("IEF", "BIL"):
+            self.assertEqual(result["funds"][symbol]["drift"]["daily_flags"], 0)
+            self.assertEqual(result["funds"][symbol]["payment_timing"], "MODELED")
+        self.assertIn("Accounting unavailable", render_history_audit(result))
+
+    def test_copied_prices_across_separate_deliveries_are_flagged(self):
+        reply = self.fixture.reply
+
+        def copied(request):
+            metadata, raw = reply(request.replace(" QQQ eod ", " SPY eod "))
+            return dict(metadata, request=request), raw
+
+        with patch.object(self.fixture, "reply", side_effect=copied):
+            changed = self.batch("copy", ["IWM", "QQQ"])
+        result = self.run_audit([changed, self.more[1]])
+        for symbol in ("QQQ", "SPY"):
+            self.assertIn("Repeated price and volume history across QQQ, SPY", result["funds"][symbol]["blockers"])
 
     def test_reject_duplicate_missing_and_crosswired_captures(self):
         with self.assertRaisesRegex(ValueError, "exactly once"):

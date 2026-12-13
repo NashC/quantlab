@@ -1,6 +1,7 @@
 """Offline study qualification and ten-ETF cross-check, retaining separate capture identities."""
 
 import argparse
+import json
 import os
 from datetime import date
 from pathlib import Path
@@ -10,11 +11,11 @@ from quantlab.codec import digest, json_bytes
 from quantlab.price_evidence import reconcile_bytes
 from quantlab.eodhd_history import process
 from quantlab.historical_pilot import review_pilot
-from quantlab.history import verify
+from quantlab.history import _blob, verify
 from quantlab.history_compare import diagnose_snapshot
 from quantlab.history_coverage import STARTS
 from quantlab.history_inventory import _replay
-from quantlab.history_qualification import qualify
+from quantlab.history_qualification import _block_repeated_series, qualify
 
 
 def _extra(home, batch, key, issuer, pilot, start, through):
@@ -24,7 +25,8 @@ def _extra(home, batch, key, issuer, pilot, start, through):
         raise ValueError("Expected a complete delivery for the same study window")
     result = qualify(home, key, evidence=issuer, symbols=plan["symbols"], start=start, through=through)
     manifest = result["current_assessment"]
-    if (manifest["provider"] != "EODHD" or len(manifest["sources"]) != 1
+    if (manifest["provider"] != "EODHD" or manifest["through"] != plan["through"]
+            or len(manifest["sources"]) != 1
             or manifest["sources"][0]["files"].get("receipt.json") != delivery["receipt_sha256"]
             or manifest["normalized_sha256"] != delivery["normalized_sha256"]
             or result["independent_events"]["evidence_sha256"] != pilot["issuer_sha256"]
@@ -104,7 +106,7 @@ def audit(home, pilot, extra, marilux_snapshot, issuer, start, through, inventor
     if inventory:
         _, manifest, _, _ = _replay(home, inventory, None)
         staged = {symbol for symbol, r in manifest["funds"].items() if r["raw"]}
-    funds, captures, diagnostics = {}, {}, []
+    funds, captures, diagnostics, histories = {}, {}, [], {}
     for batch, key in [pilot, *extra]:
         if key in captures:
             raise ValueError("Repeated snapshot")
@@ -114,10 +116,16 @@ def audit(home, pilot, extra, marilux_snapshot, issuer, start, through, inventor
             delivery, qualification = _extra(home, batch, key, issuer, result, start, through)
         captures[key] = dict(receipt=delivery["receipt_sha256"], status=qualification["status"],
                              blockers=qualification["blockers"], retrieval_days=delivery["retrieval_days"])
+        # Qualification checks duplicate histories within a capture. A copied series
+        # can also straddle deliveries, even when every receipt is individually valid.
+        panels = json.loads(_blob(home / "history" / "objects", delivery["normalized_sha256"]))
         groups = {}
         for symbol in delivery["plan"]["symbols"]:
             if symbol in funds:
                 raise ValueError("Overlapping ETF captures")
+            bars = panels[symbol]["bars"]
+            if bars:
+                histories[symbol] = bars
             label = ("Marilux paired" if symbol in paired else
                      "GLD sponsor" if symbol == "GLD" and gld_workbook else
                      "Marilux raw inventory" if symbol in staged else None)
@@ -133,19 +141,25 @@ def audit(home, pilot, extra, marilux_snapshot, issuer, start, through, inventor
                 funds[symbol] = _fund(symbol, key, delivery, qualification, report, label, result)
     if funds.keys() != STARTS.keys():
         raise ValueError("Expected all ten ETFs exactly once")
+    _block_repeated_series(histories, funds)
     prices = reconcile_bytes(diagnostics, quotes=quotes, additional=additional)
     for symbol, row in funds.items():
         if row["reversals"]:
             points = [p for p in prices["endpoints"] if p["symbol"] == symbol and p["material"]]
             missing = sum(p["tier"] == "missing" for p in points)
-            row["blockers"].append(f"{len(points)} disputed closes exceed half a cent. "
-                                   f"{missing} lack a supporting quote in the supplied records.")
+            conflicts = sum(p["no_common_match"] for p in points)
+            row["blockers"].append(f"Disputed closes above half a cent · {len(points)}. "
+                                   f"Without a quote · {missing}. Without a common match to supplied quotes · {conflicts}.")
     events = result["eodhd_qualification"]["independent_events"]["funds"]
     accounting_id = None
-    if all("dividends" in entry["evidence"] and funds[s]["prices"] == plan["sessions_per_symbol"]
-           for s, entry in events.items()):
-        accounting = account(home, pilot[1], issuer, start=start, through=through)
-        if accounting["issuer_sha256"] != result["issuer_sha256"] or accounting["funds"].keys() != events.keys():
+    eligible = {s for s, entry in events.items() if "dividends" in entry["evidence"]
+                and funds[s]["prices"] == plan["sessions_per_symbol"]}
+    for symbol in events.keys() - eligible:
+        funds[symbol]["blockers"].append("Accounting unavailable without issuer cash evidence and complete prices")
+    if eligible:
+        accounting = account(home, pilot[1], issuer, start=start, through=through, symbols=eligible)
+        if (accounting["issuer_sha256"] != result["issuer_sha256"]
+                or accounting["funds"].keys() != eligible or accounting["snapshot"] != pilot[1]):
             raise ValueError("Accounting evidence changed during replay")
         accounting_id = digest(json_bytes(accounting))
         for symbol, entry in accounting["funds"].items():
@@ -153,12 +167,29 @@ def audit(home, pilot, extra, marilux_snapshot, issuer, start, through, inventor
             row["action_basis"] = entry["action_basis"]
             row["matched_payment_dates"] = entry["matched_payment_dates"]
             row["payment_issues"] = entry["payment_issues"]
+            row["payment_timing"] = entry["payment_timing"]
+            row["uncovered_split_intervals"] = entry["uncovered_split_intervals"]
+            ledger = entry["ledger"]
+            if ledger:
+                row["drift"] = dict(peak_bp=ledger["peak_adjusted_vs_ex_date_bp"],
+                                    peak_date=ledger["peak_adjusted_date"],
+                                    terminal_bp=ledger["adjusted_vs_ex_date_bp"],
+                                    daily_flags=len(ledger["daily_gaps_over_one_bp"]))
+                if ledger["drift_over_one_bp"]:
+                    row["blockers"].append("Adjusted price versus issuer ex-date reinvestment drift exceeds 1 bp")
+                if ledger["daily_gaps_over_one_bp"]:
+                    row["blockers"].append("Daily return differs from issuer ex-date reinvestment by over 1 bp")
+            else:
+                for reason, day in entry["first_blockers"].items():
+                    row["blockers"].append(f"Accounting blocked · {reason.replace('_', ' ')} on {day}")
             if entry["action_basis"] != "ISSUER_COVERED":
                 row["blockers"].append("Economic returns lack complete independent action coverage")
             if entry["payment_issues"]:
                 dates = sorted(entry["payment_issues"])
                 row["blockers"].append(f"Payment timing withheld for {len(dates)} disputed or missing dates. "
                                        f"Check ex-dates {', '.join(dates[:3])}.")
+    for row in funds.values():
+        row["blockers"] = list(dict.fromkeys(row["blockers"]))
     blocked = (result["status"] != "CHECKED" or any(c["status"] != "PASS" for c in captures.values())
                or any(f["blockers"] for f in funds.values()))
     return dict(schema=1, purpose="historical_audit", research_authorized=False,

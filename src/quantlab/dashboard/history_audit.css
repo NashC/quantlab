@@ -33,6 +33,10 @@ body {padding-bottom:0}
 .scale i:before {content:""; display:block; height:100%; border-radius:inherit; width:var(--share); background:var(--amber)}
 [data-gap="-1"] .scale i {background:transparent; border-top:1px dashed var(--soft); border-radius:0; height:0}
 .explain,#empty {padding:16px var(--pad); line-height:1.55}
+.quotes {border-top:1px solid var(--line); padding:16px var(--pad); color:var(--muted); font-size:13px; line-height:1.5}
+.quotes h3 {font-size:15px; margin:0 0 4px; color:var(--text)}
+.quotes div {display:flex; flex-wrap:wrap; gap:6px 16px; margin:12px 0}
+.quotes b {color:var(--text); margin-left:3px}
 #inspector {min-width:0}
 .detail {padding:var(--pad); overflow-wrap:anywhere}
 .detail+.detail {margin-top:var(--space)}
