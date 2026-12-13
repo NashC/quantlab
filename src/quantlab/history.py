@@ -274,6 +274,13 @@ def arguments(commands):
     batch.add_argument("--through", type=date.fromisoformat, help="Required cutoff for new files")
     batch.add_argument("--events", type=Path, help="Independent issuer evidence or EODHD receipt folder")
     batch.add_argument("--format", choices=("json", "markdown"), default="json")
+    compare = actions.add_parser("compare", help="Compare two replayed ETF price snapshots offline")
+    compare.add_argument("candidate", help="New snapshot ID")
+    compare.add_argument("reference", help="Comparison snapshot ID")
+    compare.add_argument("--symbols", nargs="+", choices=sorted(STARTS), required=True)
+    compare.add_argument("--start", type=date.fromisoformat, required=True)
+    compare.add_argument("--through", type=date.fromisoformat, required=True)
+    compare.add_argument("--all-differences", action="store_true", help="Include every discrepancy and missing date")
     release = actions.add_parser("release", help="Record explicit approval of an exact passing qualification")
     _scope_arguments(release)
     release.add_argument("snapshot")
@@ -291,6 +298,15 @@ def arguments(commands):
 
 
 def run(args, home):
+    if args.action == "compare":
+        from quantlab.history_compare import compare_snapshots
+
+        report = compare_snapshots(home, args.candidate, args.reference, symbols=args.symbols,
+                                   start=args.start, through=args.through, all_differences=args.all_differences)
+        print(json_bytes(report).decode(), end="")
+        if report["status"] != "AGREE":
+            raise SystemExit(2)
+        return
     if args.action in ("release", "verify-release"):
         from quantlab.history_release import publish_release, verify_release
 

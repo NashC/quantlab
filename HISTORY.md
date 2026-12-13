@@ -29,6 +29,63 @@ Each dividend CSV must have the original ex-date, payment date, cash amount, spl
 
 Use [qualification](HISTORY_QUALIFICATION.md) to check a specific verified snapshot and the [offline dashboard](HISTORY_DASHBOARD.md) to inspect results. Leave out `--inventory` or `--events` when unavailable. A blocked qualification prints JSON and exits 2. The dashboard can still render.
 
+## Compare two price snapshots
+
+After each [import](#capture-and-replay), compare the new ID with a prior delivery from the same provider to detect revisions. Repeat with a second provider to look for disagreements. Choose the ETFs and intended overlap **before** inspecting the returned rows. Both endpoints must be completed XNYS sessions within both requested cutoffs. Each capture can contain additional history.
+
+```sh
+export QL_HOME="$HOME/.quantlab"
+umask 077
+uv run --locked --offline python -m quantlab history list
+uv run --locked --offline python -m quantlab history compare "$NEW_ID" "$REFERENCE_ID" \
+  --symbols SPY BIL --start 2024-01-02 --through 2024-12-31 \
+  > "$PRIVATE_DIR/comparison.json"
+```
+
+Use two distinct full snapshot IDs and a fresh private output path. The command replays both captures from their original files, writes JSON to standard output and leaves the archive untouched. Keep the report private because it contains example observations. A failure to replay or an invalid request exits 1. Inspect the JSON even on exit 2.
+
+Schema 2 reports show up to five examples in each list by default. Add `--all-differences` for every level mismatch, daily return breach, drift breach, missing date and unexpected date. The expanded report can be large. This changes `example_limit` from 5 to null and leaves counts, statuses and input hashes unchanged.
+
+| Overall result in priority order | Exit | Interpretation |
+| --- | --- | --- |
+| REVIEW | 2 | Unexpected date, disagreement in comparable fields or excessive adjusted-return drift. |
+| INCOMPLETE | 2 | Missing data on either side, including identical gaps or an entirely absent symbol. |
+| UNVERIFIED | 2 | A field has uncertain units or the price files may be a reimport. |
+| AGREE | 0 | The requested observations agree under the stated rules. |
+
+Read `funds.SPY.fields.close` and `funds.SPY.fields.volume` separately. Each field reports expected, compared and difference counts. Check coverage on both sides even when a disagreement takes priority over a gap. The fingerprints bind the selected sessions and normalized inputs. The two snapshot IDs identify the full originals.
+
+- Raw OHLC must match exactly as numbers. For adjusted closes, `differences` counts consecutive daily returns that differ by more than one basis point. `max_abs_daily_gap_bp` includes differences within tolerance.
+- Check `drift_count` even if all daily returns pass. At each paired close, divide candidate growth since the start of the uninterrupted run by reference growth over that same period. Subtract one and multiply by 10,000. A magnitude above one basis point triggers review even if the series later converge. `peak_relative_gap` gives the largest absolute divergence with its sign, start and date. A gap resets the starting close and leaves `end_relative_gap_bp` null for the full window. Constant rebasing cancels. For example, a move from 100 to 100.008 to 100.016 against a flat reference breaches the drift limit at 1.6 bp with both daily gaps below 1 bp.
+- As-traded share counts are compared exactly. EODHD volumes use a post-split basis that can change across captures. Whenever either side uses that basis, volume stays diagnostic even if the numbers match. Verify split history through retrieval before interpreting a difference.
+- For levels, `differences_over_one_percent` counts absolute discrepancies exceeding 1% of the absolute reference value. `over_one_percent_examples` locates those dates. `largest_difference` and `largest_percent_difference` can fall on different dates. A zero reference has no percentage, so mismatches there count under `differences_from_zero`. Even a small difference in an exact field still triggers review.
+- For level mismatches, `adjacent_reference.next` counts how often the candidate value equals the following reference session, among mismatches with that neighbor available. The previous session is checked separately. Repeated values can match by chance. Investigate session labels, reporting cutoffs and units before drawing conclusions. No rows are shifted or replaced.
+
+Check `possible_reimport` before counting a second observation. Identical source price files without two distinct recorded retrieval times prevent an overall AGREE. For EODHD the timestamp comes from that symbol's price response. For Marilux the test uses the owner-reported bundle time and the hashes of the group's original CSVs, even inside repacked ZIPs. Import times do not establish retrieval. Reformatting or regrouping files can change their hashes, so a clear flag cannot prove independent sourcing.
+
+Agreement measures the specified price window only. A capture can still have `capture_status=REVIEW`. Two vendors can share upstream data and repeated deliveries can contain the same error. Resolve conflicts against primary records, check [corporate actions](EVIDENCE.md) and run [qualification](HISTORY_QUALIFICATION.md) separately. No comparison approves research.
+
+### Reuse the check for another daily dataset
+
+Call [verify_series](src/quantlab/data_verification.py) once per instrument or contract from a trusted reader. This synthetic example has matching settlements and a displaced volume.
+
+```python
+from quantlab.data_verification import verify_series
+
+sessions = ["2024-01-12", "2024-01-16"]
+reference = [
+    {"date": sessions[0], "settlement": "20", "volume": "10"},
+    {"date": sessions[1], "settlement": "21", "volume": "25"},
+]
+candidate = [dict(reference[0], volume="25"), reference[1]]
+report = verify_series(candidate, reference, sessions=sessions,
+                       fields={"settlement": "exact", "volume": "exact"})
+assert report["fields"]["settlement"]["status"] == "AGREE"
+assert report["fields"]["volume"]["adjacent_reference"]["next"]["matches"] == 1
+```
+
+Supply unique ascending ISO dates, fixed-point strings and a rule per field (`exact`, `adjusted_return` for positive levels, or `diagnostic` for uncertain units). Use `all_differences=True` to expand the examples. Provide the full expected session list independently. The function treats all supplied observations outside it as unexpected. The reader must verify source hashes, restrict the window, validate field semantics and retain provenance. For derivatives, match contract, expiry, multiplier and trading calendar first. Include option strike, type and deliverable when applicable. The ETF command accepts existing Marilux and EODHD snapshots only.
+
 ## Review several deliveries together
 
 Run `history reconcile` against one verified snapshot. The command accepts up to twenty deliveries in any combination of existing inventory IDs and new Marilux folders. Use one folder per original retrieval. The following example stages two folders, checks a prior inventory and prints a private JSON report. Set the cutoff to the date requested from the provider and use a snapshot with that same cutoff.
