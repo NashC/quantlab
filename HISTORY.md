@@ -4,6 +4,26 @@
 
 Use this offline path to inspect a private download before considering a market study. It makes no API requests. The [portfolio comparison](PORTFOLIO.md) still requires synthetic inputs. The importer has no path to the experiment journal, evaluator, market warehouse or dashboard pins.
 
+## Incomplete deliveries
+
+Keep a single retrieval in its own private directory. Use `stage` for original Marilux `*_day_raw_START_END.zip`, `*_day_adj_START_END.zip` and `TICKER_dividends.csv` downloads. Supply the explicit requested end date in YYYY-MM-DD format. The price ZIPs should contain one daily CSV per fund. Save a separate note with the export settings, download time, usage rights and any quota limits. Staging records the import time and hashes, and makes no assertion about the selected session or volume basis.
+
+```sh
+export QL_HOME="$HOME/.quantlab"
+uv run --locked --offline python -m quantlab history stage --marilux "$DELIVERY" --through 2026-12-11
+uv run --locked --offline python -m quantlab history list --staged
+uv run --locked --offline python -m quantlab history qualify "$SNAPSHOT_SHA256" \
+  --inventory "$INVENTORY_SHA256" --events "$EVENTS_DIR"
+uv run --locked --offline python -m quantlab history dashboard "$SNAPSHOT_SHA256" \
+  --inventory "$INVENTORY_SHA256" --events "$EVENTS_DIR" --out "$PRIVATE_DIR/history-quality.html"
+```
+
+Use the inventory ID printed by stage. Each delivery has its own manifest under `history/inventories`, separate from `history/snapshots`. The review commands replay the inventory from the archived originals and check that its cutoff matches the snapshot. Staged counts describe dates present, including any listed invalid bars. Staging cannot promote a row, fill a gap, alter qualification or create an eligible return. A strict price import rejects a single invalid OHLC or volume. Preserve the failed delivery and obtain a corrected export or a new, explicitly bounded pair from the provider.
+
+Each dividend CSV must have the original ex-date, payment date, cash amount, split-adjusted amount, adjustment factor and special flag. Only the original cash amount enters the staged comparison. Inspect exact differences over the overlap with the [independent evidence](HISTORY_EVENTS.md), after the baseline close. A missing row is a discrepancy between sources. Confirm share basis, precision and actual payments separately. These records cannot independently validate the same provider.
+
+Use [qualification](HISTORY_QUALIFICATION.md) to check a specific verified snapshot and the [offline dashboard](HISTORY_DASHBOARD.md) to inspect results. Leave out `--inventory` or `--events` when unavailable. A blocked qualification prints JSON and exits 2. The dashboard can still render.
+
 ## Capture and replay
 
 Use a private `QL_HOME` outside all checkouts and synced folders. Choose the last completed XNYS session you meant to collect. A stale export should show a trailing gap. Do not move the cutoff back to hide one.

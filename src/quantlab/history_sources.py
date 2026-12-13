@@ -80,6 +80,16 @@ def _members(name, data):
 
 
 def _group(name, data, mode):
+    rows, invalid = inspect_group(name, data, mode)
+    if invalid:
+        symbol, day = invalid[0]
+        raise ValueError(f"Invalid {mode} OHLC or volume for {symbol} on {day}")
+    return rows
+
+
+def inspect_group(name, data, mode):
+    """Preserve defective row dates for staging. Strict imports reject the whole group."""
+    invalid = []
     result = {}
     tickers = set()
     for member, original in _members(name, data):
@@ -99,13 +109,13 @@ def _group(name, data, mode):
                 raise ValueError(f"Invalid {mode} price or volume for {symbol} on {day}")
             op, high, low, close, volume = (Decimal(row[k]) for k in PRICE_FIELDS)
             if not 0 < low <= min(op, close) <= max(op, close) <= high or volume <= 0:
-                raise ValueError(f"Invalid {mode} OHLC or volume for {symbol} on {day}")
+                invalid.append(key)
             seen.add(symbol)
             result[key] = {k: row[k] for k in PRICE_FIELDS}
         if not seen or (per_symbol and len(seen) != 1):
             raise ValueError("Expected nonempty history and one ticker per ZIP member")
         tickers.update(seen)
-    return result
+    return result, invalid
 
 
 def _issuer_cash(files):

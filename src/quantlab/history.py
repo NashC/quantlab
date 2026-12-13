@@ -173,6 +173,10 @@ def capture(home, provider, folders, through, issuer=None):
         raise ValueError("Use up to ten distinct export groups or a single EODHD receipt")
     groups = [read_sources(provider, folder, issuer) for folder in folders]
     manifest, panels = _build(provider, groups, through, now())
+    return _publish(home, "snapshots", manifest, [*groups, {"panel": json_bytes(panels)}])
+
+
+def _publish(home, collection, manifest, groups):
     key = digest(json_bytes(manifest))
     root = home / "history"
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -180,14 +184,13 @@ def capture(home, provider, folders, through, issuer=None):
     _sync(home)
     with os.fdopen(os.open(root / ".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600), "r+b") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        objects, captures = root / "objects", root / "snapshots"
+        objects, captures = root / "objects", root / collection
         for directory in (objects, captures):
             directory.mkdir(mode=0o700, exist_ok=True)
             _directory(directory)
         for files in groups:
             for data in files.values():
                 _put(objects, data)
-        _put(objects, json_bytes(panels))
         _sync(objects)
         _sync(root)
         # Exclusive publication is the commit point. Unreferenced objects are never visible as captures.
@@ -221,23 +224,48 @@ def arguments(commands):
     source.add_argument("--eodhd", type=Path, help="Receipt folder with local EODHD JSON responses")
     add.add_argument("--issuer", type=Path, help="State Street SPY/BIL evidence folder for Marilux")
     add.add_argument("--through", required=True, type=date.fromisoformat)
-    actions.add_parser("list", help="List SHA-256 verified manifests")
+    listing = actions.add_parser("list", help="List SHA-256 verified manifests")
+    listing.add_argument("--staged", action="store_true", help="List quarantined deliveries instead of snapshots")
+    stage = actions.add_parser("stage", help="Inventory unpaired Marilux ZIPs and dividend CSVs separately")
+    stage.add_argument("--marilux", type=Path, required=True)
+    stage.add_argument("--through", required=True, type=date.fromisoformat)
+    for name, description in (("qualify", "Check one historical window without authorizing research"),
+                              ("dashboard", "Write a private historical quality report")):
+        command = actions.add_parser(name, help=description)
+        command.add_argument("snapshot")
+        command.add_argument("--events", type=Path, help="Independent issuer evidence or EODHD receipt folder")
+        command.add_argument("--inventory", help="Optional staged capture ID for separate diagnostics")
+        if name == "dashboard":
+            command.add_argument("--out", type=Path, required=True, help="New private .html file")
     check = actions.add_parser("verify", help="Recompute a complete capture")
     check.add_argument("snapshot")
     check.add_argument("--current", action="store_true", help="Also assess verified data under current rules")
 
 
 def run(args, home):
+    if args.action == "stage":
+        from quantlab.history_inventory import stage
+
+        key, manifest = stage(home, args.marilux, args.through)
+        print(json_bytes(dict(inventory=key, **manifest)).decode(), end="")
+        return
+    if args.action in ("qualify", "dashboard"):
+        _review(args, home)
+        return
     if args.action == "list":
         root = home / "history"
         if not root.exists() and not root.is_symlink():
             return
-        directory = _directory(_directory(root) / "snapshots")
+        directory = _directory(root) / ("inventories" if args.staged else "snapshots")
+        if not directory.exists() and not directory.is_symlink():
+            return
+        _directory(directory)
         for path in sorted(directory.iterdir()):
             if path.name.startswith("tmp") and path.is_file() and not path.is_symlink():
                 continue  # record() can have an unpublished temporary file during a concurrent import.
             entry = json.loads(_blob(directory, path.name))
-            print(path.name, entry["observed_at_utc"], entry["provider"], entry["through"], entry["status"])
+            print(path.name, entry["observed_at_utc"], entry["provider"], entry["through"],
+                  "STAGED" if args.staged else entry["status"])
         return
     if args.action == "import":
         provider = "Marilux" if args.marilux else "EODHD"
@@ -249,3 +277,29 @@ def run(args, home):
             print(json_bytes(dict(verified_snapshot=key, current_assessment=manifest)).decode(), end="")
             return
     print(json_bytes(dict(snapshot=key, **manifest)).decode(), end="")
+
+
+def _review(args, home):
+    from quantlab.history_qualification import qualify
+
+    report = qualify(home, args.snapshot, evidence=args.events)
+    if args.inventory:
+        from quantlab.history_inventory import review_inventory
+
+        report["inventory"] = review_inventory(home, args.inventory, report, args.events)
+    if args.action == "qualify":
+        print(json_bytes(report).decode(), end="")
+        if report["status"] != "PASS":
+            raise SystemExit(2)
+        return
+
+    from quantlab.dashboard import _private_page
+    from quantlab.history_dashboard import render_history_dashboard
+
+    target = args.out.expanduser()
+    parent = target.parent.resolve(strict=True)
+    if (target.suffix.lower() != ".html" or parent.is_relative_to(home)
+            or any((p / ".git").exists() for p in (parent, *parent.parents))):
+        raise ValueError("Choose a new private .html file outside the archive and Git checkouts")
+    _private_page(parent / target.name, render_history_dashboard(report))
+    print(f"{report['status']} · Open {(parent / target.name).as_uri()}")

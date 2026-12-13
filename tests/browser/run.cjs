@@ -517,6 +517,33 @@ async function check(browser, folder, mobile, light) {
     await open("pending");
     await pending(page, activate);
     await page.emulateMedia({colorScheme: light ? "light" : "dark"});
+    await open("history", false);
+    assert.equal(await page.locator("h1").innerText(), "Historical data quality");
+    assert.equal(await page.locator(".fund").count(), 10);
+    assert.equal(await page.locator("header .state").innerText(), "Blocked");
+    assert.match(await page.locator("#SPY summary").innerText(), /Absent/);
+    assert.match(await page.locator("#QQQ summary").innerText(), /Unverified/);
+    await audit(page);
+    if (mobile) await activate("#BIL summary");
+    else await page.locator("#BIL summary").press("Enter");
+    const findings = page.locator("#BIL .findings");
+    assert.match(await findings.innerText(), /2007-06-04/);
+    assert.match(await findings.innerText(), /return gap/);
+    assert.match(await findings.innerText(), /consistent with price only/);
+    await activate(".inventory summary");
+    assert.match(await page.locator(".inventory").innerText(), /Staging only/);
+    assert.match(await page.locator(".inventory").innerText(), /Invalid bar · 2007-06-04/);
+    assert.equal(await page.locator(".staged").count(), 10);
+    await activate("#window summary");
+    assert.match(await page.locator("#window").innerText(), /Incomplete ten-fund window/);
+    await activate("footer summary");
+    assert.match(await page.locator("footer dd").first().innerText(), /^[a-f0-9]{64}$/);
+    await audit(page);
+    if (mobile) {
+      await page.setViewportSize({...viewport, width:320});
+      await audit(page);
+      await page.setViewportSize(viewport);
+    }
     await open("registry/index", false);
     assert.equal(await page.locator("h1").innerText(), "Research registry");
     assert.match(await page.locator("header").innerText(), /Distinct input snapshots · 1/);

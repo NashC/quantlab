@@ -6,7 +6,7 @@ The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICA
 
 ## Audit historical ETF data
 
-[Import and replay private historical snapshots](HISTORY.md) to check all ten funds for [missing sessions](HISTORY_COVERAGE.md), distributions, splits and adjusted-return differences. Review [provider prices and retention rights](HISTORICAL_PROVIDERS.md) before acquiring additional history.
+[Import and replay private historical snapshots](HISTORY.md) to check all ten funds for [missing sessions](HISTORY_COVERAGE.md), distributions, splits and adjusted-return differences. Review [provider prices and retention rights](HISTORICAL_PROVIDERS.md) before acquiring additional history. [Stage partial downloads](HISTORY.md#incomplete-deliveries), check [independent actions](HISTORY_EVENTS.md), run [dataset qualification](HISTORY_QUALIFICATION.md) and inspect the [private data-quality dashboard](HISTORY_DASHBOARD.md).
 
 ## Compare two portfolios offline
 

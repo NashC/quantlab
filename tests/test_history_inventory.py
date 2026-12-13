@@ -1,0 +1,107 @@
+"""Synthetic partial deliveries, immutable staging, qualification and private HTML."""
+
+import json
+import os
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
+from zipfile import ZipFile
+
+from quantlab.cli import main
+from quantlab.history import capture
+from quantlab.history_inventory import stage
+from quantlab.history_sources import _group
+from test_history_qualification import END, independent, paired
+
+NAME = "QQQ_day_raw_2007-05-30_2007-05-31.zip"
+HEADER = "ex_date,pay_date,cash_amount,split_adjusted_amount,adjustment_factor,special\n"
+CASH = "2007-05-31,2007-06-04,0.5,0.5,0.995,0\n"
+
+
+class InventoryTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name).resolve()
+        self.folder = self.base / "delivery"
+        self.home = self.base / "home"
+        self.folder.mkdir()
+        self.prices = self.folder / NAME
+        self.dividends = self.folder / "QQQ_dividends.csv"
+        self.dividends.write_text(HEADER + CASH)
+        with ZipFile(self.prices, "w") as archive:
+            archive.writestr(NAME.replace(".zip", ".csv"),
+                             "date,open,high,low,close,volume\n2007-05-30,9,10,0,9,8\n2007-05-31,9,10,8,9,8\n")
+
+    def invoke(self, *args, code=0):
+        out = StringIO()
+        with patch.dict(os.environ, QL_HOME=str(self.home)), redirect_stdout(out), \
+                patch("sys.argv", ["quantlab", "history", *map(str, args)]):
+            if code:
+                with self.assertRaises(SystemExit) as error:
+                    main()
+                self.assertEqual(error.exception.code, code)
+            else:
+                main()
+        return out.getvalue()
+
+    def test_stage_retains_bad_bar_while_strict_parser_rejects_it(self):
+        result = json.loads(self.invoke("stage", "--marilux", self.folder, "--through", END))
+        self.assertIn(result["inventory"], self.invoke("list", "--staged"))
+        self.assertEqual(self.invoke("list"), "")
+        self.assertEqual(result["funds"]["QQQ"]["raw"]["invalid_bars"], ["2007-05-30"])
+        self.assertEqual(result["funds"]["QQQ"]["dividends"]["rows"], 1)
+        self.assertIsNone(result["funds"]["GLD"]["dividends"])
+        with self.assertRaisesRegex(ValueError, "Invalid raw OHLC"):
+            _group(NAME, self.prices.read_bytes(), "raw")
+
+    def test_staging_never_fills_gaps_and_html_is_private_exclusive(self):
+        key, _ = capture(self.home, "Marilux", [paired(self.base / "bundle", ["SPY"])], END)
+        delivery, _ = stage(self.home, self.folder, END)
+        args = [key, "--events", independent(self.base / "events"), "--inventory", delivery]
+        result = json.loads(self.invoke("qualify", *args, code=2))
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertEqual(result["panel"]["common_sessions"], 0)
+        self.assertEqual(result["current_assessment"]["funds_present"], 1)
+        flags = result["inventory"]["funds"]["QQQ"]["dividends"]["flags"]
+        self.assertEqual(flags, [dict(date="2007-05-31", reason="missing_independent_cash",
+                                     reported="0.5", independent=None)])
+        page = self.base / "quality.html"
+        self.invoke("dashboard", *args, "--out", page)
+        self.assertEqual(page.stat().st_mode & 0o777, 0o600)
+        self.assertIn("Invalid bar · 2007-05-30", page.read_text())
+        self.assertIn("missing independent cash", page.read_text())
+        for target in (page, self.home / "unsafe.html", self.base / "bad.txt"):
+            with redirect_stdout(StringIO()), patch("sys.stderr", StringIO()):
+                self.invoke("dashboard", *args, "--out", target, code=1)
+
+    def test_inventory_replay_blocks_tampering_and_mixed_cutoff(self):
+        key, _ = capture(self.home, "Marilux", [paired(self.base / "bundle")], END)
+        events = independent(self.base / "events")
+        self.assertEqual(json.loads(self.invoke("qualify", key, "--events", events))["status"], "PASS")
+        delivery, original = stage(self.home, self.folder, END)
+        self.dividends.write_text("changed")
+        args = ["qualify", key, "--inventory", delivery]
+        self.invoke(*args, code=2)
+        path = self.home / "history" / "objects" / original["files"][self.dividends.name]
+        path.write_text("tampered")
+        with patch("sys.stderr", StringIO()) as errors:
+            self.invoke(*args, code=1)
+            self.assertIn("hash mismatch", errors.getvalue())
+        self.dividends.unlink()
+        with self.assertRaisesRegex(ValueError, "cutoff"):
+            stage(self.home, self.folder, END.replace(month=6, day=1))
+
+    def test_reject_duplicate_or_invalid_actions_and_unrelated_files(self):
+        for content in (HEADER, HEADER + CASH * 2, HEADER + CASH.replace("0.5,", "NaN,"),
+                        HEADER + CASH.replace("2007-05-31", "2007-05-27"), HEADER + CASH.replace("0.995", "1.2")):
+            self.dividends.write_text(content)
+            with self.assertRaises(ValueError):
+                stage(self.home, self.folder, END)
+        self.dividends.write_text(HEADER + CASH)
+        (self.folder / "notes.txt").write_text("private")
+        with self.assertRaisesRegex(ValueError, "daily ZIPs"):
+            stage(self.home, self.folder, END)

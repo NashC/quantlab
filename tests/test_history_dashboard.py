@@ -1,0 +1,120 @@
+"""Historical dashboard regressions with invented ETF observations only."""
+
+import tempfile
+import unittest
+from copy import deepcopy
+from datetime import date
+from pathlib import Path
+
+from quantlab.codec import digest, json_bytes
+from quantlab.history import capture
+from quantlab.history_coverage import STARTS, coverage
+from quantlab.history_dashboard import render_history_dashboard
+from quantlab.history_qualification import qualify
+
+
+def sample_report(folder, *, days=("2007-05-30", "2007-06-01", "2007-06-04")):
+    receipt = dict(source="EODHD", status="collected", files={})
+    bars = [dict(date=day, open=100, high=100, low=100, close=100, adjusted_close=100, volume=25)
+            for day in days]
+    for symbol, responses in [
+        ("BIL", dict(eod=bars, div=[dict(date=days[-1], currency="USD", unadjustedValue=0.75)], splits=[])),
+        ("QQQ", dict(eod=[dict(row, volume=12) for row in bars])),
+    ]:
+        for kind, rows in responses.items():
+            name = f"{symbol}-{kind}.json"
+            data = json_bytes(rows)
+            (folder / name).write_bytes(data)
+            receipt["files"][name] = dict(sha256=digest(data), rows=len(rows), first=days[0], through=days[-1],
+                                           received="2007-06-04T22:00:00Z")
+    (folder / "receipt.json").write_bytes(json_bytes(receipt))
+    key, _ = capture(folder, "EODHD", [folder], date.fromisoformat(days[-1]))
+    return qualify(folder, key)
+
+
+def staged_files():
+    funds = {symbol: dict(raw=None, adj=None, dividends=None) for symbol in STARTS}
+    funds["SPY"].update(
+        raw=dict(coverage("SPY", [date(2007, 6, 4)], through=date(2007, 6, 4)), invalid_bars=["2007-06-04"]),
+        dividends=dict(rows=1, first="2007-06-04", last="2007-06-04",
+                       flags=[dict(date="2007-06-04", reason="dividend_mismatch")]))
+    return dict(through="2007-06-04", inventory="c" * 64, observed_at_utc="2007-06-04T22:01:00Z",
+                files={"SPY_raw.csv": "a" * 64, "SPY_div.csv": "b" * 64}, funds=funds)
+
+
+def partial_dashboard(folder):
+    return render_history_dashboard(dict(sample_report(folder), inventory=staged_files()))
+
+
+class DashboardTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as folder:
+            cls.report = sample_report(Path(folder))
+
+    def test_snapshot_is_static_deterministic_and_escapes_text(self):
+        report = deepcopy(self.report)
+        report["blockers"].append("</li><script>fake()</script>")
+        report["current_assessment"]["unused"] = "raw payload"
+        before = deepcopy(report)
+        page = render_history_dashboard(report)
+        self.assertEqual(before, report)
+        self.assertEqual(page, render_history_dashboard(report))
+        self.assertIn("default-src 'none'", page)
+        self.assertIn("&lt;script&gt;", page)
+        self.assertNotIn("<script", page)
+        self.assertNotIn("raw payload", page)
+        self.assertIn(report["verified_snapshot"], page)
+
+    def test_all_ten_including_no_history_missing_actions_and_missing_session(self):
+        page = render_history_dashboard(self.report)
+        for symbol in STARTS:
+            self.assertEqual(page.count(f'<details class="fund" id="{symbol}">'), 1)
+        self.assertIn('<dt>ETFs present</dt><dd>2 <small>/ 10', page)
+        self.assertIn('<dt>Shared returns</dt><dd>0 <small>/ 3', page)
+        self.assertIn('<rect x="1" width="1" height="10"/>', page)
+        self.assertIn("Internal gap · 2007-05-31", page)
+        self.assertIn("Missing price history", page)
+        self.assertIn("missing action coverage", page)
+        self.assertIn("consistent with price only", page)
+        self.assertIn("Gap 75 bp", page)
+
+    def test_independent_and_volume_discrepancies_keep_dates_and_units(self):
+        report = deepcopy(self.report)
+        fund = report["independent_events"]["funds"]["BIL"]
+        fund.update(status="REVIEW", flags=[dict(date="2007-06-04", reason="dividend_mismatch",
+                                                 reported="0.75", independent="0.7")])
+        report["funds"]["BIL"]["volume"].update(status="REVIEW", flags=[
+            dict(date="2007-06-01", reason="volume_unit_mismatch")])
+        page = render_history_dashboard(report)
+        self.assertIn("Reported 0.75 · Independent 0.7", page)
+        self.assertIn("<time>2007-06-01</time><span>volume unit mismatch", page)
+
+    def test_reject_inconsistent_cutoff_or_research_authority(self):
+        for change in (dict(through="2007-06-05"), dict(research_authorized=True)):
+            with self.assertRaises(ValueError):
+                render_history_dashboard(dict(self.report, **change))
+
+    def test_staged_data_cannot_change_qualified_snapshot(self):
+        base = render_history_dashboard(self.report)
+        staged = render_history_dashboard(dict(self.report, inventory=staged_files()))
+        for page in [base, staged]:
+            self.assertIn('<dt>ETFs present</dt><dd>2 <small>/ 10', page)
+        self.assertIn("Separate Marilux downloads · 2 files", staged)
+        self.assertIn("Staged file · SPY_raw.csv", staged)
+        self.assertIn("1 fund compared · 1 amount difference", staged)
+        self.assertIn("c" * 64, staged)
+        self.assertIn("Adjusted</b>Missing", staged)
+        self.assertNotIn("Staged file", base)
+        self.assertIn("Invalid bar · 2007-06-04", staged)
+        self.assertIn("dividend mismatch", staged)
+        def section(page):
+            return page.split('<section class="funds"')[1].split("</section>")[0]
+        self.assertEqual(section(base), section(staged))
+
+    def test_single_session_and_no_return_window(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = sample_report(Path(folder), days=("2007-05-30",))
+        page = render_history_dashboard(report)
+        self.assertIn("No return intervals in the window", page)
+        self.assertIn("<dt>Shared returns</dt><dd>0 <small>/ 0", page)

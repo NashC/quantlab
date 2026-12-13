@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parents[1] / "src"), str(HERE), str(HERE.parent / "fixtures")]
+sys.path[:0] = [str(HERE.parents[1] / "src"), str(HERE), str(HERE.parent / "fixtures"), str(HERE.parent)]
 
 from quantlab.codec import json_bytes
 from quantlab.contracts import DataKind, Stage
@@ -18,6 +18,7 @@ from quantlab.records import attempt, complete, publish
 from dashboard_input import accounting_view
 from registry_archive import make_archive
 from health_examples import pages
+from test_history_dashboard import partial_dashboard
 
 
 def pending(demo):
@@ -44,6 +45,8 @@ if __name__ == "__main__":
     output = Path(sys.argv[1])
     output.mkdir(mode=0o700)
     (output / "portfolio.html").write_text(render_portfolio())
+    with TemporaryDirectory() as tmp:
+        (output / "history.html").write_text(partial_dashboard(Path(tmp)))
     demo = demo_files()
     view = payload(demo)
     html = render(view)
