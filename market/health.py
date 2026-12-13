@@ -1,11 +1,13 @@
 """Offline market health, standalone or alongside a completed development run."""
 import argparse
+import fcntl
 import os
 import re
 import tempfile
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 from html import escape
+from pathlib import Path
 
 import warehouse as w
 import alerts
@@ -345,10 +347,14 @@ def save(root, filename, html):
     b.require(not root.is_symlink() and not root.stat().st_mode & 0o077, "private folder required")
     path = root / filename
     with tempfile.NamedTemporaryFile(dir=root, delete=False) as temp:
-        temp.write(html.encode())
-        temp.flush()
-        os.fsync(temp.fileno())
-    os.replace(temp.name, path)
+        try:
+            temp.write(html.encode())
+            temp.flush()
+            os.fsync(temp.fileno())
+            os.replace(temp.name, path)
+        except BaseException:
+            Path(temp.name).unlink(missing_ok=True)
+            raise
     return path
 
 
@@ -362,32 +368,83 @@ def select(root, research):
     save(root, "DEVELOPMENT", digest)
 
 
-def update(root, manifest, status, now, alert):
-    block = panel(manifest, status, now, alert, expanded=True)
-    page = save(root, "health.html", render(block))
+def pinned(root):
     selected = root / "DEVELOPMENT"
-    if selected.exists():
-        digest = selected.read_text().strip()
-        b.require(re.fullmatch(w.q.HASH, digest), "invalid page digest")
-        research = w.hashed(root / (digest + ".html"), digest).decode()
-        block = panel(manifest, status, now, alert)
-        page = save(root, "dashboard.html", render(block, research))
-    return page
+    b.require(not selected.is_symlink(), "unexpected development pointer")
+    digest = selected.read_text().strip()
+    b.require(re.fullmatch(w.q.HASH, digest), "invalid page digest")
+    return digest, w.hashed(root / (digest + ".html"), digest).decode()
+
+
+def embedded_data(html):
+    matches = re.findall(r'<script type="application/json" id="data">(.+?)</script>', html, re.S)
+    b.require(len(matches) == 1, "expected one research payload")
+    return matches[0]
+
+
+def update(root, manifest, status, now, alert, *, replacement=None, expect_pin=None):
+    # Serialize manual page upgrades with scheduled refreshes. The hourly
+    # job always reads the pointer under this lock and never opens an archive.
+    root.mkdir(exist_ok=True, mode=0o700)
+    b.require(not root.is_symlink() and not root.stat().st_mode & 0o077, "private folder required")
+    with (root / "pages.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if replacement is not None:
+            b.require(manifest is not None, "cannot change the pin without a verified warehouse")
+            render("", replacement)
+        if expect_pin is not None:
+            digest, original = pinned(root)
+            b.require(digest == expect_pin, "selected development page changed")
+            b.require(replacement is not None and embedded_data(original) == embedded_data(replacement),
+                      "research payload changed during dashboard upgrade")
+
+        standalone = render(panel(manifest, status, now, alert, expanded=True))
+        page = save(root, "health.html", standalone)
+        selected = root / "DEVELOPMENT"
+        if replacement is None and not selected.exists():
+            return page
+        research = replacement if replacement is not None else pinned(root)[1]
+        combined = render(panel(manifest, status, now, alert), research)
+        if replacement is None:
+            return save(root, "dashboard.html", combined)
+
+        # Keep the prior pointer if publication fails. A candidate HTML
+        # object can safely remain in the immutable cache after rollback.
+        with tempfile.TemporaryDirectory(dir=root) as staging:
+            pending = save(Path(staging), "dashboard.html", combined)
+            previous = Path(staging) / "DEVELOPMENT"
+            if selected.exists():
+                os.link(selected, previous)
+            select(root, replacement)
+            target = root / "dashboard.html"
+            try:
+                os.replace(pending, target)
+            except OSError:
+                # The old pointer is already on disk even if the volume filled.
+                if previous.exists():
+                    os.replace(previous, selected)
+                else:
+                    selected.unlink()
+                raise
+            return target
 
 
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", help="include a hashed development run using the research dashboard package")
+    parser.add_argument("--expect-pin", help="require this prior digest and identical research data for a UI upgrade")
     args = parser.parse_args()
+    if args.expect_pin is not None and not args.run:
+        parser.error("--expect-pin requires --run")
+    replacement = development(b.LAB, args.run) if args.run else None
     now = datetime.now(UTC)
     try:
         manifest = w.load()
     except (OSError, ValueError, KeyError, TypeError, b.Failure):
         manifest = None
-    if args.run:
-        select(w.ROOT, development(b.LAB, args.run))
-    print(update(w.ROOT, manifest, read(b.BASE / "status.json"), now, alerts.report(now)))
+    print(update(w.ROOT, manifest, read(b.BASE / "status.json"), now, alerts.report(now),
+                 replacement=replacement, expect_pin=args.expect_pin))
     return int(manifest is None)
 
 

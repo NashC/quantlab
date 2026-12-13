@@ -35,7 +35,9 @@ function metricDetails(key, benchmark) {
       const mark = index === -1 ? (growth ? 'Before fees' : 'Initial cash')
         : index === null ? 'Unrecovered' : dateLabel(dates[index]);
       const value = index === null ? 'At final close' : usd(amount);
-      return `<dt>${role}</dt><dd><span>${mark}</span><span>${value}</span></dd>`;
+      const label = index == null || index < 0 ? `<span>${mark}</span>`
+        : `<button data-close="${index}" aria-label="Inspect ${names[i]} ${role.toLowerCase()} on ${mark} in Timeline">${mark}</button>`;
+      return `<dt>${role}</dt><dd>${label}<span>${value}</span></dd>`;
     }).join('') + '</dl>' : `<p>${missing}</p>`;
     return `<div data-path="${i}">
       <h3><span>${dot(i)}</span><strong>${pct(signedValue(i))}</strong></h3>${body}
@@ -60,7 +62,7 @@ function metricDetails(key, benchmark) {
     : 'Trough wealth ÷ peak wealth − 1';
   const interpretation = growth
     ? `${fmt(days,0)} calendar days from first fill to final close.` +
-      (last > 252 ? ' The small chart shows trailing 252-session returns.' : '')
+      (last > 252 && !data.sessionBreaks?.length ? ' The small chart shows trailing 252-session returns.' : '')
     : 'Ties use the first deepest trough and the latest preceding peak. Recovery is the first close back at or above that peak. The small chart shows daily drawdowns.';
   return `<div class="metric-trace" data-metric="${key}">
     <div class="sub">Full scoring period · ${period}</div>
@@ -68,6 +70,7 @@ function metricDetails(key, benchmark) {
     <div class="metric-formula">${formula}</div>
     ${pair.map(path).join('')}
     <div class="metric-difference"><span>${names[0]} minus ${names[benchmark]}</span><b class="metric-gap">${gap}</b></div>
+    <p>Select a date to pin that close in Timeline. Use Restore range to return to your prior chart dates and pin.</p>
     <p>Gap in percentage points (pp), calculated before rounding. ${interpretation}</p>
     <details>
       <summary>Saved inputs · USD</summary>

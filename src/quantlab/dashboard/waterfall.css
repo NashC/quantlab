@@ -19,6 +19,11 @@
 tr:first-child .wf-path::before,tr:last-child .wf-path::after { display:none }
 tr:last-child .wf-path::before { left:var(--end) }
 .wf-path i { left:var(--left); width:var(--width); min-width:1px; top:calc(50% - 7px); height:14px; border-radius:3px; background:currentColor; z-index:2 }
+.wf-inputs { padding:0 var(--pad) 14px; font-size:13px; color:var(--muted) }
+.wf-inputs summary { color:var(--accent); padding:6px 0; font-weight:550 }
+.wf-inputs dl { display:block; margin:8px 0 16px }
+.wf-inputs dd { margin:0; text-align:left; overflow-wrap:anywhere; font-size:12px; color:var(--text) }
+.wf-inputs dt { margin-top:6px }
 @media(max-width:500px) {
   #attribution table { font-size:12px }
   #attribution tr>:first-child { width:34% }

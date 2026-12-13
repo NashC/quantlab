@@ -256,6 +256,46 @@ class DashboardTests(unittest.TestCase):
         with self.assertRaises(h.b.Failure):
             h.update(self.root, self.manifest, self.status, self.now, "OK")
 
+    def test_guarded_upgrade_preserves_data_and_rejects_changed_pins_or_warehouse_failure(self):
+        old = ('<head></head><section id="overview">old</section>'
+               '<script type="application/json" id="data">{"run":"demo","wealth":[1,2]}</script>')
+        new = old.replace("old", "new")
+        args = self.root, self.manifest, self.status, self.now, "OK"
+        page = h.update(*args, replacement=old)
+        digest, _ = h.pinned(self.root)
+        before = page.read_bytes()
+        for candidate, expected in ((new, "0" * 64), (new.replace("[1,2]", "[2,3]"), digest),
+                                    (new.replace("demo", "other"), digest)):
+            with self.assertRaises(h.b.Failure):
+                h.update(*args, replacement=candidate, expect_pin=expected)
+        with self.assertRaises(h.b.Failure):
+            h.update(self.root, None, *args[2:], replacement=new)
+        self.assertEqual(h.pinned(self.root), (digest, old))
+        self.assertEqual(before, page.read_bytes())
+        h.update(*args, replacement=new, expect_pin=digest)
+        self.assertEqual(h.pinned(self.root)[1], new)
+        h.update(*args)
+        self.assertIn(">new</section>", page.read_text())
+
+    def test_failed_publish_restores_previous_pin_without_rewriting_it(self):
+        old = '<head></head><section id="overview">old</section>'
+        args = self.root, self.manifest, self.status, self.now, "OK"
+        page = h.update(*args, replacement=old)
+        original = page.read_bytes()
+        inode = (self.root / "DEVELOPMENT").stat().st_ino
+        replace = h.os.replace
+
+        def fail_page(src, dst):
+            if dst == page:
+                raise OSError("simulated publication failure")
+            replace(src, dst)
+
+        with patch.object(h.os, "replace", side_effect=fail_page), self.assertRaises(OSError):
+            h.update(*args, replacement=old.replace("old", "new"))
+        self.assertEqual(page.read_bytes(), original)
+        self.assertEqual(h.pinned(self.root)[1], old)
+        self.assertEqual((self.root / "DEVELOPMENT").stat().st_ino, inode)
+
     def test_refresh_fault_renders_unavailable_without_exposing_exception(self):
         with patch.object(h.w, "ROOT", self.root), patch.object(h.b, "BASE", self.root), \
              patch.object(h.w, "refresh", side_effect=ValueError("sensitive")), \

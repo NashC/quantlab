@@ -6,7 +6,7 @@ function createTimeline(){
   const horizons=[1,3,5];
   const cache=new Map();
   function rolling(n){
-    if(!cache.has(n)) cache.set(n,wealth.map(path=>rollingSeries(path,n)));
+    if(!cache.has(n)) cache.set(n,wealth.map(path=>rollingSeries(path,n,data.sessionBreaks)));
     return cache.get(n);
   }
   const measures={
@@ -144,6 +144,13 @@ function createTimeline(){
     refresh();
   }
   function focusSession(i){pinned=i}
+  function previewClose(i){
+    // A metric is always full-run, even if the shared chart is zoomed.
+    const restore=zoom?.metric ? zoom.restore : {zoom,pinned,years,measure};
+    zoom={start:0,end:last,metric:true,restore};
+    pinned=i;
+    location.hash='timeline';
+  }
   function custom(a,b,focus=null,portfolio=null){
     if(a===0 && b===last && focus===null) return selectRange('All');
     zoom=null;
@@ -191,6 +198,8 @@ function createTimeline(){
     draw();
   }
   function consistency(b){
+    const warning=data.sessionBreaks?.length
+      ? note('Gaps in the saved session calendar. Rolling measures and CSV rows exclude windows across a gap.') : '';
     const rows=horizons.map(n=>{
       const results=rolling(n);
       const stats=windowStats(results[0].growth,results[b].growth,0,last);
@@ -206,7 +215,7 @@ function createTimeline(){
     const fields=['Window','Count','Ahead','Tied','Behind','Median gap','Worst gap','Best gap'];
     const compact=fields.slice(1).map((name,j)=>[name,...rows.map(row=>row[j+1])]);
     $('consistency').innerHTML=bar('Rolling performance vs '+names[b],'<span class="sub">Full run · Annualized return gaps</span>')+
-      `<div class="wide-results">${table(fields,rows)}</div><div class="compact-results">${table(['Window',...rows.map(row=>row[0])],compact)}</div>`+
+      warning+`<div class="wide-results">${table(fields,rows)}</div><div class="compact-results">${table(['Window',...rows.map(row=>row[0])],compact)}</div>`+
       note('Each horizon includes all complete windows in the run. Percentages include ties in the total. Select a worst or best gap to inspect its dates. Windows overlap and are not independent tests.');
   }
   function exportWindows(){
@@ -219,6 +228,7 @@ function createTimeline(){
       const n=years*252, results=rolling(years);
       for(let i=n;i<=last;i++){
         const gap=rollingGap(results[0].growth[i],results[b].growth[i]);
+        if(gap===null) continue;
         const pair=key=>[results[0][key][i],results[b][key][i]];
         rows.push([metrics.data_kind,metrics.stage,data.run||'demo',metrics.portfolios[b].portfolio,
           n,dates[i-n],dates[i],...pair('growth'),gap,gap===0?'tied':gap>0?'ahead':'behind',
@@ -253,7 +263,7 @@ function createTimeline(){
       track.y=y;
       let svg='<rect class="window" width="0" height="100%" fill="var(--accent)" opacity=".055"/>'+guide(h);
       if(!points.length) {
-        const msg=end<years*252?'Needs '+fmt(years*252,0)+' prior sessions':'Undefined over these dates';
+        const msg=end<years*252?'Needs '+fmt(years*252,0)+' prior sessions':'No complete or defined window';
         svg+=`<text x="${(left+right)/2}" y="${h/2}" text-anchor="middle">${msg}</text>`;
       } else {
         const middle=base!=null && base>min && base<max?base:(min+max)/2;
@@ -313,11 +323,13 @@ function createTimeline(){
     const pos=x(i);
     const stack=$('stack');
     const from=i-years*252;
-    const highlight=pinned!==null && from>=0;
+    const broken=from>=0 && data.sessionBreaks?.some(k=>k>from && k<=i);
+    const highlight=pinned!==null && from>=0 && !broken;
     const leftEdge=highlight?x(Math.max(start,from)):pos;
     $('cursorHint').textContent=highlight
       ? years+'Y window · '+dateLabel(dates[from])+' – '+dateLabel(dates[i])
-      : pinned===null?'Move to inspect · Click or tap to pin · Arrow keys to step':'Less than '+fmt(years*252,0)+' prior sessions';
+      : pinned===null?'Move to inspect · Click or tap to pin · Arrow keys to step'
+      : broken?'Incomplete window · Missing or unexpected session':'Less than '+fmt(years*252,0)+' prior sessions';
     $('fitWindow').hidden=!zoom && !highlight;
     $('fitWindow').textContent=zoom?'Restore range':'Zoom to '+years+'Y window';
     $('prevDay').disabled=i===start;
@@ -374,5 +386,5 @@ function createTimeline(){
     }
     button.onclick=selected?()=>inspectDecision(selected):null;
   }
-  return {show,openRange,exportWindows,bounds,custom,selectRange,focusSession};
+  return {show,openRange,exportWindows,bounds,custom,selectRange,focusSession,previewClose};
 }

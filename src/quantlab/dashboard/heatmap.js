@@ -73,6 +73,7 @@ function createHeatmap(root,horizons,rolling,openWindow){
       body.innerHTML=note('A 1Y gap needs at least 253 saved closes. Longer windows need 757 or 1,261 closes.');
       return;
     }
+    const offset=body.querySelector('.scroll')?.scrollLeft || 0;
     const paths=rolling(years);
     const rows=rollingMonths(dates,paths[0].growth,paths[benchmark].growth,years,data.partialMonths);
     const partial=rows.some(([,row])=>row.some(item=>item?.partial));
@@ -86,8 +87,9 @@ function createHeatmap(root,horizons,rolling,openWindow){
         </table>
       </div>`+
       note(`Exploratory · Full run · Each window spans ${fmt(years*252,0)} returns through the month’s final saved close.
-        Select a gap to zoom. Blanks lack history. Windows overlap.
+        Select a gap to zoom. Blank cells lack a complete window. Windows overlap.
         ${partial?'<span class="heat-key">Partial month</span>':''}`);
+    body.querySelector('.scroll').scrollLeft=offset;
   }
   return b=>{
     if(benchmark===b) return;

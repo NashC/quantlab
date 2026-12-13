@@ -42,7 +42,12 @@ if __name__ == "__main__":
     output = Path(sys.argv[1])
     output.mkdir(mode=0o700)
     demo = demo_files()
-    html = render(payload(demo))
+    view = payload(demo)
+    html = render(view)
+    # Simulate a calendar discontinuity just before the last mark. Keep
+    # the archived metrics identical so this only exercises the rolling UI.
+    gap = dict(view, sessionBreaks=[len(view["dates"]) - 1], partialMonths=["2008-01", "2015-12"])
+    (output / "gap.html").write_text(render(gap))
     (output / "demo.html").write_text(html)
     (output / "pending.html").write_text(render(pending(demo)))
     (output / "hand.html").write_text(render(accounting_view()))

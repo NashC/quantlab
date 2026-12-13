@@ -1,12 +1,15 @@
 "use strict";
 // Descriptive analytics only. Each window ends at a close and needs N prior intervals.
-function rollingSeries(path, years) {
+function rollingSeries(path, years, breaks=[]) {
   const n=252*years;
   const empty=()=>Array(path.length).fill(null);
   const result={growth:empty(),volatility:empty(),sharpe:empty(),sortino:empty()};
   const returns=path.slice(1).map((v,i)=>v/path[i]-1);
+  let nextBreak=0;
   for(let end=n;end<path.length;end++){
     const start=end-n;
+    while(nextBreak<breaks.length && breaks[nextBreak]<=start) nextBreak++;
+    if(nextBreak<breaks.length && breaks[nextBreak]<=end) continue;
     // Two passes avoid subtracting nearly equal moments on low-volatility paths.
     let sum=0, downside=0;
     for(let j=start;j<end;j++){

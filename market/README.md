@@ -110,6 +110,22 @@ choosing a different run or changing the research UI.
 uv run --locked --offline python -B market/health.py --run "$DEVELOPMENT_ID"
 ```
 
+For a presentation-only upgrade, save the current digest and require the same
+embedded research payload. Use the same completed development ID.
+
+```sh
+base="$HOME/Library/Application Support/QuantLab"
+prior="$(cat "$base/Market/DEVELOPMENT")"
+uv run --locked --offline python -B market/health.py --run "$DEVELOPMENT_ID" --expect-pin "$prior"
+```
+
+A changed pin, changed payload or unavailable warehouse prevents the switch.
+The scheduled writer and manual upgrade share a file lock. The upgrade stages
+the combined page first and restores the old pointer if its final rename fails.
+A deliberate change of run or payload schema needs the original unguarded
+selection command after reviewing the differences. Retain the previous digest
+and installed tools until the next scheduled refresh verifies both pages.
+
 The script uses the local ~/.quantlab archive. The combined page contains private
 derived results. Keep Market and MarketTools on a protected local disk outside
 Dropbox. The derived cache and HTML are plaintext, owner-only, and reproducible.

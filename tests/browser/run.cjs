@@ -77,12 +77,15 @@ async function traces(page, activate, id, key) {
     const trace = loc('#content [data-metric="' + metric + '"]');
     assert.equal(await trace.locator(".metric-gap").innerText(), card[key]);
     assert.equal(await trace.locator('[data-path="0"] strong').innerText(), card.value);
+    assert.equal(await loc("#info").evaluate(el=>el.scrollTop),0);
     const benchmark = trace.locator('[data-path="' + id + '"]');
     if (metric === "cagr") {
       assert.match(await trace.innerText(), /365\.25 \/ 8/);
       assert.match(await benchmark.innerText(), /\$100\.05/);
     } else {
       assert.match(await benchmark.innerText(), /Unrecovered/);
+      assert.equal(await benchmark.locator("[data-close]").count(), id === 1 ? 1 : 2);
+      assert.equal(await trace.locator('[data-path="0"] [data-close]').count(), 2);
       const peak = benchmark.locator("dt:text-is('Peak') + dd");
       assert.match(await peak.innerText(), id === 1 ? /Initial cash/ : /Dec 21, 2026/);
       assert.match(await trace.locator('[data-path="0"] dt:text-is("Recovery") + dd').innerText(), /Dec 22, 2026/);
@@ -135,6 +138,14 @@ async function heatmap(page, activate, daily) {
   const first = loc("#heatmap tbody tr:last-child td:first-of-type");
   assert.equal(await first.innerText(), "");
   assert.ok(await first.evaluate(el => el.hasAttribute("data-partial")));
+  const scroller = loc("#heatmap .scroll");
+  const offset = await scroller.evaluate(el => el.scrollLeft=el.scrollWidth-el.clientWidth);
+  await loc("#baseline").selectOption("1");
+  assert.equal(await scroller.evaluate(el => el.scrollLeft), offset);
+  await loc("#baseline").selectOption("2");
+  await activate("#heatHorizon button[value='3']");
+  assert.equal(await scroller.evaluate(el => el.scrollLeft), offset);
+  await activate("#heatHorizon button[value='5']");
   const selected = "#heatmap [data-month='2015-12']";
   await loc(selected).press("Home");
   assert.ok(await loc("#heatmap [data-month='2015-01']:focus").isVisible());
@@ -155,6 +166,19 @@ async function heatmap(page, activate, daily) {
   assert.equal(await loc("#session").innerText(), pin);
   assert.ok(await loc("#release").isVisible());
   assert.deepEqual(await bounds(), original);
+
+  // The final close is outside this panned range. Follow it, then restore
+  // exactly the range and the pinned close that were in use before the jump.
+  await activate("nav [href='#overview']");
+  await activate("#cards [data-tip=cagr]");
+  await activate("#content [data-path='0'] [data-close]");
+  await loc("#timeline").waitFor();
+  assert.deepEqual(await bounds(), [0,daily.length-1]);
+  assert.equal(await loc("#session").innerText(), "Dec 31, 2015");
+  await activate("#fitWindow");
+  assert.deepEqual(await bounds(), original);
+  assert.equal(await loc("#session").innerText(), pin);
+  assert.ok(await loc("#release").isVisible());
 }
 
 async function waterfall(page, activate, daily) {
@@ -165,7 +189,14 @@ async function waterfall(page, activate, daily) {
   assert.match(await chart.locator("h2").innerText(), /vs SPY/);
   assert.equal(await chart.locator(".wf-ratio").innerText(), ratio.toFixed(4) + "×");
   assert.equal(await chart.locator(".wf-relative").innerText(), signedFixed(100*(ratio-1)) + "%");
+  await activate("#attribution summary");
+  const inputs = await chart.locator("details code").allInnerTexts();
+  assert.equal(inputs.length, 6);
+  assert.ok(inputs.every(v=>v.length>20));
+  near(inputs[4], +daily.at(-1).trend);
+  near(inputs[5], +daily.at(-1).buy_hold_spy);
   const values = await chart.locator(".wf-value").allInnerTexts();
+  assert.deepEqual(values, inputs.slice(0,4).map(v=>signedFixed(Number(v)*100)));
   assert.equal(values.length, 4);
   assert.equal(values[3], signedFixed(100*Math.log(ratio)));
   assert.ok(Math.abs(+values[0] + +values[1] + +values[2] - 100*Math.log(ratio)) <= .015);
@@ -465,6 +496,15 @@ async function check(browser, folder, mobile, light) {
   try {
     await open("demo");
     await demo(page, activate, mobile);
+    await open("gap");
+    await activate("nav [href='#timeline']");
+    await page.locator("#stack").press("End");
+    assert.match(await page.locator("#cursorHint").innerText(), /Incomplete window/);
+    assert.ok(await page.locator("#fitWindow").isHidden());
+    assert.equal(await page.locator("#heatmap [data-month='2015-12']").count(),0);
+    const csvRows = await csv(page, activate, "Rolling windows");
+    assert.equal(csvRows.filter(row => row.end_close==="2015-12-31").length,0);
+    assert.equal(csvRows.filter(row => row.end_close==="2015-12-30").length,3);
     await open("pending");
     await pending(page, activate);
     await open("hand");

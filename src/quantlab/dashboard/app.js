@@ -69,8 +69,15 @@ function modal(title,html) {
   $('modalTitle').textContent=title;
   $('content').innerHTML=html;
   $('info').showModal();
+  $('info').scrollTop=0;
 }
 $('close').onclick=()=>$('info').close();
+$('content').addEventListener('click',e=>{
+  const date=e.target.closest('.metric-trace [data-close]');
+  if(!date) return;
+  $('info').close();
+  timeline.previewClose(+date.dataset.close);
+});
 for(const dialog of document.querySelectorAll('dialog')){
   dialog.addEventListener('click',e=>{
     if(e.target!==dialog) return;
@@ -191,6 +198,8 @@ function cards(){
     vol.push(Math.sqrt(252*block.reduce((a,b)=>a+(b-mean)**2,0)/62));
     if(i>=252) rolling.push(w[i]/w[i-252]-1);
   }
+  // A connected sparkline would silently bridge missing exchange sessions.
+  if(data.sessionBreaks?.length) rolling.length=vol.length=0;
   const fields=[
     ['Total return','net_growth',w,'var(--accent)','Net growth from initial cash after all modeled fees. The line shows wealth over the full sample.'],
     ['CAGR','cagr',rolling,'var(--spy)',null],
@@ -287,7 +296,7 @@ function researchBrief(){
     diag?'SPY had no declines of 10% or more.':'No decline diagnostics were recorded.';
   const stresses=Object.values(data.stresses);
   const reasons=diag?.reasons.filter(r=>r!=='Excess depends on the best year');
-  const evidence=diag ? `${reasons.length?esc(reasons.join('. '))+'. ':''}<b>${stresses.filter(Boolean).length} of ${stresses.length}</b> stress tests passed. Excluding ${esc(diag.removed_year)}, the best year vs the mix, leaves <b>${pct(diag.remaining_log_excess,2,true)}</b> cumulative log excess vs the mix.`
+  const evidence=diag ? `${reasons.length?esc(reasons.join('. '))+'. ':''}<b>${stresses.filter(Boolean).length} of ${stresses.length}</b> stress tests passed. Excluding ${esc(diag.removed_year)}, the best year vs the mix, leaves <b>${signed(diag.remaining_log_excess)}${fmt(100*diag.remaining_log_excess)} log points</b> vs the mix.`
     : 'No archived screen is available for this run.';
   const scope=synthetic?basis:pending?'The frozen result needs a matching replay before review.':
     frozen?'A matching replay was recorded. Check the owner decision separately.':'Exploratory results cannot qualify for extension.';
@@ -624,9 +633,9 @@ function diagnostics(){
   const summary=`<div class="summary">
     <div><strong>${scope} · ${pending?'Pending replay':screen}</strong>${reason}<br>${verdict}</div>
     <div><strong>Protection vs SPY</strong>${events.filter(e=>+e.relief>0).length} of ${events.length} declines protected · ${events.filter(e=>e.recovery).length} recoveries · ${diag.cycles} completed exit cycles.</div>
-    <div><strong>Dependence on ${esc(diag.removed_year)}</strong>Removing the strongest relative year leaves ${pct(diag.remaining_log_excess,2,true)} cumulative log excess vs the mix.</div></div>`;
+    <div><strong>Dependence on ${esc(diag.removed_year)}</strong>Removing the strongest relative year leaves ${signed(diag.remaining_log_excess)}${fmt(100*diag.remaining_log_excess)} log points vs the mix.</div></div>`;
   const details=metrics.portfolios.map((p,i)=>{
-    const d=diag.drawdowns[p.portfolio];
+    const d=diag.drawdowns?.[p.portfolio];
     return [dot(i),pct(-p.max_drawdown),d?dateLabel(d.peak):NA,d?dateLabel(d.trough):NA,d?d.recovery?dateLabel(d.recovery):'Open':NA,d?.days_from_trough??NA];
   });
   const explore = events.length ? '<a href="#drawdowns">Explore SPY declines '+icon('right',16)+'</a>' : '';

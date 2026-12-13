@@ -40,7 +40,10 @@ No running server, Pi connection, API token or private archive is needed.
   the retained decimal inputs and the previous range and pin. Compare waterfall
   totals to downloaded ending balances. Rebuild every populated heatmap cell
   from the daily CSV for both benchmarks and all three horizons. Exercise
-  keyboard navigation, exact window selection and restoration.
+  keyboard navigation, exact window selection and restoration. Follow a metric
+  date beyond the zoomed range and check the old pin on return. Verify a
+  simulated calendar break removes the affected windows from the heatmap
+  and CSV. Check that changing horizons preserves horizontal position.
 - Check ten ETF rows in both health views, including keyboard scrolling when
   columns extend beyond the screen. Repeat with a missing manifest and with a
   backup taken before the latest deadline. Check a simulated frozen result

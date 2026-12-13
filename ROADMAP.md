@@ -16,7 +16,7 @@
 | Secondary data · Deployed | Weekly SPY/BIL capture verified. Daily ten-ETF collection, shared quota, revision checks and monitoring installed. Both encrypted repositories have passed restores. | **O1–O3** verify the first two live daily captures and investigate discrepancies. |
 | Dashboard · Integrated | Offline research views, versioned Parquet, DuckDB and a separately refreshed health panel work together. A synthetic test preserves the selected run across two refreshes. | **P0.5** checks the Mac installation across a scheduled refresh. **P1.1–3** trace results using the same archived inputs. |
 
-**P0.5 · Installed, scheduled check pending.** The Mac market tools and existing development pin were refreshed. The installed job passed a manual launch and preserved every existing research field. After the next scheduled refresh, verify the pin digest, both page timestamps and the embedded research values against the private rollback copy. Synthetic results cannot close the live O1–O3 checks. The historical decision can proceed independently of dashboard work and the secondary feed.
+**P0.5 · Installed, scheduled check pending.** The Mac market tools and existing development pin were refreshed. The installed job passed a manual launch and preserved every existing research field. Presentation upgrades can now [require an unchanged payload](market/README.md#include-the-research-dashboard) and restore the prior pin on publication failure. After the next scheduled refresh, verify the pin digest, both page timestamps and the embedded research values against the private rollback copy. Synthetic results cannot close the live O1–O3 checks. The historical decision can proceed independently of dashboard work and the secondary feed.
 
 ## Sprint map
 
@@ -81,7 +81,7 @@ The [dashboard](README.md#open-the-research-dashboard) already links dates, benc
 
 ### P1 · Trace results before adding more charts
 
-**P1.1–3 · Integrated.** The three views share the [offline browser checks](tests/browser/README.md) and use the saved run. The trace reconciles calendar-day growth and drawdown dates with the ledger. The waterfall checks the saved sum against the ending balances. The selected development run lacks saved diagnostics, so its page shows the ending comparison alone. The synthetic demo exercises the waterfall. The heatmap uses the existing overlapping windows. These views cannot change the recorded disposition. Consider P1.4 only for an unanswered question within the weekly budget.
+**P1.1–3 · Integrated.** The three views share the [offline browser checks](tests/browser/README.md) and use the saved run. The trace reconciles calendar-day growth and drawdown dates with the ledger. The waterfall checks the saved sum against the ending balances. The selected development run lacks saved diagnostics, so its page shows the ending comparison alone. The synthetic demo exercises the waterfall. The heatmap and rolling CSV exclude windows across gaps in the exchange calendar. Metric dates open Timeline and preserve the previous view for restoration. These views cannot change the recorded disposition. Consider P1.4 only for an unanswered question within the weekly budget.
 
 | Order | Question and scope | Acceptance check |
 |---|---|---|

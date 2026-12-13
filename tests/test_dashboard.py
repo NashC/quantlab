@@ -15,7 +15,7 @@ from quantlab.cli import FIXTURES, _calculate
 from quantlab.codec import digest
 from quantlab.contracts import DataKind, Stage
 from quantlab.dashboard import (
-    _drawdown_source, _partial_months, _validate_episodes, archived, dashboard, payload, render, stress_results,
+    _calendar_coverage, _drawdown_source, _validate_episodes, archived, dashboard, payload, render, stress_results,
 )
 from quantlab.dashboard.demo import demo_files
 from quantlab.lineage import ROOT
@@ -122,12 +122,35 @@ class DashboardTest(unittest.TestCase):
             payload({**self.demo, "diagnostics.json": json.dumps(info).encode()})
 
     def test_partial_months_use_exchange_sessions_and_detect_interior_gaps(self):
+        def _partial_months(sessions):
+            return _calendar_coverage(sessions)["partialMonths"]
+
         # Good Friday closed the exchange on March 29. The 30th and 31st were a weekend.
         march = [f"2024-03-{d:02d}" for d in range(1, 29) if date(2024, 3, d).weekday() < 5]
         self.assertEqual(_partial_months(["2024-02-29", *march, "2024-04-01"]), ["2024-02", "2024-04"])
         self.assertEqual(_partial_months(march[:5] + march[6:]), ["2024-03"])
+        self.assertEqual(_calendar_coverage(march[:5] + march[6:])["sessionBreaks"], [5])
+        self.assertNotIn("sessionBreaks", _calendar_coverage(march))
         self.assertEqual(_partial_months(march[:-1]), ["2024-03"])
         self.assertEqual(_partial_months(march[1:]), ["2024-03"])
+
+    def test_attribution_checks_use_archived_precision_and_individual_years(self):
+        for change in ("timing", "net", "years", "removed"):
+            info = json.loads(self.demo["diagnostics.json"])
+            terms = info["attribution"]
+            if change == "years":
+                years = info["annual_log_excess_vs_mix"]
+                a, b = list(years)[:2]
+                years[a], years[b] = years[b], years[a]
+            elif change == "removed":
+                info["remaining_log_excess"] = "0"
+            else:
+                # Below binary64 resolution. Alter both sides in the second
+                # case to make a sum-only check pass despite wrong balances.
+                for key in (["timing"] if change == "timing" else ["timing", "relative_log_growth"]):
+                    terms[key] = str(Decimal(terms[key]) + Decimal("1e-22"))
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "reconcile"):
+                payload({**self.demo, "diagnostics.json": json.dumps(info).encode()})
 
     def test_episode_boundaries_include_entry_and_open_losses(self):
         days = ["2026-12-14", "2026-12-15", "2026-12-16"]

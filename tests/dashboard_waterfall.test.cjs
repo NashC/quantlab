@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const source = readFileSync(join(__dirname, '../src/quantlab/dashboard/waterfall.js'), 'utf8');
 const app = {
-  bar:(name,label)=>name+label, note:s=>s,
+  bar:(name,label)=>name+label, note:s=>s, esc:String,
   signed:value=>value>0?'+':'', fmt:(value,digits=2)=>value.toFixed(digits),
   pct:(value,digits,sign)=>(sign?app.signed(value):'')+(value*100).toFixed(digits)+'%'
 };
@@ -42,6 +42,7 @@ test('the saved net log difference and ending wealth ratio use different units',
   assert.match(html,/data-effect="relative_log_growth"[^]*?class="wf-value">\+22\.31</);
   assert.match(html,/class="wf-ratio">1\.2500×</);
   assert.match(html,/class="wf-relative">\+25\.00%</);
+  assert.ok(html.includes('<code>'+log+'</code>'));
   assert.match(html,/hindsight/);
   assert.match(html,/Log points/);
 });

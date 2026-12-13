@@ -5,7 +5,7 @@ import json
 import os
 from calendar import monthrange
 from datetime import date
-from decimal import Decimal, localcontext
+from decimal import Decimal, InvalidOperation, localcontext
 from io import StringIO
 from pathlib import Path
 from tempfile import mkstemp
@@ -99,7 +99,7 @@ def check_rows(info: dict, stresses: dict, warnings: list) -> list:
         ("Liquidity warnings", "No unresolved warnings on the base or any stress path",
          warning_count == 0, warning_count),
         ("Best year removed", f'Positive cumulative log excess vs the mix after removing {info["removed_year"]}',
-         Decimal(info["remaining_log_excess"]) > 0, f'{Decimal(info["remaining_log_excess"]) * 100:+.2f}%'),
+         Decimal(info["remaining_log_excess"]) > 0, f'{Decimal(info["remaining_log_excess"]) * 100:+.2f} log pts'),
     ]
 
 
@@ -117,13 +117,60 @@ def _validate_episodes(events: list, sessions: list[str]) -> None:
         previous = end
 
 
-def _partial_months(sessions: list[str]) -> list[str]:
+def _validate_attribution(info, paths, marks):
+    """Reconcile saved log contributions before rounding to JavaScript numbers."""
+    trend, spy, mix = (paths[p] for p in Portfolio)
+    tolerance = Decimal("1e-35")
+
+    def amount(value):
+        try:
+            if isinstance(value, str) and (number := Decimal(value)).is_finite():
+                return number
+        except InvalidOperation:
+            pass
+        raise ValueError("Expected a finite archived attribution amount")
+
+    with localcontext(prec=50):
+        terms = info.get("attribution")
+        if terms is not None:
+            if not isinstance(terms, dict):
+                raise ValueError("Invalid saved attribution")
+            saved = amount(terms.get("relative_log_growth"))
+            total = sum(amount(terms.get(k)) for k in ("less_equity", "timing", "trading_costs"))
+            if abs(total - saved) > tolerance or abs((trend[-1] / spy[-1]).ln() - saved) > tolerance:
+                raise ValueError("Saved SPY attribution does not reconcile with ending wealth")
+
+        # Each year's log returns telescope to its change in relative wealth.
+        # Check each year, not just the sum, since removing one affects the screen.
+        annual = {k: amount(v) for k, v in info["annual_log_excess_vs_mix"].items()}
+        ends = {str(day.year): i for i, day in enumerate(marks, 1)}
+        if annual.keys() != ends.keys():
+            raise ValueError("Annual mix contributions do not cover the scoring years")
+        start = 0
+        for year, end in ends.items():
+            expected = ((trend[end] / trend[start]) / (mix[end] / mix[start])).ln()
+            if abs(expected - annual[year]) > tolerance:
+                raise ValueError("Annual mix contribution does not reconcile with the ledger")
+            start = end
+        strongest = max(ends, key=annual.get)
+        remaining = sum(v for k, v in annual.items() if k != strongest)
+        if str(info["removed_year"]) != strongest or abs(remaining - amount(info["remaining_log_excess"])) > tolerance:
+            raise ValueError("Saved strongest-year exclusion does not reconcile")
+
+
+def _calendar_coverage(sessions: list[str]) -> dict:
     """Compare the entire saved month with XNYS, including holidays and both edges."""
     first = date.fromisoformat(sessions[0]).replace(day=1)
     final = date.fromisoformat(sessions[-1])
     last = final.replace(day=monthrange(final.year, final.month)[1])
-    expected = {s.date().isoformat() for s in xnys(first, last).sessions_in_range(first, last)}
-    return sorted({s[:7] for s in expected.symmetric_difference(sessions)})
+    calendar = xnys(first, last).sessions_in_range(first, last)
+    expected = {s.date().isoformat(): i for i, s in enumerate(calendar)}
+    partial = sorted({s[:7] for s in set(expected).symmetric_difference(sessions)})
+    # Mark the first saved close following each broken interval. A window
+    # starting on that close can still use all subsequent intact returns.
+    breaks = [i for i, (a, b) in enumerate(zip(sessions, sessions[1:]), 1)
+              if a not in expected or b not in expected or expected[b] != expected[a] + 1]
+    return dict(partialMonths=partial, **({"sessionBreaks": breaks} if breaks else {}))
 
 
 def _drawdown_source(path, days, recorded=...):
@@ -206,6 +253,7 @@ def payload(files: dict[str, bytes]) -> dict:
     checks, stresses = [], {}
     if info:
         _validate_episodes(info["episodes"], sessions)
+        _validate_attribution(info, paths, marks)
         # Use the original precision until the saved episode dates and values reconcile.
         with localcontext(prec=50):
             expected = episodes(["initial_cash", *sessions], paths)
@@ -223,7 +271,7 @@ def payload(files: dict[str, bytes]) -> dict:
     return dict(metrics=metrics, diagnostics=info, checks=checks, stresses=stresses,
                 dates=sessions, wealth=[[float(x) for x in path] for path in wealth.values()],
                 losses=[[-float(x) for x in path] for path in losses.values()],
-                drawdownSources=sources, partialMonths=_partial_months(sessions),
+                drawdownSources=sources, **_calendar_coverage(sessions),
                 held=held, decisions=decisions)
 
 

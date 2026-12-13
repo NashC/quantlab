@@ -75,6 +75,15 @@ function attributionWaterfall() {
       <tbody>${rows}</tbody>
     </table>
     ${endingComparison(model.ratio,model.relative)}
+    <details class="wf-inputs">
+      <summary>Saved inputs and calculation</summary>
+      <p>diagnostics.json · Natural log contributions before scaling by 100</p>
+      <dl>${model.rows.map(({label,key})=>`<dt>${label}</dt><dd><code>${esc(diag.attribution[key])}</code></dd>`).join('')}</dl>
+      <p>metrics.json · Ending wealth after fees in USD</p>
+      <dl><dt>Strategy</dt><dd><code>${esc(trend.ending_wealth_usd)}</code></dd>
+      <dt>SPY</dt><dd><code>${esc(spy.ending_wealth_usd)}</code></dd></dl>
+      <p>Exposure + timing + trading costs = ln(strategy wealth ÷ SPY wealth). The ledger check allows an absolute difference of 10<sup>−35</sup> in log units.</p>
+    </details>
     ${note('Exposure uses the average SPY weight. Timing shows how changes in that weight lined up with SPY returns relative to BIL. This hindsight analysis cannot establish predictive skill.')}
   </article>`;
 }

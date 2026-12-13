@@ -10,6 +10,24 @@ for (const file of ['rolling.js', 'heatmap.js']) {
 }
 const {rollingMonths, rollingSeries} = dashboard;
 
+test('a broken interval blanks only the rolling windows that contain it', () => {
+  const dates = sessions(520);
+  const balances = dates.map((_, i) => 100 + i);
+  const result = rollingSeries(balances, 1, [1, 260]);
+  for (const series of [result.growth,result.volatility,result.sharpe]) {
+    assert.equal(series[252], null);
+    assert.ok(Number.isFinite(series[253]));
+    assert.ok(Number.isFinite(series[259]));
+    assert.equal(series[260], null);
+    assert.equal(series[511], null);
+    assert.ok(Number.isFinite(series[512]));
+  }
+  const months = rollingMonths(dates,result.growth,result.growth,1,[]);
+  for (const [,row] of months) for (const cell of row.filter(Boolean)) {
+    assert.equal(cell.gap, result.growth[cell.end]===null ? null : 0);
+  }
+});
+
 function sessions(count) {
   return Array.from({length:count}, (_, i) => new Date(Date.UTC(2020, 0, i + 1)).toISOString().slice(0,10));
 }

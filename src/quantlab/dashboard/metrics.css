@@ -13,6 +13,8 @@
 .metric-trace [data-path]+[data-path] { border-top:1px solid var(--line); padding-top:10px }
 .metric-trace dl { margin:0; grid-template-columns:25% minmax(0,1fr); gap:5px 10px }
 .metric-trace dd { text-align:left }
+.metric-trace [data-close] { color:var(--accent); text-decoration:underline; text-underline-offset:3px; min-height:26px }
+@media(pointer:coarse) { .metric-trace [data-close] { min-height:36px } }
 .metric-trace dd span:last-child { margin-left:auto }
 .metric-trace summary { font-weight:550; color:var(--accent); padding:9px 0 }
 .metric-trace details { border-top:1px solid var(--line) }
