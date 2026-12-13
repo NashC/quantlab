@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>QuantLab · Historical data audit</title>
+<style>{css}</style>
+</head>
+<body id="top">
+<header>
+  <div class="wrap top">
+    <a class="brand" href="#top" aria-label="QuantLab">
+      <svg viewBox="0 0 36 36" width="33" height="33" aria-hidden="true" fill="currentColor">
+        <path fill-rule="evenodd" d="M17 2a15 15 0 1 0 0 30 15 15 0 1 0 0-30Zm0 6a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/>
+        <path d="M15 18h8l13 16h-8Z" stroke="var(--header)" stroke-width="3" paint-order="stroke"/>
+      </svg>QuantLab
+    </a>
+    <div class="tools"><span class="local"><i></i>Private · Offline</span>
+      <button id="theme" aria-label="Switch color theme" hidden>
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="heading">
+    <div>
+      <div class="title"><h1>Historical data audit</h1><span class="tag caution">{status}</span></div>
+      <p class="sub">{start} – {end} · {sessions} XNYS sessions · 10 ETFs · {receipts}</p>
+    </div>
+    <div class="gate"><b>SPY, IEF and BIL pilot {pilot}</b><p class="sub">Research is not authorized.</p></div>
+  </div>
+  <article id="cards" aria-label="All ten funds">{metrics}</article>
+  <details class="scope">
+    <summary>Pilot and capture blockers</summary>
+    <div>{scopes}</div>
+  </details>
+  <div class="workbench">
+    <article id="matrix">
+      <div class="bar">
+        <h2>Price evidence <span class="sub" role="status" id="count"></span></h2>
+        <div hidden id="filters">
+          <select aria-label="Filter funds" id="filter">
+            <option value="">All funds</option><option value="pilot">Pilot funds</option>
+            <option value="partial">Coverage gaps</option><option value="disputed">Price conflicts</option>
+            <option value="cash">Cash flags</option>
+          </select>
+          <select aria-label="Sort funds" id="order">
+            <option value="symbol">Ticker A–Z</option>
+            <option value="coverage">Fewest compared</option>
+            <option value="gap" selected>Most close gaps</option>
+            <option value="flip">Most reversals</option>
+            <option value="cash">Most cash flags</option>
+          </select>
+        </div>
+      </div>
+      <div class="fund labels" aria-hidden="true"><span>ETF</span><span>Compared</span>
+        <span>Close gaps</span><span>Reversals</span><span>Cash flags</span><span>Evidence</span></div>
+      <div id="rows">{rows}</div>
+      <p hidden id="empty">No matching funds. Select another filter.</p>
+      <p class="sub explain">Select a fund to inspect blockers. Bars compare the number of close gaps over 1 basis point
+        (0.01%) against the largest count across all ten ETFs. A dash means no comparison.</p>
+    </article>
+    <div id="inspector" aria-live="polite">{panels}</div>
+  </div>
+  <article class="summary">
+    <p><strong>How strong is the price evidence?</strong>Missing and partial refer to coverage. With full coverage, disputed means a gap over 1 bp or an opposite move. Aligned means neither occurred. Agreement alone cannot establish independent verification.</p>
+    <p><strong>Which checks overlap?</strong>Reversals count opposite signs of adjacent price returns, excluding distributions. Inspect both closes. One close gap may affect two returns. The pilot separately compares adjusted returns from paired Marilux and EODHD snapshots.</p>
+    <p><strong>Why do return flags differ?</strong>Cash flags compare adjusted returns with distributions reinvested at the closing price. Backward adjustment deducts the distribution from the prior close. Both use a 1 bp threshold. A convention can explain a gap without verifying a payment.</p>
+  </article>
+</main>
+<footer class="wrap"><span>Private audit · Read only</span><a href="#top">Back to top ↑</a></footer>
+<script>{script}</script>
+</body>
+</html>

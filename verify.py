@@ -79,7 +79,8 @@ def verify(tmp, prepare, browser):
     subprocess.run(["node", "--test", *scripts], cwd=ROOT, env=env, check=True)
     if browser:
         print("Running offline dashboard browser tests", flush=True)
-        subprocess.run(["node", "tests/browser/run.cjs"], cwd=ROOT, env=env, check=True)
+        for suite in ("run.cjs", "history_audit.cjs"):
+            subprocess.run(["node", "tests/browser/" + suite], cwd=ROOT, env=env, check=True)
     if revision() != head:
         raise SystemExit("The checkout changed during verification.")
     print(f"Verified {head}. Review any platform-specific skips above.")

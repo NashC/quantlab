@@ -259,6 +259,18 @@ On review, the 14 SPY and BIL cash discrepancies each changed daily returns by l
 | P8.4 · [Tax lots](P8_TAX_LOTS.md) | Trace distributions, trading charges, sales and hypothetical liquidation. | Invented rates and fixed share orders only. |
 | P8.5 · [Matched comparison](STRESS.md#matched-portfolios) | Compare all four portfolios and inspect refitted versus frozen outcomes under six settings. | Synthetic pretax paths only. The tax demo remains separate. |
 
+### P9 · Historical evidence and operations
+
+| Track | Implemented | Remaining evidence |
+|---|---|---|
+| P9.1 · [Dataset qualification](P9_AUDIT.md) | Replayed the three-fund pilot and three separate receipts covering ten ETFs. | Obtain timestamped paired SPY, IEF and BIL histories and independent action coverage. The study is blocked. |
+| P9.2 · [Price reconciliation](P9_PRICE_EVIDENCE.md) | Checked both endpoints of opposite daily moves and separated printed prices from inferences. | Authenticate official closes, corrections and share units before resolving disputes. |
+| P9.3 · [Action accounting](P9_ACCOUNTING.md) | Compared ex-date and payment-date reinvestment and tracked unpaid amounts. | Resolve two BIL payment dates and verify split and no-split periods before relying on the paths. |
+| P9.4 · [Audit dashboard](P9_DASHBOARD.md) | Compared ten ETFs, three receipts and pilot blockers in an offline view. | Obtain second-source comparisons for TLT, VNQ and two GLD dates. Regenerate from pinned evidence. |
+| P9.5 · [Operations](market/README.md#verify-delivery-from-the-pi) | Matched the live export, encrypted restore, weekly warehouse, pages and monitor. | Verify O1–O3 on the first two live daily receipts. Inspect action supplements and review flags separately. |
+
+The December 13 common-window replay found all 49,170 expected price rows. Of 39,334 comparable closes, 1,012 differed by more than one basis point. All 33 opposite moves remain open. The 81 economic return flags were consistent with a backward adjustment convention. This evidence provides no study approval. Preserve the three original captures and the separate longer histories.
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

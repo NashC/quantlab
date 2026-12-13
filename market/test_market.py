@@ -157,6 +157,9 @@ class StoreTests(unittest.TestCase):
         self.assertFalse(report["first_delivery_verified"])
         self.assertIsNone(report["pi_export_matched"])
         self.assertEqual(report["daily"], [])
+        with patch.object(b, "run", return_value=b""):
+            with self.assertRaisesRegex(b.Failure, "Pi export empty"):
+                verify_delivery.verify(self.root, live=True)
         with patch.object(b, "run", return_value=b"newer export"):
             with self.assertRaisesRegex(b.Failure, "Pi export differs"):
                 verify_delivery.verify(self.root, live=True)
@@ -200,6 +203,38 @@ class StoreTests(unittest.TestCase):
         b.save(b.BASE / "collector.json", point)
         with self.assertRaisesRegex(b.Failure, "supplemental summary"):
             verify_delivery.verify(self.root)
+
+    def test_commissioning_distinguishes_a_pending_supplement_from_a_missed_one(self):
+        self.pi.activate_actions()
+        for day in (5, 6):
+            self.pi.clock = datetime(2026, 1, day, 23, 15, tzinfo=UTC)
+            fixture.daily.run(self.pi.root)
+            if day == 5:
+                self.pi.advance(240)
+                fixture.actions.run(self.pi.root)
+        self.stage()
+        w.refresh(self.root)
+
+        report = verify_delivery.verify(self.root)
+        report.update(pages={"dashboard.html": True, "health.html": True}, coverage="Clear", monitor_ok=True)
+        point = w.checkpoint()
+        # The isolated replay subprocess used today's clock. Evaluate the same verified
+        # receipts at the two fixture cutoffs without carrying future missed dates back.
+        point["daily"]["missed"] = []
+
+        def check(minute):
+            report["status"] = b.daily_status(point, self.pi.clock.replace(minute=minute))
+            return verify_delivery.commissioning(report)
+
+        early = check(25)
+        self.assertEqual(early["status"], "WAITING")
+        self.assertEqual(early["scope"], "local_restore")
+        self.assertEqual(early["waiting_for"], ["rotating_actions"])
+        self.assertEqual(early["pending_action_dates"], ["2026-01-06"])
+        late = check(51)
+        self.assertEqual(late["status"], "ATTENTION")
+        self.assertEqual(late["problems"], ["actions_missed"])
+        self.assertEqual(late["pending_action_dates"], [])
 
     def test_delivery_rejects_rehashed_but_incorrect_warehouse(self):
         fixture.daily.run(self.pi.root)
@@ -270,6 +305,7 @@ class StoreTests(unittest.TestCase):
             (self.root / "dashboard.html").write_text(page.replace(point["snapshot"][:12], "old"))
             verify_delivery.published(report, self.root)
             self.assertFalse(report["pages_match"])
+            self.assertEqual(report["pages"], {"dashboard.html": False, "health.html": True})
 
     def test_real_replay_point_in_time_no_stitching(self):
         first = w.refresh(self.root)

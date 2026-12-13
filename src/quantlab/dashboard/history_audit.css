@@ -1,0 +1,84 @@
+body {padding-bottom:0}
+.wrap {max-width:1440px}
+.top {padding-bottom:0}
+.heading {position:static; display:flex; padding:0; margin-block:24px 18px}
+.heading .sub {margin-top:7px}
+.heading>div:first-child {margin-top:0}
+.scope {margin-top:var(--space); color:var(--muted); font-size:13px}
+.scope summary {color:var(--accent); font-weight:550}
+.scope>div {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr)); gap:16px}
+.scope h3 {font-size:14px; color:var(--text); margin:12px 0 4px}
+.scope ul {margin:0; padding-left:16px; overflow-wrap:anywhere}
+.detail ul+details {margin-top:7px}
+.detail summary+ul {margin-top:6px}
+.gate {text-align:right}
+.gate b {color:var(--amber)}
+.metric small {color:var(--muted); display:block}
+.workbench {display:grid; grid-template-columns:minmax(0,1.95fr) minmax(335px,1fr); gap:var(--space); margin:var(--space) 0; align-items:start}
+#matrix,#inspector article {scroll-margin:16px}
+#matrix .bar {flex-wrap:wrap; padding-block:16px}
+#filters {display:flex; gap:8px}
+#count {font-weight:450; letter-spacing:0; margin-left:4px}
+.fund {display:grid; grid-template-columns:.7fr 1fr 2.3fr 1fr 1fr 1.05fr; padding:0 var(--pad); gap:10px; text-align:right; align-items:center}
+.labels {background:var(--faint); color:var(--muted); font-size:12px; min-height:36px}
+.fund>:first-child {text-align:left}
+#rows .fund {border-bottom:1px solid var(--line); min-height:49px; color:var(--text); font-size:13px; font-weight:450}
+#rows strong {font-size:14px; letter-spacing:.015em}
+#rows .fund:hover {background:var(--faint)}
+#rows .fund[aria-current] {background:var(--tint); box-shadow:inset 3px 0 var(--accent)}
+#rows .fund[aria-current] strong {color:var(--accent)}
+#rows .fund:focus-visible {outline-offset:-3px}
+.scale {display:grid; grid-template-columns:minmax(0,1fr) 5ch; align-items:center; gap:6px}
+.scale i {border-radius:3px; background:var(--grid); height:7px}
+.scale i:before {content:""; display:block; height:100%; border-radius:inherit; width:var(--share); background:var(--amber)}
+[data-gap="-1"] .scale i {background:transparent; border-top:1px dashed var(--soft); border-radius:0; height:0}
+.explain,#empty {padding:16px var(--pad); line-height:1.55}
+#inspector {min-width:0}
+.detail {padding:var(--pad); overflow-wrap:anywhere}
+.detail+.detail {margin-top:var(--space)}
+.enhanced .detail {margin-top:0}
+.detail .bar {padding:0; margin-bottom:16px}
+.detail h2 {font-size:21px}
+.detail h3 {font-size:13px; margin:16px 0 5px; color:var(--text)}
+.detail ul {padding:0 0 0 17px; margin:0; color:var(--muted); font-size:13px}
+.detail li::marker {color:var(--amber)}
+.detail li+li {margin-top:4px}
+.detail dl {grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:7px; color:var(--muted); border-block:1px solid var(--line); margin:16px 0; padding:14px 0}
+.detail summary {font-size:13px; color:var(--accent)}
+.detail details p {margin-top:12px; font-size:12px; color:var(--muted)}
+.detail code {font-size:12px}
+.next {padding:12px 14px; background:var(--faint); border-radius:8px; font-size:14px; line-height:1.5}
+.next h3 {margin-top:0; color:var(--accent)}
+.back {margin-top:16px; font-size:13px}
+.enhanced .back {display:none}
+.summary {font-size:13px}
+@media(min-width:681px) and (max-width:950px){.top {padding-bottom:14px}}
+@media(max-width:1020px){
+  .workbench {grid-template-columns:minmax(0,1fr)}
+  .enhanced .back {display:inline-flex}
+  .gate {text-align:left}
+}
+@media(max-width:680px){
+  .heading {margin-block:18px 16px; gap:8px}
+  .gate {font-size:13px}
+  .gate .sub {margin-top:1px}
+  .labels {font-size:11px}
+  .fund {grid-template-columns:1.15fr 1fr 1fr 1fr 1fr; gap:5px; padding:0 12px; line-height:1.2}
+  .fund span:last-child {grid-column:1; grid-row:2; text-align:left; font-size:11px}
+  .fund span:nth-child(n+2):nth-child(-n+5) {grid-row:1 / 3}
+  .fund>:first-child {align-self:end}
+  .fund>:last-child {align-self:start}
+  .labels {row-gap:0; min-height:42px}
+  #rows .fund {min-height:57px; row-gap:3px}
+  #filters {width:100%}
+  #filters select {min-width:0; flex:1; height:42px}
+  .scale {position:relative; display:block}
+  .scale i {position:absolute; left:0; width:100%; top:calc(100% + 4px); height:4px}
+}
+@media(max-width:390px){
+  .fund {padding:0 8px; gap:3px}
+  .labels,.fund span:last-child {font-size:10px}
+  #rows .fund {font-size:12px}
+  #filters select {font-size:11px; padding:0 20px 0 5px; background-position:right 11px top 50%,right 7px top 50%}
+  #matrix .bar {padding-inline:8px}
+}

@@ -177,7 +177,7 @@ def _issuer_cash(files):
     return state_street_cash(files["distributions.xlsx"])
 
 
-def state_street_cash(data):
+def state_street_cash(data, *, payment_dates=None):
     """Parse the first sheet of the State Street US ETF distribution workbook."""
     with ZipFile(BytesIO(data)) as workbook:
         def xml(name):
@@ -200,6 +200,8 @@ def state_street_cash(data):
             col = re.sub(r"[0-9]+$", "", c.get("r", ""))
             if col in cells:
                 raise ValueError("Duplicate issuer column")
+            if payment_dates is not None and col in ("B", "D", "F") and c.find("{*}f") is not None:
+                raise ValueError("Expected original State Street payment fields without formulas")
             value = c.findtext("{*}v")
             if c.get("t") == "s":
                 if not 0 <= int(value) < len(strings):
@@ -219,6 +221,9 @@ def state_street_cash(data):
             ):
                 raise ValueError("Invalid issuer distribution")
             result[symbol][day] = sum(values)
+            if payment_dates is not None:
+                # Keep the workbook text, including missing or suspect payment dates.
+                payment_dates.setdefault(symbol, {})[day] = cells.get("F")
     return result
 
 

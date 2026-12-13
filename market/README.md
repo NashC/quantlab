@@ -169,6 +169,10 @@ Exit 2 means more observations are needed. Expect `WAITING` before the first ses
 
 For deployments with the [action supplement](../collector/README.md#rotating-action-supplement), inspect `status.actions` separately. Check the completed date-to-symbol mapping, next symbol, review flags, failed and missed attempts. These receipts are verified on restore. They are separate from the 14 daily sources and the daily and weekly Parquet tables. A primary delivery pass can coexist with a supplemental gap.
 
+The P9 verifier adds a `commissioning` section and individual page checks. Its scope is `live` only with a matching fresh Pi export. A local restore alone has scope `local_restore`. An empty stream may indicate a busy collector lock. Check the service and retry after the active job. A different digest requires checking the backup checkpoint. Preserve both sources.
+
+A primary receipt can arrive before the supplemental deadline. During that interval a pending action date yields `WAITING` and exit 2. A failed or overdue supplement yields `ATTENTION` and exit 1. The `primary_review_dates` and `action_review_dates` lists remain available even after operational checks pass. Inspect the corresponding flags and changes. Successful commissioning does not qualify the prices.
+
 ## Query one version
 
 ```sh

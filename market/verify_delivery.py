@@ -18,8 +18,9 @@ def compare_pi(expected):
     command = ("/usr/bin/nc -d -U -w 120 /run/quantlab-export.sock"
                f" | /usr/bin/head -c {b.MAX_EXPORT + 1}")
     payload = b.run([*b.SSH, b.HOST, command], timeout=155, label="Pi export")
-    b.require(0 < len(payload) <= b.MAX_EXPORT and c.sha(payload) == expected,
-              "Pi export differs from the checkpoint, check the next backup")
+    b.require(payload, "Pi export empty. Check for a busy collector lock or failed export service and retry")
+    b.require(len(payload) <= b.MAX_EXPORT, "Pi export exceeds the backup limit")
+    b.require(c.sha(payload) == expected, "Pi export differs from the checkpoint, check the next backup")
 
 
 def compare_rows(db, cadence, stamp, rows, *, partitions=None):
@@ -162,7 +163,8 @@ def published(report, root=w.ROOT):
         return (page.count('id="mh-daily"') == 1 and block in page
                 and f'Collector snapshot <code>{report["snapshot"][:12]}</code>' in page)
 
-    report["pages_match"] = all(matches(root / name) for name in ("health.html", "dashboard.html"))
+    report["pages"] = {name: matches(root / name) for name in ("health.html", "dashboard.html")}
+    report["pages_match"] = all(report["pages"].values())
     report["coverage"] = state
     monitor = c.read(b.BASE / "alerts.json")
     report["monitor_ok"] = (health.alerts.report(now) == "OK" and monitor.get("daily_active") is True
@@ -173,6 +175,37 @@ def published(report, root=w.ROOT):
               and c.read(b.BASE / "status.json")["collector"] == job, "publication changed during replay")
 
 
+def commissioning(report):
+    """Separate a successful recovery rehearsal from evidence of scheduled daily operations."""
+    status = report["status"]
+    actions = status.get("actions")
+    problems = [name for name, ok in report["pages"].items() if not ok]
+    if not report["monitor_ok"]:
+        problems.append("monitor")
+    if report["coverage"] == "Attention":
+        problems.append("coverage")
+    problems.extend(k for k in ("failed", "missed", "incomplete") if status[k])
+    pending = []
+    if actions is not None:
+        problems.extend("actions_" + k for k in ("failed", "missed") if actions[k])
+        # A fresh primary receipt can reach the Mac before its rotating supplement is due.
+        pending = [row["vintage"] for row in report["daily"] if row["vintage"] >= actions["start"]
+                   and row["vintage"] not in actions["completed"]
+                   and row["vintage"] not in actions["failed"] + actions["missed"]]
+    waiting = []
+    if not report["first_delivery_verified"]:
+        waiting.append("first_scheduled_delivery")
+    if not report["revisions_verified"]:
+        waiting.append("revision_comparison")
+    if pending:
+        waiting.append("rotating_actions")
+    state = "ATTENTION" if problems else "WAITING" if waiting else "VERIFIED"
+    return dict(status=state, scope="live" if report["pi_export_matched"] is True else "local_restore",
+                problems=problems, waiting_for=waiting, pending_action_dates=pending,
+                primary_review_dates=sorted(status["review"]),
+                action_review_dates=sorted(actions["review"]) if actions is not None else [])
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -180,13 +213,9 @@ def main():
     args = parser.parse_args()
     report = verify(live=args.compare_pi)
     published(report)
+    report["commissioning"] = commissioning(report)
     print(json.dumps(report, indent=2, sort_keys=True))
-    status = report["status"]
-    if (not report["pages_match"] or not report["monitor_ok"] or report["coverage"] == "Attention"
-            or any(status.get("actions", {}).get(k) for k in ("failed", "missed"))
-            or any(status[k] for k in ("failed", "missed", "incomplete"))):
-        return 1
-    return 0 if report["first_delivery_verified"] and report["revisions_verified"] else 2
+    return {"VERIFIED": 0, "ATTENTION": 1, "WAITING": 2}[report["commissioning"]["status"]]
 
 
 if __name__ == "__main__":
