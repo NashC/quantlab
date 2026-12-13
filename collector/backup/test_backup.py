@@ -184,6 +184,22 @@ class BackupTests(unittest.TestCase):
         with self.assertRaisesRegex(b.Failure, "already exists"):
             b.inspect_export(self.export(), self.root)
 
+    def test_historian_exception_requires_date_tag_and_bounded_count(self):
+        def calls(day, count, tagged=True):
+            result = []
+            for i in range(count):
+                row = dict(reserved=f"{day}T12:{i:02}:00Z")
+                if tagged and i >= 18:
+                    row["purpose"] = "historian_backfill"
+                result.append((f"calls/{day}-{i:02}", json.dumps(row).encode()))
+            return result
+
+        self.inspect(self.export(extra=calls("2026-12-13", 33)))
+        for invalid in (calls("2026-12-13", 34), calls("2026-12-13", 19, False),
+                        calls("2026-12-14", 19)):
+            with self.assertRaisesRegex(b.Failure, "invalid call history"):
+                self.inspect(self.export(extra=invalid))
+
     def test_restore_mismatch_does_not_validate(self):
         with patch.object(b, "inventory", return_value=[]), \
                 patch.object(b, "snapshot", return_value="id"), \

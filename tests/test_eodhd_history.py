@@ -54,6 +54,90 @@ class HistoricalAcquisitionTests(unittest.TestCase):
     def download(self, calls=3):
         return h.process(self.home, "pilot", self.spec, calls)
 
+    def test_repeat_probe_never_advances_to_actions(self):
+        args = ["quantlab", "eodhd-history", "probe", "pilot", "--start", str(START), "--through", str(END)]
+        for expected_calls in (1, 0):
+            with patch.dict(os.environ, QL_HOME=str(self.home)), patch("sys.argv", args), redirect_stdout(StringIO()) as out:
+                main()
+            result = json.loads(out.getvalue())
+            self.assertEqual((result["status"], result["calls_this_run"]), ("PRICE_VERIFIED", expected_calls))
+            self.assertEqual((result["remaining_endpoints"], result["next_file"]), (8, "BIL-div.json"))
+            price = result["verified_prices"]["BIL-eod.json"]
+            self.assertEqual((price["first"], price["through"], price["rows"]), (str(START), str(END), 2))
+        self.ssh.assert_called_once()
+        self.assertFalse((self.batch / "delivery").exists())
+        pilot = h.plan(START, END, h._PILOT)
+        self.assertEqual(h.process(self.home, "pilot", pilot, 8)["calls_this_run"], 8)
+        self.assertEqual(self.ssh.call_count, 9)
+
+    def test_probe_rejects_short_history_and_cannot_skip_to_next_endpoint(self):
+        self.bodies["eod"] = json_bytes([dict(date=str(END), open=1, high=1, low=1, close=1,
+                                              adjusted_close=1, volume=50)])
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "Rejected SPY-eod"):
+                h.process(self.home, "pilot", self.spec, 1, probe=True)
+        self.ssh.assert_called_once()
+        self.assertFalse((self.batch / "delivery").exists())
+
+    def _backup_fixture(self):
+        self.enterContext(patch.object(Path, "home", return_value=self.home))
+        archive = self.home / ".quantlab"
+        archive.mkdir(mode=0o700)
+        base = self.home / "Library/Application Support/QuantLab/Backup"
+        base.mkdir(parents=True)
+        stamp = self.clock.isoformat()
+        job = dict(ok=True, checked=stamp, restored=stamp, checked_all=stamp, snapshot="a" * 64)
+        for name in ("collector", "research"):
+            (base / f"{name}.json").write_bytes(json_bytes(job))
+        (base / "status.json").write_bytes(json_bytes(dict(collector=job, research=job)))
+        return archive, base
+
+    def test_preflight_checks_fresh_batch_without_writing_or_spending(self):
+        archive, _ = self._backup_fixture()
+        info = dict(status="budget", utc_day=str(self.clock.date()), protected=0, remaining=15,
+                    available=15, next_allowed_at=self.clock.isoformat())
+        self.ssh.side_effect = None
+        for delay, expected in ((0, "READY_FOR_PROBE"), (600, "WAIT")):
+            reply = dict(info, next_allowed_at=(self.clock + timedelta(seconds=delay)).isoformat())
+            self.ssh.return_value = subprocess.CompletedProcess(h._SSH, 0, json_bytes(reply))
+            report = h.preflight(archive, "pilot", self.spec)
+            self.assertEqual(report["status"], expected)
+            self.assertFalse(report["entitlement_checked"])
+            self.assertTrue(report["enough_slots_for_plan"])
+        self.assertFalse(list(archive.iterdir()))
+        for changes in (dict(available=16), dict(utc_day="2024-01-03"), dict(remaining=True)):
+            self.ssh.return_value = subprocess.CompletedProcess(h._SSH, 0, json_bytes(dict(info, **changes)))
+            with self.assertRaisesRegex(ValueError, "budget"):
+                h.preflight(archive, "pilot", self.spec)
+        self.assertTrue(all(call.kwargs["input"] == b"budget\n" for call in self.ssh.call_args_list))
+
+    def test_preflight_blocks_missing_backup_coverage_and_existing_batches(self):
+        archive, base = self._backup_fixture()
+        self.assertEqual(h.preflight(archive, "pilot", self.spec)["status"], "WAIT")
+        self.ssh.reset_mock()
+        with self.assertRaisesRegex(ValueError, "backed-up"):
+            h.preflight(self.home, "pilot", self.spec)
+        (archive / "providers/eodhd/historical/used").mkdir(mode=0o700, parents=True)
+        for path in archive.rglob("*"):
+            path.chmod(0o700)
+        with self.assertRaisesRegex(ValueError, "unused"):
+            h.preflight(archive, "used", self.spec)
+        self.clock += timedelta(hours=4)
+        with self.assertRaisesRegex(ValueError, "timestamp"):
+            h.preflight(archive, "pilot", self.spec)
+        self.clock -= timedelta(hours=4)
+        (base / "research.pending").touch()
+        with self.assertRaisesRegex(ValueError, "research backup"):
+            h.preflight(archive, "pilot", self.spec)
+        self.ssh.assert_not_called()
+
+    def test_expired_sudo_gives_safe_recovery_instructions(self):
+        self.ssh.side_effect = subprocess.CalledProcessError(1, h._SSH,
+            stderr=b"sudo: a password is required\nprivate message")
+        with self.assertRaisesRegex(ValueError, "sudo -v") as exc:
+            h._remote("budget")
+        self.assertNotIn("private message", str(exc.exception))
+
     def test_plan_is_offline_with_no_archive_and_fixed_session_count(self):
         args = ["quantlab", "eodhd-history", "plan", "--through", "2023-12-29"]
         with patch.dict(os.environ, QL_HOME=""), patch("sys.argv", args), redirect_stdout(StringIO()) as out:

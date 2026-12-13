@@ -1,6 +1,14 @@
 # Historical EODHD downloader
 
-Use this for a bounded, manual ETF backfill. The Mac owns the private batch. The Pi uses its existing encrypted EODHD credential and [shared quota ledger](collector/README.md#shared-eodhd-quota). There is no new timer. Only `download` can spend provider calls.
+Use this for a bounded, manual ETF backfill. The Mac owns the private batch. The Pi uses its existing encrypted EODHD credential and [shared quota ledger](collector/README.md#shared-eodhd-quota). There is no new timer. Only `probe` and `download` can spend provider calls.
+
+## Purchase decision
+
+For a one-month personal trial, select **Historian · EOD Historical All-World · Monthly** on the [existing account](https://eodhd.com/pricing). The US price displayed on December 13, 2026 was $19.99. Confirm the billing interval, currency and total at checkout. The [plan](https://eodhd.com/help/plans) includes ETF daily prices, dividends and splits. Options require a separate subscription. The extra intraday tier adds nothing needed for this pilot.
+
+Under EODHD's [storage and cancellation policy](https://eodhd.com/help/storage), qualifying non-professional users can retain downloaded data and encrypted backups for private, non-commercial use after cancellation. Do not redistribute them. For a single month, cancel renewal after confirming activation and keep the paid-through date. Save the plan, terms and date privately without payment details or credentials.
+
+The purchase buys a coverage test. Neither the published history depth nor a successful price response establishes continuous corporate-action coverage or independence from Marilux. If that assurance is essential before payment, ask support the [specific coverage questions](PROVIDER_OPTIONS.md#conditions-for-a-useful-historical-capture) first.
 
 ## Plan offline
 
@@ -9,7 +17,9 @@ From the QuantLab checkout on the Mac, set the exact window before collecting. T
 ```sh
 umask 077
 export QL_HOME="$HOME/.quantlab"
+export UV_PROJECT_ENVIRONMENT="$HOME/Library/Application Support/QuantLab/HistoryTools"
 CUTOFF=2026-12-11
+BATCH=pilot-20261211
 uv run --locked --offline python -m quantlab eodhd-history plan --through "$CUTOFF"
 ```
 
@@ -23,7 +33,7 @@ Each symbol gets a [daily price](https://eodhd.com/financial-apis/api-for-histor
 
 ## Prepare the Pi once
 
-Use the same revision on the Mac and Pi. The schema 2 downloader records the cutoff close in UTC and stores the plan and a random `capture_id` in `plan.json`. It cannot resume draft schema 1 batches. Preserve any such batch with its original code and use a fresh name for a new capture.
+The schema 2 Pi helper from `63654b3` is compatible with the Mac preflight and probe. Skip installation on an already verified Pi. The downloader records the cutoff close in UTC and stores the plan and a random `capture_id` in `plan.json`. It cannot resume draft schema 1 batches. Preserve any such batch with its original code and use a fresh name for a new capture.
 
 From a trusted copy of this revision on the Pi, install only the two files below. The helper depends on the installed `collect.py`, `daily.py` and their siblings. No changes to the weekly, daily, action or backup services are required.
 
@@ -32,24 +42,35 @@ sudo install -o root -g root -m 644 collector/history_request.py /opt/quantlab-c
 sudo install -o root -g root -m 755 collector/run-history-request.sh /opt/quantlab-collector/run-history-request.sh
 ```
 
-On the Mac, verify the connection before subscribing or collecting.
+## Before paying
+
+On the Mac, check the intended archive, backup status and Pi budget. This creates no batch and makes no provider requests.
 
 ```sh
-uv run --locked --offline python -m quantlab eodhd-history budget
+uv run --locked --offline python -m quantlab eodhd-history preflight "$BATCH" --through "$CUTOFF"
 ```
 
-This needs existing trusted, noninteractive SSH access to `nash@pi5.local` and permission to run the fixed wrapper there with `sudo -n`. The wrapper starts a transient [systemd service](https://man7.org/linux/man-pages/man1/systemd-run.1.html) as the collector user. Budget checks use the ledger without reading the API token or calling EODHD. The key stays on the Pi. A failed check stops the workflow. Do not supply an API key on the command line or use a second local ledger.
+Look for `READY_FOR_PROBE`, `first_file` equal to `BIL-eod.json` and ideally `enough_slots_for_plan` true. The preflight checks an unused name in the private Mac archive and both backup checkpoints. It allows three hours for the hourly status and eight days for the weekly full read and restore. It cannot guarantee future capacity or paid access. On `WAIT`, check cooldown, protected slots and UTC rollover. Use `eodhd-history budget` for an existing batch.
+
+SSH must reach `nash@pi5.local` and run the fixed wrapper with `sudo -n`. If authentication has expired, run `ssh -t nash@pi5.local 'sudo -v'` in Terminal, enter the Pi password there and retry. The wrapper starts a transient [systemd service](https://man7.org/linux/man-pages/man1/systemd-run.1.html) as the collector user. The key stays on the Pi. Do not supply an API key on the command line or use a second local ledger.
 
 The [provider limits](https://eodhd.com/help/limits) and local cap are separate. The Pi keeps its 18-attempt UTC budget and existing pacing even after an upgrade. The helper reserves capacity for 14 daily and two rotating requests on weekdays until their receipts exist, or six weekend requests until the weekly receipt exists. This conservatively includes weekday holidays. Allow for retries by scheduling after normal collection, ideally after the Saturday receipt. `available` is a count at the time of inspection. The ledger rechecks each attempt under lock. A cooldown or proximity to midnight UTC can still block sending.
 
-## Download and resume
+## After activation
 
-Only run this section once historical access is active and the requests are approved. For a one-request entitlement check, replace 9 with 1. This starts with BIL prices. Resume using the same batch name and dates with the remaining call allowance.
+Once historical access is active and the first request is approved, test only the first price endpoint. Keep the full pilot scope so the saved prices count toward the final delivery.
 
 ```sh
-BATCH=pilot-20261211
+uv run --locked --offline python -m quantlab eodhd-history probe "$BATCH" --through "$CUTOFF"
+```
+
+Expect `PRICE_VERIFIED` and 4,917 BIL prices from May 30, 2007 through December 11, 2026 in `verified_prices`. This validates every requested session. A repeat probe reuses the checkpoint and never advances to dividends. A failed attempt before the Pi saved its response can still cost another call. Stop on rejection or short history. Retain the original and investigate the entitlement before starting another batch.
+
+After checking the price result and approving the remaining eight requests, continue the same batch.
+
+```sh
 uv run --locked --offline python -m quantlab eodhd-history download "$BATCH" \
-  --through "$CUTOFF" --max-calls 9
+  --through "$CUTOFF" --max-calls 8
 ```
 
 The cap limits how many endpoints can advance per invocation, including recovered responses. The report separates new successful responses (`calls_this_run`) from replays (`recovered_responses`). Use `remaining_endpoints` and `next_file` to see where a paused batch will resume. The Pi ledger records every outbound attempt in advance, including attempts that fail. Weekday jobs release protected capacity only when their receipts match reservations in that ledger.

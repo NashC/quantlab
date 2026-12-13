@@ -151,11 +151,20 @@ the collector's file access identity. They serialize on `.lock`, which also coor
 with the backup exporter. Keep the Mac comparison tool manual. A separate machine, a
 copy of the directory or any client that bypasses the lock is invisible to this ledger.
 
-The local budget is **18 calls per UTC day** out of the provider's 20. Unused calls expire
+The regular local budget is **18 calls per UTC day**, allowing a return to the free plan. Unused calls expire
 at midnight. The six Mac qualification calls on December 12, 2026 count as `prior_usage`
 on that day only. Reservations are at least 6.1 seconds apart across processes, restarts
 and UTC midnight, with at most ten in a rolling minute. Every attempt, including retries,
 needs a fresh reservation. Timeouts, failed sends and interruptions consume their slots.
+
+On **December 13, 2026 UTC only**, the owner approved 15 additional Historian attempts
+after the 18 regular slots were used. Only the history helper exposes those slots,
+for EEM, EFA, GLD, TLT and VNQ from May 30, 2007 through December 11, 2026.
+Indices 18 through 32 in the same ledger require the `historian_backfill` purpose.
+Pacing, retries and the scheduled jobs' limits are unchanged. The allowance expires
+automatically at midnight UTC. Keep the dated validation rule in the collector,
+Mac backup and market verifiers for future restores, including after downgrade.
+Older verifiers reject the extra reservations.
 
 The weekly transport records backoff on HTTP 429, HTTP 5xx and transient network failures.
 Other jobs using this ledger inherit that delay, even after the final retry, a restart or

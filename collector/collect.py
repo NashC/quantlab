@@ -31,6 +31,9 @@ MINUTE_LIMIT = 10
 SPACING = timedelta(seconds=6.1)
 # Six calls from the Mac qualification shared the first UTC day's allowance.
 PRIOR_USAGE = {date(2026, 12, 12): 6}
+# One approved Historian backfill. Retain the rule for replay of archived calls.
+BACKFILL_DAY = date(2026, 12, 13)
+BACKFILL_LIMIT = DAILY_LIMIT + 15
 
 
 class Reject(Exception):
@@ -117,8 +120,9 @@ def sessions(today, saturday):
 class Quota:
     """A single locked account ledger. Acquire through account() for each job."""
 
-    def __init__(self, root, lock):
+    def __init__(self, root, lock, *, backfill=False):
         self.lock = lock
+        self.backfill = backfill
         self.calls = root / "calls"
         self.checkpoint = root / ".quota.json"
         self.counts = {}
@@ -184,13 +188,17 @@ class Quota:
             if not stat.S_ISREG(path.lstat().st_mode):
                 raise Reject("Invalid quota file")
             data = path.read_bytes()
-            at = datetime.fromisoformat(json.loads(data)["reserved"])
+            record = json.loads(data)
+            at = datetime.fromisoformat(record["reserved"])
         except (OSError, ValueError, KeyError, TypeError):
             raise Reject("Unreadable quota reservation") from None
         day = at.date()
         index = self.counts.get(day, 0)
+        extra = index + PRIOR_USAGE.get(day, 0) >= DAILY_LIMIT
         if (at.utcoffset() != timedelta(0) or path.name != f"{day}-{index:02}"
-                or index + PRIOR_USAGE.get(day, 0) >= DAILY_LIMIT
+                or (extra and (day != BACKFILL_DAY or index >= BACKFILL_LIMIT
+                               or record.get("purpose") != "historian_backfill"))
+                or (not extra and "purpose" in record)
                 or (self.times and at <= self.times[-1])):
             raise Reject("Invalid quota history")
         self._record(at, data)
@@ -212,22 +220,29 @@ class Quota:
                 earliest = max(earliest, self.times[-MINUTE_LIMIT] + timedelta(minutes=1))
         return earliest
 
+    def _limit(self, day):
+        # Only unlock the extra tranche after the regular budget is exhausted.
+        if self.backfill and day == BACKFILL_DAY and self.counts.get(day, 0) >= DAILY_LIMIT:
+            return BACKFILL_LIMIT
+        return DAILY_LIMIT
+
     def status(self):
         clock = self._clock()
         day = clock.date()
         reserved = self.counts.get(day, 0)
         prior = PRIOR_USAGE.get(day, 0)
-        remaining = DAILY_LIMIT - prior - reserved
+        limit = self._limit(day)
+        remaining = max(0, limit - prior - reserved)
         earliest = self._earliest(clock)
         if not remaining:
             earliest = max(earliest, datetime.combine(day + DAY, datetime.min.time(), UTC))
-        return dict(utc_day=str(day), provider_limit=20, local_limit=DAILY_LIMIT,
+        return dict(utc_day=str(day), provider_limit=100_000 if day == BACKFILL_DAY else 20, local_limit=limit,
                     reserved=reserved, prior_usage=prior, remaining=remaining,
                     next_allowed_at=earliest.isoformat())
 
     def _index(self, day):
         index = self.counts.get(day, 0)
-        if index + PRIOR_USAGE.get(day, 0) >= DAILY_LIMIT:
+        if index + PRIOR_USAGE.get(day, 0) >= self._limit(day):
             raise Reject("Local daily quota exhausted")
         return index
 
@@ -270,7 +285,10 @@ class Quota:
         day = clock.date()
         index = self._index(day)
         ensure_directory(self.calls)
-        body = json.dumps({"reserved": clock.isoformat()}, indent=2).encode()
+        record = {"reserved": clock.isoformat()}
+        if index >= DAILY_LIMIT:
+            record["purpose"] = "historian_backfill"
+        body = json.dumps(record, indent=2).encode()
         write(self.calls / f"{day}-{index:02}", body)
         self._record(clock, body)
         self.retry_at = None
@@ -284,11 +302,11 @@ class Quota:
 
 
 @contextmanager
-def account(root):
+def account(root, *, backfill=False):
     """Serialize jobs with one another and the exporter's shared archive lock."""
     with (root / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        yield Quota(root, lock)
+        yield Quota(root, lock, backfill=backfill)
 
 
 def reserve(root):

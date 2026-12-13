@@ -185,9 +185,12 @@ def inspect_export(data, folder, *, daily=None):
     counts = {}
     for call in sorted(folder.glob("calls/*")):
         day, index = call.name.rsplit("-", 1)
-        at = datetime.fromisoformat(json.loads(call.read_bytes())["reserved"])
+        record = json.loads(call.read_bytes())
+        at = datetime.fromisoformat(record["reserved"])
+        # Mirror the one-day Historian allowance before the offline collector replay.
+        extra = day == "2026-12-13" and 18 <= int(index) < 33 and record.get("purpose") == "historian_backfill"
         require(at.utcoffset() == timedelta(0) and at.date().isoformat() == day
-                and int(index) == counts.get(day, 0) and int(index) < 18
+                and int(index) == counts.get(day, 0) and ((int(index) < 18 and "purpose" not in record) or extra)
                 and (not reservations or at > reservations[-1]), "invalid call history")
         counts[day] = int(index) + 1
         reservations.append(at)

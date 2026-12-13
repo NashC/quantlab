@@ -6,7 +6,7 @@ import re
 import secrets
 import subprocess
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, DecimalException
 from importlib.metadata import version
 from pathlib import Path
@@ -48,7 +48,9 @@ def _remote(request):
     try:
         reply = subprocess.run(_SSH, input=(request + "\n").encode("ascii"), capture_output=True,
                                check=True, timeout=270)
-    except (subprocess.SubprocessError, OSError):
+    except (subprocess.SubprocessError, OSError) as exc:
+        if isinstance(exc, subprocess.CalledProcessError) and b"sudo: a password is required" in (exc.stderr or b""):
+            raise ValueError("Renew Pi sudo in Terminal with ssh -t nash@pi5.local 'sudo -v', then retry") from None
         raise ValueError("Pi request failed. Check the helper, clock and quota before resuming") from None
     header, sep, body = reply.stdout.partition(b"\n")
     if not sep or len(header) > 1024 or len(body) > 2_000_000:
@@ -59,10 +61,62 @@ def _remote(request):
     if info.get("status") == "http" and type(info.get("code")) is int:
         raise ValueError(f"EODHD HTTP {info['code']}. Check the plan and quota before resuming")
     if info.get("status") == "budget" and not body:
+        remaining, protected, available = (info[k] for k in ("remaining", "protected", "available"))
+        if (not all(type(n) is int and 0 <= n <= 18 for n in (remaining, protected, available))
+                or available != max(0, remaining - protected)
+                or info["utc_day"] != str(now().astimezone(UTC).date())
+                or datetime.fromisoformat(info["next_allowed_at"]).utcoffset() != timedelta(0)):
+            raise ValueError("Invalid or stale Pi budget. Check both clocks and the quota ledger")
         return {k: info[k] for k in ("utc_day", "remaining", "protected", "available", "next_allowed_at")}, None
     if request == "budget" or info.get("status") != "ok":
         raise ValueError("Unexpected Pi reply")
     return info, body
+
+
+def _backup_status(home, clock):
+    """Check the installed backup job's last results, without running a backup or opening a vault."""
+    if home != Path.home() / ".quantlab":
+        raise ValueError("Use the backed-up archive at ~/.quantlab for preflight")
+    base = Path.home() / "Library/Application Support/QuantLab/Backup"
+    status = _json(_read(base / "status.json"))
+    verified = {}
+    for name in ("collector", "research"):
+        job = status[name]
+        checkpoint = _json(_read(base / f"{name}.json"))
+        if (job.get("ok") is not True or job.get("pending") or job.get("overdue")
+                or (base / f"{name}.pending").exists()
+                or not re.fullmatch("[0-9a-f]{64}", job["snapshot"])
+                or any(job[key] != checkpoint[key] for key in ("snapshot", "restored", "checked_all"))):
+            raise ValueError(f"Check {name} backup and restore status")
+        for key, age in (("checked", timedelta(hours=3)), ("restored", timedelta(days=8)),
+                         ("checked_all", timedelta(days=8))):
+            when = datetime.fromisoformat(job[key])
+            if when.utcoffset() != timedelta(0) or not timedelta(0) <= clock - when <= age:
+                raise ValueError(f"Check {name} backup timestamp for {key}")
+        verified[name] = {key: job[key] for key in ("checked", "restored", "checked_all")}
+    return verified
+
+
+def preflight(home, batch, spec):
+    """Check a fresh capture without creating a batch or sending a provider request."""
+    folder = _batch_path(home, batch)
+    path = home
+    for name in ("", *folder.relative_to(home).parts):
+        path = path / name
+        if path.is_symlink() or path.exists() and (
+                not path.is_dir() or path.stat().st_mode & 0o077 or not os.access(path, os.W_OK | os.X_OK)):
+            raise ValueError("Expected private writable archive directories")
+    if not home.is_dir() or folder.exists():
+        raise ValueError("Use an existing private archive and an unused batch name. Verify existing batches separately")
+    backups = _backup_status(home, now())
+    budget, _ = _remote("budget")
+    clock = now().astimezone(UTC)
+    ready_at = datetime.fromisoformat(budget["next_allowed_at"])
+    cutoff = datetime.combine(clock.date() + timedelta(days=1), datetime.min.time(), UTC) - timedelta(seconds=60)
+    ready = budget["available"] > 0 and ready_at <= clock < cutoff and str(clock.date()) == budget["utc_day"]
+    return dict(status="READY_FOR_PROBE" if ready else "WAIT", batch=batch, plan=spec, backups=backups,
+                budget=budget, enough_slots_for_plan=budget["available"] >= spec["planned_calls"],
+                first_file=spec["symbols"][0] + "-eod.json", entitlement_checked=False, calls_this_run=0)
 
 
 def _check(info, raw, request, previous):
@@ -174,7 +228,7 @@ def _finish(folder, spec, files, metadata, warnings, completed, publish, capture
                 warnings=warnings, normalized_sha256=manifest["normalized_sha256"])
 
 
-def _batch(folder, spec, capture_id, max_calls):
+def _batch(folder, spec, capture_id, max_calls, probe):
     publish = max_calls is not None
     files, metadata, warnings, seen = {}, {}, {}, set()
     previous = datetime.fromisoformat(spec["close_utc"])
@@ -186,11 +240,14 @@ def _batch(folder, spec, capture_id, max_calls):
     present = {p.name for p in folder.iterdir() if p.name.endswith(".part")}
     if present != set(order[:len(present)]) or finished and len(present) != len(order):
         raise ValueError("Missing or unexpected response checkpoint")
-    if finished or not publish:
+    if finished or not publish or (probe and present):
         max_calls = 0
 
     def progress():
-        return dict(plan=spec, completed_calls=len(metadata), remaining_endpoints=len(order) - len(metadata),
+        prices = {name: {k: meta[k] for k in ("first", "through", "rows", "sha256")}
+                  for name, meta in metadata.items() if name.endswith("-eod.json")}
+        return dict(plan=spec, verified_prices=prices, completed_calls=len(metadata),
+                    remaining_endpoints=len(order) - len(metadata),
                     calls_this_run=calls, recovered_responses=recovered, research_authorized=False)
 
     for symbol in spec["symbols"]:
@@ -244,11 +301,18 @@ def _batch(folder, spec, capture_id, max_calls):
     return dict(progress(), **details)
 
 
-def process(home, batch, spec=None, max_calls=None):
-    """Omit both spec and max_calls for an entirely offline, read-only replay."""
+def _batch_path(home, batch):
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", batch):
         raise ValueError("Use a short batch name with letters, numbers, dashes or underscores")
+    return home / "providers" / "eodhd" / "historical" / batch
+
+
+def process(home, batch, spec=None, max_calls=None, *, probe=False):
+    """Omit both spec and max_calls for an entirely offline, read-only replay."""
+    target = _batch_path(home, batch)
     publish = spec is not None
+    if probe and max_calls != 1:
+        raise ValueError("A price probe is limited to one endpoint")
     if publish and (type(max_calls) is not int or not 1 <= max_calls <= 30):
         raise ValueError("Set --max-calls between 1 and 30")
     if not publish and max_calls is not None:
@@ -256,7 +320,7 @@ def process(home, batch, spec=None, max_calls=None):
     if publish:
         home.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder = home
-    for name in ("providers", "eodhd", "historical", batch):
+    for name in target.relative_to(home).parts:
         folder = folder / name
         if publish:
             folder.mkdir(mode=0o700, exist_ok=True)
@@ -280,7 +344,7 @@ def process(home, batch, spec=None, max_calls=None):
         expected = plan(date.fromisoformat(original["first"]), date.fromisoformat(original["through"]), original["symbols"])
         if saved != json_bytes(dict(plan=expected, capture_id=capture_id)) or publish and spec != expected:
             raise ValueError("Batch plan changed. Use a fresh batch name")
-        return _batch(folder, expected, capture_id, max_calls)
+        return _batch(folder, expected, capture_id, max_calls, probe)
 
 
 def arguments(commands):
@@ -288,13 +352,17 @@ def arguments(commands):
     actions = modes.add_subparsers(dest="operation", required=True)
     actions.add_parser("budget", help="Read the shared Pi budget without contacting the provider")
     actions.add_parser("verify", help="Replay saved responses offline").add_argument("batch")
-    for name in ("plan", "download"):
-        parser = actions.add_parser(name, allow_abbrev=False)
+    for name, help_text in (("plan", "Count sessions and requests offline"),
+                            ("preflight", "Check backup status and Pi budget for a new batch without spending"),
+                            ("probe", "Fetch only the first price history, reusing any saved response"),
+                            ("download", "Fetch or resume the full plan up to the specified call limit")):
+        parser = actions.add_parser(name, allow_abbrev=False, help=help_text)
         parser.add_argument("--start", type=date.fromisoformat, default=max(STARTS.values()))
         parser.add_argument("--through", type=date.fromisoformat, required=True)
         parser.add_argument("--symbols", nargs="+", choices=sorted(STARTS), default=_PILOT)
-        if name == "download":
+        if name != "plan":
             parser.add_argument("batch", help="Private batch name, reused to resume")
+        if name == "download":
             parser.add_argument("--max-calls", type=int, required=True, help="Hard limit for this invocation")
 
 
@@ -305,8 +373,14 @@ def run(args, home):
         report = process(home, args.batch)
     else:
         report = plan(args.start, args.through, args.symbols)
-        if args.operation == "download":
+        if args.operation == "preflight":
+            report = preflight(home, args.batch, report)
+        elif args.operation == "probe":
+            report = process(home, args.batch, report, 1, probe=True)
+            if report["status"] == "INCOMPLETE" and report["completed_calls"] == 1:
+                report["status"] = "PRICE_VERIFIED"
+        elif args.operation == "download":
             report = process(home, args.batch, report, args.max_calls)
     print(json_bytes(report).decode(), end="")
-    if report.get("status") in ("INCOMPLETE", "REVIEW"):
+    if report.get("status") in ("INCOMPLETE", "REVIEW", "WAIT"):
         raise SystemExit(2)

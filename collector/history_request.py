@@ -105,7 +105,11 @@ def handle(root, request):
                 or symbol not in universe.SYMBOLS or kind not in c.ENDPOINTS
                 or str(start) != first or str(end) != through or not date(1993, 1, 1) <= start < end):
             raise c.Reject("Invalid request")
-    with c.account(root) as quota:
+    backfill = request == "budget" or (
+        symbol in {"EEM", "EFA", "GLD", "TLT", "VNQ"}
+        and first == "2007-05-30" and through == "2026-12-11"
+    )
+    with c.account(root, backfill=backfill) as quota:
         clock = c.now()
         today = clock.astimezone(c.NY).date()
         daily.check_activation(root, today)

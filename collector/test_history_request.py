@@ -43,6 +43,41 @@ class RequestTests(unittest.TestCase):
     def advance(self, seconds):
         self.clock += timedelta(seconds=seconds)
 
+    def test_historian_allowance_is_scoped_shared_and_expires_at_utc_midnight(self):
+        self.clock -= timedelta(days=1)
+        week = self.root / "weeks/2026-12-12"
+        week.mkdir(parents=True)
+        with c.account(self.root) as quota:
+            c.write(week / "started.json", {"started": self.clock.isoformat()})
+            for _ in range(18):
+                quota.reserve()
+            c.write(week / "receipt.json", {"completed": self.clock.isoformat()})
+        self.assertEqual(h.handle(self.root, "budget")[0]["available"], 15)
+        for bad in (REQUEST, REQUEST.replace("SPY", "TLT").replace("05-30", "05-31")):
+            self.assertEqual(h.handle(self.root, bad)[0]["available"], 0)
+        self.token.assert_not_called()
+        for i, symbol in enumerate(("EEM", "EFA", "GLD", "TLT", "VNQ")):
+            for j, kind in enumerate(c.ENDPOINTS):
+                req = f"{3*i+j:032x} - {symbol} {kind} 2007-05-30 2026-12-11"
+                self.assertEqual(h.handle(self.root, req)[0]["status"], "ok")
+                with c.account(self.root) as quota:
+                    self.assertEqual(quota.status()["remaining"], 0)
+                    with self.assertRaisesRegex(c.Reject, "exhausted"):
+                        quota.reserve()
+        self.assertTrue(h.handle(self.root, req)[0]["replayed"])
+        self.assertEqual(h.handle(self.root, REQUEST.replace("SPY", "TLT"))[0]["available"], 0)
+        self.assertEqual(self.send.call_count, 15)
+        times = c.Quota(self.root, None).times
+        self.assertEqual(len(times), 33)
+        self.assertTrue(all(b - a >= c.SPACING for a, b in zip(times, times[1:])))
+        self.clock = self.clock.replace(day=14, hour=0, minute=0, second=0, microsecond=0)
+        info, _ = h.handle(self.root, "budget")
+        self.assertEqual((info["remaining"], info["protected"], info["available"]), (18, 16, 2))
+        last = self.root / "calls/2026-12-13-32"
+        last.write_text('{"reserved":"' + times[-1].isoformat() + '"}')
+        with self.assertRaisesRegex(c.Reject, "Invalid quota history"):
+            c.Quota(self.root, None)
+
     def test_protect_weekday_and_preserve_exact_bytes(self):
         info, _ = h.handle(self.root, "budget")
         self.assertEqual((info["available"], info["protected"]), (2, 16))
