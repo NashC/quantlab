@@ -2,7 +2,9 @@
 
 import tempfile
 import unittest
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 from quantlab.codec import digest
 from quantlab.history_workbooks import check_workbooks
@@ -31,6 +33,37 @@ def workbook():
                  "ST Cap Gains", "LT Cap Gains", "Return of Capital"],
                 ["Jan 03, 2024", "Jan 03, 2024", "Jan 05, 2024", "0.1000", "0.09", "0", "0", "0.01"],
             ]))
+
+
+def invesco(*, legacy=False, date="01/03/2024", amount="0.36269000000000001", estimated="", duplicate=False,
+            date_system="0", name="Primary ICI Report", cusip="46090E103", formula="", heading="Ex-Dividend Date"):
+    strings = []
+    def row(**cells):
+        parts = []
+        for col, value in cells.items():
+            if col == "J" and "A" in cells:
+                parts.append(f'<c r="J5">{formula}<v>{value}</v></c>')
+            else:
+                strings.append(value)
+                parts.append(f'<c r="{col}5" t="s"><v>{len(strings) - 1}</v></c>')
+        return "<row>" + "".join(parts) + "</row>"
+
+    if legacy:
+        header = row(J="Total") + row(J="Distribution", M="2024") + row(C="Ticker", H="Ex-Dividend", J="Per Share")
+    else:
+        header = row(C="Ticker Symbol", H=heading, J="Total Distribution Per Share (11+12+13)", M="2024 (Current Year)")
+    payment = row(A="Invesco QQQ Trust", B=cusip, C="QQQ", D=estimated, H=date, J=amount)
+    out = BytesIO()
+    with ZipFile(out, "w") as book:
+        book.writestr("xl/workbook.xml", '<book xmlns:r="http://schemas.openxmlformats.org/officeDocument/'
+                      f'2006/relationships"><workbookPr date1904="{date_system}"/><sheets>'
+                      f'<sheet name="{name}" r:id="rId3"/></sheets></book>')
+        book.writestr("xl/_rels/workbook.xml.rels",
+                      '<rels><rel Id="rId3" Target="worksheets/sheet2.xml"/></rels>')
+        book.writestr("xl/sharedStrings.xml", "<sst>" + "".join(f"<si>{s}</si>" for s in strings) + "</sst>")
+        book.writestr("xl/worksheets/sheet2.xml",
+                      "<sheet><sheetData>" + header + payment * (1 + duplicate) + "</sheetData></sheet>")
+    return out.getvalue()
 
 
 class WorkbookTests(unittest.TestCase):
@@ -69,6 +102,25 @@ class WorkbookTests(unittest.TestCase):
                          ("<ss:Table>", "<ss:Table/><ss:Table>")):
             with self.subTest(old=old, new=new), self.assertRaises(ValueError):
                 self.check(workbook().replace(old, new))
+
+    def check_qqq(self, **settings):
+        path = self.folder / "income.xlsx"
+        path.write_bytes(invesco(**settings))
+        cash = dict(self.cash, file=path.name, sha256=digest(path.read_bytes()),
+                    rows=[dict(date="2024-01-03", amount="0.36269")])
+        check_workbooks(self.folder, {"QQQ": dict(dividends=cash)})
+
+    def test_invesco_layouts_shared_strings_and_excel_serial(self):
+        self.check_qqq()
+        self.check_qqq(legacy=True, date="45294")
+
+    def test_reject_wrong_or_unverified_invesco_cash(self):
+        for change in [dict(cusip="OTHER"), dict(heading="Payable Date"), dict(duplicate=True),
+                       dict(date_system="1"), dict(name="Secondary ICI Report"), dict(estimated="E"),
+                       dict(formula="<f>1+1</f>"), dict(date="1/4/2024"), dict(amount="0.362691"),
+                       dict(amount="0.36268"), dict(amount="0.362690000000001")]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.check_qqq(**change)
 
     def test_state_street_includes_capital_gains_and_verifies_ticker_and_original(self):
         folder = issuer(self.folder / "state")

@@ -125,7 +125,9 @@ def review_inventory(home, key, report=None, evidence=None):
     if report is not None and len(sessions) > 1 and fingerprint != report["independent_events"]["evidence_sha256"]:
         raise ValueError("Independent evidence changed during review")
     rebuilt.update(evidence_sha256=fingerprint, window_first=sessions[0], window_last=sessions[-1])
-    if any(item.sha256 in receipt["files"].values() for kinds in independent.values() for item in kinds.values()):
+    staged_hashes = set(receipt["files"].values())
+    if any(staged_hashes.intersection((item.sha256, *item.documents))
+           for kinds in independent.values() for item in kinds.values()):
         raise ValueError("Independent evidence reuses a staged provider file")
     for symbol, amounts in ledgers.items():
         ledger = independent.get(symbol, {}).get("dividends")

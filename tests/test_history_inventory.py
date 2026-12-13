@@ -12,7 +12,8 @@ from zipfile import ZipFile
 
 from quantlab.cli import main
 from quantlab.history import capture
-from quantlab.history_inventory import stage
+from quantlab.codec import digest
+from quantlab.history_inventory import review_inventory, stage
 from quantlab.history_sources import _group
 from test_history_qualification import END, independent, paired
 
@@ -77,6 +78,22 @@ class InventoryTests(unittest.TestCase):
         with patch("sys.stderr", StringIO()):
             self.invoke("verify", key, "--events", events, code=1)
             self.invoke("verify", key, "--staged", "--current", code=2)
+
+    def test_staged_provider_cannot_corroborate_issuer_schedule(self):
+        key, _ = stage(self.home, self.folder, END)
+        events = independent(self.base / "events")
+        file = events / "evidence.json"
+        record = json.loads(file.read_text())
+        qqq = record["funds"]["QQQ"]
+        cash = qqq["dividends"]
+        (events / "dates.csv").write_bytes(self.dividends.read_bytes())
+        schedule = dict(file="dates.csv", received=cash["received"], url="https://invesco.com/dates",
+                        sha256=digest(self.dividends.read_bytes()), ex_dates=[END.isoformat()])
+        cash.update(rows=[dict(date=END.isoformat(), amount="0.5")], schedule=schedule)
+        qqq["dividends"] = dict(periods=[cash])
+        file.write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, "staged provider"):
+            review_inventory(self.home, key, evidence=events)
 
     def test_outer_symbol_adjustment_and_member_ranges_cannot_contradict_contents(self):
         original = self.prices.read_bytes()

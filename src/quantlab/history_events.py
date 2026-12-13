@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from quantlab.calendar import NEW_YORK, xnys
-from quantlab.codec import digest
+from quantlab.codec import digest, json_bytes
 from quantlab.history_coverage import STARTS
 from quantlab.history_sources import BIL_SPLIT, ISSUER_FILES, _json, _read, normalize, read_sources
 from quantlab.history_validation import _series, validate_history
@@ -42,6 +42,7 @@ class _Ledger:
     sha256: str
     rows: dict[str, str]
     review: bool = False
+    documents: tuple[str, ...] = ()
 
 
 def _ledger(meta, rows, kind, review=False):
@@ -94,18 +95,55 @@ def _issuer(folder, symbol, kind, meta, originals):
     return _ledger(meta, meta["rows"], kind)
 
 
-def _document_roles(manifest, funds):
+def _cash_periods(folder, symbol, periods, originals, manifest):
+    """Combine only consecutive reviewed periods. A schedule corroborates dates only."""
+    if symbol not in ("QQQ", "VNQ") or not isinstance(periods, list) or not 1 <= len(periods) <= 40:
+        raise ValueError("Expected 1–40 cash periods for QQQ or VNQ")
+    rows, sources = {}, []
+    prior = None
+    for period in periods:
+        if not isinstance(period, dict):
+            raise ValueError("Expected reviewed issuer period")
+        primary = {k: v for k, v in period.items() if k != "schedule"}
+        item = _issuer(folder, symbol, "dividends", primary, originals)
+        check_workbooks(folder, {symbol: {"dividends": primary}})
+        if not item.rows:
+            raise ValueError("Each cash period requires actual distributions")
+        if prior and (date.fromisoformat(item.first) - date.fromisoformat(prior)).days != 1:
+            raise ValueError("Cash periods must be contiguous and ordered without overlap")
+        prior = item.through
+        rows.update(item.rows)
+        documents = [primary]
+        if "schedule" in period:
+            schedule = period["schedule"]
+            if (not isinstance(schedule, dict)
+                    or schedule.keys() != {"file", "url", "received", "sha256", "ex_dates"}
+                    or schedule["ex_dates"] != list(item.rows)):
+                raise ValueError("Schedule must corroborate each reviewed ex-date exactly")
+            supplement = {**primary, **{k: v for k, v in schedule.items() if k != "ex_dates"}}
+            _issuer(folder, symbol, "dividends", supplement, originals)
+            documents.append(supplement)
+        for doc in documents:
+            _document_roles(manifest, {symbol: {"dividends": doc}})
+            if doc["sha256"] in sources:
+                raise ValueError("Expected distinct cash documents")
+            sources.append(doc["sha256"])
+    return _Ledger(periods[0]["first"], prior, digest(json_bytes(periods)), rows,
+                   review=any("schedule" in period for period in periods), documents=tuple(sources))
+
+
+def _document_roles(manifest, funds, cash_documents=()):
     """Detect known source reuse by digest, independent of the local filename."""
     files = [entry["files"] for entry in manifest.get("sources", [])]
     provider = {sha for group in files for name, sha in group.items() if name not in ISSUER_FILES}
     notices = {group["split.pdf"] for group in files if "split.pdf" in group}
     receipts = {group["receipts.json"] for group in files if "receipts.json" in group}
     distributions = {group["distributions.xlsx"] for group in files if "distributions.xlsx" in group}
-    cash_only = set(distributions)
+    cash_only = distributions.union(cash_documents)
     for symbol, entries in funds.items():
         cash = entries.get("dividends")
         if cash and ((_ISSUERS[symbol] == _ISHARES and cash["file"].lower().endswith(".xls"))
-                     or (symbol in ("SPY", "BIL") and cash["file"].lower().endswith(".xlsx"))):
+                     or (symbol in ("SPY", "BIL", "QQQ") and cash["file"].lower().endswith(".xlsx"))):
             cash_only.add(cash["sha256"])
     for symbol, entries in funds.items():
         for kind, meta in entries.items():
@@ -141,14 +179,21 @@ def _read_evidence(folder, manifest):
                 or not isinstance(record["funds"], dict) or not record["funds"]
                 or record["funds"].keys() - STARTS.keys()):
             raise ValueError("Expected a schema 1 issuer action record for supported ETFs")
-        originals, ledgers = {}, {}
+        originals, ledgers, singles, cash_documents = {}, {}, {}, set()
         for symbol, entries in record["funds"].items():
             if not isinstance(entries, dict) or not entries or entries.keys() - _BASIS.keys():
                 raise ValueError("Expected dividends or splits evidence")
-            ledgers[symbol] = {kind: _issuer(folder, symbol, kind, meta, originals)
-                               for kind, meta in entries.items()}
-        _document_roles(manifest, record["funds"])
-        check_workbooks(folder, record["funds"])
+            ledgers[symbol], singles[symbol] = {}, {}
+            for kind, meta in entries.items():
+                if kind == "dividends" and isinstance(meta, dict) and meta.keys() == {"periods"}:
+                    ledger = _cash_periods(folder, symbol, meta["periods"], originals, manifest)
+                    cash_documents.update(ledger.documents)
+                else:
+                    ledger = _issuer(folder, symbol, kind, meta, originals)
+                    singles[symbol][kind] = meta
+                ledgers[symbol][kind] = ledger
+        _document_roles(manifest, singles, cash_documents)
+        check_workbooks(folder, singles)
         return "issuer", digest(raw), ledgers
 
     if manifest["provider"] == "EODHD":
@@ -215,8 +260,13 @@ def _check(symbol, panel, ledgers, sessions, provider):
             continue
         result["evidence"][kind] = dict(first=ledger.first, through=ledger.through, sha256=ledger.sha256,
                                          rows=len(ledger.rows))
-        if ledger.review and "Secondary receipt requires review" not in issues:
-            issues.append("Secondary receipt requires review")
+        if ledger.documents:
+            result["evidence"][kind]["document_sha256"] = list(ledger.documents)
+        if ledger.review:
+            issue = ("Confirm scheduled ex-dates against actual distributions" if ledger.documents
+                     else "Secondary receipt requires review")
+            if issue not in issues:
+                issues.append(issue)
         # Partial sources can contradict the primary record within their own span.
         # They cannot establish full coverage or certify a split-volume conversion.
         first, last = max(ledger.first, sessions[1]), min(ledger.through, through)

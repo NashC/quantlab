@@ -2,10 +2,12 @@
 
 import re
 import xml.etree.ElementTree as ET
-from datetime import date
+from datetime import date, datetime, timedelta
 from fractions import Fraction
+from io import BytesIO
 from itertools import pairwise
 from pathlib import Path
+from zipfile import ZipFile
 
 from quantlab.calendar import xnys
 from quantlab.codec import digest
@@ -93,6 +95,94 @@ def _ishares(data, symbol, meta, splits):
     return distributions
 
 
+def _ici_rows(data):
+    """Read the named Invesco primary report, whose sheet position varies by year."""
+    with ZipFile(BytesIO(data)) as book:
+        def xml(name):
+            if book.namelist().count(name) != 1 or book.getinfo(name).file_size > 32 * 1024**2:
+                raise ValueError("Unexpected Invesco workbook member")
+            raw = book.read(name)
+            if b"<!" in raw:
+                raise ValueError("Unexpected markup in Invesco workbook")
+            try:
+                return ET.fromstring(raw)
+            except ET.ParseError as exc:
+                raise ValueError("Malformed Invesco XML") from exc
+
+        workbook = xml("xl/workbook.xml")
+        if any(node.get("date1904", "0") not in ("0", "false") for node in workbook.findall("{*}workbookPr")):
+            raise ValueError("Unsupported Invesco date system")
+        rid = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+        sheets = [s.get(rid) for s in workbook.findall("{*}sheets/{*}sheet")
+                  if s.get("name") == "Primary ICI Report"]
+        if len(sheets) != 1 or not sheets[0]:
+            raise ValueError("Expected one Primary ICI Report")
+        targets = [r.get("Target", "") for r in xml("xl/_rels/workbook.xml.rels") if r.get("Id") == sheets[0]]
+        if len(targets) != 1 or not re.fullmatch(r"worksheets/sheet\d+\.xml", targets[0]):
+            raise ValueError("Unknown Invesco worksheet relationship")
+        strings = ["".join(node.itertext()) for node in xml("xl/sharedStrings.xml")]
+        rows = xml("xl/" + targets[0]).findall("{*}sheetData/{*}row")
+    for row in rows:
+        cells = {}
+        for cell in row.findall("{*}c"):
+            col = re.sub(r"\d+$", "", cell.get("r", ""))
+            if col not in ("A", "B", "C", "D", "H", "J", "M"):
+                continue
+            if col in cells or cell.get("t", "n") not in ("s", "n"):
+                raise ValueError("Unexpected Invesco cell format")
+            if cell.find("{*}f") is not None:
+                cells["formula"] = True
+            value = cell.findtext("{*}v") or ""
+            if cell.get("t") == "s":
+                if not value.isdecimal() or int(value) >= len(strings):
+                    raise ValueError("Invalid Invesco shared string")
+                value = strings[int(value)]
+            cells[col] = value
+        yield cells
+
+
+def _invesco(data, meta):
+    year = meta["first"][:4]
+    if meta["through"][:4] != year:
+        raise ValueError("An Invesco annual report cannot cover multiple years")
+    values, headers = {}, []
+    identity = ("Invesco QQQ Trust", "46090E103", "QQQ")
+    for cells in _ici_rows(data):
+        if len(headers) < 20:
+            headers.append({} if cells.get("formula") else cells)
+        fund = tuple(cells.get(k) for k in "ABC")
+        if not any(a == b for a, b in zip(fund, identity)):
+            continue
+        if fund != identity or cells.get("D") or cells.get("formula"):
+            raise ValueError("Wrong or estimated QQQ distribution")
+        stamp, cash = cells.get("H", ""), cells.get("J", "")
+        if re.fullmatch(r"\d{5}", stamp):
+            day = date(1899, 12, 30) + timedelta(days=int(stamp))
+        else:
+            day = datetime.strptime(stamp, "%m/%d/%Y").date()
+        if str(day.year) != year or day.isoformat() in values or not re.fullmatch(r"\d{1,6}(?:\.\d{1,20})?", cash):
+            raise ValueError("Invalid or duplicate QQQ distribution")
+        # Accept only machine-scale XLSX noise around the published five-decimal amount.
+        exact = Fraction(cash)
+        amount = Fraction(round(exact * 100000), 100000)
+        if amount <= 0 or abs(exact - amount) > Fraction(1, 10**16):
+            raise ValueError("Unexpected QQQ cash precision")
+        values[day.isoformat()] = amount
+    expected = ("Ticker Symbol", "Ex-Dividend Date", "Total Distribution Per Share (11+12+13)")
+    for i, row in enumerate(headers):
+        if tuple(row.get(k) for k in "CHJ") == expected and row.get("M", "").startswith(year + " (Current Year)"):
+            break
+        if (i >= 2 and tuple(row.get(k) for k in "CHJ") == ("Ticker", "Ex-Dividend", "Per Share")
+                and headers[i-2].get("J") == "Total" and headers[i-1].get("J") == "Distribution"
+                and headers[i-1].get("M") == year):
+            break
+    else:
+        raise ValueError("Unknown Invesco distribution columns or year")
+    if not values:
+        raise ValueError("Missing QQQ distributions")
+    return values
+
+
 def check_workbooks(folder: Path, funds: dict) -> None:
     """Check exact dates and amounts for recognized issuer files after validating metadata."""
     state_street = {}
@@ -103,12 +193,15 @@ def check_workbooks(folder: Path, funds: dict) -> None:
         path = folder / meta["file"]
         ishares = symbol in _NAMES and path.suffix.lower() == ".xls"
         ssga = symbol in ("SPY", "BIL") and path.suffix.lower() == ".xlsx"
-        if not (ishares or ssga):
+        invesco = symbol == "QQQ" and path.suffix.lower() == ".xlsx"
+        if not (ishares or ssga or invesco):
             continue
         data = _read(path)
         if digest(data) != meta["sha256"]:
             raise ValueError("Issuer workbook changed during verification")
-        if ishares:
+        if invesco:
+            records = _invesco(data, meta)
+        elif ishares:
             records = _ishares(data, symbol, meta, entries.get("splits", {}).get("rows", []))
         else:
             if meta["sha256"] not in state_street:

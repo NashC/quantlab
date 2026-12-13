@@ -75,6 +75,51 @@ class EventTests(unittest.TestCase):
         self.assertEqual(original, self.panels)
         self.assertEqual(result, self.check())
 
+    def test_cash_periods_are_contiguous_and_bind_all_originals(self):
+        cash = self.entries["QQQ"]["dividends"]
+        earlier = dict(cash, through=EX)
+        path = self.folder / "later.csv"
+        path.write_bytes(b"second issuer report")
+        later = dict(cash, first=END, rows=[dict(date=END, amount="2")],
+                     file=path.name, sha256=digest(path.read_bytes()), url="https://invesco.com/later")
+        self.entries["QQQ"]["dividends"] = {"periods": [earlier, later]}
+        result = self.check()["funds"]["QQQ"]["evidence"]["dividends"]
+        self.assertEqual(result["rows"], 2)
+        self.assertEqual(result["document_sha256"], [cash["sha256"], later["sha256"]])
+        for bad in ([later, earlier], [earlier, dict(later, first=EX)],
+                    [dict(earlier, first=FIRST, through=FIRST, rows=[dict(date=FIRST, amount="2")]), later],
+                    [earlier, dict(later, rows=[])], [earlier, dict(later, rows=cash["rows"])], []):
+            self.entries["QQQ"]["dividends"] = {"periods": bad}
+            with self.assertRaises(ValueError):
+                self.check()
+        self.entries["QQQ"]["dividends"] = {"periods": [earlier, later]}
+        self.manifest["sources"] = [{"files": {"raw.csv": later["sha256"]}}]
+        with self.assertRaisesRegex(ValueError, "price provider"):
+            self.check()
+        path.write_bytes(b"revision")
+        with self.assertRaisesRegex(ValueError, "hash mismatch"):
+            self.check()
+
+    def test_schedule_requires_distinct_issuer_dates_and_cannot_authorize_cash(self):
+        cash = self.entries["VNQ"]["dividends"]
+        schedule = self.folder / "dates.pdf"
+        schedule.write_bytes(b"scheduled ex date")
+        extra = dict(file=schedule.name, received=RECEIVED, url="https://vanguard.com/calendar",
+                     sha256=digest(schedule.read_bytes()), ex_dates=[EX])
+        self.entries["VNQ"]["dividends"] = {"periods": [dict(cash, schedule=extra)]}
+        result = self.check()["funds"]["VNQ"]
+        self.assertEqual(result["status"], "REVIEW")
+        self.assertIn("Confirm scheduled ex-dates against actual distributions", result["issues"])
+        for change in [dict(ex_dates=[END]), dict(url="https://invesco.com/calendar"),
+                       dict(file=cash["file"], sha256=cash["sha256"]), dict(received="1990-01-01T00:00:00Z")]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.entries["VNQ"]["dividends"] = {"periods": [dict(cash, schedule=extra | change)]}
+                self.check()
+        self.entries["VNQ"]["dividends"] = {"periods": [dict(cash, schedule=extra)]}
+        schedule.write_bytes(b"changed dates")
+        with self.assertRaisesRegex(ValueError, "hash mismatch"):
+            self.check()
+
     def test_absence_partial_window_and_missing_prices_never_mean_zero_events(self):
         self.assertEqual(self.check(missing=True)["status"], "UNVERIFIED")
         del self.entries["EFA"]
