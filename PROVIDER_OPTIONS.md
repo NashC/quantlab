@@ -1,6 +1,6 @@
 # P4.15d | Independent evidence for SPY, IEF and BIL
 
-**December 13, 2026 · Spend $0 for now.** The free checks below corroborate the missing IEF payment and help explain the SPY flags. No free source reviewed established both complete split coverage back to May 2007 and permission to keep a permanent, replayable archive. The best next step is to confirm the exact scope of EODHD's historical action feed before considering a month of Historian. No subscriptions, sign-ups, support messages or account API calls were made in this review.
+**December 13, 2026 · Spend $0 for now.** The free checks below corroborate the missing IEF payment and help explain the SPY flags. No free source reviewed established both complete split coverage back to May 2007 and permission to keep a permanent, replayable archive. Confirm the exact scope of EODHD's historical action feed before considering a month of Historian. The [supplemental IEF capture](SPLIT_HISTORY.md) used three free calls and verified the recent year only. No subscriptions, sign-ups or support messages were needed.
 
 ## What the free checks established
 
