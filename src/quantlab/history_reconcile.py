@@ -142,11 +142,13 @@ def markdown(report):
              "", f'Snapshot `{baseline["snapshot"]}`', "", f'Independent evidence `{report["evidence_sha256"] or "absent"}`',
              "", "Staged files remain separate. A complete window counts usable paired dates only.",
              "", "| ETF | Snapshot missing | Price and validation flags | Next step |", "|---|---:|---:|---|"]
-    for symbol, row in baseline["funds"].items():
+    for symbol in STARTS:
+        row = baseline["funds"][symbol]
         count = len(row["validation_flags"]) + len(row["price_flags"])
         lines.append(f'| {symbol} | {row["missing"]:,} | {count} | {report["queue"][symbol]["next_action"]} |')
     lines.append("")
-    for symbol, row in baseline["funds"].items():
+    for symbol in STARTS:
+        row = baseline["funds"][symbol]
         for flag in row["validation_flags"] + row["price_flags"]:
             note = (flag.get("diagnostic") or "").replace("_", " ")
             value = f' · {flag["gap_bp"]} bp' if "gap_bp" in flag else ""

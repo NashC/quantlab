@@ -14,7 +14,7 @@ from quantlab.codec import digest, json_bytes
 from quantlab.history_coverage import STARTS
 from quantlab.history_sources import BIL_SPLIT, ISSUER_FILES, _json, _read, normalize, read_sources
 from quantlab.history_validation import _series, validate_history
-from quantlab.history_workbooks import check_workbooks
+from quantlab.history_workbooks import VNQ_EXPORT, VNQ_URL, check_workbooks
 from quantlab.records import now
 
 # Calendar-day investigation thresholds. BIL can legitimately pay zero for
@@ -150,6 +150,7 @@ def _document_roles(manifest, funds, cash_documents=()):
     for symbol, entries in funds.items():
         cash = entries.get("dividends")
         if cash and ((_ISSUERS[symbol] == _ISHARES and cash["file"].lower().endswith(".xls"))
+                     or (symbol == "VNQ" and (cash["file"] == VNQ_EXPORT or cash["url"] == VNQ_URL))
                      or (symbol in ("SPY", "BIL", "QQQ") and cash["file"].lower().endswith(".xlsx"))):
             cash_only.add(cash["sha256"])
     for symbol, entries in funds.items():

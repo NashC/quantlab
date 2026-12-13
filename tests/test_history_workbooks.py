@@ -141,3 +141,33 @@ class WorkbookTests(unittest.TestCase):
         path.write_bytes(b"bad")
         with self.assertRaisesRegex(ValueError, "changed"):
             check_workbooks(folder, {"BIL": {"dividends": self.cash}})
+
+    def test_vanguard_components_use_original_precision_and_actual_ex_date(self):
+        from quantlab.history_workbooks import VNQ_EXPORT, VNQ_URL
+
+        header = ("\ufeffReal Estate ETF (VNQ)\n\nNote: Microsoft Excel rounds values\n\n"
+                  "TYPE,$/SHARE,PAYABLE DATE,RECORD DATE,EX-DIVIDEND DATE\n")
+        footer = "\nFor more information about Vanguard funds visit Vanguard.\n"
+        income = "Income,$0.123456,01/05/2024,01/04/2024,01/03/2024\n"
+        capital = "Return of Capital,$0.010001,01/05/2024,01/04/2024,01/03/2024\n"
+        source = self.folder / VNQ_EXPORT
+        meta = dict(file=source.name, url=VNQ_URL, first="2024-01-03", through="2024-01-03",
+                    rows=[dict(date="2024-01-03", amount="0.133457")])
+
+        def check(text, **updates):
+            source.write_text(text)
+            item = dict(meta, sha256=digest(source.read_bytes())) | updates
+            check_workbooks(self.folder, {"VNQ": {"dividends": item}})
+
+        original = header + income + capital + footer
+        check(original)
+        for bad in (original.replace("VNQ", "VNQI"), original.replace("Income", "Total"),
+                    original.replace("0.123456", "0.12"), header + income + income + footer,
+                    header + income + capital.replace("01/05", "01/06") + footer,
+                    header + income + capital, original + income):
+            with self.subTest(text=bad), self.assertRaises(ValueError):
+                check(bad)
+        with self.assertRaisesRegex(ValueError, "exceeds observed"):
+            check(original, through="2024-01-04")
+        with self.assertRaisesRegex(ValueError, "Reviewed cash"):
+            check(original, rows=[dict(date="2024-01-03", amount="0.13")])

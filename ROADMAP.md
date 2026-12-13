@@ -142,7 +142,7 @@ This software track runs independently of the S4 day-42 review. It grants no new
 
 | Workstream | Delivered | Remaining evidence |
 |---|---|---|
-| P4.11a · Independent dividends | Extended the private issuer review and distinguished scheduled ex-dates from confirmed matches in the dashboard | Confirm remaining VNQ dates and GLD distribution coverage through the requested close. |
+| P4.11a · Independent dividends | Added a [Vanguard distribution CSV check](HISTORY_EVENTS.md#source-workbook-checks) and distinguished scheduled ex-dates from confirmed cash matches on the dashboard | Confirm remaining VNQ dates and GLD distribution coverage through the requested close. |
 | P4.11b · Split history | Reviewed all ten funds. Corrected the historical IWM source in [fund flows](FUND_FLOWS.md) | Require explicit coverage for intervals without events. Isolated notices and price ratios cannot certify a complete history. |
 | P4.11c · Discrepancies | Reproduced the 34 differing amounts, two omissions and five SPY return flags from original files | Test the August 31 to September 4, 2007 price adjustments for IEF and TLT using independent cash. Retain the original flags. |
 | P4.11d · [Batch review](HISTORY.md#review-several-deliveries-together) | Added separate staging, pinned replay, paired diagnostics and JSON or Markdown reporting | Reconcile new files after each delivery and retain the inventory IDs. |

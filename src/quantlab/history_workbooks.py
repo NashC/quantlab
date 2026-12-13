@@ -1,10 +1,11 @@
 """Reconcile reviewed ex-date cash against supported issuer workbook formats."""
 
+import csv
 import re
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
 from fractions import Fraction
-from io import BytesIO
+from io import BytesIO, StringIO
 from itertools import pairwise
 from pathlib import Path
 from zipfile import ZipFile
@@ -184,6 +185,49 @@ def _invesco(data, meta):
     return values
 
 
+VNQ_EXPORT = "Distribution_Real_Estate_ETF.csv"
+VNQ_URL = "https://advisors.vanguard.com/investments/products/vnq/vanguard-real-estate-etf"
+
+
+def vanguard_distributions(data):
+    """Read Vanguard's VNQ component export without letting spreadsheet display precision set cash."""
+    rows = iter(csv.reader(StringIO(data.decode("utf-8-sig"), newline=""), strict=True))
+    if next(rows, None) != ["Real Estate ETF (VNQ)"] or next(rows, None) != []:
+        raise ValueError("Expected the Vanguard Real Estate ETF export")
+    note = next(rows, [])
+    header = ["TYPE", "$/SHARE", "PAYABLE DATE", "RECORD DATE", "EX-DIVIDEND DATE"]
+    if (len(note) != 1 or not note[0].startswith("Note: Microsoft Excel") or next(rows, None) != []
+            or next(rows, None) != header):
+        raise ValueError("Unknown Vanguard distribution header")
+    payments = {}
+    for row in rows:
+        if not row:
+            break
+        if len(row) != 5 or row[0] not in {"Income", "Return of Capital", "Long-term Capital Gain", "1250"}:
+            raise ValueError("Unexpected Vanguard component")
+        if not re.fullmatch(r"\$\d{1,12}\.\d{6}", row[1]) or not all(
+                re.fullmatch(r"\d\d/\d\d/\d{4}", text) for text in row[2:]):
+            raise ValueError("Invalid Vanguard distribution")
+        pay, record, ex = (datetime.strptime(text, "%m/%d/%Y").date().isoformat() for text in row[2:])
+        entry = payments.setdefault(ex, dict(pay=pay, record=record, components={}))
+        if (not ex <= record <= pay or entry["pay"] != pay or entry["record"] != record
+                or row[0] in entry["components"]):
+            raise ValueError("Duplicate or inconsistent Vanguard components")
+        entry["components"][row[0]] = row[1][1:]
+    footer = next(rows, [])
+    if (not payments or len(footer) != 1 or not footer[0].startswith("For more information about Vanguard funds")
+            or any(rows)):
+        raise ValueError("Incomplete Vanguard distribution export")
+    return payments
+
+
+def _vanguard(data, meta):
+    payments = vanguard_distributions(data)
+    if not min(payments) <= meta["first"] <= meta["through"] <= max(payments):
+        raise ValueError("Vanguard evidence exceeds observed ex-dates")
+    return {day: sum(Fraction(x) for x in row["components"].values()) for day, row in payments.items()}
+
+
 def check_workbooks(folder: Path, funds: dict) -> None:
     """Check exact dates and amounts for recognized issuer files after validating metadata."""
     state_street = {}
@@ -195,12 +239,15 @@ def check_workbooks(folder: Path, funds: dict) -> None:
         ishares = symbol in _NAMES and path.suffix.lower() == ".xls"
         ssga = symbol in ("SPY", "BIL") and path.suffix.lower() == ".xlsx"
         invesco = symbol == "QQQ" and path.suffix.lower() == ".xlsx"
-        if not (ishares or ssga or invesco):
+        vanguard = symbol == "VNQ" and (path.name == VNQ_EXPORT or meta.get("url") == VNQ_URL)
+        if not (ishares or ssga or invesco or vanguard):
             continue
         data = _read(path)
         if digest(data) != meta["sha256"]:
             raise ValueError("Issuer workbook changed during verification")
-        if invesco:
+        if vanguard:
+            records = _vanguard(data, meta)
+        elif invesco:
             records = _invesco(data, meta)
         elif ishares:
             records = _ishares(data, symbol, meta, entries.get("splits", {}).get("rows", []))
