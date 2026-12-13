@@ -39,6 +39,13 @@ tr.current {color:var(--accent); font-weight:600}
 tbody td, thead th {padding:11px 12px}
 #sensitivity label select {margin-left:4px}
 #sensitivity-note {max-width:90ch}
+#duration-note {margin:0; padding:14px var(--pad); border-top:1px solid var(--line)}
+#transactions {padding:10px var(--pad)}
+#transactions .scroll {margin:14px 0}
+#transactions summary {font-size:15px}
+@media(min-width:681px) and (max-width:1130px) {
+  #settings label,#settings label:first-child {flex-basis:29%}
+}
 @media(max-width:900px){
   #scenarios,#metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
   #settings label {flex-basis:130px}

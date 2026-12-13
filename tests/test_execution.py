@@ -3,7 +3,7 @@
 import unittest
 from decimal import Decimal as D, ROUND_DOWN, localcontext
 
-from quantlab.execution import execute
+from quantlab.execution import execute, holding_periods
 
 
 HALF = {"A": D(".5"), "B": D(".5")}
@@ -53,6 +53,21 @@ class ExecutionTest(unittest.TestCase):
         immediate = execute(rows, targets, starting_cash=D(100))
         self.assertEqual([m.wealth for m in immediate.ledger], [100, 200, 200, 200, 100])
         self.assertEqual(immediate.unfilled, ())
+
+    def test_fill_to_fill_attribution_including_last_close_trade(self):
+        # A doubles twice while the switch to B waits. The last fill still pays to switch back.
+        with localcontext(prec=50):
+            result = execute((A, A, B), {0: A, 1: B, 2: A, 3: B}, delay=1,
+                             starting_cash=D(101), commission_bps=D(100))
+            first, second, third = holding_periods(result)
+            self.assertEqual([(p.scheduled, p.filled, p.through) for p in (first, second, third)],
+                             [(0, 0, 2), (1, 2, 3), (2, 3, 3)])
+            self.assertEqual(first.fees, 1)
+            self.assertEqual(first.net_return, D(400) / 101 - 1)
+            # Selling all and buying again retains 99/101 of starting wealth.
+            self.assertAlmostEqual(second.net_return, D(198) / 101 - 1, places=46)
+            self.assertAlmostEqual(third.net_return, D(99) / 101 - 1, places=46)
+            self.assertEqual(result.unfilled, (3,))
 
     def test_outstanding_orders_have_no_cost_or_effect_until_they_fill(self):
         options = dict(delay=2, commission_bps=D(25), slippage_bps=D(50))

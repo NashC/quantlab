@@ -43,6 +43,32 @@ class ExecutionResult:
     ending_wealth: Decimal
 
 
+@dataclass(frozen=True, slots=True)
+class HoldingPeriod:
+    scheduled: int
+    filled: int
+    through: int
+    traded: Decimal
+    fees: Decimal
+    net_return: Decimal
+
+
+def holding_periods(result: ExecutionResult) -> tuple[HoldingPeriod, ...]:
+    """Attribute each charge and subsequent P&L to the target actually filled.
+
+    Boundaries use wealth immediately before each trade. The previous mix earns
+    through the next fill close but does not pay for the incoming target.
+    A last-close fill can therefore have zero holding time and a negative return.
+    """
+    fills = [m for m in result.ledger if m.decision is not None]
+    with localcontext(Context(prec=50)):
+        bases = [result.starting_cash, *(sum(m.marked.values()) for m in fills[1:])]
+        stops = [m.index for m in fills[1:]] + [result.ledger[-1].index]
+        ends = bases[1:] + [result.ending_wealth]
+        return tuple(HoldingPeriod(m.decision, m.index, stop, m.traded, m.fees, end / base - ONE)
+                     for m, base, end, stop in zip(fills, bases, ends, stops, strict=True))
+
+
 def _finite(value):
     return isinstance(value, Decimal) and value.is_finite()
 

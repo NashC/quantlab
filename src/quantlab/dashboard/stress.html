@@ -37,6 +37,7 @@
       <label>Benchmark<select id="control"><option value="equal">Equal weight</option><option value="passive">80/20 SPY/BIL</option></select></label>
       <label>Trading costs<select id="cost"><option value="free">Zero</option><option value="base" selected>Base</option><option value="wide">Wide spreads</option></select></label>
       <label>Extra delay after entry<select id="delay"><option value="0">None</option><option value="2">2 sessions</option></select></label>
+      <label id="timing">Crisis timing<select id="speed"><option value="">Gradual</option><option value="_fast">Front-loaded</option></select></label>
       <label id="schedule">Rebalance<select id="step"><option value="0">Buy and hold</option><option value="21">Every 21 sessions</option><option value="63" selected>Every 63 sessions</option></select></label>
     </div>
     <div id="scenarios" role="group" aria-label="Select a path"></div>
@@ -50,15 +51,23 @@
         <input type="range" aria-label="Inspect close" min="0" id="inspect">
       </div>
       <div class="scroll" id="episodes"></div>
+      <p class="lab-note" id="duration-note">Time underwater runs from the prior peak to recovery or the final close. An open loss has no known recovery time.</p>
     </article>
     <div class="lab-pair">
       <article class="inset"><p class="lab-kicker" id="basis"></p><h2>Target allocation</h2><div id="allocation"></div><p id="fit" class="lab-note"></p></article>
       <article class="inset"><p class="lab-kicker">Trading friction</p><h2>Cost and timing effects</h2><div id="charges"></div><details class="lab-info"><summary>Cost assumptions and breakdown</summary><div id="breakdown"></div></details></article>
     </div>
     <article id="study"><div class="inset"><h2 id="study-title"></h2><p class="lab-note" id="study-note"></p></div><div class="scroll" id="study-table"></div></article>
+    <article>
+      <details class="lab-info" id="transactions">
+        <summary>Trade amounts and charges by fill</summary>
+        <p>Entry uses starting cash. Each subsequent trade occurs after that close’s return. Traded dollars include both purchases and sales.</p>
+        <div class="scroll" id="fills"></div>
+      </details>
+    </article>
     <article id="sensitivity">
       <div class="inset">
-        <div class="row"><h2>Risk parity stability</h2><label>Training returns <select id="lookback"><option>126</option><option selected>252</option></select></label></div>
+        <div class="row"><h2 id="stability-title"></h2><label>Training returns <select id="lookback"><option>126</option><option selected>252</option></select></label></div>
         <p class="lab-note" id="sensitivity-note"></p>
       </div>
       <div class="scroll" id="grid"></div>

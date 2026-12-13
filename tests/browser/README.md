@@ -31,9 +31,11 @@ No running server, Pi connection, API token or private archive is needed.
 - Desktop at 1360 × 900 and touch emulation at 390 × 844 exercise both dashboard
   themes. The standalone health page has a single theme. Emulation does not test
   hardware, mobile Safari or a screen reader.
-- In the stress dashboard, check an 80/20 shock by hand, inspect an open loss,
-  change costs and delays, check a holiday-crossing fill and test the stability
-  table at both lookbacks. Exercise the walk-forward chart down to 320 pixels.
+- In the stress dashboard, check gradual and front-loaded 80/20 shocks by hand,
+  inspect open losses and trade costs, check a delayed fill across a holiday and
+  verify stability controls. Exercise the walk-forward chart down to 320 pixels.
+  In desktop dark mode, compare displayed wealth, drawdowns and charges for all
+  456 paths and compare every walk-forward return against its holding period.
 - In the research lab, change constraints, carry weights into both risk models,
   inspect missing and revised macro observations and switch statistical intervals.
   Test keyboard tab navigation, touch controls and all four views down to 320 pixels.

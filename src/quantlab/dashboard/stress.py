@@ -7,7 +7,7 @@ from pathlib import Path
 from quantlab.codec import json_bytes
 from quantlab.crisis import crisis_scenarios
 from quantlab.dashboard.builder import synthetic_dataset
-from quantlab.execution import execute
+from quantlab.execution import execute, holding_periods
 from quantlab.walk_forward import walk_forward
 
 CASH = D(100000)
@@ -26,15 +26,23 @@ COSTS = {
 }
 
 
+def _matches(expected, actual, tol=1e-6):
+    # Absolute tolerances only. A NaN must fail, even for a zero-cost path.
+    return actual.is_finite() and isclose(expected, float(actual), abs_tol=tol, rel_tol=0)
+
+
 def _verify(returns, targets, delay, costs, result):
     """Independent floating point unit ledger. Solve fees by fixed point iteration."""
     assets = tuple(PASSIVE)
-    rates = {s: float(costs["commission_bps"] + costs["slippage_bps"]
-                      + costs["half_spread_bps"][s]) * .0001 for s in assets}
+    commission = float(costs["commission_bps"]) / 10000
+    slippage = float(costs["slippage_bps"]) / 10000
+    spreads = {s: float(costs["half_spread_bps"][s]) / 10000 for s in assets}
+    rates = {s: commission + slippage + spreads[s] for s in assets}
     prices = dict.fromkeys(assets, 1.)
     units = dict.fromkeys(assets, 0.)
     peak = float(CASH)
-    max_error = paid = worst = turnover = 0.
+    max_error = paid = worst = turnover = volume = spread_paid = 0.
+    bases = []
     if len(result.ledger) != len(returns) + 1:
         raise ValueError("Stress ledger does not cover every close")
     for i, mark in enumerate(result.ledger):
@@ -47,39 +55,60 @@ def _verify(returns, targets, delay, costs, result):
         target = targets.get(order)
         fee = 0.
         if target is not None:
+            bases.append(gross)
             # The largest dashboard fee rate is 0.0012, a strict contraction.
             for _ in range(10):
                 fee = fsum(abs((gross - fee) * float(target[s]) - before[s]) * rates[s]
                            for s in assets)
             units = {s: (gross - fee) * float(target[s]) / prices[s] for s in assets}
-        traded = fsum(abs(units[s] * prices[s] - before[s]) for s in assets)
+        trades = {s: units[s] * prices[s] - before[s] for s in assets}
+        traded = fsum(map(abs, trades.values()))
+        spread = fsum(spreads[s] * abs(trades[s]) for s in assets)
+        spread_paid += spread
+        volume += traded
         turnover += traded / gross
         paid += fee
         value = fsum(units[s] * prices[s] for s in assets)
         peak = max(value, peak)
         worst = min(worst, value / peak - 1)
-        error = abs(value - float(mark.wealth))
-        max_error = max(max_error, error)
         if (mark.decision != (order if target is not None else None) or mark.index != i
-                or error >= 1e-6 or abs(fee - float(mark.fees)) > 1e-6
-                or abs(traded - float(mark.traded)) > 1e-6
-                or not isclose(value / peak - 1, float(mark.drawdown), abs_tol=1e-10, rel_tol=0)):
+                or not _matches(value, mark.wealth) or not _matches(fee, mark.fees)
+                or not _matches(traded, mark.traded) or not _matches(spread, mark.spread)
+                or not _matches(commission * traded, mark.commission)
+                or not _matches(slippage * traded, mark.slippage)
+                or not _matches(traded / gross, mark.turnover, 1e-10)
+                or not _matches(value / peak - 1, mark.drawdown, 1e-10)
+                or any(not _matches(trades[s], mark.trades[s])
+                       or not _matches(before[s], mark.marked[s])
+                       or not _matches(units[s] * prices[s], mark.holdings[s]) for s in assets)):
             raise ValueError(f"Independent stress replay diverged at close {i}")
-    if (result.unfilled or not isclose(paid, float(result.fees), abs_tol=1e-6, rel_tol=0)
-            or not isclose(turnover, float(result.turnover), abs_tol=1e-10, rel_tol=0)
-            or not isclose(worst, float(result.max_drawdown), abs_tol=1e-10, rel_tol=0)):
+        max_error = max(max_error, abs(value - float(mark.wealth)))
+    if (result.unfilled or result.starting_cash != CASH or not _matches(value, result.ending_wealth)
+            or not _matches(paid, result.fees) or not _matches(volume, result.traded)
+            or not _matches(spread_paid, result.spread) or not _matches(volume * commission, result.commission)
+            or not _matches(volume * slippage, result.slippage)
+            or not _matches(turnover, result.turnover, 1e-10)
+            or not _matches(worst, result.max_drawdown, 1e-10)):
         raise ValueError("Stress totals or outstanding orders failed independent replay")
+    for start, stop, period in zip(bases, bases[1:] + [value], holding_periods(result), strict=True):
+        if not _matches(stop / start - 1, period.net_return, 1e-10):
+            raise ValueError("Holding period failed independent replay")
     return max_error
 
 
 def _summary(result):
     ledger = result.ledger
     trough = min(range(len(ledger)), key=lambda i: ledger[i].drawdown)
-    peak = max(CASH, *(m.wealth for m in ledger[:trough + 1]))
-    recovery = next((m.index for m in ledger[trough+1:] if m.wealth >= peak), None)
+    high = max(result.starting_cash, *(m.wealth for m in ledger[:trough + 1]))
+    # Use the last equal high. A pre-fee cash peak has no chart index.
+    peak = next((i for i in range(trough, -1, -1) if ledger[i].wealth == high), None)
+    recovery = next((m.index for m in ledger[trough+1:] if m.wealth >= high), None)
     return dict(
         wealth=[float(m.wealth) for m in ledger], loss=float(result.max_drawdown),
         trough=trough if result.max_drawdown else None, recovery=recovery if result.max_drawdown else None,
+        peak=peak if result.max_drawdown else None,
+        periods=[dict(scheduled=p.scheduled, filled=p.filled, through=p.through, traded=float(p.traded),
+                      fees=float(p.fees), gain=float(p.net_return)) for p in holding_periods(result)],
         turnover=float(result.turnover), entry=float(ledger[0].fees), paid=float(result.fees),
         commission=float(result.commission), spread=float(result.spread), slippage=float(result.slippage),
         fills=[m.index for m in ledger if m.decision is not None], unfilled=result.unfilled,
@@ -106,18 +135,20 @@ def stress_data():
                 paths[f"{key}/{profile}/{delay}"] = _summary(result)
 
     scenarios = {}
-    for case in crisis_scenarios():
+    for case in (*crisis_scenarios(), *crisis_scenarios(front_loaded=True)):
+        key = case.key + ("_fast" if case.front_loaded else "")
         scenarios[case.key] = dict(title=case.title, description=case.description, phases=case.phases)
         for method, schedule in mandates.items():
             final = schedule[max(schedule)]
             for step in (0, 21, 63):
                 indices = range(0, len(case.returns), step) if step else (0,)
-                run(f"{case.key}/{step}/{method}", case.returns, dict.fromkeys(indices, final))
+                run(f"{key}/{step}/{method}", case.returns, dict.fromkeys(indices, final))
     for method, schedule in mandates.items():
         run(f"walk/63/{method}", plan.returns, schedule)
     return dict(
         synthetic=True, snapshot=data.manifest.snapshot_sha256, cash=CASH, paths=paths,
-        scenarios=scenarios, costs=COSTS, dates=plan.sessions, folds=plan.folds, stability=plan.stability,
+        scenarios=scenarios, costs=COSTS, dates=plan.sessions, folds=plan.folds,
+        stability=dict(parity=plan.stability, minimum=plan.minimum_stability),
         weights={k: [schedule[f.start] for f in plan.folds] for k, schedule in mandates.items()},
         checks=dict(paths=len(paths), marks=marks, max_wealth_error_usd=largest_error),
     )

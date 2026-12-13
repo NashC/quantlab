@@ -6,7 +6,7 @@ async function stress(page, activate, audit, mobile) {
   const select = (id, value) => loc("#"+id).selectOption(value);
   const text = id => loc("#"+id).innerText();
   assert.equal(await text("scenario-title"), "Equity crash");
-  assert.match(await text("checks"), /240 paths verified across 66,648 closes/);
+  assert.match(await text("checks"), /456 paths verified across 121,296 closes/);
   await audit(page);
   await select("step","0");
   await select("cost","free");
@@ -15,6 +15,12 @@ async function stress(page, activate, audit, mobile) {
   const benchmark = loc("#episodes tbody tr").last();
   assert.equal(await benchmark.locator("td").nth(3).innerText(), "-27.18%");
   assert.match(await text("keys"), /80\/20 SPY\/BIL\s+-27.18%/);
+  await select("speed","_fast");
+  await loc("#inspect").press("Home");
+  await loc("#inspect").press("ArrowRight");
+  // Half of each log move on day one. First-day gross multiple is the square root.
+  const expected = 100*(.8*Math.sqrt(.66)+.2*Math.sqrt(1.001)-1);
+  assert.ok((await text("keys")).includes(expected.toFixed(2)+"%"));
   await select("metric","loss");
   await loc("#inspect").press("End");
   assert.equal(await text("cursor"), "Session 252");
@@ -29,7 +35,17 @@ async function stress(page, activate, audit, mobile) {
   await select("cost","wide");
   await activate("#charges + details summary");
   assert.match(await text("breakdown"), /IEF 6/);
+  assert.equal(await text("stability-title"), "Minimum variance stability");
+  await activate("#transactions summary");
+  assert.equal(await loc("#fills tbody tr").count(),12);
+  assert.equal(await loc("#fills tbody tr").nth(1).locator("td").nth(1).innerText(), "Session 23");
   await activate("#walk");
+  assert.ok(await loc("#speed").isHidden());
+  assert.equal(await loc("#fills tbody tr").count(),8);
+  const first = loc("#study-table tbody tr").first().locator("td");
+  assert.equal(await first.nth(4).innerText(), "2023-04-11");
+  assert.equal(await first.nth(5).innerText(), "65");
+  assert.equal(await loc("#study-table tbody tr").last().locator("td").nth(5).innerText(), "56");
   assert.ok(await loc("#step").isHidden());
   assert.equal(await loc("#study-table tbody tr").count(), 8);
   assert.equal(await loc("#study-table tbody tr").nth(1).locator("td").nth(3).innerText(), "2023-04-11");
@@ -50,7 +66,44 @@ async function stress(page, activate, audit, mobile) {
   }
   await activate("#equity_crash");
   assert.equal(await loc("#step").inputValue(),"21");
+  assert.equal(await loc("#speed").inputValue(),"_fast");
   await audit(page);
+  if (!mobile && await page.evaluate(()=>document.documentElement.classList.contains("dark"))) {
+    // Exercise both portfolio slots on every exported path, including the walk view
+    // after changing crisis controls. Confirm displayed values against unrounded data.
+    const checked = await page.evaluate(()=>{
+      const get = id=>document.getElementById(id);
+      const {paths} = JSON.parse(get("stress-data").textContent);
+      const seen = new Set();
+      for (const [key,p] of Object.entries(paths)) {
+        const [scenario,step,method,cost,delay] = key.split("/");
+        if (method==="equal" || method==="passive") continue;
+        const benchmark = method==="parity"?"equal":"passive";
+        const control = [scenario,step,benchmark,cost,delay].join("/");
+        for (const [id,value] of Object.entries({method,step,cost,delay,control:benchmark,
+                                                 speed:scenario.endsWith("_fast")?"_fast":""}))
+          get(id).value=value;
+        get(scenario.replace("_fast","")).click();
+        const rows = get("episodes").querySelectorAll("tbody tr");
+        for (const [index,record] of [p,paths[control]].entries()) {
+          const cells = rows[index].cells;
+          const number = i=>Number(cells[i].textContent.replace(/[$,%]/g,""));
+          const expected = [record.wealth.at(-1),100*record.loss,record.paid];
+          if (![1,3,9].every((i,j)=>Math.abs(number(i)-expected[j])<.005001))
+            throw Error("Wrong portfolio for "+key);
+          if (scenario==="walk") {
+            const rows = get("study-table").querySelectorAll("tbody tr");
+            if (record.periods.some((r,i)=>rows[i].cells[9+index].textContent!==(100*r.gain).toFixed(2)+"%"))
+              throw Error("Wrong window for "+key);
+          }
+        }
+        seen.add(key);
+        seen.add(control);
+      }
+      return seen.size;
+    });
+    assert.equal(checked,456);
+  }
 }
 
 module.exports = {stress};

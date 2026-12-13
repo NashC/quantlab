@@ -78,6 +78,8 @@ class WalkForwardTests(unittest.TestCase):
         self.assertEqual(orig.folds[:2], changed.folds[:2])
         for before, after in zip(orig.stability, changed.stability, strict=True):
             self.assertEqual(before.weights[:2], after.weights[:2])
+        for before, after in zip(orig.minimum_stability, changed.minimum_stability, strict=True):
+            self.assertEqual(before.weights[:2], after.weights[:2])
         self.assertNotEqual(orig.returns[4], changed.returns[4])
         self.assertNotEqual(orig.folds[2].weights, changed.folds[2].weights)
 
@@ -117,6 +119,24 @@ class WalkForwardTests(unittest.TestCase):
                     inverse[s] = 1 / stdev(float(b / a - 1) for a, b in pairwise(levels))
                 for s in SYMBOLS:
                     self.assertAlmostEqual(float(w[s]), inverse[s] / sum(inverse.values()), places=9)
+
+    def test_minimum_variance_stability_uses_its_own_baseline_and_inverse_variances(self):
+        rows = self.plan.minimum_stability
+        self.assertEqual(len(rows), 18)
+        for row in rows:
+            for fold, w, gap in zip(self.plan.folds, row.weights, row.distances, strict=True):
+                self.assertEqual(sum(w.values()), 1)
+                self.assertTrue(all(0 <= x <= row.cap for x in w.values()))
+                self.assertEqual(gap, sum(max(D(0), w[s]-fold.minimum_variance[s]) for s in SYMBOLS))
+                if (row.lookback, row.cap, row.shrinkage) == (252, D(".6"), D(".5")):
+                    self.assertEqual(w, fold.minimum_variance)
+                if row.cap == row.shrinkage == 1:
+                    end = self.days.index(fold.decision)
+                    dates = self.days[end-row.lookback:end+1]
+                    levels = {s: [self.prices[s, d] for d in dates] for s in SYMBOLS}
+                    inverse = {s: 1 / stdev(float(b/a-1) for a, b in pairwise(levels[s]))**2 for s in SYMBOLS}
+                    for s in SYMBOLS:
+                        self.assertAlmostEqual(float(w[s]), inverse[s]/sum(inverse.values()), places=9)
 
     def test_rejects_future_or_ambiguous_training_availability(self):
         for field in ("retrieved_at_utc", "first_seen_at_utc", "published_at_utc"):

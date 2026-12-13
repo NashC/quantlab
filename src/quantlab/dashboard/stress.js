@@ -27,7 +27,8 @@
   let current = "equity_crash", chart;
   const date = index => current === "walk" ? data.dates[index] : "Session "+index;
   function path(method, key=current, cost=val("cost"), delay=val("delay")) {
-    return data.paths[[key,key==="walk" ? 63 : val("step"),method,cost,delay].join("/")];
+    const id = key==="walk" ? key : key+val("speed");
+    return data.paths[[id,key==="walk" ? 63 : val("step"),method,cost,delay].join("/")];
   }
   function points(values, x, y) {
     return values.map((v,i) => x(i).toFixed(2)+","+y(v).toFixed(2)).join(" ");
@@ -81,7 +82,7 @@
         <text x="0" y="${y(v)+4}">${pct(v,1)}</text>`;
     }).join("");
     let mark = 0;
-    const bounds = current==="walk" ? data.folds.slice(1).map(f=>f.start) :
+    const bounds = current==="walk" ? path(val("method")).fills.slice(1) :
       scenarios[current].phases.slice(0,-1).map(p=>mark+=p.sessions);
     const axes = bounds.map(i=>`<path d="M${x(i)} 8V${height-8}" stroke="var(--border)" stroke-dasharray="3 4"/>`).join("");
     const lines = series.map(({values,color},i)=>`<polyline points="${points(values,x,y)}" fill="none"
@@ -102,6 +103,11 @@
       row("Cost effect at final close",usd(end(a)-end(free)))+
       row("Delay effect before costs",usd(end(free)-end(prompt)));
     const c = data.costs[val("cost")];
+    const benchmark = names[val("control")];
+    el("fills").innerHTML = table("Trading costs by fill",
+      ["Scheduled","Filled",names[m]+" traded","Charges",benchmark+" traded","Charges"],
+      a.periods.map((p,i)=>[date(p.scheduled),date(p.filled),usd(p.traded),usd(p.fees),
+        usd(b.periods[i].traded),usd(b.periods[i].fees)]));
     el("breakdown").innerHTML = `<p>Per dollar bought or sold, in basis points. Commission ${c.commission_bps},
       slippage ${c.slippage_bps}, half spread ${symbols.map(s=>s+" "+c.half_spread_bps[s]).join(", ")}.
       Invented rates, full fills, no taxes or closing sale.</p>`+
@@ -127,32 +133,40 @@
   function study(method, control, a, b) {
     if (current!=="walk") {
       el("study-title").textContent = "Crisis assumptions";
-      el("study-note").textContent = "Each row shows cumulative asset returns during one phase. Daily returns are constant within each phase. Vertical guides separate phases. These scenarios have no assigned probabilities.";
+      el("study-note").textContent = "Each row shows cumulative asset returns during one phase. "+
+        (val("speed") ? "Half of each phase’s log return arrives on its first day. The rest accrues evenly." :
+          "Daily returns are constant within each phase.")+
+        " Phase endpoints stay fixed across both timings. Vertical guides separate phases. No probabilities are assigned.";
       el("study-table").innerHTML = table("Phase returns", ["Phase","Sessions",...symbols],
         scenarios[current].phases.map(p=>[p.name,p.sessions,...symbols.map(s=>pct(p.targets[s]))]));
       return;
     }
     el("study-title").textContent = "Walk-forward windows";
-    el("study-note").textContent = "The chart marks scheduled boundaries every 63 returns. Existing holdings earn through the actual fill. Window returns include entry costs in the first window and subsequent fill costs at the close charged. The last window is shorter.";
-    const gain = (p,f) => pct(p.wealth[f.stop]/(f.start?p.wealth[f.start]:data.cash)-1);
-    el("study-table").innerHTML = table("Sequential returns", ["Train from","Decision","Scheduled","Filled","Through",...symbols,names[method],names[control]],
-      data.folds.map((f,i)=>[f.first_session,f.decision,f.entry,date(a.fills[i]),f.through,
-        ...symbols.map(s=>pct(data.weights[method][i][s],1)),gain(a,f),gain(b,f)]));
+    el("study-note").textContent = "Vertical guides mark actual fills. Each row includes its own trade costs and earns through the next fill close, before the next trade. The last row ends at the final close. Weights show the selected portfolio at each fill.";
+    el("study-table").innerHTML = table("Fill-to-fill returns", ["Train from","Decision","Scheduled","Filled","Through","Returns",...symbols,names[method],names[control]],
+      data.folds.map((f,i)=>{
+        const p = a.periods[i];
+        return [f.first_session,f.decision,f.entry,date(p.filled),date(p.through),p.through-p.filled,
+          ...symbols.map(s=>pct(data.weights[method][i][s],1)),pct(p.gain),pct(b.periods[i].gain)];
+      }));
   }
 
   function stability() {
-    const sample = data.stability.filter(s=>s.lookback===+val("lookback"));
-    el("sensitivity-note").textContent = "Compare each target with the 252-return, 60% cap, 50% shrinkage fit on the same eight dates. Distance is the share of capital that would move. Mean change compares consecutive targets before market drift. This table is independent of the portfolio controls.";
+    const method = val("method");
+    el("stability-title").textContent = names[method]+" stability";
+    const sample = data.stability[method].filter(s=>s.lookback===+val("lookback"));
+    el("sensitivity-note").textContent = "Compare each target with the 252-return, 60% cap, 50% shrinkage fit on the same eight dates. Distance is the share of capital that would move. Mean change compares consecutive targets before market drift. Cap hits count dates when any weight reached the limit. Changing the lookback affects this table only.";
     const setup = s => [pct(s.cap,0),pct(s.shrinkage,0)];
-    el("grid").innerHTML = table("Risk parity sensitivity", ["Cap","Shrinkage","Mean distance","Max distance","Mean change"],
-      sample.map(s=>[...setup(s),pct(s.mean_distance),pct(s.max_distance),pct(s.mean_turnover)]));
+    el("grid").innerHTML = table(names[method]+" sensitivity", ["Cap","Shrinkage","Mean distance","Max distance","Mean change","Cap hits"],
+      sample.map(s=>[...setup(s),pct(s.mean_distance),pct(s.max_distance),pct(s.mean_turnover),
+        s.weights.filter(w=>symbols.some(k=>+w[k]===+s.cap)).length+" / "+s.weights.length]));
     el("grid").querySelectorAll("tbody tr").forEach((tr,i)=>{
       const s = sample[i];
       tr.classList.toggle("current",s.lookback===252 && +s.cap===.6 && +s.shrinkage===.5);
       tr.cells[2].classList.add("bar-cell");
       tr.cells[2].style.setProperty("--size",pct(s.mean_distance));
     });
-    el("ranges-table").innerHTML = table("Risk parity ranges", ["Cap","Shrinkage",...symbols],
+    el("ranges-table").innerHTML = table(names[method]+" ranges", ["Cap","Shrinkage",...symbols],
       sample.map(s=>[...setup(s),...symbols.map(k=>pct(s.low[k],1)+" – "+pct(s.high[k],1))]));
   }
 
@@ -160,23 +174,32 @@
     const method = val("method"), control = val("control"), a = path(method), b = path(control);
     const scenario = scenarios[current];
     el("schedule").hidden = current==="walk";
+    el("timing").hidden = current==="walk";
     choices();
+    stability();
     el("scenario-title").textContent = scenario.title;
-    el("description").textContent = scenario.description;
+    el("description").textContent = scenario.description+(current==="walk" ? "" :
+      (val("speed") ? " Each phase starts with half its log return on day one." : " Each phase progresses evenly.")+
+      (val("step")==="0" ? " Buy and hold has no later trades to delay." : ""));
     const metric = (label, value, hint) => `<div><span>${label}</span><strong>${value}</strong><small>${hint}</small></div>`;
     el("metrics").innerHTML =
       metric("Max drawdown",pct(a.loss),pp(a.loss-b.loss)+" vs benchmark")+
       metric("Net return",pct(total(a)),pp(total(a)-total(b))+" vs benchmark")+
       metric("Recovery time",recovery(a),a.trough===null?"No drawdown":a.recovery===null?
         (a.wealth.length-1-a.trough)+" sessions since low":"From trough to prior high")+
-      metric("Trading costs",usd(a.paid),a.fills.length+" scheduled fills");
+      metric("Trading costs",usd(a.paid),a.fills.length+(a.fills.length===1 ? " fill" : " fills"));
     el("inspect").max = a.wealth.length-1;
     el("inspect").value = a.trough ?? a.wealth.length-1;
     plot();
     el("episodes").innerHTML = table("Portfolio comparison",
-      ["Portfolio","Ending wealth","Return","Max drawdown","Trough","Recovery","Final drawdown","Costs"],
-      [a,b].map((p,i)=>[names[i?control:method],usd(end(p)),pct(total(p)),pct(p.loss),
-        p.trough===null?"—":date(p.trough), p.recovery===null?recovery(p):date(p.recovery),pct(underwater(p).at(-1)),usd(p.paid)]));
+      ["Portfolio","Ending wealth","Return","Max drawdown","Peak","Trough","Recovery","Underwater","Final drawdown","Costs"],
+      [a,b].map((p,i)=>{
+        const elapsed = (p.recovery ?? p.wealth.length-1) - (p.peak ?? 0);
+        return [names[i?control:method],usd(end(p)),pct(total(p)),pct(p.loss),
+          p.trough===null?"—":p.peak===null?"Starting cash":date(p.peak), p.trough===null?"—":date(p.trough),
+          p.recovery===null?recovery(p):date(p.recovery),p.trough===null?"—":elapsed+" sessions"+(p.recovery===null?" · open":""),
+          pct(underwater(p).at(-1)),usd(p.paid)];
+      }));
     allocation([method,control]);
     friction(a,b);
     study(method,control,a,b);
@@ -197,9 +220,8 @@
   const {checks} = data;
   el("checks").textContent = checks.paths+" paths verified across "+checks.marks.toLocaleString("en-US")+" closes.";
   el("audit").textContent = "A separate calculation tracks units and prices and iterates on charges from "+usd(+data.cash)+
-    " starting cash. It checks fill timing, costs, wealth and drawdown. Largest wealth difference in USD was "+
+    " starting cash. It checks holdings, trade amounts, fee components, turnover, drawdown and fill-to-fill returns. Largest wealth difference in USD was "+
     checks.max_wealth_error_usd.toExponential(3)+". These checks cover arithmetic only. Synthetic snapshot SHA-256 "+data.snapshot;
   render();
-  stability();
   new ResizeObserver(plot).observe(el("graph"));
 })();

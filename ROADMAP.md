@@ -227,11 +227,11 @@ Keep the research lab independent of historical qualification. A future historic
 
 | Track | Implemented | Scope |
 |---|---|---|
-| P6.1 · Crisis scenarios | Equity crash, inflation shock and joint stock and bond decline with explicit phase returns. | Invented nominal shocks over 252 sessions. |
-| P6.2 · Walk-forward testing | Refit using earlier closes and carry wealth through eight consecutive test windows. | 499 synthetic returns with next-close execution. |
-| P6.3 · Allocation stability | Compare 18 risk parity settings on matched dates, including target changes and weight ranges. | Sensitivity only. No parameter selection. |
-| P6.4 · Trading costs | Apply commission, half spreads, slippage and delayed rebalances to actual traded amounts. | Illustrative rates and full fills. |
-| P6.5 · Stress dashboard | Inspect recovery, open losses and costs. Verify 240 paths with an independent ledger before export. | Offline Chrome with mobile emulation. |
+| P6.1 · Crisis scenarios | Equity crash, inflation shock and joint decline with gradual and front-loaded moves to the same asset endpoints. | Invented nominal shocks over 252 sessions. |
+| P6.2 · Walk-forward testing | Refit using earlier closes and attribute net returns to eight actual holding periods. | 499 synthetic returns with next-close execution. |
+| P6.3 · Allocation stability | Compare 18 settings per method for risk parity and minimum variance, including weight ranges and cap hits. | Sensitivity only. No parameter selection. |
+| P6.4 · Trading costs | Inspect traded amounts and charges by fill, including commissions, spreads, slippage and delayed rebalances. | Illustrative rates and full fills. |
+| P6.5 · Stress dashboard | Inspect recovery, time underwater and costs. Verify 456 paths with an independent ledger before export. | Offline Chrome with mobile emulation. |
 
 Before using market observations, qualify the input period, document execution assumptions and register the comparison. The simulation leaves archived and reserved evaluations untouched.
 

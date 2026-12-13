@@ -1,6 +1,7 @@
 """Exercise the real export and verify its results independently from the ledger."""
 
 import json
+from math import prod
 import os
 import subprocess
 import sys
@@ -42,8 +43,8 @@ class StressTests(unittest.TestCase):
     def test_reconstruct_all_episodes_schedules_and_cost_sums(self):
         paths, checks = self.data["paths"], self.data["checks"]
         self.assertEqual(checks["paths"], len(paths))
-        self.assertEqual(len(paths), 240)
-        self.assertEqual(checks["marks"], 66648)
+        self.assertEqual(len(paths), 456)
+        self.assertEqual(checks["marks"], 121296)
         self.assertLess(checks["max_wealth_error_usd"], 1e-6)
         for key, p in paths.items():
             case, step, method, cost, extra = key.split("/")
@@ -51,6 +52,13 @@ class StressTests(unittest.TestCase):
             self.assertEqual(len(p["wealth"]), n+1)
             self.assertEqual(p["fills"], [0]+[i+int(extra) for i in range(int(step) or n, n, int(step) or n)])
             self.assertEqual(p["unfilled"], [])
+            periods = p["periods"]
+            self.assertEqual([r["filled"] for r in periods], p["fills"])
+            self.assertEqual([r["through"] for r in periods], p["fills"][1:]+[n])
+            self.assertAlmostEqual(sum(r["fees"] for r in periods), p["paid"], places=9)
+            self.assertAlmostEqual(prod(1+r["gain"] for r in periods), p["wealth"][-1]/100000, places=12)
+            for r in periods:
+                self.assertEqual(r["filled"], r["scheduled"] + (int(extra) if r["scheduled"] else 0))
             self.assertAlmostEqual(p["paid"], p["commission"]+p["slippage"]+p["spread"], places=9)
             free = paths[f"{case}/{step}/{method}/free/{extra}"]
             if cost == "free":
@@ -62,6 +70,8 @@ class StressTests(unittest.TestCase):
             losses = [v/h - 1 for v,h in zip(p["wealth"], highs, strict=True)]
             trough = losses.index(min(losses))
             recovered = next((i for i in range(trough+1,n+1) if p["wealth"][i] >= highs[trough]), None)
+            self.assertEqual(p["peak"], next((i for i in range(trough,-1,-1)
+                                            if p["wealth"][i] == highs[trough]), None))
             self.assertAlmostEqual(p["loss"], min(losses), places=12)
             self.assertEqual((p["trough"], p["recovery"]), (trough, recovered), key)
 
@@ -75,7 +85,19 @@ class StressTests(unittest.TestCase):
                     for s in dollars:
                         dollars[s] *= 1+float(phase["targets"][s])
                     i += phase["sessions"]
+                    fast = self.data["paths"][f"{case}_fast/0/{method}/free/0"]
                     self.assertAlmostEqual(sum(dollars.values()), path["wealth"][i], places=8)
+                    self.assertAlmostEqual(sum(dollars.values()), fast["wealth"][i], places=8)
+
+    def test_recovery_uses_actual_cash_and_last_equal_high(self):
+        for cash in (D(100), D(500000)):
+            rows = tuple(dict.fromkeys(PASSIVE, D(r)) for r in ("0", "-.2", ".25", "-.1"))
+            result = _summary(execute(rows, {0: PASSIVE}, starting_cash=cash))
+            self.assertEqual((result["peak"], result["trough"], result["recovery"]), (1, 2, 3))
+            self.assertLess(result["wealth"][-1], cash)
+            charged = _summary(execute(rows, {0: PASSIVE}, starting_cash=cash, commission_bps=D(1)))
+            self.assertIsNone(charged["peak"])
+            self.assertIsNone(charged["recovery"])
 
     def test_replay_rejects_corruption_and_flat_path_has_no_recovery(self):
         rows = (dict.fromkeys(PASSIVE, D(0)),)
@@ -84,10 +106,12 @@ class StressTests(unittest.TestCase):
         flat = _summary(original)
         self.assertIsNone(flat["trough"])
         self.assertIsNone(flat["recovery"])
-        for edit in (dict(fees=D(".10")), dict(turnover=D(2)), dict(max_drawdown=D("-.1")), dict(unfilled=(1,))):
+        for edit in (dict(commission=D(1)), dict(spread=D(-1)), dict(ending_wealth=D("NaN")),
+                     dict(slippage=D(1)), dict(fees=D(".10")), dict(turnover=D(2)), dict(max_drawdown=D("-.1")), dict(unfilled=(1,))):
             with self.assertRaisesRegex(ValueError, "failed independent replay"):
                 _verify(rows, targets, 0, COSTS["free"], replace(original, **edit))
-        for edit in (dict(wealth=D(99999)), dict(fees=D(".01")), dict(drawdown=D("-.1")), dict(decision=1)):
+        for edit in (dict(wealth=D("NaN")), dict(commission=D("NaN")), dict(traded=D("NaN")),
+                     dict(holdings=dict.fromkeys(PASSIVE,D(0))), dict(wealth=D(99999)), dict(fees=D(".01")), dict(drawdown=D("-.1")), dict(decision=1)):
             bad = replace(original, ledger=(original.ledger[0], replace(original.ledger[1], **edit)))
             with self.assertRaisesRegex(ValueError, "replay diverged"):
                 _verify(rows, targets, 0, COSTS["free"], bad)

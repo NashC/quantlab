@@ -53,6 +53,23 @@ class CrisisTest(unittest.TestCase):
             self.assertEqual(path.index(min(path)), trough)
             self.assertEqual(next((i for i in range(trough + 1, 253) if path[i] >= 3), None), recovery)
 
+    def test_timing_changes_first_day_but_preserves_each_phase(self):
+        with self.assertRaises(ValueError):
+            crisis_scenarios(front_loaded="false")
+        for smooth, fast in zip(crisis_scenarios(), crisis_scenarios(front_loaded=True), strict=True):
+            self.assertEqual(smooth.phases, fast.phases)
+            self.assertTrue(fast.front_loaded)
+            self.assertFalse(smooth.front_loaded)
+            i = 0
+            for phase in fast.phases:
+                j = i + phase.sessions
+                for s, target in phase.targets.items():
+                    self.assertGreater(abs(fast.returns[i][s]), abs(smooth.returns[i][s]))
+                    self.assertAlmostEqual((1 + fast.returns[i][s]) ** 2, 1 + target, places=24)
+                    self.assertAlmostEqual(prod(1 + r[s] for r in fast.returns[i:j]), 1 + target, places=24)
+                i = j
+            self.assertEqual(i, len(fast.returns))
+
     def test_daily_records_are_independent_and_replay_ignores_ambient_precision(self):
         cases = crisis_scenarios()
         with localcontext(prec=4):

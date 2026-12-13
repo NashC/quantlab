@@ -1,4 +1,4 @@
-"""Chronological refits and matched risk parity sensitivities on invented closes."""
+"""Chronological refits and matched allocation sensitivities on invented closes."""
 
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -62,6 +62,7 @@ class WalkForward:
     returns: tuple[dict[str, Decimal], ...]
     folds: tuple[Fold, ...]
     stability: tuple[Stability, ...]
+    minimum_stability: tuple[Stability, ...]
 
     @property
     def targets(self):
@@ -80,8 +81,8 @@ def _distance(a, b):
     return sum(abs(a[s] - b[s]) for s in _SYMBOLS) / 2
 
 
-def _stability(settings, weights, folds):
-    distances = tuple(_distance(w, fold.weights) for w, fold in zip(weights, folds, strict=True))
+def _stability(settings, weights, baseline):
+    distances = tuple(_distance(w, ref) for w, ref in zip(weights, baseline, strict=True))
     turnover = sum(_distance(a, b) for a, b in pairwise(weights))
     return Stability(
         *settings, tuple(weights), distances, sum(distances) / len(weights), max(distances),
@@ -141,6 +142,7 @@ def walk_forward(
     sessions = dates[entry:]
     folds = []
     grid = {key: [] for key in product(windows, _CAPS, _SHRINKAGES)}
+    minimum = {key: [] for key in grid}
     with localcontext(Context(prec=50)), np.errstate(all="raise"):
         changes = tuple(tuple((b.adjusted_close - a.adjusted_close) / a.adjusted_close
                               for a, b in zip(prev, curr, strict=True)) for prev, curr in pairwise(rows))
@@ -151,11 +153,16 @@ def walk_forward(
             fits = dict(_window_fits(dataset, dates, changes, decision, windows))
             for key, fit in fits.items():
                 grid[key].append(fit.risk_parity.weights)
+                minimum[key].append(fit.minimum_variance.weights)
             ref = fits[longest, _CAP, _SHRINKAGE]
             folds.append(Fold(ref.first_session, ref.last_session, sessions[start], sessions[stop],
                               start, stop, ref.risk_parity.weights, ref.minimum_variance.weights,
                               ref.equal_weight.weights))
-        stability = tuple(_stability(key, weights, folds) for key, weights in grid.items())
+
+        def sensitivity(cases):
+            baseline = cases[longest, _CAP, _SHRINKAGE]
+            return tuple(_stability(key, weights, baseline) for key, weights in cases.items())
+
         returns = tuple(dict(zip(_SYMBOLS, r, strict=True)) for r in changes[entry:])
         return WalkForward(dataset.manifest.snapshot_sha256, longest, hold, _CAP, _SHRINKAGE,
-                           sessions, returns, tuple(folds), stability)
+                           sessions, returns, tuple(folds), sensitivity(grid), sensitivity(minimum))
