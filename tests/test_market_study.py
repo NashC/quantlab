@@ -214,7 +214,8 @@ class MarketStudyTests(unittest.TestCase):
 
     def test_preflight_is_read_only_and_execution_requires_clean_revision(self):
         from quantlab.study_workflow import workflow
-        with patch.object(market_study, "_scenarios", side_effect=AssertionError):
+        with patch.object(market_study, "_scenarios", side_effect=AssertionError), \
+                patch("quantlab.readiness._trend", side_effect=AssertionError):
             report = workflow(self.home, self.events, snapshot=self.snapshot)
             self.assertEqual(report["checks"]["approval"], "Waiting")
             self.assertEqual(report["status"], "BLOCKED")
@@ -244,16 +245,21 @@ class MarketStudyTests(unittest.TestCase):
             self.assertEqual(report["status"], "VERIFIED")
             self.assertEqual(report["verification"], dict(ledgers=8, sessions_per_ledger=2, decision="keep_passive"))
             receipt, files = market_study.replay(self.home, study, self.events)
+            from quantlab.study_workflow import workflow
+            with patch.object(market_study, "_scenarios", side_effect=AssertionError):
+                with self.assertRaisesRegex(ValueError, "audit snapshot"):
+                    workflow(self.home, self.events, study=study, expected_snapshot="e" * 64)
             receipt["decision"]["status"] = "worth_observation"
             with self.assertRaisesRegex(ValueError, "thresholds"):
                 cross_check(receipt, files)
             path = "15/defensive"
             rows = json.loads(files[path])
-            rows[-1]["net_interval_return"] = "0.5"
-            files[path] = json_bytes(rows)
-            receipt["results"]["15"]["portfolios"]["defensive"]["ledger_sha256"] = digest(files[path])
-            with self.assertRaisesRegex(ValueError, "Independent"):
-                cross_check(receipt, files)
+            receipt["decision"]["status"] = "keep_passive"
+            for field in ("net_interval_return", "fees_usd", "drawdown", "turnover", "traded_usd"):
+                files[path] = json_bytes([rows[0], dict(rows[-1], **{field: "0.5"})])
+                receipt["results"]["15"]["portfolios"]["defensive"]["ledger_sha256"] = digest(files[path])
+                with self.subTest(field=field), self.assertRaisesRegex(ValueError, "Independent"):
+                    cross_check(receipt, files)
 
     def test_public_simulator_and_independent_ledger_checks(self):
         inputs = study_registration.verified_inputs(self.home, self._register(), self.events)

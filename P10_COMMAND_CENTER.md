@@ -24,7 +24,7 @@ uv run --locked --offline python -m quantlab.dashboard.command_center \
 
 The new HTML file must be outside Git and the archive. It uses no external assets. Export can succeed while the study remains blocked. The default checks the snapshot from the audit. For a later stage choose exactly one of `--release ID`, `--registration ID` or `--study ID`. The last option replays an existing result and verifies its eight ledgers on the original revision. None of these exports register an experiment, approve a release or create a new study.
 
-The page checks the report identities, dates, pilot receipts, coverage counts and selected evidence against each other. It recomputes the selected study preflight from the archive. Diagnostic reports and delivery status are local inputs. Reproduce them from their sources to authenticate findings. Use the fingerprints in the page to identify which reports were displayed.
+The page checks the report identities, dates, pilot receipts, coverage counts, disputed dates, original cash differences, revision comparisons and selected evidence against each other. It recomputes the selected study preflight from the archive. Diagnostic reports and delivery status are local inputs. Reproduce them from their sources to authenticate findings. Use the fingerprints in the page to identify which reports were displayed.
 
 ## Decision workflow
 
@@ -48,4 +48,4 @@ uv run --locked --offline python -m quantlab market-study confirm \
 
 Use `pins.study` from a successful execution as `STUDY_SHA256`. Execution checks the full comparison before publication, then replays it from the archive. Confirmation only replays an existing receipt. Both require a clean recorded revision. If post-publication verification fails, preserve the receipt for investigation and withhold the decision.
 
-The existing independent fixed-unit calculation checks each sleeve. The additional check compounds every net return from initial cash in all eight ledgers and recomputes fee, ending wealth, loss from peak and compound annual growth. Relative tolerance is 1e−43 with a unit floor. It checks both decision gaps against the original primary summaries at full precision and applies the inclusive registered thresholds. A favorable result still requires separate owner review.
+The existing independent fixed-unit calculation checks each sleeve. The additional check compounds every net return from initial cash in all eight ledgers. It checks daily drawdown, trading amounts, turnover, fees and wealth before and after costs, then reconciles the final statistics. The preflight reads only the Treasury study. Confirmation checks the saved revision and the dashboard’s selected snapshot before replaying the ledgers. Relative tolerance is 1e−43 with a unit floor. It checks both decision gaps against the original primary summaries at full precision and applies the inclusive registered thresholds. A favorable result still requires separate owner review.

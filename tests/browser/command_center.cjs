@@ -17,8 +17,10 @@ async function check(browser, url, width) {
   const activate = selector => mobile ? page.tap(selector) : page.click(selector);
   assert.ok(await page.locator(".raw").isVisible());
   assert.equal(await page.locator(".pilot article").count(), 3);
-  await activate(".pilot summary");
+  await activate(".pilot article:first-child summary");
   assert.match(await page.locator(".pilot details[open]").innerText(), /ex-date/);
+  await activate(".pilot article:last-child summary");
+  assert.match(await page.locator(".pilot article:last-child details").innerText(), /per share/);
   await activate("#investigations > details summary");
   await activate("label[for=adjusted]");
   assert.ok(await page.locator(".adj").isVisible());
@@ -27,6 +29,7 @@ async function check(browser, url, width) {
   await activate("section:last-of-type details summary");
   for (const basis of ["price","adjusted"]) {
     await activate("label[for=" + basis + "]");
+    assert.ok(await page.locator(".switch .asset:not(.labels):visible span:nth-child(7)").count() > 0);
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(
       "html, section, article, .asset, .asset span, .checks div, details[open]"
     )].filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.outerHTML.slice(0,100))), []);

@@ -76,6 +76,11 @@ class ImpactTests(unittest.TestCase):
         self.assertIsNone(result["funds"]["VNQ"]["price"])
         self.assertIsNone(result["funds"]["BIL"]["adjusted"]["volatility_gap_bp"])
         self.assertEqual(result["funds"]["BIL"]["price"]["return_gap_bp"], "0")
+        report["funds"]["BIL"]["reversals"] = 1
+        path.write_bytes(json_bytes(report))
+        with self.assertRaisesRegex(ValueError, "diagnostics"):
+            impact(case.home, path)
+        report["funds"]["BIL"]["reversals"] = 0
         report["funds"]["BIL"]["diagnostic_sha256"] = "0" * 64
         path.write_bytes(json_bytes(report))
         with self.assertRaisesRegex(ValueError, "diagnostics"):

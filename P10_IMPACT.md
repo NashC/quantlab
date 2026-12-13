@@ -9,7 +9,7 @@ uv run --locked --offline python -m quantlab.price_impact \
   > "$PRIVATE_DIR/impact.json"
 ```
 
-Include the workbook when P9 used the GLD sponsor. Use fresh private output paths. Each replay verifies the capture and receipt identities, reproduces each fund's diagnostic digest and records the SHA-256 of the exact audit bytes. A mismatch stops the command. Exit 0 means the diagnostics ran successfully. The study still requires separate qualification and approval.
+Include the workbook when P9 used the GLD sponsor. Use fresh private output paths. Each replay verifies the capture and receipt identities, reproduces each fund's diagnostic digest and its price, reversal, action and return counts and records the SHA-256 of the exact audit bytes. A mismatch stops the command. Exit 0 means the diagnostics ran successfully. The study still requires separate qualification and approval.
 
 ## Reading a fund
 

@@ -10,7 +10,7 @@ from quantlab.calendar import xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.historical_pilot import review_pilot
 from quantlab.history import _blob, verify
-from quantlab.history_coverage import panel_coverage
+from quantlab.history_coverage import STARTS, _calendar, panel_coverage
 from quantlab.history_sources import _label
 
 _FUNDS = ("BIL", "IEF", "SPY")
@@ -26,7 +26,13 @@ def _receipts(objects, manifest):
             continue  # A bundle-level timestamp alone cannot date two individual exports.
         receipt = json.loads(_blob(objects, key))
         pair, = [p for p in receipt["pairs"] if p["raw"] in files and p["adj"] in files]
-        if pair["symbols"] != source["symbols"] or not set(pair["symbols"]) <= set(receipt["symbols"]):
+        groups = [s for group in receipt["pairs"] for s in group["symbols"]]
+        names = [group[mode] for group in receipt["pairs"] for mode in ("raw", "adj")]
+        if (receipt["source_url"] != "https://marilux.dev/en/data"
+                or sorted(groups) != sorted(receipt["symbols"]) or len(set(groups)) != len(groups)
+                or set(groups) != receipt["coverage"].keys()
+                or set(names) != receipt["files"].keys() or len(set(names)) != len(names)
+                or pair["symbols"] != source["symbols"]):
             raise ValueError("Reviewed pair does not match imported symbols")
         for mode in ("raw", "adj"):
             label = _label(pair[mode], mode)
@@ -37,7 +43,12 @@ def _receipts(objects, manifest):
             span = manifest["funds"][symbol]["coverage"]
             reported = dict(first=span["observed_first"], last=span["observed_last"], paired=span["rows"],
                             missing_since_fund_start=span["missing_sessions"])
-            if span["unexpected_rows"] or receipt["coverage"].get(symbol) != reported:
+            cutoff = date.fromisoformat(manifest["through"])
+            first = max(STARTS[symbol], date.fromisoformat(pair["start"]))
+            sessions = _calendar(cutoff).sessions_in_range(first, cutoff)
+            if (span["unexpected_rows"] or receipt["coverage"].get(symbol) != reported
+                    or sessions.empty or reported["paired"] != len(sessions)
+                    or reported["first"] != sessions[0].date().isoformat() or reported["last"] != manifest["through"]):
                 raise ValueError(f"{symbol} acquisition coverage differs from paired sessions")
             receipts[symbol] = dict(
                 acquisition_sha256=key, time_source=receipt["time_source"],

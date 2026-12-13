@@ -3,18 +3,43 @@
 import argparse
 import os
 import re
-from datetime import date, datetime
-from decimal import Decimal
+from datetime import date, datetime, timedelta
+from decimal import Decimal, DecimalException
 from html import escape
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-from quantlab.codec import digest
+from quantlab.calendar import NEW_YORK, xnys
+from quantlab.codec import digest, json_bytes
 from quantlab.dashboard import ASSETS, _private_page
 from quantlab.dashboard.history_audit import _check, _count
 from quantlab.history_sources import _json, _read
+from quantlab.pilot_actions import summarize
 from quantlab.study_registration import SYMBOLS
 from quantlab.study_workflow import workflow
+
+
+def _capture(symbol, refresh, n):
+    fund = refresh["funds"][symbol]
+    missing = sum(gap["sessions"] for gap in fund["gaps"])
+    same_cutoff = refresh["observed_through"] == refresh["capture_through"]
+    receipt = fund["receipt"]
+    if (fund["missing_sessions"] != missing or not _count(missing, refresh["capture_sessions"])
+            or fund["capture_complete"] is not (same_cutoff and not missing)
+            or fund["capture_complete"] and fund["closes"] != n
+            or fund["timestamped"] is not (receipt is not None)):
+        raise ValueError(f"Inconsistent {symbol} capture")
+    if receipt is None:
+        return
+    cutoff = date.fromisoformat(refresh["observed_through"])
+    calendar = xnys(cutoff, cutoff)
+    close = calendar.session_close(cutoff)
+    next_open = calendar.session_open(calendar.next_session(cutoff))
+    stamps = [datetime.fromisoformat(receipt[k]) for k in ("raw_utc", "adjusted_utc")]
+    if (not re.fullmatch("[0-9a-f]{64}", receipt["acquisition_sha256"])
+            or receipt["time_source"] not in ("chrome", "owner")
+            or any(t.utcoffset() != timedelta(0) or not close <= t < next_open for t in stamps)
+            or len({t.astimezone(NEW_YORK).date() for t in stamps}) != 1):
+        raise ValueError(f"Inconsistent {symbol} retrieval timestamps")
 
 
 def _validate(audit, refresh, actions, impact, study, audit_sha):
@@ -36,19 +61,38 @@ def _validate(audit, refresh, actions, impact, study, audit_sha):
             or any(item["issuer_sha256"] != audit["issuer_sha256"] or set(item["funds"]) != set(SYMBOLS)
                    for item in (actions, refresh))):
         raise ValueError("Reports must identify the same audit, pilot, prices and issuer evidence")
+    first, last = date.fromisoformat(audit["start"]), date.fromisoformat(audit["through"])
+    cutoff = date.fromisoformat(refresh["capture_through"])
+    if cutoff < last:
+        raise ValueError("Requested capture ends before the study")
+    calendar = xnys(first, cutoff)
+    if (not calendar.is_session(cutoff) or refresh["capture_sessions"] != len(calendar.sessions_in_range(first, cutoff))
+            or refresh["blockers"][:len(audit["pilot_blockers"])] != audit["pilot_blockers"]):
+        raise ValueError("Inconsistent capture dates or missing pilot findings")
+    days = {d.date().isoformat() for d in calendar.sessions_in_range(first, last)[1:]}
     for symbol in SYMBOLS:
         row = audit["funds"][symbol]
         fund = refresh["funds"][symbol]
         evidence = actions["funds"][symbol]
+        payments = evidence["payments"]
+        issues = {day: {k: item[k] for k in ("issuer", "provider", "reason")}
+                  for day, item in payments["issues"].items()}
+        amounts = payments["amount_differences"]
+        if (not issues.keys() <= days or not amounts.keys() <= days
+                or any(not all(re.fullmatch(r"[0-9]{1,38}(?:[.][0-9]{1,38})?", v[k])
+                               for k in ("issuer", "provider")) for v in amounts.values())
+                or any(Decimal(v["issuer"]) == Decimal(v["provider"]) for v in amounts.values())
+                or "payment_issues" in row and (row["payment_issues"] != issues
+                                                or row["matched_payment_dates"] != payments["matched"])
+                or not _count(payments["matched"], n - 1 - len(issues))
+                or len(amounts) > payments["matched"] + len(issues)):
+            raise ValueError(f"Inconsistent {symbol} payment evidence")
+        _capture(symbol, refresh, n)
         if (row["snapshot"] != refresh["eodhd_snapshot"] or row["snapshot"] != actions["snapshot_sha256"]
                 or evidence["receipt_sha256"] != row["receipt"] or fund["returns"] != row["paired_returns"]
-                or type(fund["timestamped"]) is not bool or fund["timestamped"] != bool(fund["receipt"])
                 or not _count(fund["closes"], n) or not _count(fund["returns"], max(0, fund["closes"] - 1))
-                or type(fund["capture_complete"]) is not bool
                 or refresh["status"] == "CHECKED" and (not fund["timestamped"] or not fund["capture_complete"]
                                                        or fund["returns"] != n - 1 or audit["pilot_status"] != "CHECKED")
-                or "payment_issues" in row and (row["payment_issues"].keys() != evidence["payments"]["issues"].keys()
-                                                or row["matched_payment_dates"] != evidence["payments"]["matched"])
                 or not _count(evidence["splits"]["unsupported_sessions"], n - 1)
                 or evidence["splits"]["expected_sessions"] != n - 1):
             raise ValueError(f"Inconsistent {symbol} evidence")
@@ -56,27 +100,29 @@ def _validate(audit, refresh, actions, impact, study, audit_sha):
         row = audit["funds"][symbol]
         if (item["reference"] != row["reference"] or item["compared"] != row["compared"]
                 or item["price"] is not None and row["compared"] != n
-                or item["adjusted"] is not None and (item["reference"] != "Marilux paired"
-                                                     or item["price"] is None)):
+                or (item["adjusted"] is not None) != (item["reference"] == "Marilux paired"
+                                                      and item["price"] is not None)):
             raise ValueError(f"Inconsistent {symbol} price comparison")
         for basis in ("price", "adjusted"):
             metrics = item[basis]
             if metrics is None:
                 continue
             when = metrics["worst_daily_date"]
-            if ((when is None) != (Decimal(metrics["worst_daily_gap_bp"]) == 0)
-                    or when is not None and not audit["start"] < when <= audit["through"]
-                    or not _count(metrics["daily_gaps_over_one_bp"], n - 1)):
+            worst = Decimal(metrics["worst_daily_gap_bp"])
+            count = metrics["daily_gaps_over_one_bp"]
+            if (not worst.is_finite() or (when is None) != (worst == 0) or when is not None and when not in days
+                    or not _count(count, n - 1) or bool(count) != (worst.copy_abs() > 1)
+                    or (metrics["volatility_gap_bp"] is None) != (n == 2)
+                    or any(metrics[k] is None for k in ("return_gap_bp", "drawdown_gap_bp"))):
                 raise ValueError(f"Inconsistent {symbol} daily impact")
-    totals = actions["summary"]
-    missing = sum(f["splits"]["unsupported_sessions"] for f in actions["funds"].values())
-    disputes = sum(len(f["payments"]["issues"]) for f in actions["funds"].values())
-    if (not all(type(v) is int and v >= 0 for v in totals.values())
-            or totals["split_sessions"] != len(SYMBOLS) * (n - 1) or totals["unsupported_split_sessions"] != missing
-            or totals["payment_conflicts"] != disputes or refresh["status"] not in ("BLOCKED", "CHECKED")
-            or actions["status"] not in ("REVIEW", "CHECKED")
-            or bool(refresh["blockers"]) != (refresh["status"] == "BLOCKED")
-            or actions["status"] == "CHECKED" and (missing or disputes or totals["split_conflicts"])):
+    totals, status = summarize(actions["funds"], actions["source_issues"])
+    prices = sum(f["price"] is not None for f in impact["funds"].values())
+    comparisons = dict(price_funds=prices, incomplete_price_funds=len(impact["funds"]) - prices,
+                       adjusted_funds=sum(f["adjusted"] is not None for f in impact["funds"].values()))
+    if (json_bytes(impact["summary"]) != json_bytes(comparisons)
+            or json_bytes(actions["summary"]) != json_bytes(totals) or actions["status"] != status
+            or refresh["status"] not in ("BLOCKED", "CHECKED")
+            or bool(refresh["blockers"]) != (refresh["status"] == "BLOCKED")):
         raise ValueError("Inconsistent evidence totals or status")
 
 
@@ -96,12 +142,25 @@ def _operations(report):
     checks = {"Monitor": report["monitor_ok"], "Pages": report["pages_match"],
               "First session": report["first_delivery_verified"], "Revisions": report["revisions_verified"]}
     status = state["status"]
+    daily = report["daily"]
+    vintages = [row["vintage"] for row in daily]
+    # Current plan compares ten price files plus dividends and splits for each of SPY and BIL.
+    gaps = [row["vintage"] for row in daily[1:] if row["compared"] != 14]
+    action_gaps = [row["vintage"] for row in report["supplements"]
+                   if row["previous"] is not None and row["compared"] != 2]
     if (status not in ("WAITING", "VERIFIED", "ATTENTION")
+            or not live and report["pi_export_matched"] is not None
+            or vintages != sorted(set(vintages))
+            or any(row["previous"] != previous or row["symbols"] != 10
+                   for row, previous in zip(daily, [None, *vintages]))
+            or gaps != state["revision_gap_dates"] or action_gaps != state["action_revision_gap_dates"]
+            or status != "ATTENTION" and (gaps or action_gaps or report["coverage"] == "Attention")
+            or status == "VERIFIED" and state["pending_action_dates"]
             or state["scope"] != ("live" if live else "local_restore")
             or checks["Pages"] is not (report["pages"] == {"dashboard.html": True, "health.html": True})
             or checks["First session"] is not (bool(report["daily"])
                                                 and report["daily"][0]["vintage"] == report["first_scheduled_session"])
-            or checks["Revisions"] and len(report["daily"]) < 2
+            or checks["Revisions"] is not (len(daily) >= 2 and not gaps)
             or not all(type(v) is bool for v in checks.values())
             or status != ("ATTENTION" if state["problems"] else "WAITING" if state["waiting_for"] else "VERIFIED")
             or status == "VERIFIED" and not all(checks.values())
@@ -110,12 +169,13 @@ def _operations(report):
     when = datetime.fromisoformat(report["as_of"])
     if when.tzinfo is None:
         raise ValueError("Delivery check needs a timestamp with offset")
-    local = when.astimezone(ZoneInfo("America/New_York")).strftime("%b %d, %Y · %H:%M %Z")
+    local = when.astimezone(NEW_YORK).strftime("%b %d, %Y · %H:%M %Z")
     scope = "Pi matched restore" if live else "Local restore only"
     details = "".join(f'<div>{label}<b>{"Passed" if ok else "Unconfirmed"}</b></div>'
                       for label, ok in checks.items())
     notes = [s.replace("_", " ").capitalize() for s in state["problems"] + state["waiting_for"]]
-    for group in ("primary_review_dates", "action_review_dates", "revision_gap_dates", "action_revision_gap_dates"):
+    for group in ("primary_review_dates", "action_review_dates", "pending_action_dates",
+                  "revision_gap_dates", "action_revision_gap_dates"):
         if state[group]:
             notes.append(group.replace("_", " ").capitalize() + " · " + ", ".join(state[group]))
     return f"""<p>{local}<br>{scope} · <b>{status.title()}</b></p><div class="checks">{details}</div>
@@ -138,6 +198,16 @@ def _pilot(refresh, actions, n):
             if issue.get("secondary", {}).get("supports"):
                 message += f" · Marilux reports {issue['secondary']['paid']} (secondary only)"
             notes.append(message)
+        amounts = payments["amount_differences"]
+        if amounts:
+            gaps = {d: abs(Decimal(v["issuer"]) - Decimal(v["provider"])) for d, v in sorted(amounts.items())}
+            day = max(gaps, key=gaps.get)
+            notes.append(f"Largest cash difference · ${gaps[day]:f} per share on {day}. "
+                         "Compare original precision before attributing an error.")
+        if payments["issuer_only"]:
+            notes.append("Review distributions missing from EODHD.")
+        if record["provider_flags"]["flagged_responses"]:
+            notes.append("Inspect the flagged EODHD response.")
         if not payments["issuer_window_complete"] or payments["cash_gaps"]:
             notes.append("Obtain complete issuer cash coverage.")
         if payments["provider_only"]:
@@ -149,7 +219,8 @@ def _pilot(refresh, actions, n):
             aria-label="{symbol} paired closes"></meter><p>{fund['closes']:,} / {n:,} paired closes</p>
             <div class="checks"><div>ZIP timestamps<b>{stamp}</b></div>
             <div>Issuer split coverage<b>{covered:,} / {n-1:,}</b></div>
-            <div>Payment disputes<b>{len(payments['issues']):,}</b></div></div>{details}</article>""")
+            <div>Payment disputes<b>{len(payments['issues']):,}</b></div>
+            <div>Cash differences<b>{len(amounts):,}</b></div></div>{details}</article>""")
     return "".join(cards)
 
 
@@ -176,11 +247,13 @@ def _comparison(impact, basis):
         values = [_bp(data[key + "_gap_bp"]) for key in ("return", "drawdown", "volatility", "worst_daily")]
         when = date.fromisoformat(data["worst_daily_date"]) if data["worst_daily_date"] else "—"
         rows.append(f"""<div class="asset"><b>{symbol}</b><span>{values[0]}</span><span>{values[1]}</span>
-            <span>{values[2]}</span><span>{values[3]}</span><span>{when}</span></div>""")
+            <span>{values[2]}</span><span>{values[3]}</span><span>{when}</span>
+            <span>{data['daily_gaps_over_one_bp']:,}</span></div>""")
     missing = ", ".join(s for s, f in sorted(funds.items()) if f[basis] is None)
     unavailable = f"<p>Unavailable · {missing}</p>" if missing else ""
     return """<div class="asset labels"><span>ETF</span><span>Return</span><span>Drawdown</span>
-        <span>Volatility</span><span>Worst day</span><span>Date</span></div>""" + "".join(rows) + unavailable
+        <span>Volatility</span><span>Worst day</span><span>Date</span>
+        <span>Days &gt; 1 bp</span></div>""" + "".join(rows) + unavailable
 
 
 def render(audit, refresh, actions, impact, study, operations, hashes):
@@ -209,6 +282,8 @@ def render(audit, refresh, actions, impact, study, operations, hashes):
         queue.append("Obtain timestamped raw and adjusted exports for SPY, IEF and BIL in one capture.")
     if summary["payment_conflicts"]:
         queue.append("Confirm disputed payments with original notices. Expand the fund cards for dates.")
+    if summary["amount_differences"]:
+        queue.append(f"Compare {summary['amount_differences']:,} original per-share cash differences separately from payment dates.")
     if summary["unsupported_split_sessions"]:
         queue.append(f"Verify split and no-split periods across {summary['unsupported_split_sessions']:,} uncovered fund-sessions.")
     if reversals:
@@ -248,11 +323,13 @@ def main():
         selection = {k: getattr(args, k) for k in ("release", "registration", "study") if getattr(args, k) is not None}
         if not selection:
             selection["snapshot"] = reports["audit"]["marilux_snapshot"]
+        if "study" in selection:
+            selection["expected_snapshot"] = reports["audit"]["marilux_snapshot"]
         study = workflow(home, args.events, **selection)
         page = render(**reports, study=study, hashes={k: digest(v) for k, v in data.items()})
         _private_page(parent / target.name, page)
         print(f"{study['status']} · Open {(parent / target.name).as_uri()}")
-    except (OSError, KeyError, TypeError, ValueError, AttributeError) as exc:
+    except (OSError, KeyError, TypeError, ValueError, AttributeError, DecimalException) as exc:
         parser.error(str(exc))
 
 

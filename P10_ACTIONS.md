@@ -6,6 +6,8 @@ The offline check replays the hashed EODHD pilot and [issuer documents](HISTORY_
 
 Across May 30, 2007 through December 11, 2026, 440 of 442 issuer distributions matched EODHD on payable date. Two BIL payments still need a dated issuer correction or an original payment notice. Payment agreement alone does not validate dollar amounts.
 
+The original unadjusted amounts differ on 366 shared ex-dates, including 117 for BIL, 209 for IEF and 40 for SPY. The largest absolute difference is $0.000007 per share. These counts use exact decimal comparisons. A small difference can arise from reporting precision. Neither side has been corrected. Inspect `payments.amount_differences` for both reported amounts and `issuer_only` or `provider_only` for missing ex-dates. Regenerate any earlier actions report before exporting the command center.
+
 | BIL ex-date | State Street record / payable | EODHD record / payable | Workbook context |
 |---|---|---|---|
 | March 3, 2008 | Feb 5 / Feb 11 | Mar 5 / Mar 11 | The BIL row repeats both dates from the Feb 1 distribution. Nine funds including BIL show the same March anomaly. |

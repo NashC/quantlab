@@ -1,6 +1,5 @@
 """Explicit handoff from read-only qualification to a registered, replayed comparison."""
 
-import json
 from datetime import date
 from decimal import Context, Decimal, localcontext
 from pathlib import Path
@@ -8,12 +7,13 @@ from pathlib import Path
 from quantlab import market_study, readiness, study_registration
 from quantlab.calendar import xnys
 from quantlab.codec import digest, json_bytes
+from quantlab.history_sources import _json
 from quantlab.lineage import _provenance
 
 
 def _check(value, target):
     value = Decimal(value)
-    if not value.is_finite() or abs(value - target) > Decimal("1e-43") * max(1, abs(target)):
+    if not value.is_finite() or not target.is_finite() or abs(value - target) > Decimal("1e-43") * max(1, abs(target)):
         raise ValueError("Independent study summary differs from the ledger")
 
 
@@ -23,19 +23,32 @@ def _metrics(raw, summary, calendar, cash, fee):
         raise ValueError("Unexpected ledger identity or session count")
     wealth = peak = cash
     worst = Decimal(0)
-    for day, row in zip(calendar, json.loads(raw), strict=True):
-        if day != row["session"]:
-            raise ValueError("Unexpected ledger calendar")
-        wealth *= 1 + Decimal(row["net_interval_return"])
+    invested = cash * 10000 / (10000 + fee)
+    for day, row in zip(calendar, _json(raw), strict=True):
+        entry = day == calendar[0]
+        if day != row["session"] or row["action"] != ("entry" if entry else "hold"):
+            raise ValueError("Unexpected ledger calendar or action")
+        net = Decimal(row["net_interval_return"])
+        if not net.is_finite() or net <= -1:
+            raise ValueError("Invalid net interval return")
+        wealth *= 1 + net
+        _check(row["gross_interval_return"], Decimal(0) if entry else net)
+        _check(row["fees_usd"], cash - invested if entry else Decimal(0))
+        _check(row["traded_usd"], invested if entry else Decimal(0))
+        _check(row["turnover"], invested / cash if entry else Decimal(0))
         _check(row["wealth_after_fees_usd"], wealth)
+        _check(row["wealth_before_fees_usd"], cash if entry else wealth)
         peak = max(peak, wealth)
-        worst = max(worst, 1 - wealth / peak)
+        loss = 1 - wealth / peak
+        _check(row["drawdown"], loss)
+        worst = max(worst, loss)
     days = (date.fromisoformat(calendar[-1]) - date.fromisoformat(calendar[0])).days
     growth = ((wealth / cash).ln() * Decimal("365.25") / days).exp() - 1
     _check(summary["max_drawdown"], worst)
     _check(summary["cagr"], growth)
     _check(summary["ending_wealth_usd"], wealth)
     _check(summary["fees_usd"], cash * fee / (10000 + fee))
+    _check(summary["turnover"], invested / cash)
     return worst, growth
 
 
@@ -49,6 +62,9 @@ def cross_check(receipt, files):
             or set(receipt["results"]) != fees
             or digest(files["dashboard"]) != receipt["dashboard_sha256"]):
         raise ValueError("Unexpected study protocol, fee cases or dashboard")
+    expected = {f"{fee}/{name}" for fee in fees for name in rules["weights"]}
+    if files.keys() != expected | {"dashboard"}:
+        raise ValueError("Unexpected study artifacts")
     cash = Decimal(rules["starting_cash_usd"])
     with localcontext(Context(prec=110)):
         measured = {}
@@ -81,7 +97,8 @@ def cross_check(receipt, files):
     return dict(ledgers=len(measured), sessions_per_ledger=len(calendar), decision=outcome)
 
 
-def workflow(home, events=None, *, snapshot=None, release=None, registration=None, study=None, execute=False):
+def workflow(home, events=None, *, snapshot=None, release=None, registration=None, study=None, execute=False,
+             expected_snapshot=None):
     if study is not None and (execute or any(k is not None for k in (registration, release, snapshot))):
         raise ValueError("Confirm one archived study by ID")
     if execute and (not registration or not events or snapshot is not None or release is not None):
@@ -89,10 +106,14 @@ def workflow(home, events=None, *, snapshot=None, release=None, registration=Non
     if study is not None:
         if events is None:
             raise ValueError("Confirmation requires the original evidence")
-        receipt, files = market_study.replay(home, study, events)
-        registration = receipt["registration_sha256"]
-    selected = readiness.assess(home, snapshot=snapshot, release=release,
-                                registration=registration, events=events)["treasury"]
+        saved = market_study.saved_receipt(home, study)
+        if saved["provenance"]["dirty"] is not False:
+            raise ValueError("Confirmation requires a clean recorded revision")
+        registration = saved["registration_sha256"]
+    selected = readiness.assess_treasury(home, snapshot=snapshot, release=release,
+                                         registration=registration, events=events)
+    if expected_snapshot is not None and selected["pins"].get("snapshot") != expected_snapshot:
+        raise ValueError("Selected study does not match the audit snapshot")
     status = selected["status"].upper()
     report = dict(schema=1, purpose="study_workflow", status=status, checks=selected["checks"],
                   pins=selected["pins"], start=selected["first"], through=selected["last"],
@@ -105,13 +126,16 @@ def workflow(home, events=None, *, snapshot=None, release=None, registration=Non
         revision = _provenance()
         if revision["dirty"]:
             raise ValueError("Execute on a clean checkout for reproducible replay")
+
         def validate(candidate, artifacts):
             if candidate["provenance"] != revision:
                 raise ValueError("Environment changed after preflight")
             cross_check(candidate, artifacts)
+            if _provenance() != revision:
+                raise ValueError("Environment changed during verification")
 
         study = market_study.run_study(home, registration, events, verify_before_publish=validate)
-        receipt, files = market_study.replay(home, study, events)
+    receipt, files = market_study.replay(home, study, events)
     if (receipt["registration_sha256"] != registration or digest(json_bytes(receipt)) != study
             or receipt["release"]["release_sha256"] != selected["pins"]["release"]
             or receipt["provenance"]["dirty"]):

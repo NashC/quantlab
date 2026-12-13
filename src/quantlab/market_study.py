@@ -218,10 +218,15 @@ def _compare(home, key, receipt, files):
             raise ValueError("Market study artifact differs from replay")
 
 
-def replay(home: Path, key: str, evidence: Path):
+def saved_receipt(home: Path, key: str):
     saved = json.loads(_blob(_directory(home / "history") / "market-studies", key))
     if not isinstance(saved, dict) or saved.get("purpose") != "registered_market_study":
         raise ValueError("Expected a market study receipt")
+    return saved
+
+
+def replay(home: Path, key: str, evidence: Path):
+    saved = saved_receipt(home, key)
     receipt, files = _build(home, saved["registration_sha256"], evidence, archived=saved)
     _compare(home, key, receipt, files)
     return receipt, files

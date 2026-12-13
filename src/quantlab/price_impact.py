@@ -10,6 +10,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from quantlab.codec import digest, json_bytes
+from quantlab.historical_audit import price_summary
 from quantlab.history import _blob
 from quantlab.history_compare import _window, diagnose_snapshot
 from quantlab.history_coverage import STARTS
@@ -41,6 +42,8 @@ def _path(days, rows, field, splits):
 
 def _volatility(returns):
     values = [Decimal(r.numerator) / Decimal(r.denominator) for r in returns]
+    if min(values) == max(values):
+        return Decimal(0)
     mean = sum(values) / len(values)
     return (252 * sum((r - mean) ** 2 for r in values) / (len(values) - 1)).sqrt()
 
@@ -145,11 +148,8 @@ def impact(home, audit, gld_workbook=None):
             references["GLD"] = gld_prices(workbook)
         for symbol, check in review["funds"].items():
             row = report["funds"][symbol]
-            closes = check["closes"]
-            if (digest(json_bytes(check)) != row["diagnostic_sha256"]
-                    or row["compared"] != (closes["compared"] if closes else 0)
-                    or row["receipt"] != report["captures"][key]["receipt"]
-                    or check["adjustments"] is None):
+            if (check["adjustments"] is None or row["receipt"] != report["captures"][key]["receipt"]
+                    or any(type(row[k]) is not type(v) or row[k] != v for k, v in price_summary(check).items())):
                 raise ValueError(f"{symbol} price diagnostics differ from audit")
             price, adjusted = _compare(days, candidate[symbol], references.get(symbol), paired, check)
             funds[symbol] = dict(reference=label, compared=row["compared"], price=price, adjusted=adjusted)

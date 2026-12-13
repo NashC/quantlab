@@ -83,14 +83,21 @@ def _fund(symbol, key, delivery, qualification, report, label, pilot):
         step = "Obtain an independent split history including explicit periods with no splits."
     else:
         step = "Review action evidence, share units and remaining qualification findings."
-    return dict(snapshot=key, receipt=delivery["receipt_sha256"], prices=prices,
-                distributions=adjustments["dividends"], splits=adjustments["splits"],
-                reference=label, compared=compared, close_gaps=closes["over_one_bp"] if closes else None,
-                extreme_ohl=closes["extreme_ohl"] if closes and closes["ohl_compared"] else None,
-                reversals=reversals, economic_flags=adjustments["economic_gaps_over_one_bp"],
-                backward_flags=adjustments["backward_gaps_over_one_bp"], pilot=overlap is not None,
+    return dict(snapshot=key, receipt=delivery["receipt_sha256"], reference=label, pilot=overlap is not None,
                 paired_returns=overlap["returns"] if overlap else None, blockers=list(dict.fromkeys(issues)),
-                next_step=step, diagnostic_sha256=digest(json_bytes(item)))
+                next_step=step, **price_summary(item))
+
+
+def price_summary(item):
+    """Fields derived solely from the replayable price diagnostics."""
+    adjustments, closes = item["adjustments"], item["closes"]
+    return dict(prices=item["coverage"]["candidate"]["usable_sessions"],
+                distributions=adjustments["dividends"], splits=adjustments["splits"],
+                compared=closes["compared"] if closes else 0, close_gaps=closes["over_one_bp"] if closes else None,
+                extreme_ohl=closes["extreme_ohl"] if closes and closes["ohl_compared"] else None,
+                reversals=closes["price_returns"]["direction_flips"] if closes else None,
+                economic_flags=adjustments["economic_gaps_over_one_bp"],
+                backward_flags=adjustments["backward_gaps_over_one_bp"], diagnostic_sha256=digest(json_bytes(item)))
 
 
 def audit(home, pilot, extra, marilux_snapshot, issuer, start, through, inventory=None,

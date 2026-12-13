@@ -28,7 +28,7 @@ class ActionTests(unittest.TestCase):
 
     def test_secondary_match_does_not_silently_settle_payment(self):
         ledger = _Ledger(EX, PAY, "id", {FIRST: "2", EX: "0.99"})
-        provider = [dict(date=EX, paymentDate=PAY, recordDate=EX)]
+        provider = [dict(date=EX, paymentDate=PAY, recordDate=EX, unadjustedValue="0.99")]
         files = {"evidence.json": json_bytes(dict(funds={"BIL": dict(dividends=dict(
             first=FIRST, through=PAY, file="fixture.csv"))}))}
 
@@ -48,6 +48,21 @@ class ActionTests(unittest.TestCase):
         self.assertEqual(compare("1.98"), [])
         with self.assertRaisesRegex(ValueError, "current payment"):
             compare("0.99", FIRST)
+
+    def test_matched_payment_can_have_different_original_cash(self):
+        ledger = _Ledger(EX, PAY, "id", {EX: "0.99"})
+        files = {"evidence.json": json_bytes(dict(funds={"IEF": dict(dividends={})}))}
+        row = dict(date=EX, paymentDate=PAY, value="0.99", unadjustedValue="0.98999")
+        with patch("quantlab.pilot_actions._dates", return_value={EX: PAY}):
+            def compare(*rows):
+                return _payments("IEF", EX, PAY, ledger, rows, files, {}, {})
+            result = compare(row)
+            self.assertEqual(result["matched"], 1)
+            self.assertEqual(result["amount_differences"], {EX: dict(issuer="0.99", provider="0.98999")})
+            self.assertFalse(compare(dict(row, unadjustedValue="0.9900"))["amount_differences"])
+            self.assertEqual(compare()["issuer_only"], [EX])
+            with self.assertRaisesRegex(ValueError, "Duplicate"):
+                compare(row, row)
 
     def test_notes_reject_duplicates_bad_dates_and_foreign_funds(self):
         for raw in (b'{"BIL":{},"BIL":{}}', b'{"GLD":{}}', b'{}', b'x' * 65537,

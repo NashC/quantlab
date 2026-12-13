@@ -18,7 +18,7 @@ from quantlab.calendar import xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.history import _blob, verify
 from quantlab.history_events import _cash_gaps, _check_action_window, _ledger, _read_evidence
-from quantlab.history_sources import _json
+from quantlab.history_sources import _json, _number
 
 _PILOT = ("BIL", "IEF", "SPY")
 
@@ -86,7 +86,19 @@ def _context(rows, symbol, day, paid):
 
 def _payments(symbol, first, through, ledger, provider, files, notes, cache):
     cash = {d: amount for d, amount in ledger.rows.items() if first <= d <= through}
-    rows = {row["date"]: row for row in provider if first <= row["date"] <= through}
+    rows = {}
+    for row in provider:
+        day = row["date"]
+        if first <= day <= through:
+            if day in rows:
+                raise ValueError(f"Duplicate {symbol} dividend on {day}")
+            rows[day] = row
+    # Use original ex-date units. Split-adjusted amounts are not comparable here.
+    differences = {}
+    for day in sorted(cash.keys() & rows.keys()):
+        amount = _number(rows[day]["unadjustedValue"])
+        if Decimal(cash[day]) != Decimal(amount):
+            differences[day] = dict(issuer=cash[day], provider=amount)
     matched, issues = _timing(cash, _dates(files, symbol, cache),
                               {d: row.get("paymentDate") for d, row in rows.items()})
     if notes.keys() - issues.keys():
@@ -109,6 +121,7 @@ def _payments(symbol, first, through, ledger, provider, files, notes, cache):
             issue["secondary"] = dict(**note, matches_original_cash=same, supports=supports,
                                       url=f"https://marilux.dev/en/data/{symbol}/dividends")
     return dict(issues=issues, matched=len(matched), provider_only=sorted(rows.keys() - cash.keys()),
+                issuer_only=sorted(cash.keys() - rows.keys()), amount_differences=differences,
                 cash_gaps=list(_cash_gaps(symbol, first, sorted(cash), through)),
                 issuer_window_complete=ledger.first <= first and through <= ledger.through
                 and not ledger.provisional(first, through))
@@ -146,9 +159,6 @@ def audit(home, snapshot, issuer, *, start, through, marilux=None):
         raise ValueError("Need pilot prices and issuer cash records for BIL, IEF and SPY")
     files = _documents(issuer, source, key)
     cache, funds = {}, {}
-    summary = dict(payment_conflicts=0, payment_corroborated=0, split_sessions=0,
-                   unsupported_split_sessions=0, split_conflicts=0)
-    review = bool(manifest["issues"])
     for symbol in _PILOT:
         panel = panels[symbol]
         if (panel["actions"] != "EODHD reported" or panel["bars"][0]["date"] > start.isoformat()
@@ -164,22 +174,35 @@ def audit(home, snapshot, issuer, *, start, through, marilux=None):
         raw = _json(_blob(objects, links[f"{symbol}-div.json"]))
         payments = _payments(symbol, sessions[1].isoformat(), through.isoformat(), ledgers[symbol]["dividends"],
                              raw, files, notes.get(symbol, {}), cache)
-        summary["payment_conflicts"] += len(payments["issues"])
-        summary["payment_corroborated"] += sum(bool(i.get("secondary", {}).get("supports"))
-                                              for i in payments["issues"].values())
-        summary["split_sessions"] += len(sessions) - 1
-        summary["unsupported_split_sessions"] += splits["unsupported_sessions"]
-        summary["split_conflicts"] += len(splits["conflicts"])
-        review |= bool(provider.review or payments["provider_only"] or payments["cash_gaps"]
-                       or not payments["issuer_window_complete"])
         funds[symbol] = dict(payments=payments, splits=splits, receipt_sha256=links["receipt.json"],
                              provider_flags=flags)
-    review |= any(summary[k] for k in ("payment_conflicts", "unsupported_split_sessions", "split_conflicts"))
-    return dict(schema=1, purpose="pilot_actions", status="REVIEW" if review else "CHECKED",
+    summary, status = summarize(funds, manifest["issues"])
+    return dict(schema=1, purpose="pilot_actions", status=status,
                 research_authorized=False, start=start.isoformat(), through=through.isoformat(),
                 snapshot_sha256=snapshot, issuer_sha256=key, source_issues=manifest["issues"],
                 transcription_sha256=digest(marilux) if marilux is not None else None,
                 funds=funds, summary=summary)
+
+
+def summarize(funds, source_issues):
+    """Recompute the action totals and review status from the per-fund findings."""
+    summary = dict(payment_conflicts=0, payment_corroborated=0, amount_differences=0, split_sessions=0,
+                   unsupported_split_sessions=0, split_conflicts=0)
+    review = bool(source_issues)
+    for fund in funds.values():
+        payments, splits, flags = fund["payments"], fund["splits"], fund["provider_flags"]
+        summary["amount_differences"] += len(payments["amount_differences"])
+        summary["payment_conflicts"] += len(payments["issues"])
+        summary["payment_corroborated"] += sum(bool(i.get("secondary", {}).get("supports"))
+                                              for i in payments["issues"].values())
+        summary["split_sessions"] += splits["expected_sessions"]
+        summary["unsupported_split_sessions"] += splits["unsupported_sessions"]
+        summary["split_conflicts"] += len(splits["conflicts"])
+        review |= bool(flags["receipt_review"] or flags["flagged_responses"] or payments["provider_only"]
+                       or payments["issuer_only"] or payments["cash_gaps"] or not payments["issuer_window_complete"])
+    review |= any(summary[k] for k in ("payment_conflicts", "amount_differences",
+                                       "unsupported_split_sessions", "split_conflicts"))
+    return summary, "REVIEW" if review else "CHECKED"
 
 
 def main():

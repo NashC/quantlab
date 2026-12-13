@@ -75,6 +75,11 @@ def _fund(report, symbol, sessions):
 
 
 def assess(home, *, snapshot=None, release=None, registration=None, events=None):
+    study = assess_treasury(home, snapshot=snapshot, release=release, registration=registration, events=events)
+    return dict(schema=1, treasury=study, trend=_trend(home))
+
+
+def assess_treasury(home, *, snapshot=None, release=None, registration=None, events=None):
     """Check exactly one selected lineage. Never infer approval from an available file."""
     if sum(pin is not None for pin in (snapshot, release, registration)) > 1:
         raise ValueError("Choose one snapshot, release or registration")
@@ -83,7 +88,6 @@ def assess(home, *, snapshot=None, release=None, registration=None, events=None)
                  symbols=rules["symbols"], status="Blocked", funds={}, issues=[], pins={},
                  checks=dict(qualification="Waiting", approval="Waiting", registration="Waiting"),
                  action="Select a historical snapshot or prepare a paired capture with history-acquire.")
-    output = dict(schema=1, treasury=study, trend=_trend(home))
     if registration is not None or release is not None:
         if events is None:
             raise ValueError("Supply --events for approval or registration replay")
@@ -103,7 +107,7 @@ def assess(home, *, snapshot=None, release=None, registration=None, events=None)
             study["checks"]["qualification"] = "Blocked"
             study["issues"].insert(0, "Release does not match the required dates and funds")
             study["action"] = "Qualify the exact study window and all three funds before requesting approval."
-            return output
+            return study
         snapshot = approved["snapshot_sha256"]
         # Reuse the exact report whose bytes were just checked by verify_release.
         report = json.loads(_blob(_directory(home / "history") / "objects", approved["qualification_sha256"]))
@@ -118,13 +122,13 @@ def assess(home, *, snapshot=None, release=None, registration=None, events=None)
             study["checks"]["qualification"] = "Blocked"
             study["issues"].append(f"Capture ends {study['cutoff']} before the required {study['last']} close.")
             study["action"] = "Select a later complete capture. The original study dates stay fixed."
-            return output
+            return study
         report = qualify(home, snapshot, evidence=events, symbols=study["symbols"],
                          start=date.fromisoformat(study["first"]), through=date.fromisoformat(study["last"]))
     else:
         if events is not None:
             raise ValueError("Select a snapshot, release or registration to check with --events")
-        return output
+        return study
     study["pins"]["snapshot"] = snapshot
     study["cutoff"] = report["current_assessment"]["through"]
     study["expected_returns"] = report["panel"]["expected_returns"]
@@ -140,19 +144,19 @@ def assess(home, *, snapshot=None, release=None, registration=None, events=None)
     if report["status"] != "PASS" or study["issues"]:
         study["checks"]["qualification"] = "Blocked"
         study["action"] = "Resolve the findings below and rerun history qualify on one consistent capture."
-        return output
+        return study
     study["checks"]["qualification"] = "Passed"
     if release is None:
         study["action"] = "Select an existing approved release or review the exact qualification before history release."
-        return output
+        return study
     study["checks"]["approval"] = "Verified"
     if registration is None:
         study["action"] = "Select the matching registration or review market-study template before owner registration."
-        return output
+        return study
     study["checks"]["registration"] = "Verified"
     study["status"] = "Ready"
-    study["action"] = "The selected inputs passed replay. Use market-study run with this registration and evidence."
-    return output
+    study["action"] = "The selected inputs passed replay. Use market-study execute on a clean checkout with this registration and evidence."
+    return study
 
 
 def _findings(messages):

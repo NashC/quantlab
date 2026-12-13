@@ -69,6 +69,18 @@ class RefreshTests(unittest.TestCase):
         self.assertEqual(result["status"], "BLOCKED")
         self.assertTrue(all(not f["timestamped"] and f["capture_complete"] for f in result["funds"].values()))
 
+    def test_rehashed_receipt_cannot_assign_a_symbol_twice(self):
+        from quantlab.pilot_refresh import _receipts
+        from quantlab.history import verify
+        manifest = verify(self.home, self.delivery(), current=True)
+        objects = self.home / "history" / "objects"
+        files = manifest["sources"][0]["files"]
+        receipt = json.loads((objects / files["acquisition.json"]).read_bytes())
+        receipt["pairs"][1]["symbols"].append("SPY")
+        with patch("quantlab.pilot_refresh._blob", return_value=json_bytes(receipt)), \
+                self.assertRaisesRegex(ValueError, "Reviewed pair"):
+            _receipts(objects, manifest)
+
     def test_rehashed_receipt_cannot_invent_session_coverage(self):
         self.delivery()
         prepared = self.home / "prepared"

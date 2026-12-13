@@ -43,7 +43,7 @@ label{display:inline-block;padding:9px 17px;border-radius:8px;border:1px solid v
 input:checked+label{background:var(--accent);color:var(--base)}
 input:focus-visible+label,summary:focus-visible{outline:2px solid white;outline-offset:3px}
 #price:checked~.adj,#adjusted:checked~.raw{display:none}
-.asset{display:grid;grid-template-columns:.6fr repeat(5,1fr);gap:10px;border-top:1px solid var(--line);padding:11px 0;text-align:right}
+.asset{display:grid;grid-template-columns:.6fr repeat(4,1fr) 1.25fr 1fr;gap:10px;border-top:1px solid var(--line);padding:11px 0;text-align:right}
 .asset>*:first-child{text-align:left;color:var(--accent)}
 .labels{font-size:13px;color:var(--sub)}
 @media(max-width:920px){
@@ -68,6 +68,7 @@ article span{font-size:13px}
 .asset span:nth-child(4):before{content:"Volatility"}
 .asset span:nth-child(5):before{content:"Worst day"}
 .asset span:nth-child(6):before{content:"Date"}
+.asset span:nth-child(7):before{content:"Days > 1 bp"}
 .labels{display:none}
 label{padding:9px 12px}
 }
