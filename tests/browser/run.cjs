@@ -534,7 +534,14 @@ async function check(browser, folder, mobile, light) {
     await open("study");
     await study(page, activate);
     if (mobile) {
+      await page.evaluate(() => {
+        window.addEventListener("resize", () => {
+          window.studyResizeWidth = document.documentElement.scrollWidth;
+        }, {once:true});
+      });
       await page.setViewportSize({...viewport, width:320});
+      await page.waitForFunction(() => window.studyResizeWidth !== undefined);
+      assert.equal(await page.evaluate(() => window.studyResizeWidth), 320, "Overflow before chart redraw");
       await audit(page);
       await page.setViewportSize(viewport);
     }

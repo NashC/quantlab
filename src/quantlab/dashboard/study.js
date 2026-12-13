@@ -41,7 +41,8 @@ function inspect(index) {
   slider.setAttribute("aria-valuetext", dates[index] + ", " + values.join(", "));
   const fraction = (index - offset) / Math.max(1, last - offset);
   const cursor = document.getElementById("cursor");
-  cursor.style.left = (left + fraction * (right - left)) + "px";
+  // Keep the cursor inside the chart while a viewport resize awaits the next canvas redraw.
+  cursor.style.left = (100 * (left + fraction * (right - left)) / canvas.clientWidth) + "%";
 }
 
 function draw() {
