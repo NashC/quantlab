@@ -452,6 +452,9 @@ async function health(page, activate, embedded, state) {
     assert.match(await page.locator("#mh-daily").innerText(), /2026-12-15 session is now due/);
     assert.doesNotMatch(await page.locator("#market-health").innerText(), /Daily missed/);
   }
+  const refs = page.getByRole("region", {name: "Reference data"});
+  assert.deepEqual(await refs.locator("tbody tr td:first-child").allInnerTexts(), ["Treasury curve", "Treasury bills"]);
+  assert.equal(await refs.locator(state === "Stale" ? ".mh-Stale" : ".mh-Verified").count(), 2);
   // The last columns must remain accessible when they are off screen.
   const region = page.getByRole("region", {name:"Daily ETF coverage"});
   if (await region.evaluate(el => el.scrollWidth > el.clientWidth)) {

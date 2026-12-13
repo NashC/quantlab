@@ -1,6 +1,6 @@
 # Private reference data
 
-These commands answer four separate questions about interest rates, volatility, changes in fund size and common factor exposures. Each runs on demand. All are isolated from the historical ETF qualification gate, live Pi collection, portfolio dashboard and archived strategy. There is no subscription or key setup.
+These commands answer four separate questions about interest rates, volatility, changes in fund size and common factor exposures. Each can run on demand. The scheduled checks below also support automatic Treasury collection. All are isolated from the historical ETF qualification gate, live Pi collection, portfolio dashboard and archived strategy. There is no subscription or key setup.
 
 Use the locked research environment. In the examples, replace FILE and SNAPSHOT with an authorized private source and the exact 64-character ID printed by the import.
 
@@ -47,4 +47,13 @@ manifest, rows = replay(Path(os.environ["QL_HOME"]), "SNAPSHOT")
 
 New schema 2 receipts include Treasury quote counts and exclusions or factor model and vintage when applicable. Only direct Treasury collection records HTTPS provenance. Previously saved schema 1 receipts remain separate. Replay checks both hashes and rebuilds the normalized rows and manifest from the original bytes. Use the matching checkout and locked environment after code changes. Never combine revised snapshots by silently overwriting earlier dates. An exposure fit verifies its factor snapshot first and prints the return file hash. Keep the input returns and output privately if a fit needs to be repeated.
 
-Automated delivery, encrypted restore checks and dashboard ingestion are separate P4.9f work. Do not assume these new files are included in existing backups.
+## Scheduled checks and encrypted recovery
+
+The [Mac backup job](collector/backup/README.md#reference-data-upgrade) runs an optional installed copy of these tools. Only the two [Treasury XML feeds](https://home.treasury.gov/treasury-daily-interest-rate-xml-feed) are requested automatically. The target is the latest weekday at 18:00 New York time, normally reached by the 18:35 run. January 1 and its Monday observance use the preceding weekday. A delayed wake retrieves the latest applicable annual file. It cannot reconstruct a missed vintage. This requires a logged-in Mac. The Pi continues to run EODHD independently.
+
+- A successful direct capture since the cutoff suppresses a second request for that series. Local XML does not count. If one request fails, the next hourly run retries the missing series. An unchanged or late source can remain behind even after a successful request. The status shows the observation date separately from retrieval.
+- [Issuer workbooks](FUND_FLOWS.md) and [factor ZIPs](FACTORS.md) enter through the local import commands. Retain original notices. Only import files permitted for private storage and backup. Monitor their latest local snapshots without automatic issuer or factor requests. Cboe and Alpaca remain outside this pipeline. Keep restricted files outside the backed-up directory.
+- Each new or forced research restore hashes every reference manifest, original and normalized object. The installed parser rebuilds the two newest snapshots per series in retrieval order from the restored tree. It compares overlapping dates, changes and removals within an annual Treasury file or between consecutive manual imports. A new release or failed replay forces another restore. An unchanged verified snapshot reuses its checksummed report.
+- [Data health](market/README.md#open-the-pages) shows counts, receipt prefixes, observations and checks. **Verified** means the latest stored evidence passed its checks. A local import has no freshness guarantee. **Review** includes changes to overlapping rows, removed dates, mismatched Treasury dates, missing tenors previously present, long Treasury gaps, withheld flow intervals, missing factor vintages and missing XNYS dates in the common window. These are prompts for investigation. **Attention** includes missing direct feeds, failed requests, unsuccessful replay and Treasury observations more than four calendar days behind the target. This tolerance allows for closures, without certifying the publication calendar.
+
+A successful backup can contain an unsuccessful data check. Inspect both results before using a snapshot. This integration never passes reference levels into portfolio or strategy calculations.

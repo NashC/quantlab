@@ -38,10 +38,12 @@ MESSAGES = {
     "status": "Backup status missing or invalid.",
     "collector": "Pi archive backup failed. Check status.json.",
     "research": "Research backup failed. Check status.json.",
+    "references": "Reference collection, freshness or restored replay needs attention. Check Data health.",
+    "reference_review": "Reference dates, revisions or withheld intervals need review. Check Data health.",
     "collector_late": "Pi archive backup stalled or stale.",
     "research_late": "Research backup stalled or stale.",
 }
-ROUTINE = {"review", "daily_review", "daily_gap"}
+ROUTINE = {"review", "daily_review", "daily_gap", "reference_review"}
 DAILY_FAILURES = {"FAILED": "daily_failed", "INCOMPLETE": "daily_incomplete",
                   "MISSED": "daily_missed"}
 PROBE = ("/usr/bin/systemctl show --no-pager "
@@ -218,6 +220,51 @@ def verified_daily_issues(job, metadata):
         return {"daily_quality"}
 
 
+def reference_level(job, now):
+    """Check retained restore evidence and timing independently of the collection process."""
+    try:
+        ref = job["references"]
+        checked = datetime.fromisoformat(job["checked"])
+        due = datetime.fromisoformat(ref["due"])
+        if (job["ok"] is not True or ref["ok"] is not True or
+                ref["snapshot"] != job["snapshot"] or age(now, job["checked"]) > timedelta(minutes=100)
+                or due != backup.reference_due(checked) or due < backup.reference_due(now - timedelta(minutes=35))):
+            return "Attention"
+        rows = ref["series"]
+        if not {"curve", "bills"} <= rows.keys() or ref["captures"] < len(rows):
+            return "Attention"
+        review = False
+        for key, row in rows.items():
+            if (row["state"] not in ("Verified", "Review") or row["series"] != key
+                    or len(row["receipt"]) != 64 or row["rows"] < 1):
+                return "Attention"
+            if key in ("curve", "bills") and (datetime.fromisoformat(row["observed"]) < due
+                    or (due.date() - date.fromisoformat(row["last"])).days > 4):
+                return "Attention"
+            review |= bool(row["flags"]) or row["state"] == "Review"
+        return "Review" if review else "Clear"
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        return "Attention"
+
+
+def reference_issues(job, now):
+    if "references" not in job and backup.reference_release() is None:
+        return set()
+    level = reference_level(job, now)
+    if level == "Attention":
+        return {"references"}
+    try:
+        point = json.loads((BASE / "research.json").read_bytes())
+        due = datetime.fromisoformat(job["references"]["due"])
+        if (point["research_checksum"] != backup.research_checksum(point)
+                or point["reference_release"] != backup.reference_release()
+                or backup.reference_status(point, {"failed": []}, due) != job["references"]):
+            return {"references"}
+        return {"reference_review"} if level == "Review" else set()
+    except (KeyError, OSError, ValueError, TypeError, AttributeError):
+        return {"references"}
+
+
 def market_issues(now):
     # This job is optional and has its own schedule. The collector can advance
     # before the next market refresh, so snapshot equality is not required here.
@@ -276,6 +323,12 @@ def backup_issues(now, metadata=None):
                 issues.add(name)
             elif job["ok"] is not True:
                 issues.add("status")
+            elif name == "research":
+                issues.update(reference_issues(job, now))
+                if "reference_review" in issues:
+                    metadata["ref_incident"] = backup.fingerprint({
+                        k: r["receipt"] for k, r in job["references"]["series"].items() if r["flags"]
+                    })
             elif name == "collector":
                 if "daily" in job:
                     metadata["daily_active"] = True
@@ -342,8 +395,9 @@ def check(now, *, retry=False):
             metadata["incident"] = previous.get("incident")
         if unknown or "daily_quality" in issues:
             issues.update(key for key in DAILY_FAILURES.values() if key in prior_issues)
-        if "research" in pending and "research" in prior_issues:
-            issues.add("research")
+        if "research" in pending:
+            issues.update({"research", "references", "reference_review"}.intersection(prior_issues))
+            metadata["ref_incident"] = previous.get("ref_incident")
     # A new quality incident can arrive before the previous reminder expires.
     incident = metadata.get("incident")
     # Retain successful submissions across transient backup failures and pending jobs.
@@ -362,7 +416,7 @@ def check(now, *, retry=False):
     for key in issues - {"daily_review", "daily_gap"}:
         try:
             stamp = previous["sent"][key]
-            if age(now, stamp) < timedelta(days=1) or key == "review":
+            if age(now, stamp) < timedelta(days=1) or key in {"review", "reference_review"}:
                 sent[key] = stamp
         except (KeyError, ValueError, TypeError):
             continue
@@ -373,6 +427,8 @@ def check(now, *, retry=False):
     if metadata.get("daily_gap") != seen.get("daily_gap"):
         for key in DAILY_FAILURES.values():
             sent.pop(key, None)
+    if metadata.get("ref_incident") != previous.get("ref_incident"):
+        sent.pop("reference_review", None)
     due = sorted(issues - sent.keys())
     stamp = now.isoformat(timespec="seconds")
     if due:
@@ -388,6 +444,7 @@ def check(now, *, retry=False):
     if "daily_gap" in metadata and ("daily_gap" in sent or set(sent).intersection(DAILY_FAILURES.values())):
         seen["daily_gap"] = metadata["daily_gap"]
     backup.save(path, dict(checked=stamp, issues=sorted(issues), sent=sent, incident=incident,
+                           ref_incident=metadata.get("ref_incident"),
                            daily_seen=seen, daily_active=metadata["daily_active"]))
     return int(set(sent) != issues)
 

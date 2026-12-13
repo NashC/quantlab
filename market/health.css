@@ -25,6 +25,9 @@
 #mh-daily dt { color:var(--muted,#acb4c1) }
 #mh-daily dd { margin:3px 0 0; text-align:left; font-weight:550 }
 #mh-daily tr :nth-child(2) { text-align:left }
+#mh-references .mh-Verified { color:var(--green,#57ddae) }
+#mh-references :is(.mh-Failed,.mh-Stale,.mh-Missing) { color:var(--red,#ff8289) }
+#mh-references :is(td,th):first-child { position:sticky; left:0; background:var(--panel,#13161b) }
 #mh-daily .mh-Current { color:var(--green,#57ddae) }
 #mh-daily :is(.mh-Failed,.mh-Stale,.mh-Incomplete,.mh-Missed,.mh-Unavailable) { color:var(--red,#ff8289) }
 #mh-daily :is(td,th):first-child { position:sticky; left:0; background:var(--panel,#13161b) }

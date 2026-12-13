@@ -23,6 +23,8 @@ are distinct. A verified backup can contain a failed collection. Waiting means n
 daily session was due at the last check. A fresh alert monitor can coexist with a
 review that was already reported.
 
+**Reference data** appears when the [Mac reference checks](../REFERENCE.md#scheduled-checks-and-encrypted-recovery) are enabled and a research backup has completed. It shows the evidence from the verified research restore. Only the Treasury series renew automatically. Other rows describe the latest manual imports. Use the full receipt in the private backup status for offline replay. These data remain separate from the EODHD Parquet store.
+
 **Daily ETF coverage** shows the session due at export, the latest verified daily
 receipt, its local capture time and the backup check time. The table uses one
 complete daily receipt. It never fills gaps from weekly data. Scroll across on

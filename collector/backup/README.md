@@ -19,6 +19,22 @@ the Mac can make the Pi's copy unusable. The collector password and its encrypte
 repository reside on the same Mac. These are two device copies in one location.
 Neither repository is immutable. No automatic forgetting or pruning is configured.
 
+## Reference data upgrade
+
+After the existing backup and market agents work, install the [reference checks](../../REFERENCE.md#scheduled-checks-and-encrypted-recovery) from a clean, trusted checkout with the locked research packages already cached. Run from the repository root between backup runs.
+
+```sh
+sh collector/backup/install-references.sh
+base="$HOME/Library/Application Support/QuantLab"
+/opt/homebrew/bin/python3.13 -I -B "$base/Backup/bin/backup.py" --verify
+/opt/homebrew/bin/python3.13 -I -B "$base/Backup/bin/alerts.py"
+"$base/MarketTools/venv/bin/python" -I -B "$base/MarketTools/market/refresh.py"
+```
+
+The installer saves previous files in a private rollback directory and selects an isolated release with `Backup/references.enabled`. The existing jobs keep their schedules. The backup lock serializes collection and backup. New receipts and content-addressed history objects join the protected inventory. The research vault stays encrypted on the Pi. Never execute a dependency or program from the restored archive. Monitor failures are reported separately so a network or parser error does not cancel the encrypted backup.
+
+Inspect `research.references` in `Backup/status.json`. Its snapshot must match the research checkpoint. Manual imports have no automated renewal. The alerts job checks the cached evidence against the local research checkpoint and notifies on a changed review incident or a failed check. To pause Treasury requests, move the enable marker out of Backup between jobs. To roll back the software, restore the saved files to their matching paths under QuantLab, including the previous marker if present. Leave the repositories, checkpoints and archived inputs intact. Re-run verification before resuming.
+
 ## Operation
 
 The socket permits the nash account on the Pi to request a fixed tar stream under

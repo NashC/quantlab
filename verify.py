@@ -57,7 +57,8 @@ def verify(tmp, prepare, browser):
     subprocess.run([research, "-I", "-B", generator], cwd=tmp, env=env, check=True)
     if (tmp / "xnys.txt").read_bytes() != (ROOT / "collector/xnys.txt").read_bytes():
         raise SystemExit("The locked research calendar differs from the collector calendar.")
-    for script in ("collector/install-pi.sh", "collector/backup/install-mac.sh", "market/install-mac.sh"):
+    for script in ("collector/install-pi.sh", "collector/backup/install-mac.sh",
+                   "collector/backup/install-references.sh", "market/install-mac.sh"):
         subprocess.run(["sh", "-n", script], cwd=ROOT, env=env, check=True)
 
     # Fresh processes keep the Pi and Mac modules out of each other's import paths.

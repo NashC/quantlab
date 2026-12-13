@@ -6,7 +6,7 @@
 
 ## Reference data
 
-Use the [private reference tools](REFERENCE.md) for a named diagnostic question. Keep each vintage separate and preserve the source units and rights. [Alpaca Basic](ALPACA.md) remains deferred pending archive rights. There is no new scheduled collection or spending.
+Use the [private reference tools](REFERENCE.md) for a named diagnostic question. Keep each vintage separate and preserve the source units and rights. [Alpaca Basic](ALPACA.md) remains deferred pending archive rights. The [Mac reference checks](REFERENCE.md#scheduled-checks-and-encrypted-recovery) automate the Treasury pair at no additional cost.
 
 ## Historical ETF qualification
 

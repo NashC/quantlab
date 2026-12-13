@@ -74,6 +74,25 @@ class BackupTests(unittest.TestCase):
             self.assertEqual(b.due_week(after), after.date() - timedelta(days=1))
             self.assertEqual(b.due_week(before), after.date() - timedelta(days=8))
 
+    def test_reference_replay_only_reads_restored_copy_and_retries_after_analyzer_failure(self):
+        home = self.research_fixture()
+        (self.root / "references.enabled").write_text("a" * 40)
+        report = {"series": {}, "captures": 0}
+        tmp = self.root / "tmp"
+        snapshot = "b" * 64
+        with patch.object(b, "restore_research", return_value=b.manifest(home, b.ROOTS)) as restore, \
+                patch.object(b, "snapshot", return_value=snapshot), \
+                patch.object(b, "reference_job", side_effect=[None, report]) as replay:
+            first = b.research({}, False, tmp)
+            self.assertEqual(first["snapshot"], snapshot)
+            self.assertIsNone(first["reference_audit"])
+            replay.assert_called_once_with("a" * 40, tmp / b.LAB.relative_to("/"))
+            recovered = b.research(first, False, tmp)
+            self.assertEqual(recovered["reference_audit"], report)
+            self.assertEqual(b.research(recovered, False, tmp), recovered)
+            self.assertEqual(restore.call_count, 2)
+            self.assertEqual(replay.call_count, 2)
+
     def test_claim_removal_or_change_is_rejected(self):
         old = {"claim": "x"}
         b.protect_history(old, dict(claim="x", more="new"))

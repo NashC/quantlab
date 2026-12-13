@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "market"))
 
 import health
-from test_health import coverage_example
+from test_health import coverage_example, reference_example
 
 
 def pages(output, demo_html):
@@ -27,6 +27,7 @@ def pages(output, demo_html):
             ("missing-", None, status, now),
             ("stale-", manifest, earlier, tomorrow),
         ):
+            reference_example(check, now)
             health.update(root, source, check, clock, "OK")
             for name in ("health.html", "dashboard.html"):
                 (root / name).rename(output / (prefix + name))

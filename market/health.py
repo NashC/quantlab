@@ -297,11 +297,50 @@ def evidence(manifest):
     return "".join(data)
 
 
+def reference_panel(job, now):
+    if "references" not in job:
+        return "", ""
+    level = alerts.reference_level(job, now)
+    try:
+        ref = job["references"]
+        if (not ref["ok"] or not job["ok"] or ref["snapshot"] != job["snapshot"]
+                or not fresh(job, now, 100)):
+            raise ValueError
+        names = {"curve": "Treasury curve", "bills": "Treasury bills",
+                 "local_curve": "Local curve", "local_bills": "Local bills"}
+        series = ref["series"]
+        rows = []
+        for key in ["curve", "bills", *sorted(series.keys() - {"curve", "bills"})]:
+            item = series.get(key, {})
+            notes = list(item.get("flags", []))
+            if item.get("changed"):
+                notes.append(f'{item["changed"]} changed')
+            if item.get("removed"):
+                notes.append(f'{item["removed"]} removed')
+            state = item.get("state", "Missing")
+            if key in ("curve", "bills") and datetime.fromisoformat(ref["due"]) < b.reference_due(
+                    now - timedelta(minutes=35)):
+                state = "Stale"
+            rows.append((names.get(key, key), state, item.get("last", "—"), item.get("rows", "—"),
+                         local(item.get("observed")), " · ".join(notes) or "—", item.get("receipt", "")[:12]))
+        body = (f'<p>{int(ref["captures"])} snapshots · Restored {local(job["restored"])} · '
+                'Treasury runs on weekdays. Other imports show the last saved file.</p>' +
+                table(("Series", "Status", "Through", "Rows", "Observed", "Checks", "Receipt"),
+                      rows, "Reference data"))
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        level, body = "Attention", "<p>Reference collection or restore replay unavailable.</p>"
+    return level, '<section id="mh-references"><h3>Reference data</h3>' + body + '</section>'
+
+
 def panel(manifest, status, now, alert, expanded=False):
     try:
         verdict, cards, notes, coverage = health(status, manifest, now, alert)
     except (KeyError, ValueError, TypeError, AttributeError):
         verdict, cards, notes, coverage = health({}, manifest, now, "Check backup status files")
+
+    ref_level, references = reference_panel(status.get("research", {}), now)
+    if ref_level == "Attention" or ref_level == "Review" and verdict == "Clear":
+        verdict = ref_level
 
     def card_detail(value):
         return re.sub(r"\d{4}-\d{2}-\d{2}", r'<span class="mh-date">\g<0></span>', escape(str(value)))
@@ -317,7 +356,7 @@ def panel(manifest, status, now, alert, expanded=False):
     <summary><strong>Data health</strong><b class="mh-{verdict}">{verdict}</b>
     <span>Page generated · {local(now.isoformat())}</span></summary>
     <div class="mh-body"><div class="mh-cards">{markup}</div>
-    {findings}{coverage}{detail}</div></details>"""
+    {findings}{coverage}{references}{detail}</div></details>"""
 
 
 def render(block, research=None):

@@ -124,7 +124,7 @@ This software track runs independently of the S4 day-42 review. It grants no new
 | P4.9c · [ETF flows](FUND_FLOWS.md) | NAV, shares and conditional issuance estimates for five iShares funds | Investigate IWM and split units. Obtain evidence for the other five funds. |
 | P4.9d · [Factors](FACTORS.md) | Daily US FF3 and FF5 import, verified replay and descriptive exposure estimates | Require matching dated returns and preserve vintage limitations. |
 | P4.9e · [Alpaca](ALPACA.md) | Evaluated and deferred | Reopen only with a recent discrepancy and explicit rights for the intended processing and archive. |
-| P4.9f · Pending | Extend monitoring, encrypted backups, restore checks and dashboard coverage | Include only permitted [reference datasets](REFERENCE.md). Verify replay after restore and surface missing observations. |
+| P4.9f · [Reference operations](REFERENCE.md#scheduled-checks-and-encrypted-recovery) | Mac Treasury collection, encrypted research restore replay, alerts and both health pages | Check the first weekday retrieval and subsequent vintage comparison. Monitor permitted manual imports separately. |
 
 ## Who works where
 

@@ -321,14 +321,83 @@ def collector(previous, force, tmp):
     return restored_evidence(head, digest, tmp / "restored")
 
 
+def reference_due(when):
+    """Latest 18:00 New York weekday. The actual launch runs at minute 35."""
+    local = when.astimezone(ZoneInfo("America/New_York"))
+    due = local.replace(hour=18, minute=0, second=0, microsecond=0)
+    if local < due:
+        due -= timedelta(days=1)
+    # No current-year file is expected on New Year's Day or its Monday observance.
+    while due.weekday() >= 5 or (due.month == 1 and (due.day == 1 or due.day == 2 and due.weekday() == 0)):
+        due -= timedelta(days=1)
+    return due
+
+
+def reference_release():
+    marker = BASE / "references.enabled"
+    try:
+        version = marker.read_text().strip()
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return "invalid"
+    return version if re.fullmatch("[0-9a-f]{40}", version) else "invalid"
+
+
+def reference_job(version, home, due=None):
+    """Only installed code runs. Never import Python from the restore tree."""
+    try:
+        require(re.fullmatch("[0-9a-f]{40}", version), "invalid reference release")
+        python = BASE.parent / "ReferenceTools" / version / "bin/python"
+        args = [str(python), "-I", "-B", "-m", "quantlab.reference_monitor", str(home)]
+        if due is not None:
+            args += ["--collect-due", due.isoformat()]
+        report = json.loads(run(args, timeout=120, label="reference job"))
+        require(isinstance(report, dict), "invalid reference result")
+        return report
+    except Exception:
+        return None
+
+
+def reference_status(result, collected, due):
+    """Bind the independent data-quality verdict to a successful encrypted restore."""
+    try:
+        audit = result["reference_audit"]
+        rows = audit["series"]
+        failed = collected["failed"]
+        require(isinstance(failed, list) and set(failed) <= {"curve", "bills"}, "invalid fetch result")
+        output = {}
+        for name in sorted(set(rows) | {"curve", "bills"}):
+            row = rows.get(name)
+            if row is None:
+                output[name] = dict(state="Missing")
+                continue
+            state = "Review" if row["flags"] else "Verified"
+            if name in ("curve", "bills"):
+                observed = datetime.fromisoformat(row["observed"])
+                if name in failed:
+                    state = "Failed"
+                elif observed < due or (due.date() - date.fromisoformat(row["last"])).days > 4:
+                    state = "Stale"
+            output[name] = dict(row, state=state)
+        return dict(ok=True, snapshot=result["snapshot"], due=due.isoformat(),
+                    captures=audit["captures"], series=output)
+    except (KeyError, TypeError, ValueError, Failure, AttributeError):
+        return dict(ok=False, error="reference collection or restore replay unavailable")
+
+
 def protected_files(entries):
     return {k: v for k, v in entries.items() if k.startswith(
-        (AUTHORITY.name + "/", LAB.name + "/runs/", LAB.name + "/recovery/"))
+        (AUTHORITY.name + "/", LAB.name + "/runs/", LAB.name + "/recovery/",
+         LAB.name + "/history/references/", LAB.name + "/history/objects/"))
         and not k.endswith(("/.DS_Store", "/.lock"))}
 
 
 def research_checksum(result):
-    return fingerprint({key: result[key] for key in ("snapshot", "digest", "authority", "files", "restored")})
+    fields = ("snapshot", "digest", "authority", "files", "restored")
+    if "reference_release" in result:
+        fields += ("reference_release", "reference_audit")
+    return fingerprint({key: result.get(key) for key in fields})
 
 
 def restore_research(head, tmp):
@@ -346,7 +415,10 @@ def research(previous, force, tmp):
     digest = fingerprint(entries)
     rows = inventory("research", previous)
     damaged = bool(previous and previous.get("research_checksum") != research_checksum(previous))
-    if not needs_restore(previous, digest, force or damaged):
+    version = reference_release()
+    replay_due = version is not None and (
+        previous.get("reference_release") != version or not previous.get("reference_audit"))
+    if not needs_restore(previous, digest, force or damaged or replay_due):
         return previous
     required = sum((HOME / path).stat().st_size for path in entries)
     require(shutil.disk_usage(tmp).free > required + GIB, "low space for research restore")
@@ -372,6 +444,9 @@ def research(previous, force, tmp):
     require(manifest(HOME, ROOTS) == entries, "source changed during backup")
     result = dict(snapshot=head, digest=digest, files=len(entries), authority=authority,
                   restored=stamp())
+    if version is not None:
+        result["reference_release"] = version
+        result["reference_audit"] = reference_job(version, tmp / LAB.relative_to("/"))
     result["research_checksum"] = research_checksum(result)
     return result
 
@@ -452,6 +527,11 @@ def main():
                 require(shutil.disk_usage(BASE).free > GIB, "less than 1 GiB free on Mac")
                 with tempfile.TemporaryDirectory(prefix="check-", dir=BASE) as tmp:
                     export_at = datetime.now(UTC)
+                    if name == "research":
+                        version = reference_release()
+                        due = reference_due(export_at)
+                        if version is not None:
+                            collected = reference_job(version, LAB, due)
                     result = job(previous, args.verify, Path(tmp))
                 last_check = previous.get("checked_all", "1970-01-01T00:00:00+00:00")
                 elapsed = datetime.now(UTC) - datetime.fromisoformat(last_check)
@@ -472,6 +552,8 @@ def main():
                     status[name]["overdue"] = date.fromisoformat(result["through"]) < due_week(datetime.now(UTC))
                 else:
                     status[name]["files"] = result["files"]
+                    if version is not None:
+                        status[name]["references"] = reference_status(result, collected, due)
             except Exception as exc:
                 reason = str(exc) if isinstance(exc, Failure) else type(exc).__name__
                 status[name] = dict(ok=False, checked=stamp(), error=reason)

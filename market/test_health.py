@@ -31,6 +31,16 @@ def coverage_example():
     return manifest, dict(research=base, collector=collector), datetime(2026, 12, 14, 23, 45, tzinfo=UTC)
 
 
+def reference_example(status, now):
+    due = h.b.reference_due(now)
+    job = status["research"]
+    job.update(snapshot="c" * 64, restored=now.isoformat())
+    rows = {name: dict(series=name, observed=due.isoformat(), receipt=letter * 64,
+                       last=due.date().isoformat(), changed=0, removed=0, rows=230,
+                       flags=[], state="Verified") for name, letter in (("curve", "d"), ("bills", "e"))}
+    job["references"] = dict(ok=True, captures=2, due=due.isoformat(), series=rows, snapshot=job["snapshot"])
+
+
 class DailyCoverageTests(unittest.TestCase):
     def setUp(self):
         self.manifest, self.status, self.now = coverage_example()
@@ -41,6 +51,21 @@ class DailyCoverageTests(unittest.TestCase):
 
     def panel(self):
         return h.panel(self.manifest, self.status, self.now, "OK")
+
+    def test_restored_references_have_separate_status_and_fail_closed(self):
+        reference_example(self.status, self.now)
+        self.assertIn(">Clear</b>", self.panel())
+        self.assertIn("Treasury bills", self.panel())
+        report = self.status["research"]["references"]
+        report["series"]["curve"].update(state="Review", flags=["<unsafe>"])
+        self.assertIn(">Review</b>", self.panel())
+        self.assertIn("&lt;unsafe&gt;", self.panel())
+        report["series"]["curve"]["state"] = "Failed"
+        self.assertIn(">Attention</b>", self.panel())
+        report["snapshot"] = "wrong"
+        self.assertIn("restore replay unavailable", self.panel())
+        self.assertNotIn("Treasury bills", self.panel())
+        self.assertIn("Daily ETF coverage", self.panel())
 
     def test_first_capture_and_separate_clocks(self):
         html = self.panel()
