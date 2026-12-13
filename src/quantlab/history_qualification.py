@@ -3,7 +3,7 @@
 import json
 import tomllib
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from fractions import Fraction
 from pathlib import Path
 
@@ -17,19 +17,42 @@ from quantlab.ingest import PRICE_FIELDS
 _START = max(STARTS.values())
 
 
-def _adjusted_volumes(objects, sources):
-    """Read the original paired export. Normalized bars only retain raw volume."""
-    volumes = {}
+def _adjusted_export(objects, sources):
+    """Read the original paired export. Normalization preserves only its adjusted close."""
+    adjusted = {}
     for source in sources:
         files = source["files"]
         config = tomllib.loads(_blob(objects, files["bundle.toml"]).decode())
         name = config["adjusted_file"]
-        rows = _group(name, _blob(objects, files[name]), "adj")
-        volumes.update({key: row["volume"] for key, row in rows.items()})
-    return volumes
+        adjusted.update(_group(name, _blob(objects, files[name]), "adj"))
+    return adjusted
 
 
-def _volume(symbol, bars, basis, adjusted, events, expected):
+def _price_flags(symbol, bars, adjusted, anchor):
+    """A scale error cancels from close-to-close returns. Check levels and each bar's shape."""
+    flags = []
+    # Compare relative errors with exact cross products, including the 1 bp boundary.
+    # Input fields have at most 38 digits each and can have very different scales.
+    with localcontext(Context(prec=192)):
+        for raw in bars:
+            day = raw["date"]
+            paired = adjusted[symbol, day]
+            terminal = day == anchor
+            factor_top = Decimal(1) if terminal else Decimal(paired["close"])
+            factor_bottom = Decimal(1) if terminal else Decimal(raw["close"])
+            fields = []
+            for name in ("open", "high", "low", "close"):
+                expected = Decimal(raw[name]) * factor_top
+                observed = Decimal(paired[name]) * factor_bottom
+                if abs(observed - expected) * 10_000 > expected:
+                    fields.append(name)
+            if fields:
+                reason = "terminal_anchor_mismatch" if terminal else "inconsistent_ohlc_adjustment"
+                flags.append(dict(date=day, reason=reason, fields=fields))
+    return flags
+
+
+def _volume(symbol, bars, basis, adjusted, events, panel, timing_known):
     result = dict(status="UNVERIFIED", basis=basis, sessions_checked=0, flags=[])
     # Post-split volume needs splits through retrieval, including any after the price cutoff.
     if basis != "as_traded_shares" or not events["splits_verified"]:
@@ -43,18 +66,29 @@ def _volume(symbol, bars, basis, adjusted, events, expected):
         raw = Fraction(bar["volume"])
         if day < "2026-02-23" and raw.denominator != 1:
             result["flags"].append(dict(date=day, reason="fractional_raw_volume"))
-        if raw * multiplier != Fraction(adjusted[symbol, day]):
+        if raw * multiplier != Fraction(adjusted[symbol, day]["volume"]):
             result["flags"].append(dict(date=day, reason="volume_unit_mismatch"))
         result["sessions_checked"] += 1
         # The ex-date bar itself is already on the new share basis.
         if day in ratios:
             multiplier *= Fraction(ratios[day])
     result["flags"].reverse()
-    result["status"] = "REVIEW" if result["flags"] or len(bars) != expected else "PASS"
+    if result["flags"] or len(bars) != panel["expected_sessions"] or panel["gaps_by_symbol"][symbol]:
+        result["status"] = "REVIEW"
+    elif timing_known:
+        result["status"] = "PASS"
     return result
 
 
-def _fund_blockers(details, source, events, volume, panel, next_open):
+def _retrieval_issue(source, next_open):
+    if source["retrieval_basis"] == "import_upper_bound":
+        return "Actual retrieval time unknown"
+    if next_open is not None and datetime.fromisoformat(source["retrieval_upper_bound_utc"]) >= next_open:
+        return "Adjustment basis may include splits after the cutoff"
+    return None
+
+
+def _fund_blockers(details, source, events, volume, panel, retrieval_issue):
     if source is None:
         return ["Missing price history"]
     start, through = panel["expected_first"], panel["expected_last"]
@@ -63,10 +97,8 @@ def _fund_blockers(details, source, events, volume, panel, next_open):
         blockers.append("Missing XNYS sessions")
     if any(start <= day <= through for day in details["coverage"]["unexpected"]):
         blockers.append("Unexpected trading dates")
-    if source["retrieval_basis"] == "import_upper_bound":
-        blockers.append("Actual retrieval time unknown")
-    elif next_open is not None and datetime.fromisoformat(source["retrieval_upper_bound_utc"]) >= next_open:
-        blockers.append("Adjustment basis may include splits after the cutoff")
+    if retrieval_issue:
+        blockers.append(retrieval_issue)
     evidence = details["evidence"]
     if evidence.get("flagged_responses") or evidence.get("receipt_review"):
         blockers.append("Provider receipt requires review")
@@ -92,6 +124,25 @@ def _fund_blockers(details, source, events, volume, panel, next_open):
     return blockers
 
 
+def _block_repeated_series(histories, funds):
+    # Compare each full sequence separately. Report only the strongest match per group.
+    seen = set()
+    for label, fields in (("price and volume", PRICE_FIELDS), ("raw close", ("close",)),
+                          ("adjusted close", ("adjusted_close",))):
+        groups = {}
+        for symbol, bars in histories.items():
+            if len(fields) == 1 and len(bars) < 2:
+                continue
+            identity = tuple((row["date"], *(Decimal(row[field]) for field in fields)) for row in bars)
+            groups.setdefault(identity, []).append(symbol)
+        for symbols in groups.values():
+            if len(symbols) > 1 and tuple(symbols) not in seen:
+                seen.add(tuple(symbols))
+                reason = f"Repeated {label} history across " + ", ".join(sorted(symbols))
+                for symbol in symbols:
+                    funds[symbol]["blockers"].append(reason)
+
+
 def qualify(home: Path, key: str, *, evidence: Path | None = None) -> dict:
     """Replay a pinned snapshot before assessment. Never merge captures or write approval."""
     current = verify(home, key, current=True)
@@ -114,8 +165,7 @@ def qualify(home: Path, key: str, *, evidence: Path | None = None) -> dict:
 
     adjusted, next_open = {}, None
     if current["provider"] == "Marilux":
-        if any(check["splits_verified"] for check in events["funds"].values()):
-            adjusted = _adjusted_volumes(objects, current["sources"])
+        adjusted = _adjusted_export(objects, current["sources"])
         calendar = xnys(through, through)
         next_open = calendar.session_open(calendar.next_session(through))
     funds, histories = {}, {}
@@ -123,19 +173,19 @@ def qualify(home: Path, key: str, *, evidence: Path | None = None) -> dict:
         source = sources.get(symbol)
         bars = [bar for bar in prices.get(symbol, {}).get("bars", []) if bar["date"] >= panel["expected_first"]]
         checks = events["funds"][symbol]
+        issue = _retrieval_issue(source, next_open) if source else None
         volume = _volume(symbol, bars, source and source["volume_basis"], adjusted, checks,
-                         panel["expected_sessions"])
-        reasons = _fund_blockers(details, source, checks, volume, panel, next_open)
+                         panel, issue is None)
+        reasons = _fund_blockers(details, source, checks, volume, panel, issue)
+        anchor = current["through"] if issue is None else None
+        flags = _price_flags(symbol, bars, adjusted, anchor) if adjusted else []
+        if flags:
+            reasons.append(f"Paired OHLC levels disagree beyond 1 bp on {flags[0]['date']}")
+        # A copied close column can retain different volume and pre-window history.
         if bars:
-            # Distinct pre-window histories can mask duplicated in-window exports.
-            identity = tuple((row["date"], *(Decimal(row[field]) for field in PRICE_FIELDS))
-                             for row in bars)
-            histories.setdefault(identity, []).append(symbol)
-        funds[symbol] = dict(blockers=reasons, volume=volume)
-    for symbols in histories.values():
-        if len(symbols) > 1:
-            for symbol in symbols:
-                funds[symbol]["blockers"].append("Repeated price and volume history across " + ", ".join(sorted(symbols)))
+            histories[symbol] = bars
+        funds[symbol] = dict(blockers=reasons, volume=volume, price_flags=flags)
+    _block_repeated_series(histories, funds)
     for fund in funds.values():
         fund["status"] = "BLOCKED" if fund["blockers"] else "PASS"
     passing = sum(fund["status"] == "PASS" for fund in funds.values())

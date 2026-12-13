@@ -87,19 +87,56 @@ def _group(name, data, mode):
     return rows
 
 
+def _label(name, mode):
+    """Parse explicit daily labels. Generic grouped CSVs have no filename contract."""
+    if not re.match(r"^[A-Za-z_]+_day_", name):
+        return None
+    match = re.fullmatch(r"([A-Za-z_]+)_day_(raw|adj)_(\d{4}-\d\d-\d\d)_(\d{4}-\d\d-\d\d)\.(zip|csv)", name)
+    if not match:
+        year = re.fullmatch(r"([A-Z]{3})_day_(raw|adj)_(\d{4})\.csv", name)
+        if not year or year[1] not in STARTS or year[2] != mode:
+            raise ValueError(f"Unexpected daily export label on {name}")
+        return {year[1]}, False, date(int(year[3]), 1, 1), date(int(year[3]), 12, 31)
+    if match[2] != mode:
+        raise ValueError(f"Unexpected adjustment label on {name}")
+    first, last = map(date.fromisoformat, match.group(3, 4))
+    if first > last:
+        raise ValueError(f"Reversed dates on {name}")
+    names = match[1].split("_")
+    extra = names[-1] == "etc"
+    if extra:
+        names.pop()
+    if not names or len(set(names)) != len(names) or set(names) - STARTS.keys():
+        raise ValueError(f"Unknown or repeated ETF in {name}")
+    return set(names), extra, first, last
+
+
+def _match_label(label, symbols, first, last):
+    if label is None:
+        return
+    advertised, extra, start, end = label
+    if not advertised.issubset(symbols) or extra != bool(symbols - advertised):
+        raise ValueError("Daily export ticker label disagrees with the contents")
+    if not start <= first <= last <= end:
+        raise ValueError("Bar outside daily export label dates")
+
+
 def inspect_group(name, data, mode):
     """Preserve defective row dates for staging. Strict imports reject the whole group."""
     invalid = []
     result = {}
     tickers = set()
+    outer = _label(name, mode)
     for member, original in _members(name, data):
-        label = re.match(r"^[A-Z]+_day_(raw|adj)_", Path(member).stem)
-        if label and label[1] != mode:
-            raise ValueError(f"Unexpected adjustment label on {member}")
+        label = _label(member, mode)
+        if outer and label and (label[2] < outer[2] or label[3] != outer[3]):
+            raise ValueError("Inconsistent ZIP and CSV label dates")
         per_symbol = name.lower().endswith(".zip")
         _, rows = _export_rows(member, original, per_symbol=per_symbol, symbols=STARTS)
         seen = set()
+        first, last = date.max, date.min
         for _, day, symbol, row in rows:
+            first, last = min(first, day), max(last, day)
             key = symbol, day.isoformat()
             if key in result:
                 raise ValueError(f"Duplicate {symbol} bar on {day}")
@@ -114,7 +151,11 @@ def inspect_group(name, data, mode):
             result[key] = {k: row[k] for k in PRICE_FIELDS}
         if not seen or (per_symbol and len(seen) != 1):
             raise ValueError("Expected nonempty history and one ticker per ZIP member")
+        _match_label(label, seen, first, last)
         tickers.update(seen)
+    if outer:
+        dates = [day for _, day in result]
+        _match_label(outer, tickers, date.fromisoformat(min(dates)), date.fromisoformat(max(dates)))
     return result, invalid
 
 
@@ -124,7 +165,12 @@ def _issuer_cash(files):
     for name in ("distributions.xlsx", "split.pdf"):
         if digest(files[name]) != hashes[name]:
             raise ValueError("Issuer evidence hash mismatch")
-    with ZipFile(BytesIO(files["distributions.xlsx"])) as workbook:
+    return state_street_cash(files["distributions.xlsx"])
+
+
+def state_street_cash(data):
+    """Parse the first sheet of the State Street US ETF distribution workbook."""
+    with ZipFile(BytesIO(data)) as workbook:
         def xml(name):
             if workbook.getinfo(name).file_size > _LIMIT or workbook.namelist().count(name) != 1:
                 raise ValueError("Unexpected issuer worksheet")

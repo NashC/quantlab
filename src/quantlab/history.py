@@ -239,10 +239,20 @@ def arguments(commands):
             command.add_argument("--out", type=Path, required=True, help="New private .html file")
     check = actions.add_parser("verify", help="Recompute a complete capture")
     check.add_argument("snapshot")
-    check.add_argument("--current", action="store_true", help="Also assess verified data under current rules")
+    mode = check.add_mutually_exclusive_group()
+    mode.add_argument("--current", action="store_true", help="Also assess verified data under current rules")
+    mode.add_argument("--staged", action="store_true", help="Verify a quarantined delivery by its inventory ID")
+    check.add_argument("--events", type=Path, help="Independent evidence folder for a staged delivery")
 
 
 def run(args, home):
+    if args.action == "verify" and args.staged:
+        from quantlab.history_inventory import review_inventory
+
+        print(json_bytes(review_inventory(home, args.snapshot, evidence=args.events)).decode(), end="")
+        return
+    if args.action == "verify" and args.events:
+        raise ValueError("Use verify --staged or qualify for independent action checks")
     if args.action == "stage":
         from quantlab.history_inventory import stage
 

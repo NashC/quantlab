@@ -12,15 +12,20 @@ Keep a single retrieval in its own private directory. Use `stage` for original M
 export QL_HOME="$HOME/.quantlab"
 uv run --locked --offline python -m quantlab history stage --marilux "$DELIVERY" --through 2026-12-11
 uv run --locked --offline python -m quantlab history list --staged
+uv run --locked --offline python -m quantlab history verify "$INVENTORY_SHA256" --staged --events "$EVENTS_DIR"
 uv run --locked --offline python -m quantlab history qualify "$SNAPSHOT_SHA256" \
   --inventory "$INVENTORY_SHA256" --events "$EVENTS_DIR"
 uv run --locked --offline python -m quantlab history dashboard "$SNAPSHOT_SHA256" \
   --inventory "$INVENTORY_SHA256" --events "$EVENTS_DIR" --out "$PRIVATE_DIR/history-quality.html"
 ```
 
-Use the inventory ID printed by stage. Each delivery has its own manifest under `history/inventories`, separate from `history/snapshots`. The review commands replay the inventory from the archived originals and check that its cutoff matches the snapshot. Staged counts describe dates present, including any listed invalid bars. Staging cannot promote a row, fill a gap, alter qualification or create an eligible return. A strict price import rejects a single invalid OHLC or volume. Preserve the failed delivery and obtain a corrected export or a new, explicitly bounded pair from the provider.
+Use the inventory ID printed by stage. The standalone `verify --staged` command works before the first price snapshot exists. It replays the inventory, reports usable, invalid and missing regular sessions for each file in the shared window, and optionally compares cash events against independent documents. A successful replay establishes integrity alone. The output has no qualification status.
 
-Each dividend CSV must have the original ex-date, payment date, cash amount, split-adjusted amount, adjustment factor and special flag. Only the original cash amount enters the staged comparison. Inspect exact differences over the overlap with the [independent evidence](HISTORY_EVENTS.md), after the baseline close. A missing row is a discrepancy between sources. Confirm share basis, precision and actual payments separately. These records cannot independently validate the same provider.
+Original Marilux daily labels must agree with the ticker set, adjustment and date ranges in the ZIP. A shortened ticker list ending in `_etc` must represent additional members. A later fund start can shorten an individual CSV within the group. Flagged OHLC rows remain in the full delivery counts. The shared-window usable count excludes those invalid bars.
+
+Keep the inventory ID with the capture notes. Each delivery has its own manifest under `history/inventories`, separate from `history/snapshots`. The review commands replay the inventory from the archived originals and check that its cutoff matches the snapshot. Staged counts describe dates present, including any listed invalid bars. Staging cannot promote a row, fill a gap, alter qualification or create an eligible return. A strict price import rejects a single invalid OHLC or volume. Preserve the failed delivery and obtain a corrected export or a new, explicitly bounded pair from the provider.
+
+Each dividend CSV must have the original ex-date, payment date, cash amount, split-adjusted amount, adjustment factor and special flag. Only the original cash amount enters the staged comparison. Inspect exact differences over the overlap with the [independent evidence](HISTORY_EVENTS.md), after the baseline close. The compared count is the union of ex-dates from either source. It equals exact matches plus amount differences and one-sided dates. Empty overlap supplies no positive evidence. A missing row is a discrepancy between sources. Confirm share basis, precision and actual payments separately. These records cannot independently validate the same provider.
 
 Use [qualification](HISTORY_QUALIFICATION.md) to check a specific verified snapshot and the [offline dashboard](HISTORY_DASHBOARD.md) to inspect results. Leave out `--inventory` or `--events` when unavailable. A blocked qualification prints JSON and exits 2. The dashboard can still render.
 

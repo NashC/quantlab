@@ -118,6 +118,49 @@ class QualificationTests(unittest.TestCase):
         self.assertEqual(report["status"], "BLOCKED")
         self.assertIn("A common retrieval day is unconfirmed across groups", report["blockers"])
         self.assertIn("Adjustment basis may include splits after the cutoff", report["funds"]["SPY"]["blockers"])
+        self.assertEqual(report["funds"]["SPY"]["volume"]["status"], "UNVERIFIED")
+
+    def test_unknown_retrieval_cannot_prove_volume_basis_or_terminal_anchor(self):
+        folder = paired(self.base / "source", ["SPY"], retrieved=None)
+        path = folder / "adj.csv"
+        path.write_text(path.read_text().replace(",100,100,100,100,", ",50,50,50,50,"))
+        result = self.check(folder)["funds"]["SPY"]
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertEqual(result["volume"]["status"], "UNVERIFIED")
+        self.assertFalse(result["price_flags"])
+
+    def test_terminal_price_anchor_catches_constant_rescaling_at_exact_boundary(self):
+        folder = paired(self.base / "source")
+        path = folder / "adj.csv"
+        original = path.read_text()
+        for value, expected in (("100.01", "PASS"), ("100.010000000000000000001", "BLOCKED")):
+            with self.subTest(value=value):
+                path.write_text(original.replace("SPY,100,100,100,100,", "SPY," + (value + ",") * 4))
+                report = self.check(folder)
+                self.assertEqual(report["status"], expected)
+                self.assertEqual(report["independent_events"]["status"], "PASS")
+        self.assertEqual(report["funds"]["SPY"]["price_flags"], [dict(
+            date=DAYS[-1], reason="terminal_anchor_mismatch", fields=["open", "high", "low", "close"])])
+
+    def test_adjusted_high_must_follow_close_factor_even_if_ohlc_bounds_hold(self):
+        folder = paired(self.base / "source")
+        path = folder / "adj.csv"
+        path.write_text(path.read_text().replace("SPY,100,100,100,100,", "SPY,100,100.02,100,100,", 1))
+        result = self.check(folder)
+        self.assertEqual(result["funds_passing"], 9)
+        self.assertEqual(result["funds"]["SPY"]["price_flags"], [dict(
+            date=DAYS[0], reason="inconsistent_ohlc_adjustment", fields=["high"])])
+
+    def test_copied_close_column_cannot_hide_in_distinct_volume(self):
+        folder = paired(self.base / "source")
+        for name in ("raw.csv", "adj.csv"):
+            path = folder / name
+            path.write_text(path.read_text().replace("QQQ,102,102,102,102,10", "QQQ,102,102,99,100.0,20"))
+        result = self.check(folder)
+        self.assertEqual(result["funds_passing"], 8)
+        self.assertEqual(result["status"], "BLOCKED")
+        for symbol in ("QQQ", "SPY"):
+            self.assertEqual(result["funds"][symbol]["blockers"], ["Repeated raw close history across QQQ, SPY"])
 
     def test_tampered_capture_fails_before_external_evidence(self):
         key, m = capture(self.home, "Marilux", [paired(self.base / "source")], END)
@@ -149,6 +192,7 @@ class QualificationTests(unittest.TestCase):
         data["funds"]["QQQ"]["splits"]["rows"] = [dict(date=DAYS[1], ratio="2")]
         path.write_bytes(json_bytes(data))
         report = self.check(source)
+        self.assertFalse(report["funds"]["QQQ"]["price_flags"])
         self.assertEqual(report["funds"]["QQQ"]["status"], "PASS")
         self.assertEqual(report["funds"]["QQQ"]["volume"]["sessions_checked"], 2)
         # A discrepancy in cash cannot erase separate evidence of a unit error.
@@ -161,6 +205,40 @@ class QualificationTests(unittest.TestCase):
         self.assertEqual(report["funds"]["QQQ"]["volume"]["flags"],
                          [dict(date=DAYS[0], reason="volume_unit_mismatch")])
         self.assertTrue(report["independent_events"]["funds"]["QQQ"]["flags"])
+
+    def test_reverse_split_with_cash_preserves_the_post_event_close_and_volume(self):
+        folder = paired(self.base / "source", ["QQQ"])
+        header = "date,ticker,open,high,low,close,volume\n"
+        last = "2007-05-31,QQQ,198,198,198,198,30\n"
+        # One old $100 share becomes half of a $198 share and receives half of $2.
+        (folder / "raw.csv").write_text(header + "2007-05-30,QQQ,100,100,100,100,10\n" + last)
+        (folder / "adj.csv").write_text(header + "2007-05-30,QQQ,198,198,198,198,5\n" + last)
+        path = self.events / "evidence.json"
+        data = json.loads(path.read_bytes())
+        events = data["funds"]["QQQ"]
+        events["splits"]["rows"] = [dict(date=DAYS[1], ratio="0.5")]
+        events["dividends"]["rows"] = [dict(date=DAYS[1], amount="2")]
+        path.write_bytes(json_bytes(data))
+        result = self.check(folder)["funds"]["QQQ"]
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["volume"]["status"], "PASS")
+        self.assertFalse(result["price_flags"])
+
+    def test_non_session_cannot_compensate_for_missing_volume_observation(self):
+        # Saturday replaces Friday, preserving the expected count but losing a session.
+        end = "2007-06-04"
+        when = end + "T22:00:00Z"
+        folder = paired(self.base / "source", ["QQQ"], days=(*DAYS, "2007-06-02", end), retrieved=when)
+        path = self.events / "evidence.json"
+        data = json.loads(path.read_bytes())
+        for entry in data["funds"]["QQQ"].values():
+            entry.update(through=end, received=when)
+        path.write_bytes(json_bytes(data))
+        result = self.check(folder, through=date.fromisoformat(end))["funds"]["QQQ"]
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertIn("Missing XNYS sessions", result["blockers"])
+        self.assertIn("Unexpected trading dates", result["blockers"])
+        self.assertEqual(result["volume"]["status"], "REVIEW")
 
     def test_eodhd_requires_as_traded_volume_evidence_and_review_clearance(self):
         folder = self.base / "provider"

@@ -6,6 +6,7 @@ from copy import deepcopy
 from datetime import date
 from pathlib import Path
 
+from quantlab.calendar import xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.history_coverage import STARTS
 from quantlab.history_events import verify_events
@@ -187,6 +188,78 @@ class EventTests(unittest.TestCase):
         path.symlink_to(self.folder / "BIL-splits.csv")
         with self.assertRaisesRegex(ValueError, "regular"):
             self.check()
+
+    def test_partial_ledgers_check_only_joint_overlap_without_certifying_full_window(self):
+        # The last cash date is covered, and adjusted close wrongly matches price only.
+        self.entries["SPY"]["dividends"].update(first=END, rows=[dict(date=END, amount="1")])
+        spy = self.check()["funds"]["SPY"]
+        self.assertEqual(spy["status"], "REVIEW")
+        self.assertEqual((spy["overlap_first"], spy["overlap_through"]), (EX, END))
+        self.assertEqual((spy["overlap_returns_checked"], spy["returns_checked"]), (1, 0))
+        self.assertTrue(all(f["date"] == END for f in spy["flags"]))
+        self.assertIn("consistent_with_price_only", [f.get("diagnostic") for f in spy["flags"]])
+        self.entries["SPY"]["splits"].update(through=EX)
+        spy = self.check()["funds"]["SPY"]
+        self.assertNotIn("overlap_first", spy)
+        self.assertEqual(spy["status"], "UNVERIFIED")
+
+    def test_event_free_drift_accumulating_below_the_daily_threshold(self):
+        bars = self.panels["GLD"]["bars"]
+        bars[1]["adjusted_close"] = "99.006"
+        bars[2]["adjusted_close"] = "100.012"
+        self.assertEqual(self.check()["funds"]["GLD"]["flags"],
+                         [dict(date=END, reason="cumulative_factor_drift")])
+        del bars[1]
+        flags = self.check()["funds"]["GLD"]["flags"]
+        self.assertNotIn("cumulative_factor_drift", {flag["reason"] for flag in flags})
+
+    def _flat_window(self, symbols, first, last):
+        left, right = date.fromisoformat(first), date.fromisoformat(last)
+        sessions = xnys(left, right).sessions_in_range(left, right)
+        self.manifest["through"] = last
+        panels = {}
+        entries = {}
+        for symbol in symbols:
+            entries[symbol] = self.entries[symbol]
+            for item in entries[symbol].values():
+                item.update(first=first, through=last, received=last + "T23:00:00Z", rows=[])
+            panels[symbol] = dict(actions="missing", splits=[], dividends=[],
+                                  bars=[bar(day.date().isoformat(), "100", "100") for day in sessions])
+        self.record.write_bytes(json_bytes(dict(schema=1, funds=entries)))
+        return verify_events(self.manifest, panels, self.folder, start=left, through=right)["funds"]
+
+    def test_empty_cash_records_do_not_certify_long_gaps_even_when_both_prices_match(self):
+        result = self._flat_window(ISSUERS, "2020-01-02", "2021-03-01")
+        for symbol in ISSUERS:
+            if symbol in ("BIL", "GLD"):
+                self.assertEqual(result[symbol]["status"], "PASS")
+            else:
+                self.assertEqual(result[symbol]["status"], "REVIEW")
+                self.assertIn("Independent cash gap", result[symbol]["issues"][0])
+
+    def test_known_bil_split_omitted_from_both_prices_and_actions(self):
+        fund = self._flat_window(["BIL"], "2017-11-29", "2017-12-01")["BIL"]
+        self.assertEqual(fund["status"], "REVIEW")
+        self.assertFalse(fund["splits_verified"])
+        self.assertEqual(fund["flags"], [
+            dict(date="2017-11-30", reason="known_split_disagreement", reported=None, independent="0.5")])
+        eem = self._flat_window(["EEM"], "2008-07-23", "2008-07-25")["EEM"]
+        self.assertEqual(eem["flags"], [
+            dict(date="2008-07-24", reason="known_split_disagreement", reported=None, independent="3")])
+
+    def test_partial_native_actions_do_not_pass_as_complete_eodhd_records(self):
+        self.manifest["provider"] = "EODHD"
+        result = self.check()["funds"]["QQQ"]
+        self.assertIn("Incomplete primary EODHD action coverage", result["issues"])
+        self.assertEqual(result["status"], "REVIEW")
+
+    def test_relabeling_known_documents_cannot_extend_their_scope(self):
+        entry = self.entries["BIL"]["splits"]
+        for name in ("receipts.json", "distributions.xlsx", "split.pdf"):
+            with self.subTest(name=name):
+                self.manifest["sources"] = [dict(files={name: entry["sha256"]})]
+                with self.assertRaises(ValueError):
+                    self.check()
 
     def test_secondary_receipt_unadjusted_cash_split_and_review_flags(self):
         receipt = dict(source="EODHD", status="collected", files={}, flags=[], completed=RECEIVED)

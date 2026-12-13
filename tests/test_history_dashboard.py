@@ -35,8 +35,11 @@ def sample_report(folder, *, days=("2007-05-30", "2007-06-01", "2007-06-04")):
 def staged_files():
     funds = {symbol: dict(raw=None, adj=None, dividends=None) for symbol in STARTS}
     funds["SPY"].update(
-        raw=dict(coverage("SPY", [date(2007, 6, 4)], through=date(2007, 6, 4)), invalid_bars=["2007-06-04"]),
+        raw=dict(coverage("SPY", [date(2007, 6, 4)], through=date(2007, 6, 4)), invalid_bars=["2007-06-04"],
+                 window_sessions=4, window_usable=0, window_missing=3, window_invalid=1),
         dividends=dict(rows=1, first="2007-06-04", last="2007-06-04",
+                       compared=1, matched=0, missing_provider=0, missing_independent=0, different_amount=1,
+                       compared_first="2007-05-31", compared_through="2007-06-04", source="issuer",
                        flags=[dict(date="2007-06-04", reason="dividend_mismatch")]))
     return dict(through="2007-06-04", inventory="c" * 64, observed_at_utc="2007-06-04T22:01:00Z",
                 files={"SPY_raw.csv": "a" * 64, "SPY_div.csv": "b" * 64}, funds=funds)
@@ -111,6 +114,48 @@ class DashboardTests(unittest.TestCase):
         def section(page):
             return page.split('<section class="funds"')[1].split("</section>")[0]
         self.assertEqual(section(base), section(staged))
+
+    def test_empty_and_flagged_evidence_is_not_a_successful_cash_match(self):
+        inventory = staged_files()
+        div = inventory["funds"]["SPY"]["dividends"]
+        div.update(compared=0, flags=[], different_amount=0, requires_review=True)
+        page = render_history_dashboard(dict(self.report, inventory=inventory))
+        self.assertIn("Independent evidence requires review", page)
+        self.assertIn("No cash dates to compare", page)
+        self.assertNotIn("matched exactly", page)
+        self.assertNotIn("fund compared", page)
+        self.assertIn("0 of 4 usable · 3 missing · 1 invalid", page)
+        self.assertIn("1 of 3,613 dates present", page)
+        self.assertIn("issuer comparison · 2007-05-31", page)
+
+    def test_dense_findings_retain_all_dates_and_unmatched_cash(self):
+        inventory = staged_files()
+        div = inventory["funds"]["SPY"]["dividends"]
+        div.update(compared=9, missing_provider=1, different_amount=8,
+                   flags=[dict(date=f"2007-05-{day}", reason="cash_amount_difference")
+                          for day in range(10, 18)] + [dict(date="2007-06-01", reason="missing_provider_cash")])
+        page = render_history_dashboard(dict(self.report, inventory=inventory))
+        self.assertIn("Inspect all 9 dated findings", page)
+        self.assertIn("8 amount differences · 1 unmatched cash date", page)
+        self.assertIn("SPY · 2007-06-01 · missing provider cash", page)
+        self.assertEqual(page.count("<span>cash amount difference</span>"), 8)
+
+    def test_partial_action_overlap_and_paired_price_fields(self):
+        report = deepcopy(self.report)
+        report["independent_events"]["funds"]["BIL"].update(
+            overlap_returns_checked=1, overlap_first="2007-06-01", overlap_through="2007-06-04")
+        report["funds"]["BIL"]["price_flags"] = [
+            dict(date="2007-06-04", reason="terminal_anchor_mismatch", fields=["open", "<close>"])]
+        page = render_history_dashboard(report)
+        self.assertIn("Partial overlap · 1 return checked · 2007-06-01 – 2007-06-04", page)
+        self.assertIn("terminal anchor mismatch", page)
+        self.assertIn("Affected fields · open, &lt;close&gt;", page)
+
+    def test_refuse_false_pass_and_delivery_from_different_cutoff(self):
+        with self.assertRaisesRegex(ValueError, "contradicts"):
+            render_history_dashboard(dict(self.report, status="PASS"))
+        with self.assertRaisesRegex(ValueError, "cutoffs"):
+            render_history_dashboard(dict(self.report, inventory=dict(staged_files(), through="2007-06-05")))
 
     def test_single_session_and_no_return_window(self):
         with tempfile.TemporaryDirectory() as folder:

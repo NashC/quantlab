@@ -61,6 +61,8 @@ def _findings(flags, diagnostics=None):
         day = flag["date"]
         reason = _label(flag["reason"])
         facts = []
+        if flag.get("fields"):
+            facts.append("Affected fields · " + ", ".join(_text(field) for field in flag["fields"]))
         for key, label in (("gap_bp", "Gap"), ("return_bp", "Move")):
             if key in flag:
                 facts.append(f"{label} {_text(flag[key])} bp")
@@ -71,21 +73,30 @@ def _findings(flags, diagnostics=None):
         if diagnostic:
             facts.append(_label(diagnostic))
         rows.append(f"<li><time>{_text(day)}</time><span>{reason}</span><span>{' · '.join(facts)}</span></li>")
-    return f'<ul class="findings">{"".join(rows)}</ul>' if rows else ""
+    if not rows:
+        return ""
+    findings = f'<ul class="findings">{"".join(rows)}</ul>'
+    if len(rows) <= 8:
+        return findings
+    return f'<details><summary>Inspect all {len(rows):,} dated findings</summary>{findings}</details>'
 
 
 def _checks(checks, diagnostics=None):
     if not checks:
         return "<p>Missing price history.</p>"
     line = _badge(checks["status"])
-    if checks["status"] != "UNVERIFIED":
+    if checks["status"] != "UNVERIFIED" and "overlap_returns_checked" not in checks:
         line += f" · {_count(checks['returns_checked'], 'return')} checked"
         # An incomplete ledger may expose mismatches while another action type is missing.
         if not checks.get("issues"):
             line += f" · {_count(checks['dividends'], 'cash date')} · {_count(checks['splits'], 'split')}"
+    if "overlap_returns_checked" in checks:
+        window = _span(checks["overlap_first"], checks["overlap_through"])
+        line += f" · Partial overlap · {_count(checks['overlap_returns_checked'], 'return')} checked · {window}"
     if "reason" in checks:
         line += " · " + _text(checks["reason"])
     intervals = [f"{kind.title()} evidence · {data['first']} – {data['through']}"
+                 + (f" · {_count(data['rows'], 'row')}" if "rows" in data else "")
                  for kind, data in checks.get("evidence", {}).items()]
     return (f"<p>{line}</p>" + _list(intervals) + _list(checks.get("issues", []))
             + _findings(checks.get("flags", []), diagnostics))
@@ -102,11 +113,11 @@ def _source_checks(fund):
     return _checks(fund["validation"], fund.get("cash_diagnostics")) + _list(issues)
 
 
-def _history(span):
+def _history(span, *, staged=False):
     dates = _span(span["observed_first"], span["observed_last"])
     exceptions = [f"{day} · {count} rows · {kind}" for kind in ("duplicates", "unexpected")
                   for day, count in span[kind].items()]
-    return f"""<p>{span['observed_sessions']:,} of {span['expected_sessions']:,} closes
+    return f"""<p>{span['observed_sessions']:,} of {span['expected_sessions']:,} {"dates present" if staged else "closes"}
     since {_text(span['expected_first'])}. Observed range · {dates}</p>
     {_gaps(span['gaps'])}{_list(exceptions)}"""
 
@@ -132,6 +143,7 @@ def _fund(report, symbol, index):
     </summary>
     <div class="detail">
       <h3>{symbol} · Qualification</h3>{_list(checked['blockers']) or '<p>No fund blockers.</p>'}
+      {_findings(checked.get('price_flags', []))}
       <div class="pair"><div><h4>Shared window</h4>{_gaps(gaps)}</div>
       <div><h4>Full history</h4>{_history(fund["coverage"])}</div></div>
       <h4>Source returns · full history</h4>
@@ -145,7 +157,34 @@ def _fund(report, symbol, index):
 def _staged_prices(span):
     if not span:
         return "Missing"
-    return _history(span) + _list(f"Invalid bar · {day}" for day in span.get("invalid_bars", []))
+    bounded = ""
+    if "window_sessions" in span:
+        bounded = (f"<p>Shared window · {span['window_usable']:,} of {span['window_sessions']:,} usable"
+                   f" · {span['window_missing']:,} missing · {span['window_invalid']:,} invalid</p>")
+    invalid = _list(f"Invalid bar · {day}" for day in span.get("invalid_bars", []))
+    return bounded + invalid + _history(span, staged=True)
+
+
+def _dividends(div):
+    if not div:
+        return "Missing"
+    result = f"{_count(div['rows'], 'row')}<p>{_span(div['first'], div['last'])}</p>"
+    if "flags" not in div:
+        return result + "<p>No independent comparison.</p>"
+    if "compared_first" in div:
+        dates = _span(div["compared_first"], div["compared_through"])
+        result += f"<p>{_label(div['source'])} comparison · {dates}</p>"
+    if div.get("requires_review"):
+        result += '<p class="warning">Independent evidence requires review.</p>'
+    if "compared" in div:
+        if div["compared"]:
+            result += (f"<p>{div['matched']:,} of {_count(div['compared'], 'cash date')} matched exactly."
+                       f" Missing from provider · {div['missing_provider']:,}."
+                       f" Missing from independent record · {div['missing_independent']:,}."
+                       f" Different amounts · {div['different_amount']:,}.</p>")
+        else:
+            result += "<p>No cash dates to compare. Payment history remains unconfirmed.</p>"
+    return result + _findings(div["flags"])
 
 
 def _inventory(inventory):
@@ -153,45 +192,51 @@ def _inventory(inventory):
         return ""
     rows, issues = [], []
     counts = {"raw": 0, "adj": 0, "dividends": 0}
-    compared = differences = 0
+    compared = differences = missing = 0
     for symbol in STARTS:
         fund = inventory["funds"][symbol]
         for key in counts:
             counts[key] += fund[key] is not None
-        for kind in ("raw", "adj"):
-            for day in (fund[kind] or {}).get("invalid_bars", ()):
-                issues.append(f"{symbol} · {day} · invalid {kind} bar")
+        labels = []
+        for kind, label in (("raw", "Raw"), ("adj", "Adjusted")):
+            span = fund[kind]
+            if span:
+                labels.append(label)
+                for day in span.get("invalid_bars", []):
+                    issues.append(f"{symbol} · {day} · invalid {kind} bar")
         div = fund["dividends"]
-        dividends = "Missing"
         if div:
-            dividends = f"{_count(div['rows'], 'row')}<p>{_span(div['first'], div['last'])}</p>"
+            labels.append("Dividends")
             if "flags" in div:
-                compared += 1
+                compared += int(div.get("compared", 1) > 0)
                 for flag in div["flags"]:
                     if flag["reason"].startswith("missing_"):
+                        missing += 1
                         issues.append(f"{symbol} · {flag['date']} · {flag['reason'].replace('_', ' ')}")
                     else:
                         differences += 1
-                if "compared_first" in div:
-                    dates = _span(div["compared_first"], div["compared_through"])
-                    dividends += f"<p>{_label(div['source'])} comparison · {dates}, excluding the baseline close.</p>"
-                dividends += _findings(div["flags"]) or "<p>No differences in compared records.</p>"
-            else:
-                dividends += "<p>No independent comparison.</p>"
-        rows.append(f"""<div class="staged"><h3>{symbol}</h3>
-        <div><b>Raw</b>{_staged_prices(fund['raw'])}</div>
-        <div><b>Adjusted</b>{_staged_prices(fund['adj'])}</div>
-        <div><b>Dividends</b>{dividends}</div></div>""")
-    summary = (f"{counts['raw']} raw histories · {counts['adj']} adjusted histories · "
-               f"{counts['dividends']} dividend files")
+                if div["flags"]:
+                    labels.append(_count(len(div["flags"]), "cash flag"))
+                if div.get("requires_review"):
+                    labels.append("Evidence under review")
+        rows.append(f"""<details class="staged" id="staged-{symbol}">
+        <summary><strong>{symbol}</strong> · {" · ".join(labels) or "No files"}</summary>
+        <div class="delivery">
+          <div><b>Raw</b>{_staged_prices(fund['raw'])}</div>
+          <div><b>Adjusted</b>{_staged_prices(fund['adj'])}</div>
+          <div><b>Dividends</b>{_dividends(div)}</div>
+        </div></details>""")
+    summary = (f"{_count(counts['raw'], 'raw export')} · {_count(counts['adj'], 'adjusted export')} · "
+               f"{_count(counts['dividends'], 'dividend file')}")
     if compared:
-        summary += f" · {_count(compared, 'fund')} compared · {_count(differences, 'amount difference')}"
+        summary += (f" · {_count(compared, 'fund')} compared · {_count(differences, 'amount difference')}"
+                    f" · {_count(missing, 'unmatched cash date')}")
     return f"""<section class="inventory"><details>
       <summary>Separate Marilux downloads · {_count(len(inventory['files']), 'file')}</summary>
       <p><b>{summary}</b></p>{_list(issues)}
       <p>Staging only through {_text(inventory['through'])}. These files have no effect on snapshot coverage
-      or qualification. Counts use each fund’s full history. Dividend files from the price provider
-      cannot independently verify its actions.</p>{"".join(rows)}
+      or qualification. Full-history counts include invalid bars. Cash amounts are USD per share.
+      Open a fund to review the supplied files.</p>{"".join(rows)}
     </details></section>"""
 
 
@@ -229,6 +274,13 @@ def render_history_dashboard(report: dict) -> str:
             or report["through"] != assessment["through"] or report["start"] != panel["expected_first"]
             or report["through"] != panel["expected_last"] or report["status"] not in {"PASS", "BLOCKED"}):
         raise ValueError("Expected a current, bounded historical qualification report")
+    if report.get("inventory") and report["inventory"]["through"] != report["through"]:
+        raise ValueError("Dashboard requires matching delivery and snapshot cutoffs")
+    if report["status"] == "PASS" and (
+            report["blockers"] or panel["status"] != "PASS" or events["status"] != "PASS"
+            or any(report["funds"][s]["status"] != "PASS" or report["funds"][s]["blockers"]
+                   or events["funds"][s]["status"] != "PASS" for s in STARTS)):
+        raise ValueError("Dashboard qualification contradicts underlying checks")
     first, last = date.fromisoformat(report["start"]), date.fromisoformat(report["through"])
     dates = xnys(first, last).sessions_in_range(first, last)
     index = {day.date().isoformat(): i for i, day in enumerate(dates)}
@@ -237,6 +289,15 @@ def render_history_dashboard(report: dict) -> str:
     total = len(STARTS)
     passed = sum(check["status"] == "PASS" for check in events["funds"].values())
     rows = "".join(_fund(report, symbol, index) for symbol in STARTS)
+    absent = [s for s in STARTS if not assessment["funds"][s]["coverage"]["observed_sessions"]]
+    if absent:
+        prompt = "No snapshot closes for " + ", ".join(absent) + "."
+    elif panel["gaps"]:
+        prompt = "Inspect shared gaps before comparing returns."
+    elif report["status"] == "BLOCKED":
+        prompt = "Inspect qualification blockers before using the snapshot."
+    else:
+        prompt = "Automated checks passed. A separate research decision is required."
     longest = panel["longest_run"]
     run = (f"{_count(longest['sessions'], 'session')} · {_span(longest['first'], longest['last'])}"
            if longest else "No shared sessions")
@@ -259,6 +320,7 @@ def render_history_dashboard(report: dict) -> str:
     <div><dt>Shared returns</dt><dd>{panel['common_returns']:,} <small>/ {panel['expected_returns']:,}</small></dd></div>
     <div><dt>Independent action passes</dt><dd>{passed} <small>/ {total}</small></dd></div>
   </dl>
+  <p class="prompt">{prompt}</p>
   <details id="window"><summary>Qualification and shared gaps</summary>
     {_list(reasons) or '<p>No dataset blockers.</p>'}
     <p><b>Longest continuous run</b> · {run}</p>{_gaps(panel['gaps'])}
@@ -270,7 +332,7 @@ def render_history_dashboard(report: dict) -> str:
   <div class="heading"><h2 id="coverage">ETF coverage</h2>
     <div class="legend"><span>Present</span><span>Gap</span></div>
   </div>
-  <p>Open a fund for exact dates, discrepancies and qualification reasons.</p>
+  <p>Open a fund for exact dates and blockers. Source returns use the full history. Qualification uses the shared window.</p>
   <div class="grid labels" aria-hidden="true">
     <span>ETF</span><span class="axis">{first}<span>{last}</span></span>
     <span>Missing</span><span>Source returns</span><span>Independent actions</span><span>Qualification</span>

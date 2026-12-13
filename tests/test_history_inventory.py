@@ -58,6 +58,34 @@ class InventoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid raw OHLC"):
             _group(NAME, self.prices.read_bytes(), "raw")
 
+    def test_standalone_verify_counts_only_usable_sessions_and_proves_cash_scope(self):
+        key, _ = stage(self.home, self.folder, END)
+        self.dividends.unlink()
+        self.prices.unlink()
+        events = independent(self.base / "events")
+        result = json.loads(self.invoke("verify", key, "--staged", "--events", events))
+        self.assertEqual(result["purpose"], "unqualified_delivery")
+        self.assertNotIn("status", result)
+        self.assertEqual(result["inventory"], key)
+        fund = result["funds"]["QQQ"]
+        self.assertEqual([fund["raw"]["window_" + k] for k in ("sessions", "missing", "invalid", "usable")],
+                         [2, 0, 1, 1])
+        cash = fund["dividends"]
+        self.assertEqual(cash["compared_first"], END.isoformat())
+        self.assertEqual((cash["compared"], cash["matched"], cash["missing_independent"]), (1, 0, 1))
+        self.assertFalse(cash["requires_review"])
+        with patch("sys.stderr", StringIO()):
+            self.invoke("verify", key, "--events", events, code=1)
+            self.invoke("verify", key, "--staged", "--current", code=2)
+
+    def test_outer_symbol_adjustment_and_member_ranges_cannot_contradict_contents(self):
+        original = self.prices.read_bytes()
+        for name, mode in [(NAME.replace("QQQ", "TLT"), "raw"), (NAME, "adj"),
+                           (NAME.replace("05-30", "05-31"), "raw"), (NAME.replace("QQQ", "QQQ_etc"), "raw"),
+                           (NAME.replace("05-31", "06-01"), "raw")]:
+            with self.subTest(name=name, mode=mode), self.assertRaisesRegex(ValueError, "label"):
+                _group(name, original, mode)
+
     def test_staging_never_fills_gaps_and_html_is_private_exclusive(self):
         key, _ = capture(self.home, "Marilux", [paired(self.base / "bundle", ["SPY"])], END)
         delivery, _ = stage(self.home, self.folder, END)

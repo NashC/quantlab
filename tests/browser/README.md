@@ -61,7 +61,8 @@ No running server, Pi connection, API token or private archive is needed.
 
 - Expand a historical qualification report by touch or keyboard. Check the ten ETF rows,
   absent and unverified states, a dated cash discrepancy, the shared gap and snapshot identity.
-  Repeat the layout audit at 320 pixels with the evidence open.
+  Open one staged ETF independently. Check that its invalid date reduces usable coverage
+  and that a cash mismatch remains visible. Repeat the layout audit at 320 pixels with the evidence open.
 - Open a linked research registry, expand evidence by keyboard or tap, follow a stopped frozen run and check the archived notice and decision. Return to the index from Run details. All events in these pages are synthetic.
 
 A failure reports the viewport, theme, page and failing assertion. Check console

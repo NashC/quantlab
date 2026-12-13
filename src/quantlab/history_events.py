@@ -4,16 +4,27 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from fractions import Fraction
+from itertools import pairwise
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest
 from quantlab.history_coverage import STARTS
-from quantlab.history_sources import ISSUER_FILES, _json, _read, normalize, read_sources
+from quantlab.history_sources import BIL_SPLIT, ISSUER_FILES, _json, _read, normalize, read_sources
 from quantlab.history_validation import _series, validate_history
+from quantlab.history_workbooks import check_workbooks
 from quantlab.records import now
 
+# Calendar-day investigation thresholds. BIL can legitimately pay zero for
+# long stretches. Its zero-dollar issuer observations are checked separately.
+_CASH_GAPS = {"IEF": 55, "TLT": 55, "SPY": 120, "IWM": 120, "QQQ": 120, "VNQ": 120,
+              "EFA": 400, "EEM": 400}
+
+# Dated notices documented in HISTORY_EVENTS.md. These are cross-checks,
+# never replacements for missing event evidence.
+_KNOWN_SPLITS = {"BIL": (BIL_SPLIT, Decimal("0.5")), "EEM": ("2008-07-24", Decimal("3"))}
 _ISHARES = ("ishares.com", "blackrock.com")
 _ISSUERS = {
     "SPY": ("ssga.com",), "BIL": ("ssga.com",), "GLD": ("ssga.com", "spdrgoldshares.com"),
@@ -57,7 +68,7 @@ def _issuer(folder, symbol, kind, meta, originals):
     if (not isinstance(meta, dict) or meta.keys() != expected or meta["basis"] != _BASIS[kind]
             or not all(isinstance(meta[key], str) for key in expected - {"rows"})):
         raise ValueError(f"Expected {_BASIS[kind]} and complete provenance for {symbol}")
-    if any(c.isspace() for c in meta["url"]):
+    if any(c.isspace() or ord(c) < 32 for c in meta["url"]):
         raise ValueError("Expected an issuer URL")
     source = urlsplit(meta["url"])
     hosts = _ISSUERS[symbol] + (("nasdaqtrader.com",) if kind == "splits" else ())
@@ -65,7 +76,8 @@ def _issuer(folder, symbol, kind, meta, originals):
             meta["first"] != meta["through"] or not meta["rows"]):
         raise ValueError("Use a dated exchange notice only for its announced split date")
     if (source.scheme != "https" or source.query or source.fragment or source.netloc != source.hostname
-            or not re.fullmatch(r"[a-z0-9.-]+", source.netloc)
+            or not all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                       for label in source.netloc.split("."))
             or not any(source.hostname == host or source.hostname.endswith("." + host) for host in hosts)):
         raise ValueError(f"Expected a credential-free issuer URL for {symbol}")
     name = meta["file"]
@@ -80,6 +92,36 @@ def _issuer(folder, symbol, kind, meta, originals):
     if meta["sha256"] != originals[name]:
         raise ValueError("Issuer action evidence hash mismatch")
     return _ledger(meta, meta["rows"], kind)
+
+
+def _document_roles(manifest, funds):
+    """Detect known source reuse by digest, independent of the local filename."""
+    files = [entry["files"] for entry in manifest.get("sources", [])]
+    provider = {sha for group in files for name, sha in group.items() if name not in ISSUER_FILES}
+    notices = {group["split.pdf"] for group in files if "split.pdf" in group}
+    receipts = {group["receipts.json"] for group in files if "receipts.json" in group}
+    distributions = {group["distributions.xlsx"] for group in files if "distributions.xlsx" in group}
+    cash_only = set(distributions)
+    for symbol, entries in funds.items():
+        cash = entries.get("dividends")
+        if cash and ((_ISSUERS[symbol] == _ISHARES and cash["file"].lower().endswith(".xls"))
+                     or (symbol in ("SPY", "BIL") and cash["file"].lower().endswith(".xlsx"))):
+            cash_only.add(cash["sha256"])
+    for symbol, entries in funds.items():
+        for kind, meta in entries.items():
+            sha = meta["sha256"]
+            if sha in provider:
+                raise ValueError("Issuer evidence reuses a price provider file")
+            if sha in receipts:
+                raise ValueError("An import receipt is not an issuer action document")
+            if sha in cash_only and kind != "dividends":
+                raise ValueError("Distribution workbook cannot certify splits")
+            if sha in distributions and (symbol not in ("SPY", "BIL") or not meta["file"].lower().endswith(".xlsx")):
+                raise ValueError("Use the original SPY/BIL workbook format")
+            if sha in notices and not (
+                    symbol == "BIL" and kind == "splits" and meta["first"] == meta["through"] == BIL_SPLIT
+                    and meta["rows"] and Decimal(meta["rows"][0]["ratio"]) == Decimal("0.5")):
+                raise ValueError("BIL notice supports only the announced reverse split")
 
 
 def _read_evidence(folder, manifest):
@@ -105,12 +147,8 @@ def _read_evidence(folder, manifest):
                 raise ValueError("Expected dividends or splits evidence")
             ledgers[symbol] = {kind: _issuer(folder, symbol, kind, meta, originals)
                                for kind, meta in entries.items()}
-        # Existing issuer documents are independent of Marilux prices, even if
-        # attached at import. Relabeling a provider file never makes it independent.
-        provider_files = {sha for source in manifest.get("sources", [])
-                          for name, sha in source["files"].items() if name not in ISSUER_FILES}
-        if provider_files.intersection(originals.values()):
-            raise ValueError("Issuer evidence reuses a price provider file")
+        _document_roles(manifest, record["funds"])
+        check_workbooks(folder, record["funds"])
         return "issuer", digest(raw), ledgers
 
     if manifest["provider"] == "EODHD":
@@ -143,13 +181,33 @@ def _discrepancies(panel, kind, independent, first, through):
             yield dict(date=day, reason=kind.removesuffix("s") + "_mismatch", reported=a, independent=b)
 
 
-def _check(panel, ledgers, start, through, sessions):
+def _factor_drift(bars, sessions, events):
+    """Screen for gradual factor changes on consecutive, action-free days."""
+    ratios = {row["date"]: Fraction(row["adjusted_close"]) / Fraction(row["close"]) for row in bars}
+    low = high = None
+    for day in sessions:
+        current = ratios.get(day)
+        if current is None or low is None or day in events:
+            low = high = current
+            continue
+        if max(abs(low - current), abs(high - current)) * 10000 > current:
+            yield dict(date=day, reason="cumulative_factor_drift")
+            low = high = current
+        else:
+            low, high = min(low, current), max(high, current)
+
+
+def _check(symbol, panel, ledgers, sessions, provider):
+    start, through = sessions[0], sessions[-1]
     result = dict(status="UNVERIFIED", flags=[], issues=[], dividends=0, splits=0,
                   returns_checked=0, split_ratios={}, splits_verified=False, evidence={})
     issues, flags = result["issues"], result["flags"]
     if not panel:
         issues.append("Missing prices")
+    elif provider == "EODHD" and panel["actions"] == "missing":
+        issues.append("Incomplete primary EODHD action coverage")
     events = {}
+    common_first, common_last = sessions[1], through
     for kind in _FIELDS:
         ledger = ledgers.get(kind)
         if ledger is None:
@@ -164,20 +222,42 @@ def _check(panel, ledgers, start, through, sessions):
         first, last = max(ledger.first, sessions[1]), min(ledger.through, through)
         observed = {k: v for k, v in ledger.rows.items() if first <= k <= last}
         discrepancies = list(_discrepancies(panel, kind, observed, first, last)) if panel else []
+        if kind == "dividends" and symbol in _CASH_GAPS:
+            limit = _CASH_GAPS[symbol]
+            for left, right in pairwise([first, *observed, last]):
+                if (date.fromisoformat(right) - date.fromisoformat(left)).days > limit:
+                    issues.append(f"Independent cash gap over {limit} days · {left} – {right}")
+        if kind == "splits" and symbol in _KNOWN_SPLITS:
+            ex_date, ratio = _KNOWN_SPLITS[symbol]
+            if first <= ex_date <= last and Decimal(observed.get(ex_date, "0")) != ratio:
+                issues.append(f"Check the {symbol} split on {ex_date}")
+                discrepancies.append(dict(date=ex_date, reason="known_split_disagreement",
+                                          reported=observed.get(ex_date), independent=str(ratio)))
         flags.extend(discrepancies)
+        common_first, common_last = max(common_first, first), min(common_last, last)
+        events[kind] = observed
         if first > sessions[1] or last < through:
             issues.append(f"Incomplete independent {kind} coverage")
             continue
-        events[kind] = observed
         result[kind] = len(observed)
         if kind == "splits":
             result["split_ratios"] = observed
             result["splits_verified"] = bool(panel and not ledger.review and not discrepancies)
-    if not panel or len(events) != len(_FIELDS):
+    if not panel or len(events) != len(_FIELDS) or common_first > common_last:
         if flags:
             result["status"] = "REVIEW"
         return result
 
+    # A partial receipt can reveal a missed payout even when the full window
+    # remains unverified. Start with the close preceding its first ex-date.
+    covered = [i for i, day in enumerate(sessions) if common_first <= day <= common_last]
+    if not covered:
+        if flags:
+            result["status"] = "REVIEW"
+        return result
+    sessions = sessions[covered[0] - 1:covered[-1] + 1]
+    partial = sessions[0] != start or sessions[-1] != through
+    start, through = sessions[0], sessions[-1]
     bars = [row for row in panel["bars"] if start <= row["date"] <= through]
     if not bars:
         issues.append("No price observations in window")
@@ -186,12 +266,15 @@ def _check(panel, ledgers, start, through, sessions):
     if bars[0]["date"] != start or bars[-1]["date"] != through:
         issues.append("Missing opening or closing session")
     actions = {
-        kind: [{"date": day, field: value} for day, value in events[kind].items()]
+        kind: [{"date": day, field: value} for day, value in events[kind].items() if start < day <= through]
         for kind, field in _FIELDS.items()
     }
     checks = validate_history(bars, **actions)
-    result["returns_checked"] = checks["returns_checked"]
-    if result["returns_checked"] != len(sessions) - 1:
+    if partial:
+        result.update(overlap_first=start, overlap_through=through, overlap_returns_checked=checks["returns_checked"])
+    else:
+        result["returns_checked"] = checks["returns_checked"]
+    if checks["returns_checked"] != len(sessions) - 1:
         issues.append("Incomplete consecutive return coverage")
     # Use the same cash-convention labels as the original audit, but apply them
     # to the independent cash ledger and only to the window under review.
@@ -202,8 +285,12 @@ def _check(panel, ledgers, start, through, sessions):
         if flag["reason"] == "return_gap" and flag["date"] in labels:
             flag["diagnostic"] = labels[flag["date"]]
         flags.append(flag)
+    flagged = {row["date"] for row in flags if row["reason"] == "factor_gap"}
+    event_dates = events["dividends"].keys() | events["splits"].keys()
+    flags.extend(row for row in _factor_drift(bars, sessions, event_dates) if row["date"] not in flagged)
     flags.sort(key=lambda item: (item["date"], item["reason"]))
-    result["status"] = "REVIEW" if issues or flags else "PASS"
+    if not partial or flags:
+        result["status"] = "REVIEW" if issues or flags else "PASS"
     return result
 
 
@@ -218,7 +305,7 @@ def verify_events(manifest: dict, panels: dict, folder: Path | None, *, start: d
         raise ValueError("Action checks require XNYS session endpoints")
     sessions = [d.date().isoformat() for d in calendar.sessions_in_range(start, through)]
     source, key, ledgers = _read_evidence(folder, manifest)
-    funds = {symbol: _check(panels.get(symbol), ledgers.get(symbol, {}), sessions[0], sessions[-1], sessions)
+    funds = {symbol: _check(symbol, panels.get(symbol), ledgers.get(symbol, {}), sessions, manifest["provider"])
              for symbol in STARTS}
     states = {entry["status"] for entry in funds.values()}
     status = "REVIEW" if "REVIEW" in states else "UNVERIFIED" if "UNVERIFIED" in states else "PASS"

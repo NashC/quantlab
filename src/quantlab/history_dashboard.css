@@ -46,9 +46,15 @@ details[open] { padding-bottom: 16px }
 p, li, .detail { line-height: 1.6 }
 ul { margin: 5px 0 12px; padding-left: 20px }
 li::marker { color: var(--warning) }
-.inventory details { border: 0 }
-.staged { display: grid; grid-template-columns: 54px 1fr 1fr 1fr; gap: 16px;
-  padding: 12px 0; margin-top: 12px; border-top: 1px solid var(--rule); font-size: 13px }
+.prompt { color: var(--ink); padding-bottom: 14px }
+.inventory > details { border: 0 }
+.inventory > details > p:last-of-type { margin-bottom: 12px }
+.staged { font-size: 13px }
+.staged summary { color: var(--muted) }
+.staged strong { display: inline-block; min-width: 43px; color: var(--accent); font-size: 14px }
+.delivery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
+  background: var(--bg); border-radius: 10px; padding: var(--pad) }
+.warning { color: var(--warning); font-weight: 600 }
 .staged .findings li, .staged .findings span { display: block }
 .staged b { display: block; color: var(--muted); margin-bottom: 6px }
 .funds { padding-top: var(--pad) }
@@ -99,12 +105,14 @@ footer dd { font-family: ui-monospace, monospace; color: var(--ink) }
   .grid b { grid-column: 1 }
   .grid .result { grid-column: 3; grid-row: 1 }
   .grid::after { grid-column: 4; grid-row: 1 }
-  .grid .coverage { grid-column: 1 / -1; grid-row: 2 }
-  .missing { grid-column: 3 / -1; grid-row: 2; align-self: end; text-align: right }
+  .grid .coverage { display: contents }
+  .coverage .track { grid-column: 1 / -1; grid-row: 2; margin: 0 }
+  .coverage span { grid-column: 1 / 3; grid-row: 3 }
+  .missing { grid-column: 3 / -1; grid-row: 3; align-self: end; text-align: right }
   .grid > span:nth-child(4), .grid > span:nth-child(5) {
     grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 8px
   }
-  .staged { grid-template-columns: minmax(0, 1fr) }
+  .delivery { grid-template-columns: minmax(0, 1fr) }
   .pair, footer dl { display: block }
   footer dt { margin-top: 10px }
   .findings li { display: block }

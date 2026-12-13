@@ -3,6 +3,7 @@
 import csv
 import json
 import re
+from bisect import bisect_left, bisect_right
 from datetime import date, datetime
 from decimal import Decimal
 from io import StringIO
@@ -18,7 +19,7 @@ from quantlab.records import now
 _COLUMNS = ["ex_date", "pay_date", "cash_amount", "split_adjusted_amount", "adjustment_factor", "special"]
 
 
-def _payments(data, through, calendar):
+def _payments(data, through, calendar, symbol):
     reader = csv.DictReader(StringIO(data.decode("utf-8-sig"), newline=""), strict=True)
     if reader.fieldnames != _COLUMNS:
         raise ValueError("Unexpected Marilux dividend CSV headings")
@@ -26,7 +27,7 @@ def _payments(data, through, calendar):
     for row in reader:
         ex, pay = date.fromisoformat(row["ex_date"]), date.fromisoformat(row["pay_date"])
         if (None in row or row["ex_date"] != ex.isoformat() or row["pay_date"] != pay.isoformat()
-                or ex > pay or ex > through or ex.year < 1993 or not calendar.is_session(ex)
+                or ex > pay or not STARTS[symbol] <= ex <= through or not calendar.is_session(ex)
                 or row["special"] not in ("0", "1") or row["ex_date"] in amounts):
             raise ValueError("Invalid or duplicate Marilux dividend row")
         for key in _COLUMNS[2:5]:
@@ -53,7 +54,7 @@ def _build(files, through, observed):
         csv_name = re.fullmatch(r"([A-Z]{3})_dividends\.csv", name)
         if csv_name and csv_name[1] in STARTS:
             symbol = csv_name[1]
-            amounts = _payments(data, through, calendar)
+            amounts = _payments(data, through, calendar, symbol)
             ledgers[symbol] = amounts
             funds[symbol]["dividends"] = dict(rows=len(amounts), first=min(amounts), last=max(amounts))
             continue
@@ -89,37 +90,55 @@ def stage(home, folder, through):
     return _publish(home, "inventories", manifest, [files])
 
 
-def review_inventory(home, key, report, evidence=None):
+def _window_quality(funds, sessions):
+    """Count only regular-session rows that also clear the staged bar checks."""
+    positions = set(sessions)
+    for fund in funds.values():
+        for mode in ("raw", "adj"):
+            span = fund[mode]
+            if not span:
+                continue
+            missing = sum(bisect_right(sessions, gap["last"]) - bisect_left(sessions, gap["first"])
+                          for gap in span["gaps"])
+            invalid = sum(day in positions for day in span["invalid_bars"])
+            span.update(window_sessions=len(sessions), window_invalid=invalid, window_missing=missing,
+                        window_usable=len(sessions) - missing - invalid)
+
+
+def review_inventory(home, key, report=None, evidence=None):
     """Rebuild a separate delivery and optionally compare overlapping cash records."""
     root = _directory(home / "history")
     original = _blob(root / "inventories", key)
     receipt = json.loads(original)
-    if receipt["through"] != report["through"]:
+    if report is not None and receipt["through"] != report["through"]:
         raise ValueError("Inventory and snapshot cutoffs differ")
     files = {name: _blob(root / "objects", sha) for name, sha in receipt["files"].items()}
     rebuilt, ledgers = _build(files, date.fromisoformat(receipt["through"]),
                               datetime.fromisoformat(receipt["observed_at_utc"]))
     if json_bytes(rebuilt) != original:
         raise ValueError("Staged history differs from the original delivery")
-    if report["start"] == report["through"]:
-        return dict(inventory=key, **rebuilt)
-    source, fingerprint, independent = _read_evidence(evidence, report["current_assessment"])
-    if fingerprint != report["independent_events"]["evidence_sha256"]:
+    start, through = max(STARTS.values()), date.fromisoformat(receipt["through"])
+    sessions = [s.date().isoformat() for s in xnys(start, through).sessions_in_range(start, through)]
+    _window_quality(rebuilt["funds"], sessions)
+    baseline = report["current_assessment"] if report is not None else {"provider": "Marilux"}
+    source, fingerprint, independent = _read_evidence(evidence, baseline)
+    if report is not None and len(sessions) > 1 and fingerprint != report["independent_events"]["evidence_sha256"]:
         raise ValueError("Independent evidence changed during review")
+    rebuilt.update(evidence_sha256=fingerprint, window_first=sessions[0], window_last=sessions[-1])
     if any(item.sha256 in receipt["files"].values() for kinds in independent.values() for item in kinds.values()):
         raise ValueError("Independent evidence reuses a staged provider file")
     for symbol, amounts in ledgers.items():
         ledger = independent.get(symbol, {}).get("dividends")
         if ledger is None:
             continue
-        first = max(report["start"], ledger.first)
-        last = min(report["through"], ledger.through)
-        if first > last or last <= report["start"]:
+        left = max(1, bisect_left(sessions, ledger.first))
+        right = bisect_right(sessions, ledger.through)
+        if left >= right:
             continue
+        first, last = sessions[left], sessions[right - 1]
         flags = []
-        for day in sorted(amounts.keys() | ledger.rows.keys()):
-            if day <= report["start"] or not first <= day <= last:
-                continue
+        days = sorted(day for day in amounts.keys() | ledger.rows.keys() if first <= day <= last)
+        for day in days:
             if day not in amounts:
                 reason = "missing_provider_cash"
             elif day not in ledger.rows:
@@ -130,5 +149,9 @@ def review_inventory(home, key, report, evidence=None):
                 continue
             flags.append(dict(date=day, reason=reason, reported=amounts.get(day), independent=ledger.rows.get(day)))
         rebuilt["funds"][symbol]["dividends"].update(
-            flags=flags, source=source, compared_first=first, compared_through=last)
+            flags=flags, source=source, compared_first=first, compared_through=last,
+            requires_review=ledger.review, compared=len(days), matched=len(days) - len(flags),
+            missing_provider=sum(f["reason"] == "missing_provider_cash" for f in flags),
+            missing_independent=sum(f["reason"] == "missing_independent_cash" for f in flags),
+            different_amount=sum(f["reason"] == "cash_amount_difference" for f in flags))
     return dict(inventory=key, **rebuilt)
