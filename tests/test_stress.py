@@ -112,6 +112,28 @@ class StressTests(unittest.TestCase):
                     return [b/a-1 for a,b in zip(values,values[1:])]
                 self.assertAlmostEqual((sum(daily(path))-sum(daily(base)))/499, trial["mean_daily_excess"])
 
+    def test_refits_use_same_histories_and_match_all_original_paths(self):
+        grid = self.data["refits"]
+        self.assertEqual(set(grid), {f"{cost}/{delay}" for cost in COSTS for delay in (0, 2)})
+        self.assertEqual(len({v["starts_sha256"] for v in grid.values()}), 1)
+        for setting, report in grid.items():
+            self.assertEqual(report["snapshot_sha256"], self.data["snapshot"])
+            self.assertEqual((report["draws"], report["decisions"]), (99, 8))
+            self.assertEqual(setting, f"{report['cost']}/{report['delay']}")
+            self.assertEqual(report["rates"], self.data["costs"][report["cost"]])
+            for method, trial in report["trials"].items():
+                path = self.data["paths"][f"walk/63/{method}/{setting}"]
+                for control, row in trial["benchmarks"].items():
+                    ref = self.data["paths"][f"walk/63/{control}/{setting}"]
+                    self.assertAlmostEqual(row["observed_drawdown_cushion"], path["loss"] - ref["loss"])
+                    self.assertAlmostEqual(row["observed_net_return_gap"],
+                                           (path["wealth"][-1]-ref["wealth"][-1])/float(self.data["cash"]))
+                    for sample in (row["refit"], row["frozen"]):
+                        wins, safer = sample["positive_net_gaps"], sample["smaller_losses"]
+                        both = sample["higher_return_and_smaller_loss"]
+                        self.assertLessEqual(both, min(wins, safer))
+                        self.assertGreaterEqual(both, max(0, wins+safer-report["draws"]))
+
     def test_hold_uses_final_fit_and_exact_phase_multiples(self):
         for case, spec in self.data["scenarios"].items():
             for method, targets in self.data["weights"].items():

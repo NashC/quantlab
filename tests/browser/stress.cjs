@@ -16,6 +16,11 @@ async function stress(page, activate, audit, mobile) {
   assert.equal(await benchmark.locator("td").nth(3).innerText(), "-27.18%");
   assert.match(await text("keys"), /80\/20 SPY\/BIL\s+-27.18%/);
   assert.ok(await loc("#confidence").isHidden());
+  assert.ok(await loc("#refits").isHidden());
+  assert.equal(await loc("#execution-grid button").count(), 3);
+  assert.equal(await loc("#scorecard tbody tr").count(), 4);
+  assert.equal(await loc("#scorecard tr.benchmark td").nth(3).innerText(), "-27.18%");
+  assert.equal(await loc("#scorecard thead th").count(), 9);
   await activate("#attribution summary");
   const spy = loc("#contributions tbody tr").first().locator("td");
   const final = await loc("#stress-data").evaluate(node=>{
@@ -49,6 +54,23 @@ async function stress(page, activate, audit, mobile) {
   assert.equal(await loc("#fills tbody tr").nth(1).locator("td").nth(1).innerText(), "Session 23");
   await activate("#walk");
   assert.ok(await loc("#speed").isHidden());
+  assert.ok(await loc("#refits").isVisible());
+  assert.equal(await loc("#refit-bands .rail").count(), 4);
+  assert.equal(await loc("#execution-grid button").count(), 6);
+  assert.equal(await loc("#scorecard thead th").count(), 10);
+  await activate('[data-method="parity"]');
+  await activate('[data-method="equal"]');
+  await activate('[data-setting="free0"]');
+  assert.equal(await loc("#cost").inputValue(),"free");
+  assert.equal(await loc("#delay").inputValue(),"0");
+  assert.equal(await loc("#method").inputValue(),"parity");
+  assert.equal(await loc("#control").inputValue(),"equal");
+  assert.equal(await loc("#scorecard tr.active td").last().innerText(),
+    await loc("#estimates tbody tr").first().locator("td").nth(2).innerText());
+  assert.equal(await loc("#scorecard tr.active td").nth(5).innerText(),"$0.00");
+  await activate('[data-method="minimum"]');
+  await activate('[data-method="passive"]');
+  await activate('[data-setting="wide2"]');
   assert.equal(await loc("#fills tbody tr").count(),8);
   const first = loc("#study-table tbody tr").first().locator("td");
   assert.equal(await first.nth(4).innerText(), "2023-04-11");
@@ -95,6 +117,7 @@ async function stress(page, activate, audit, mobile) {
   assert.ok(await loc("#confidence").isHidden());
   assert.match(await text("attribution-note"), /Full path/);
   assert.ok(await loc("#period-note").isHidden());
+  assert.ok(await loc("#refits").isHidden());
   assert.equal(await loc("#speed").inputValue(),"_fast");
   await audit(page);
   if (!mobile && await page.evaluate(()=>document.documentElement.classList.contains("dark"))) {
@@ -102,7 +125,7 @@ async function stress(page, activate, audit, mobile) {
     // after changing crisis controls. Confirm displayed values against unrounded data.
     const checked = await page.evaluate(()=>{
       const get = id=>document.getElementById(id);
-      const {paths} = JSON.parse(get("stress-data").textContent);
+      const {paths,refits} = JSON.parse(get("stress-data").textContent);
       const seen = new Set();
       for (const [key,p] of Object.entries(paths)) {
         const [scenario,step,method,cost,delay] = key.split("/");
@@ -114,10 +137,28 @@ async function stress(page, activate, audit, mobile) {
           get(id).value=value;
         get(scenario.replace("_fast","")).click();
         const rows = get("episodes").querySelectorAll("tbody tr");
+        const active = get("scorecard").querySelector("tr.active").cells;
+        const score = i=>Number(active[i].textContent.replace(/[$,%]| pp/g,""));
+        const delta = (p.wealth.at(-1)-paths[control].wealth.at(-1))/1000;
+        const cushion = 100*(p.loss-paths[control].loss);
+        if (![score(2)-delta,score(3)-100*p.loss,score(4)-cushion,score(5)-p.paid,
+              score(6)+score(7)+score(8)-delta].every((d,i)=>Math.abs(d)<(i===4 ? .015001 : .005001)))
+          throw Error("Wrong matched row "+key);
         const gap = get("contributions").querySelector("tbody tr:last-child td:last-child");
         if (Math.abs(Number(gap.textContent.replace(/[$,]/g,"")) -
             (p.wealth.at(-1)-paths[control].wealth.at(-1))) > .005001) throw Error("Wrong attribution "+key);
         if (scenario==="walk") {
+          const report = refits[cost+"/"+delay];
+          const pair = report.trials[method].benchmarks[benchmark];
+          const count = get("refit-counts").querySelector("span:last-child b");
+          if (count.textContent!==pair.refit.higher_return_and_smaller_loss+"/"+report.draws)
+            throw Error("Wrong paired refit count "+key);
+          const medians = [...get("refit-bands").querySelectorAll(".row b")];
+          [pair.refit.net_return_gap,pair.frozen.net_return_gap,pair.refit.drawdown_cushion,
+           pair.frozen.drawdown_cushion].forEach((q,i)=>{
+            const rendered = parseFloat(medians[i].textContent.split(" · ")[1]);
+            if (!(Math.abs(rendered-100*q.median)<.005001)) throw Error("Wrong refit median "+key);
+          });
           const trial = JSON.parse(get("stress-data").textContent).confidence[[benchmark,cost,delay].join("/")].trials[method];
           const daily = get("estimates").querySelector("tbody tr").cells[1].textContent;
           if (daily!==(1e4*trial.mean_daily_excess).toFixed(2)) throw Error("Wrong estimate "+key);

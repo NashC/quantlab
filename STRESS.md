@@ -17,6 +17,16 @@ Choose risk parity or minimum variance and compare it with equal weights or 80% 
 3. Choose **Every 21 sessions**, switch from **Zero** to **Wide spreads** and add two sessions of delay. Compare the initial charge, later charges and compounded cost effect. The cost and delay effects add to the total change in ending wealth against the zero-cost scheduled path. Expand **Trade amounts and charges by fill** to compare both portfolios on every execution date.
 4. Select **Walk-forward** and inspect training dates, decisions, scheduled entries, actual fills and both returns for each window. Scroll wide tables horizontally on small screens. Switch the portfolio between risk parity and minimum variance, then change the stability table’s lookback to compare targets on the same eight dates. The table does not retune the portfolios above it.
 
+## Matched portfolios
+
+The four rows share the same returns, trading calendar, costs, initial cash and delay. Select risk parity or minimum variance to change the portfolio. Select equal weight or 80/20 to change the benchmark. The table always covers the full path. Positive loss cushion means the portfolio's largest loss was smaller than the benchmark's. Both losses use their own peaks and troughs. The ETF gaps explain the net return difference in percentage points. Walk-forward intervals describe the mean daily difference in basis points per day.
+
+The buttons below replay the selected pair at three cost settings with and without extra delay. Buy and hold has no later trade, so only three settings appear. Select a button to apply those costs and timing everywhere on the page. All bars use the same scale within the group and extend from zero. A change of settings resets period attribution to the full path.
+
+Select **Walk-forward** to compare newly fitted targets and the original targets across 99 paired synthetic histories. The two bands use the same scale within each metric. The counts show how often refitting beats the selected benchmark on return, drawdown or both. The paired median below compares refit and frozen targets directly on each history. It can differ from subtracting the two displayed medians. Changing cost or delay reuses the same sampled blocks. These descriptive percentiles are separate from the conditional confidence intervals.
+
+The [refit simulation](P8_REFIT.md) can also run separately with more draws. The [tax lot demo](P8_TAX_LOTS.md) uses a different fixed order ledger. The dashboard remains pretax.
+
 ## Trace a difference
 
 The [ETF breakdown](P7_ATTRIBUTION.md) compares gains after trading costs. Bars to the right of center favor the portfolio. Bars to the left favor the benchmark. Each chart scales to the largest absolute contribution in the current selection. Expand the dollar table to see both sides.

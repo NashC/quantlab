@@ -53,6 +53,21 @@
       <div class="scroll" id="episodes"></div>
       <p class="lab-note" id="duration-note">Time underwater runs from the prior peak to recovery or the final close. An open loss has no known recovery time.</p>
     </article>
+    <article id="compare">
+      <div class="inset">
+        <p class="lab-kicker">Matched portfolios</p>
+        <h2>How do all four compare?</h2>
+        <p id="match-note" class="lab-note"></p>
+      </div>
+      <div id="scorecard" class="scroll"></div>
+      <div class="inset">
+        <p id="match-key" class="lab-note"></p>
+        <h3>Does the gap survive higher costs or a later fill?</h3>
+        <p id="execution-note" class="lab-note"></p>
+        <div id="execution-grid" role="group" aria-label="Compare trading assumptions"></div>
+        <p id="execution-range" class="lab-note" aria-live="polite"></p>
+      </div>
+    </article>
     <article id="attribution">
       <div class="inset">
         <div class="row"><h2>What drove the return gap?</h2>
@@ -67,6 +82,15 @@
           <p>The bars show each ETF’s share of the return difference. Each portfolio uses its own balance just before the selected period’s opening trade. The table compares dollar gains. A larger starting balance can produce a larger dollar gain even with a lower return.</p>
         </details>
       </div>
+    </article>
+    <article class="inset" id="refits" hidden>
+      <p class="lab-kicker">Resampled histories</p>
+      <h2>What changes when we fit again?</h2>
+      <p class="lab-note" id="refit-scope"></p>
+      <div id="refit-bands"></div>
+      <div id="refit-counts" aria-live="polite"></div>
+      <p class="lab-note" id="refit-difference"></p>
+      <p class="lab-note">The bands span the 5th to 95th percentiles. The dot marks the median and the vertical line marks zero. Positive gaps mean higher returns or smaller worst losses. These simulations describe variation under one sampling rule. They do not estimate the chance of future success.</p>
     </article>
     <article class="inset" id="confidence" hidden>
       <p class="lab-kicker">Walk-forward evidence</p>
