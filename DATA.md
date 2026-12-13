@@ -4,6 +4,10 @@
 
 [Roadmap](ROADMAP.md) · [Risk and research choices](DESIGN.md) · [Validation and replay](PROTOCOL.md)
 
+## Historical ETF qualification
+
+For the ten-fund software track, use the [provider comparison](HISTORICAL_PROVIDERS.md) and [private snapshot procedure](HISTORY.md). The schedule below describes the original study. Keep archived decisions and future research separate.
+
 ## Collection schedule
 
 | When | Preserve privately | Purpose and limit |

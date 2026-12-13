@@ -109,8 +109,12 @@ This software track runs independently of the S4 day-42 review. It grants no new
 | P4.5b · Performance | Interactive wealth, drawdown, turnover and fee comparisons, full-period summary and daily CSV | Include entry costs and show signed A minus B differences using unrounded values. |
 | P4.5c · Diversification | Correlation heatmap, daily risk, diversification ratios and signed variance shares | Label full, stress, ordinary and trailing counts. Separate fixed-weight risk from scheduled trades. |
 | P4.5d · [Independent checks](tests/dashboard-portfolio.test.cjs) | Hand examples, Decimal comparisons for every close, direct return calculations and offline [browser tests](tests/browser/README.md) | Reconstruct both exported paths. Exercise keyboard and touch controls in both themes. |
-| P4.6 · Integration | One offline portfolio page and a clean-revision verification command | Run the combined suite before integrating into main. Keep the installed research page separate. |
-| P4.7 · Next, data qualification | Scope historical total-return coverage for the ten ETFs | Check rights, price and distribution coverage, splits, revisions and independent reconciliation. Require a separate research decision before starting any market study. |
+| P4.6 · Integration | Verified portfolio dashboard integrated into local main at `7ee7de9` | Keep the installed research page separate. |
+| P4.7a · [Coverage](HISTORY_COVERAGE.md) | Ten per-fund XNYS targets, contiguous gap ranges and common session count | Run separately per capture. Investigate early starts and ticker changes. |
+| P4.7b · [Providers](HISTORICAL_PROVIDERS.md) | Price, licensing, retention and API budget comparison | No purchase authorized. Confirm actual entitlement and expected coverage before committing funds. |
+| P4.7c · [Action checks](HISTORY.md#reading-the-checks) | Independent cash and split reconstruction, backward-factor comparison and anomaly flags | Review each discrepancy. Missing evidence leaves action checks unverified. |
+| P4.7d · [Snapshots](HISTORY.md) | Offline grouped Marilux and EODHD receipt imports, content-addressed originals, normalized panels and exact replay | Preserve separate vintages and replay after restore. No feed substitution. |
+| P4.8 · Pending qualification | Decide on a bounded comparison using real data | First resolve action evidence, dates, volume units and return differences in the intended window. Require independent reconciliation and a separate research decision before enabling any market study. |
 
 ## Who works where
 

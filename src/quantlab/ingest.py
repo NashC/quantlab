@@ -235,7 +235,7 @@ def _export_members(name: str, content: bytes) -> list[tuple[str, bytes]]:
     return [(name, content)]
 
 
-def _export_rows(filename: str, original: bytes, *, per_symbol: bool):
+def _export_rows(filename: str, original: bytes, *, per_symbol: bool, symbols=STARTS):
     reader = csv.DictReader(StringIO(original.decode("utf-8-sig"), newline=""), strict=True)
     fields = reader.fieldnames or []
     dates = [field for field in ("date", "datetime_et", "time") if field in fields]
@@ -252,9 +252,9 @@ def _export_rows(filename: str, original: bytes, *, per_symbol: bool):
             if None in row or any(value is None for value in row.values()):
                 raise ValueError(f"Invalid CSV width in {filename} at data row {count}")
             symbol = row[tickers[0]] if tickers else filename_symbol
-            if symbol not in STARTS or (not per_symbol and not tickers):
-                raise ValueError("Expected SPY and BIL symbols in the CSV or in per-symbol ZIP member names")
-            if per_symbol and filename_symbol in STARTS and filename_symbol != symbol:
+            if symbol not in symbols or (not per_symbol and not tickers):
+                raise ValueError("Expected supported symbols in the CSV or in per-symbol ZIP member names")
+            if per_symbol and filename_symbol in symbols and filename_symbol != symbol:
                 raise ValueError(f"Ticker column disagrees with the ZIP member name: {filename}")
             yield count, _session_date(row[dates[0]]), symbol, row
 
