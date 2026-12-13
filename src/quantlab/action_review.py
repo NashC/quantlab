@@ -12,7 +12,7 @@ from quantlab.calendar import xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.history import _blob, _directory, _publish, verify
 from quantlab.history_coverage import STARTS
-from quantlab.history_events import _KNOWN_SPLITS, _check, _read_evidence
+from quantlab.history_events import _KNOWN_SPLITS, _check, _issuer_documents, _read_evidence
 from quantlab.history_inventory import _replay, _review
 from quantlab.history_qualification import _price_flags
 from quantlab.history_reconcile import _cash_screen, _return_bp
@@ -33,16 +33,12 @@ def _documents(folder, source, expected):
         files = {name: _read(folder / name)}
         if digest(files[name]) != expected:
             raise ValueError("Issuer evidence changed during review")
-        for fund in json.loads(files[name])["funds"].values():
-            for ledger in fund.values():
-                for item in ledger.get("periods", [ledger]):
-                    documents = [item, item["schedule"]] if "schedule" in item else [item]
-                    for document in documents:
-                        filename = document["file"]
-                        if filename not in files:
-                            files[filename] = _read(folder / filename)
-                        if digest(files[filename]) != document["sha256"]:
-                            raise ValueError("Issuer document changed during review")
+        for document in _issuer_documents(json.loads(files[name])):
+            filename = document["file"]
+            if filename not in files:
+                files[filename] = _read(folder / filename)
+            if digest(files[filename]) != document["sha256"]:
+                raise ValueError("Issuer document changed during review")
     if digest(files[name]) != expected:
         raise ValueError("Action evidence changed during review")
     return files
@@ -108,12 +104,12 @@ def _returns(before, after, cash, split):
 
 def _status(row, old, checks, provisional):
     if row["flags"]:
-        if not old:
+        if not old or old["status"] == "MATCHED":
             return "OPEN"
         return "REOPENED" if old["status"] == "RESOLVED" else "CONTINUING"
     if row["uncovered"] or not row["returns"] or provisional:
         return "UNVERIFIED"
-    if old:
+    if old and old["status"] != "MATCHED":
         return "RESOLVED" if checks["status"] == "PASS" else "UNVERIFIED"
     return "MATCHED"
 
@@ -137,10 +133,17 @@ def _observations(symbol, panel, sessions, ledgers, checks, flags, previous, war
             if flag["date"] not in known_splits and flag["date"] not in reported_splits:
                 reasons[flag["date"]].append(dict(flag, origin="conditional", assumption="no_simultaneous_split"))
     days.update(reasons)
-    past = {day: row for day, row in previous.items() if row["status"] != "MATCHED"}
-    days.update(past)
+    # Preserve a previously reported action even if both feeds drop it. A
+    # price-only return can fit the revised prices and still hide a lost event.
+    for day, old in previous.items():
+        for kind, primary, secondary in (("cash", reported_cash, cash), ("split", reported_splits, splits)):
+            reason = f"disappeared_{kind}"
+            seen = (old[f"reported_{kind}"] is not None or old[f"independent_{kind}"] is not None
+                    or any(flag["reason"] == reason for flag in old["flags"]))
+            if seen and day not in primary and day not in secondary:
+                reasons[day].append(dict(date=day, origin="previous", reason=reason))
+    days.update(previous)
     observations = {}
-    provisional = warnings or any(ledger.review for ledger in ledgers.values())
     for prior, day in pairwise(sessions):
         if day not in days:
             continue
@@ -157,7 +160,8 @@ def _observations(symbol, panel, sessions, ledgers, checks, flags, previous, war
                 row["returns"] = _returns(by_day[prior], by_day[day], cash.get(day, "0"), splits.get(day, "1"))
                 if "splits" in unknown:
                     row["returns"]["assumption"] = "no_simultaneous_split"
-        row["status"] = _status(row, past.get(day), checks, provisional)
+        provisional = warnings or any(ledger.provisional(day, day) for ledger in ledgers.values())
+        row["status"] = _status(row, previous.get(day), checks, provisional)
         observations[day] = row
     return observations
 
@@ -176,6 +180,7 @@ def _build(home, kind, key, symbol, folder, previous):
                  dividend_file=kind == "inventory" and bool(panel["dividends"]))
     observed = datetime.fromisoformat(manifest["observed_at_utc"])
     if previous and (previous["symbol"] != symbol or previous["feeds"] != feeds
+                     or previous["evidence_source"] != source
                      or previous["input_kind"] != kind or previous["through"] > manifest["through"]
                      or datetime.fromisoformat(previous["observed_at_utc"]) > observed):
         raise ValueError("Follow up the same ETF and feeds with equal or later coverage and capture time")

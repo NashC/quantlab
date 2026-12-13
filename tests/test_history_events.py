@@ -119,6 +119,11 @@ class EventTests(unittest.TestCase):
         result = self.check()["funds"]["VNQ"]
         self.assertEqual(result["status"], "REVIEW")
         self.assertIn("Confirm scheduled ex-dates against actual distributions", result["issues"])
+        # The scheduled date itself is only the opening balance in this narrower study.
+        scoped = verify_events(self.manifest, self.panels, self.folder, symbols=["VNQ"],
+                               start=date.fromisoformat(EX), through=date.fromisoformat(END))
+        self.assertEqual(scoped["status"], "PASS")
+        self.assertEqual(scoped["funds"]["VNQ"]["returns_checked"], 1)
         for change in [dict(ex_dates=[END]), dict(url="https://invesco.com/calendar"),
                        dict(file=cash["file"], sha256=cash["sha256"]), dict(received="1990-01-01T00:00:00Z")]:
             with self.subTest(change=change), self.assertRaises(ValueError):

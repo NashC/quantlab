@@ -487,6 +487,13 @@ async function study(page, activate) {
   const endValues = await loc('[aria-label="Full period at 5 bp"] tbody td:first-of-type').allInnerTexts();
   assert.equal(endValues.length, 4);
   assert.deepEqual(await loc("#readout strong").allInnerTexts(), endValues);
+  const difference = await loc("#paths").evaluate(node => {
+    const {paths} = JSON.parse(node.textContent);
+    return paths[0].wealth.at(-1) - paths[2].wealth.at(-1);
+  });
+  const amount = Math.abs(difference).toLocaleString("en-US", {style:"currency", currency:"USD"});
+  const comparison = loc('table[aria-label="Intermediate Treasuries versus bills"]');
+  assert.equal(await comparison.locator("td").first().innerText(), (difference < 0 ? "−" : "+") + amount);
   await activate('[data-measure="drawdown"]');
   await loc("#session").press("Home");
   assert.equal(await loc("#mark").innerText(), "2022-01-03");
@@ -503,6 +510,7 @@ async function study(page, activate) {
   assert.equal(await loc("#sensitivity tbody tr").count(), 4);
   await activate("#evidence summary");
   assert.match(await loc("#evidence").innerText(), /[a-f0-9]{64}/);
+  assert.doesNotMatch(await loc("#evidence").innerText(), /Registration SHA|Release SHA/);
   const stress = loc("table[aria-label='Common stress returns']");
   assert.equal(await stress.getByText("Unavailable").count(), 12);
   await audit(page);

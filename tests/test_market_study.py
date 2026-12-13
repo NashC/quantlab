@@ -3,6 +3,7 @@
 import json
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stdout
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -79,6 +80,31 @@ class MarketStudyTests(unittest.TestCase):
     def _register(self):
         return json.loads(self._cli("register", str(self.owner)))["registration_sha256"]
 
+    def test_same_owner_filing_is_idempotent_across_concurrent_retries(self):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            tasks = [pool.submit(study_registration.register, self.home, self.owner, self.events) for _ in range(2)]
+            first, second = [task.result() for task in tasks]
+        self.assertEqual(first, second)
+        self.assertEqual(first["recorded_at_utc"], self.form["recorded_at_utc"])
+        self.assertEqual(len(list((self.root / "registrations").iterdir())), 1)
+        self.owner.write_bytes(json_bytes(dict(self.form, recorded_at_utc=datetime.now(UTC))))
+        self.assertNotEqual(self._register(), first["registration_sha256"])
+
+    def test_retry_does_not_repair_missing_ledger_or_recalculate_from_other_revision(self):
+        registration = self._register()
+        study = market_study.run_study(self.home, registration, self.events)
+        receipt = json.loads((self.root / "market-studies" / study).read_bytes())
+        with patch.object(market_study, "_provenance", return_value={}), \
+                patch.object(market_study, "_scenarios") as calculate:
+            with self.assertRaisesRegex(ValueError, "original study revision"):
+                market_study.replay(self.home, study, self.events)
+            calculate.assert_not_called()
+        path = self.root / "objects" / receipt["results"]["5"]["portfolios"]["passive"]["ledger_sha256"]
+        path.unlink()
+        with self.assertRaisesRegex(ValueError, "Missing history object"):
+            market_study.run_study(self.home, registration, self.events)
+        self.assertFalse(path.exists())
+
     def test_registered_run_replay_and_source_rows(self):
         key = self._register()
         self.owner.unlink()
@@ -97,6 +123,9 @@ class MarketStudyTests(unittest.TestCase):
         html = self._cli("replay", study, "--dashboard")
         self.assertEqual(digest(html.encode()), receipt["dashboard_sha256"])
         self.assertNotIn("Fixture only", html)
+        self.assertIn(key, html)
+        self.assertIn(self.release["release_sha256"], html)
+        self.assertIn("same_equity", receipt["results"]["5"]["diagnostics"])
         ledger = self._cli("replay", study, "--ledger", "candidate", "--fee", "15")
         summary = receipt["results"]["15"]["portfolios"]["candidate"]
         self.assertEqual(digest(ledger.encode()), summary["ledger_sha256"])

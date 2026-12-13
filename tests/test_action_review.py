@@ -102,6 +102,34 @@ class ActionReviewTests(unittest.TestCase):
         self.assertEqual(row["returns"]["backward_bp"], "-1000")
         self.assertEqual(row["flags"][0]["diagnostic"], "consistent_with_backward_adjustment")
 
+    def test_vanished_cash_stays_open_until_the_payment_is_corroborated(self):
+        self.event("IEF", cash="1")
+        common = dict(kind="snapshot", symbol="IEF", evidence=self.events, record=True)
+        first = review(self.home, key=self.capture("first", adjusted=("100", "99")), **common)
+        self.event("IEF")
+        previous = first
+        for name in ("missing", "still-missing"):
+            revised = self.capture(name, adjusted=("100", "99"))
+            previous = review(self.home, key=revised, previous=previous["review_sha256"], **common)
+            self.assertEqual(previous["status"], "FOLLOW_UP")
+            self.assertEqual(previous["observations"][DAY]["flags"][0]["reason"], "disappeared_cash")
+        self.event("IEF", cash="1")
+        corrected = review(self.home, key=self.capture("corrected"), previous=previous["review_sha256"], **common)
+        self.assertEqual(corrected["observations"][DAY]["status"], "RESOLVED")
+        self.assertEqual(replay(self.home, corrected["review_sha256"]), corrected)
+
+    def test_previously_matched_split_disappearing_reopens_review(self):
+        self.event("BIL", split="0.5")
+        first = self.capture("first", "BIL", raw=("100", "200"), adjusted=("200", "200"))
+        common = dict(kind="snapshot", symbol="BIL", evidence=self.events)
+        previous = review(self.home, key=first, record=True, **common)
+        self.assertEqual(previous["observations"][DAY]["status"], "MATCHED")
+        self.event("BIL")
+        later = self.capture("later", "BIL", adjusted=("100", "99"))
+        result = review(self.home, key=later, previous=previous["review_sha256"], **common)
+        self.assertEqual(result["open_dates"], [DAY])
+        self.assertEqual(result["observations"][DAY]["flags"][0]["reason"], "disappeared_split")
+
     def test_cash_per_post_reverse_split_share_and_missing_ledger(self):
         self.event("BIL", cash="2", split="0.5")
         snapshot = self.capture("bil", "BIL", raw=("100", "198"))

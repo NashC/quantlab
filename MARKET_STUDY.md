@@ -25,7 +25,9 @@ Review the generated weights, dates, assumptions, thresholds and the written pro
 
 ## Register the decision
 
-After approval, put the full release ID into `release_sha256`. Enter the actual time of your decision as an ISO 8601 UTC timestamp ending in `Z` in `recorded_at_utc`. Set `decision` to `register` when you have reviewed the record. The owner uses the private OS account to file the decision. Each registration creates a new timestamped receipt that retains the exact owner file and protocol document in the private archive.
+After approval, put the full release ID into `release_sha256`. Enter the actual time of your decision as an ISO 8601 UTC timestamp ending in `Z` in `recorded_at_utc`. Set `decision` to `register` when you have reviewed the record. The owner uses the private OS account to file the decision.
+
+The private archive retains the exact owner file and protocol document. Retrying with identical bytes verifies the original receipt and preserves its ID and filing time, even for concurrent submissions. A changed file creates a distinct registration. The command reports both the owner's decision time and the archive filing time while keeping the four statements private.
 
 ```sh
 uv run --locked --offline python -m quantlab market-study register "$PRIVATE_DIR/owner.json" --events "$EVENTS_DIR"
@@ -45,4 +47,6 @@ uv run --locked --offline python -m quantlab market-study replay "$STUDY_SHA256"
 
 Run returns the `study_sha256` to use as `STUDY_SHA256`. Each original CSV member and data row remains traceable, including exports in ZIP files. The independent calculation derives fixed adjusted units from entry cash and verifies every session, sleeve, fee, drawdown and portfolio summary at higher decimal precision. The runner archives all eight ledgers and the dashboard, then publishes the study receipt. A repeated run with identical inputs and environment returns the same ID.
 
-Replay regenerates all artifacts and compares their exact bytes and receipt before emitting the summary or a requested export. Choose `candidate`, `passive`, `defensive` or `equity` and a fee of `5` (default) or `15`. Use [the dashboard export](STUDY_DASHBOARD.md) for the full decision view. If verification fails, treat the study as blocked and inspect the reported input or environment difference. Preserve the private archive, independent evidence folder, original checkout and recorded environment for replay.
+Replay checks the code revision, environment, protocol and release before calculating portfolios. It regenerates all artifacts and compares their exact bytes and receipt before emitting the summary or a requested export. A retry of an identical run fails if an archived ledger is missing. Recover damaged files from a verified backup.
+
+Choose `candidate`, `passive`, `defensive` or `equity` and a fee of `5` (default) or `15`. Use [the dashboard export](STUDY_DASHBOARD.md) for the full decision view. If verification fails, treat the study as blocked and inspect the reported input or environment difference. Preserve the private archive, independent evidence folder, original checkout and recorded environment for replay.

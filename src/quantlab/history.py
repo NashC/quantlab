@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 import re
+from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal
 from fractions import Fraction
@@ -176,8 +177,9 @@ def capture(home, provider, folders, through, issuer=None):
     return _publish(home, "snapshots", manifest, [*groups, {"panel": json_bytes(panels)}])
 
 
-def _publish(home, collection, manifest, groups):
-    key = digest(json_bytes(manifest))
+@contextmanager
+def _writer(home, collection):
+    """Serialize lookup and publication, including retries of the same owner filing."""
     root = home / "history"
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     _directory(root)
@@ -188,14 +190,30 @@ def _publish(home, collection, manifest, groups):
         for directory in (objects, captures):
             directory.mkdir(mode=0o700, exist_ok=True)
             _directory(directory)
-        for files in groups:
-            for data in files.values():
-                _put(objects, data)
-        _sync(objects)
-        _sync(root)
-        # Exclusive publication is the commit point. Unreferenced objects are never visible as captures.
-        record(captures / key, manifest)
+        yield captures
+
+
+def _store(captures, manifest, groups):
+    key = digest(json_bytes(manifest))
+    # A retry must verify any existing receipt before writing its objects.
+    # Otherwise it could silently replace a missing ledger or approval.
+    target = captures / key
+    if target.exists() or target.is_symlink():
+        raise FileExistsError(target)
+    objects = captures.parent / "objects"
+    for files in groups:
+        for data in files.values():
+            _put(objects, data)
+    _sync(objects)
+    _sync(captures.parent)
+    # Exclusive publication is the commit point. Unreferenced objects are never visible as captures.
+    record(target, manifest)
     return key, manifest
+
+
+def _publish(home, collection, manifest, groups):
+    with _writer(home, collection) as captures:
+        return _store(captures, manifest, groups)
 
 
 def verify(home, key, *, current=False):

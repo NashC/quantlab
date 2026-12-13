@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from quantlab.codec import digest, json_bytes
-from quantlab.history import _blob, _directory, _publish
+from quantlab.history import _blob, _directory, _store, _writer
 from quantlab.history_release import _unique_fields, verify_release
 from quantlab.records import now
 
@@ -94,23 +94,7 @@ def _receipt(raw, owner, filed_at):
                 protocol_sha256=owner["protocol_sha256"], **owner["protocol"])
 
 
-def register(home: Path, path: Path, evidence: Path) -> dict:
-    if path.is_symlink() or not path.is_file():
-        raise ValueError("Expected a regular private study registration file")
-    raw = path.read_bytes()
-    filed_at = now()
-    owner = _validate(raw, filed_at)
-    _release(home, owner, evidence)
-    receipt = _receipt(raw, owner, filed_at)
-    document = DOCUMENT.read_bytes()
-    if digest(document) != receipt["document_sha256"]:
-        raise ValueError("Written study protocol changed during registration")
-    key, _ = _publish(home, "registrations", receipt, [{"owner": raw, "protocol": document}])
-    return dict(registration_sha256=key, **receipt)
-
-
-def verified_inputs(home: Path, key: str, evidence: Path) -> tuple[dict, dict]:
-    root = _directory(home / "history")
+def _read_registration(root, key):
     raw = _blob(root / "registrations", key)
     saved = json.loads(raw)
     if not isinstance(saved, dict) or saved.get("purpose") != "market_study_registration":
@@ -122,4 +106,35 @@ def verified_inputs(home: Path, key: str, evidence: Path) -> tuple[dict, dict]:
     if json_bytes(rebuilt) != raw:
         raise ValueError("Study registration replay differs from its archived receipt")
     _blob(root / "objects", rebuilt["document_sha256"])
-    return dict(registration_sha256=key, **rebuilt), _release(home, owner, evidence)
+    return dict(registration_sha256=key, recorded_at_utc=owner["recorded_at_utc"], **rebuilt), owner
+
+
+def register(home: Path, path: Path, evidence: Path) -> dict:
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Expected a regular private study registration file")
+    raw = path.read_bytes()
+    owner = _validate(raw, now())
+    _release(home, owner, evidence)
+    with _writer(home, "registrations") as directory:
+        # A retried command must preserve the first filing time. Compare exact
+        # owner bytes so that a newly dated decision remains a distinct record.
+        owner_id = digest(raw)
+        for entry in sorted(directory.iterdir()):
+            if re.fullmatch("[0-9a-f]{64}", entry.name):
+                prior = json.loads(_blob(directory, entry.name))
+                if not isinstance(prior, dict) or prior.get("purpose") != "market_study_registration":
+                    raise ValueError("Invalid archived study registration")
+                if prior["owner_sha256"] == owner_id:
+                    return _read_registration(directory.parent, entry.name)[0]
+        receipt = _receipt(raw, owner, now())
+        document = DOCUMENT.read_bytes()
+        if digest(document) != receipt["document_sha256"]:
+            raise ValueError("Written study protocol changed during registration")
+        key, _ = _store(directory, receipt, [{"owner": raw, "protocol": document}])
+        return dict(registration_sha256=key, recorded_at_utc=owner["recorded_at_utc"], **receipt)
+
+
+def verified_inputs(home: Path, key: str, evidence: Path) -> tuple[dict, dict]:
+    root = _directory(home / "history")
+    registration, owner = _read_registration(root, key)
+    return registration, _release(home, owner, evidence)

@@ -181,6 +181,20 @@ class HistoryReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs from the approved qualification"):
             verify_release(self.home, released["release_sha256"], evidence=self.events)
 
+    def test_approval_cannot_precede_independent_evidence_even_with_matching_hashes(self):
+        snapshot, _, _ = self._capture()
+        path = self.events / "evidence.json"
+        evidence = json.loads(path.read_bytes())
+        evidence["funds"]["SPY"]["splits"]["received"] = datetime.now(UTC).isoformat()
+        path.write_bytes(json_bytes(evidence))
+        report = qualify(self.home, snapshot, evidence=self.events, symbols=["SPY"])
+        owner = json.loads(self.approval.read_bytes())
+        owner["qualification_sha256"] = digest(json_bytes(report))
+        self.approval.write_bytes(json_bytes(owner))
+        with self.assertRaisesRegex(ValueError, "predates receipt"):
+            publish_release(self.home, snapshot, evidence=self.events, approval=self.approval, symbols=["SPY"])
+        self.assertFalse((self.root / "releases").exists())
+
     def test_replay_checks_window_against_report_and_archived_receipt_integrity(self):
         snapshot, _, qualification_sha = self._capture()
         released = self._publish(snapshot)

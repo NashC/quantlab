@@ -6,14 +6,16 @@ from pathlib import Path
 
 from quantlab.codec import digest, json_bytes
 from quantlab.history import _blob, _directory, _publish
+from quantlab.history_events import _issuer_documents
 from quantlab.history_qualification import qualify
+from quantlab.history_sources import _read
 from quantlab.records import now
 
 
 def _unique_fields(pairs):
     fields = dict(pairs)
     if len(fields) != len(pairs):
-        raise ValueError("Approval has duplicate JSON fields")
+        raise ValueError("Record has duplicate JSON fields")
     return fields
 
 
@@ -41,9 +43,28 @@ def _approval(raw: bytes, report: dict, qualification_sha256: str) -> dict:
     return approval
 
 
-def _receipt(report: dict, approval_raw: bytes, qualification_raw: bytes) -> dict:
+def _last_evidence_time(folder: Path, events: dict) -> datetime:
+    """Check chronology against the exact independent record bound by qualification."""
+    issuer = events["source"] == "issuer"
+    raw = _read(folder / ("evidence.json" if issuer else "receipt.json"))
+    if digest(raw) != events["evidence_sha256"]:
+        raise ValueError("Independent evidence changed after qualification")
+    record = json.loads(raw)
+    if issuer:
+        received = [item["received"] for item in _issuer_documents(record)]
+    else:
+        received = [entry["received"] for entry in record["files"].values()]
+        if "completed" in record:
+            received.append(record["completed"])
+    return max(map(datetime.fromisoformat, received))
+
+
+def _receipt(report: dict, approval_raw: bytes, qualification_raw: bytes, evidence: Path) -> dict:
     qualification_sha256 = digest(qualification_raw)
     approval = _approval(approval_raw, report, qualification_sha256)
+    last_received = _last_evidence_time(evidence, report["independent_events"])
+    if datetime.fromisoformat(approval["approved_at_utc"]) < last_received:
+        raise ValueError("Approval predates receipt of the independent evidence")
     return dict(
         schema_version=2,
         purpose="historical_dataset_release",
@@ -75,7 +96,7 @@ def publish_release(home: Path, snapshot: str, *, evidence: Path, approval: Path
     if approval.is_symlink() or not approval.is_file():
         raise ValueError("Expected a regular dataset approval file")
     approval_bytes = approval.read_bytes()
-    receipt = _receipt(report, approval_bytes, report_bytes)
+    receipt = _receipt(report, approval_bytes, report_bytes, evidence)
     key = digest(json_bytes(receipt))
     try:
         _publish(home, "releases", receipt, [{"qualification": report_bytes, "approval": approval_bytes}])
@@ -106,7 +127,7 @@ def verify_release(home: Path, key: str, *, evidence: Path) -> dict:
     )
     if json_bytes(report) != archived_report:
         raise ValueError("History release replay differs from the approved qualification or receipt")
-    rebuilt = _receipt(report, archived_approval, archived_report)
+    rebuilt = _receipt(report, archived_approval, archived_report, evidence)
     if json_bytes(rebuilt) != raw:
         raise ValueError("History release replay differs from the approved qualification or receipt")
     return dict(release_sha256=key, **rebuilt)

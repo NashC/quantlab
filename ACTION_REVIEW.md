@@ -37,6 +37,7 @@ uv run --locked --offline python -m quantlab action-review replay "$NEXT_REVIEW_
 ```
 
 - `OPEN`, `CONTINUING` and `REOPENED` identify flagged dates across the selected chain.
+- A previously reported payment or split that disappears from both feeds stays open as `disappeared_cash` or `disappeared_split`, even if the revised prices reconcile. Check the original notice and obtain corrected evidence. Use the same independent source throughout a chain.
 - `UNVERIFIED` keeps a date open when inputs or independent confirmation are inadequate.
 - `MATCHED` describes a clean observation. `RESOLVED` requires a previously tracked date, current adjacent prices, clear source checks and passing independent action checks for the whole interval.
 

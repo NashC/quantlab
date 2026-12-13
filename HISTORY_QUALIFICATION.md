@@ -64,6 +64,8 @@ uv run --locked --offline python -m quantlab history verify-release "$RELEASE_SH
 
 For a scoped report, hash that exact report and repeat its scope options on `history release`, for example `--symbols SPY IEF BIL --start 2007-05-30 --through 2026-12-11`. A changed symbol set or date range requires a new approval. The full release ID pins the approval file and its timestamp, the snapshot and normalized history, the reviewed report, the evidence manifest, and the qualified dates and symbols. Replay recovers the scope from the archived report, verifies the original bytes and reruns qualification against the original evidence. The operator uses the private OS account to publish the owner's decision. The study has its own [registration and eligibility checks](PORTFOLIO_STUDY.md).
 
+Approval must follow snapshot capture and receipt of all independent documents in the pinned evidence manifest, including supplemental schedules. Publication and replay both check this chronology. A scheduled distribution needs confirmation when its ex-date falls after the opening close and through the selected cutoff. Earlier scheduled dates alone do not block the window.
+
 ## What must pass
 
 1. **Identity and timing.** Replay every source, normalized object and manifest under the [snapshot checks](HISTORY.md#capture-and-replay). Reassess older captures under current checks. Require a known retrieval time, one confirmed New York retrieval day across groups and no unresolved receipt flags. Record the actual UTC retrieval time as a TOML datetime, such as `retrieved_at_utc = 2026-12-11T22:00:00Z`, above `[settings]`. Never invent a missing timestamp.

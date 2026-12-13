@@ -88,6 +88,20 @@ class StudyDashboardTest(unittest.TestCase):
             primary["candidate"] = controlled("candidate", ".15", ".13")
             self.assertEqual(decision(self.terms, cases)["growth_cost"], D("-.03"))
 
+    def test_market_dashboard_rejects_different_release_or_period(self):
+        cases = {fee: {arm: replace(p, data_kind=DataKind.MARKET) for arm, p in group.items()}
+                 for fee, group in self.scenarios.items()}
+        candidate = cases["5"]["candidate"]
+        release = dict(release_sha256="b" * 64, snapshot_sha256=candidate.snapshot_sha256)
+        terms = dict(self.terms, release_sha256=release["release_sha256"],
+                     first_session=candidate.ledger[0].session.isoformat(),
+                     last_session=candidate.ledger[-1].session.isoformat(),
+                     starting_cash_usd=str(candidate.starting_cash_usd))
+        for changes in (dict(release_sha256="c" * 64), dict(last_session="2026-01-09"),
+                        dict(starting_cash_usd="9000")):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "registered dataset"):
+                render_dashboard(dict(terms, **changes), release, cases)
+
     def test_render_and_reject_mismatched_cases(self):
         release = {"release_sha256": "b" * 64}
         html = render_dashboard(self.terms, release, self.scenarios)
@@ -95,7 +109,14 @@ class StudyDashboardTest(unittest.TestCase):
             self.assertEqual(render_dashboard(self.terms, release, self.scenarios), html)
         self.assertIn("Synthetic example", html)
         self.assertIn("2026-01-05 → 2026-01-06", html)
-        self.assertIn("b" * 64, html)
+        self.assertNotIn("Release SHA-256", html)
+        self.assertNotIn("Registration SHA-256", html)
+        self.assertIn("Intermediate Treasuries versus bills", html)
+        # IEF finishes at 90 and bills at 100, on an initial 20% allocation.
+        self.assertIn("−$199.90", html)
+        delta = diagnostics(self.scenarios["5"])["same_equity"]
+        self.assertAlmostEqual(delta["ending_wealth_difference_usd"], -D(200) / D("1.0005"),
+                               delta=D("1e-23"))
         primary = self.scenarios["5"]
         for changed in (replace(primary["defensive"], data_kind=DataKind.MARKET),
                         replace(primary["defensive"], ledger=primary["defensive"].ledger[:-1]),

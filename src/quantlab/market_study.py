@@ -153,16 +153,20 @@ def demo() -> str:
     dataset = synthetic_dataset()
     rules = dict(protocol(), first_session=dataset.bars[0].session.isoformat(),
                  last_session=dataset.bars[-1].session.isoformat())
-    release = dict(release_sha256=dataset.manifest.snapshot_sha256)
     return render_dashboard(dict(rules, registration_sha256=digest(json_bytes(rules))),
-                            release, _scenarios(dataset, rules))
+                            {}, _scenarios(dataset, rules))
 
 
-def _build(home, registration_id, evidence):
+def _build(home, registration_id, evidence, *, archived=None):
     from quantlab.study_dashboard import decision, diagnostics, render_dashboard
 
     revision = _provenance()
+    if archived is not None and archived["provenance"] != revision:
+        raise ValueError("Use the original study revision and environment for replay")
     registered, release = verified_inputs(home, registration_id, evidence)
+    if archived is not None and (registered["protocol_sha256"] != archived["protocol_sha256"]
+                                 or json_bytes(release) != json_bytes(archived["release"])):
+        raise ValueError("Study protocol or release differs from the archived receipt")
     dataset = _market_dataset(home, registered, release)
     scenarios = _scenarios(dataset, registered)
     files = {"dashboard": render_dashboard(registered, release, scenarios).encode()}
@@ -213,7 +217,7 @@ def replay(home: Path, key: str, evidence: Path):
     saved = json.loads(_blob(_directory(home / "history") / "market-studies", key))
     if not isinstance(saved, dict) or saved.get("purpose") != "registered_market_study":
         raise ValueError("Expected a market study receipt")
-    receipt, files = _build(home, saved["registration_sha256"], evidence)
+    receipt, files = _build(home, saved["registration_sha256"], evidence, archived=saved)
     _compare(home, key, receipt, files)
     return receipt, files
 

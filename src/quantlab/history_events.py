@@ -50,6 +50,11 @@ class _Ledger:
     documents: tuple[str, ...] = ()
     scheduled_dates: tuple[str, ...] = ()
 
+    def provisional(self, first, last):
+        if self.scheduled_dates:
+            return any(first <= day <= last for day in self.scheduled_dates)
+        return self.review
+
 
 def _ledger(meta, rows, kind, review=False):
     first, last = meta["first"], meta["through"]
@@ -177,6 +182,16 @@ def _document_roles(manifest, funds, cash_documents=()):
                 raise ValueError("BIL notice supports only the announced reverse split")
 
 
+def _issuer_documents(record):
+    """Iterate all source and schedule references in a validated issuer manifest."""
+    for fund in record["funds"].values():
+        for ledger in fund.values():
+            for item in ledger.get("periods", [ledger]):
+                yield item
+                if "schedule" in item:
+                    yield item["schedule"]
+
+
 def _read_evidence(folder, manifest):
     if folder is None:
         return None, None, {}
@@ -277,7 +292,7 @@ def _check(symbol, panel, ledgers, sessions, provider, *, split_through=None):
                                          rows=len(ledger.rows))
         if ledger.documents:
             result["evidence"][kind]["document_sha256"] = list(ledger.documents)
-        if ledger.review:
+        if ledger.provisional(sessions[1], through):
             issue = ("Confirm scheduled ex-dates against actual distributions" if ledger.documents
                      else "Secondary receipt requires review")
             if issue not in issues:

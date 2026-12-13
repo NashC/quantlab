@@ -93,7 +93,17 @@ def diagnostics(portfolios: dict[str, PortfolioResult]) -> dict:
         stress = {_SPY_WINDOW: returns(spy["peak"], spy["trough"]) if spy else None}
         for label, (first, last) in STRESS_WINDOWS.items():
             stress[label] = returns(date.fromisoformat(first), date.fromisoformat(last))
-    return dict(drawdowns=drawdowns, stress=stress)
+    details = dict(drawdowns=drawdowns, stress=stress)
+    if "defensive" in portfolios and "candidate" in portfolios:
+        candidate = portfolios["candidate"]
+        bills = portfolios["defensive"]
+        with localcontext(Context(prec=110)):
+            details["same_equity"] = dict(
+                ending_wealth_difference_usd=candidate.ending_wealth_usd - bills.ending_wealth_usd,
+                annual_growth_difference=candidate.cagr - bills.cagr,
+                drawdown_relief=bills.max_drawdown - candidate.max_drawdown,
+            )
+    return details
 
 
 def _table(title, columns, rows):
@@ -125,6 +135,17 @@ def _weights(portfolios):
         final = {s.symbol: s.weight_after_close for s in p.ledger[-1].sleeves}
         rows.append([label, *(f"{entry.get(s, 0):.0%} → {final.get(s, 0):.2%}" for s in ("SPY", "IEF", "BIL"))])
     return _table("Entry and closing weights", ["Portfolio", "SPY", "IEF", "BIL"], rows)
+
+
+def _same_equity(details):
+    delta = details["same_equity"]
+    wealth = delta["ending_wealth_difference_usd"]
+    return _table(
+        "Intermediate Treasuries versus bills",
+        ["Comparison", "Ending wealth difference", "CAGR difference", "Drawdown relief"],
+        [("Candidate vs defensive", f"{'−' if wealth < 0 else '+'}${abs(wealth):,.2f}",
+          f"{delta['annual_growth_difference'] * 100:+.2f} pp", f"{delta['drawdown_relief'] * 100:+.2f} pp")],
+    )
 
 
 def _peak(day):
@@ -189,6 +210,13 @@ def _render(registration, release, scenarios):
     details = diagnostics(primary)
     base = primary["candidate"]
     synthetic = base.data_kind is DataKind.SYNTHETIC
+    if not synthetic and (
+            registration["release_sha256"] != release["release_sha256"]
+            or release["snapshot_sha256"] != base.snapshot_sha256
+            or registration["first_session"] != base.ledger[0].session.isoformat()
+            or registration["last_session"] != base.ledger[-1].session.isoformat()
+            or Decimal(registration["starting_cash_usd"]) != base.starting_cash_usd):
+        raise ValueError("Dashboard inputs differ from the registered dataset or mandate")
     stage = "Synthetic example" if synthetic else "Retrospective study"
     outcome = ("Worth prospective observation" if result["status"] == "worth_observation"
                else "Keep the passive baseline")
@@ -254,9 +282,13 @@ def _render(registration, release, scenarios):
         <p class="sub">Higher costs reduce cash available at entry. The portfolios stay invested through the last close.</p>
       </details>
     </article>
+    <article><h2 class="bar">Intermediate Treasuries versus bills</h2>
+      {_same_equity(details)}
+      <p class="sub">Both portfolios start at 60% SPY. The candidate replaces 20% of the portfolio in BIL with IEF. Positive values favor the candidate. Only the 80/20 comparison determines the decision.</p>
+    </article>
     <article><h2 class="bar">Allocation drift</h2>
       {_weights(primary)}
-      <p class="sub">Entry → final close. The defensive mix starts with the same equity weight as the candidate and substitutes bills for intermediate Treasuries.</p>
+      <p class="sub">Entry → final close. Each holding’s weight changes with its returns.</p>
     </article>
     <article><h2 class="bar">Largest drawdown and recovery</h2>
       {_episodes(details["drawdowns"])}
@@ -271,8 +303,8 @@ def _render(registration, release, scenarios):
       <dl>
         <dt>Drawdown relief</dt><dd><code>{result["drawdown_relief"]}</code> · minimum {result["min_drawdown_relief"]}</dd>
         <dt>Growth cost</dt><dd><code>{result["growth_cost"]}</code> · maximum {result["max_growth_cost"]}</dd>
-        <dt>Registration SHA-256</dt><dd><code>{escape(registration["registration_sha256"])}</code></dd>
-        <dt>Release SHA-256</dt><dd><code>{escape(release["release_sha256"])}</code></dd>
+        <dt>{"Demo settings" if synthetic else "Registration"} SHA-256</dt><dd><code>{escape(registration["registration_sha256"])}</code></dd>
+        {"" if synthetic else f'<dt>Release SHA-256</dt><dd><code>{escape(release["release_sha256"])}</code></dd>'}
         <dt>Snapshot SHA-256</dt><dd><code>{escape(base.snapshot_sha256)}</code></dd>
       </dl>
     </details></article>
