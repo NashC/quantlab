@@ -48,6 +48,8 @@ The study receipt contains `crisis_replay` under both fee settings. The dashboar
 
 ## Execute and verify
 
+For a combined preflight, checked run and archived replay, use the [P10 decision workflow](P10_COMMAND_CENTER.md#decision-workflow). The individual commands below remain available for replay and export.
+
 ```sh
 uv run --locked --offline python -m quantlab market-study run "$REGISTRATION_SHA256" --events "$EVENTS_DIR"
 uv run --locked --offline python -m quantlab market-study replay "$STUDY_SHA256" --events "$EVENTS_DIR"

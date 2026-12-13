@@ -40,6 +40,8 @@ uv run --locked --offline python -m quantlab dashboard --stress
 
 Use the [historical audit](P9_AUDIT.md) to replay the ten-ETF panel, [reconcile disputed closes](P9_PRICE_EVIDENCE.md) and [trace payment dates](P9_ACCOUNTING.md). Inspect the results in the [private audit dashboard](P9_DASHBOARD.md). Verify the [live delivery chain](market/README.md#verify-delivery-from-the-pi) separately.
 
+Open the [research command center](P10_COMMAND_CENTER.md) to review paired downloads, disputed payments, price sensitivity and delivery status. The [study workflow](P10_COMMAND_CENTER.md#decision-workflow) checks the selected inputs and independently verifies the decision on replay.
+
 ## Compare two portfolios offline
 
 ```sh

@@ -197,8 +197,10 @@ def _build(home, registration_id, evidence, *, archived=None):
     return receipt, files
 
 
-def run_study(home: Path, registration_id: str, evidence: Path) -> str:
+def run_study(home: Path, registration_id: str, evidence: Path, *, verify_before_publish=None) -> str:
     receipt, files = _build(home, registration_id, evidence)
+    if verify_before_publish is not None:
+        verify_before_publish(receipt, files)
     key = digest(json_bytes(receipt))
     try:
         _publish(home, "market-studies", receipt, [files])
@@ -230,6 +232,8 @@ def arguments(commands):
     operations = parser.add_subparsers(dest="operation", required=True)
     operations.add_parser("template", help="Print the proposed owner registration as JSON")
     operations.add_parser("demo", help="Print an offline dashboard using invented prices")
+    from quantlab.study_workflow import arguments as workflow_arguments
+    workflow_arguments(operations)
     for operation in ("register", "verify-registration", "run", "replay"):
         command = operations.add_parser(operation)
         command.add_argument("--events", type=Path, required=True, help="Independent issuer evidence directory")
@@ -246,6 +250,9 @@ def arguments(commands):
 
 
 def run(args, home):
+    if args.operation in ("check", "execute", "confirm"):
+        from quantlab.study_workflow import run as workflow_run
+        return workflow_run(args, home)
     if args.operation == "template":
         print(json.dumps(template(), indent=2))
         return

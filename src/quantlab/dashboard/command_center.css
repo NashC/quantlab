@@ -1,0 +1,73 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#eaf2f9;--sub:#a3b7c9;--line:#2b4355;--sheet:#102331;--accent:#70e3c0;--base:#091722}
+body{margin:0;background:var(--base);color:var(--ink);font:15px/1.52 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1136px,94%);margin:auto;padding-bottom:32px}
+header,footer{display:flex;align-items:center;justify-content:space-between;padding:22px 0;color:var(--sub);font-size:13px}
+header{border-bottom:1px solid var(--line)}
+header strong{font-size:18px;color:var(--accent)}
+.intro{margin:32px 0 25px}
+.range{white-space:nowrap;display:inline-block;margin-left:14px}
+small{display:block;color:var(--accent);font-weight:650;text-transform:uppercase;letter-spacing:.115em;font-size:11px}
+h1,h2,h3{line-height:1.15;letter-spacing:-.035em;margin:8px 0 15px}
+h1{font-size:clamp(31px,4vw,48px);margin-bottom:7px}
+h2{font-size:24px}
+h3{font-size:18px}
+p,li,article span{color:var(--sub)}
+p{margin:10px 0}
+li+li{margin-top:5px}
+ul,ol{padding-left:20px}
+li::marker{color:var(--accent)}
+section,article{background:var(--sheet);border:1px solid var(--line);border-radius:14px;padding:24px;min-width:0;overflow-wrap:anywhere}
+.tiles,.columns,.pilot{display:grid;gap:14px}
+.tiles{grid-template-columns:repeat(4,1fr);border:0;background:none;padding:0}
+.columns{grid-template-columns:1fr 1fr}
+main>section,.columns{margin-bottom:15px}
+article{padding:18px}
+article strong{display:block;font-size:32px;margin:3px 0}
+article span,details,footer{font-size:14px}
+em{display:inline-block;margin-left:4px;vertical-align:middle;font:600 13px/1.5 -apple-system,sans-serif;letter-spacing:0;color:#ffd29a;background:#473422;border-radius:20px;padding:3px 11px}
+b{color:var(--ink);font-weight:600}
+.checks div{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line);color:var(--sub)}
+.pilot{grid-template-columns:repeat(3,1fr);margin:20px 0}
+.pilot article{background:var(--base)}
+.pilot .checks{font-size:14px}
+meter{display:block;width:100%;height:12px}
+meter::-webkit-meter-optimum-value{background:var(--accent)}
+summary,label{cursor:pointer;color:var(--accent);font-weight:600}
+details{margin-top:10px}
+section>details:only-child{margin:0}
+code{display:block;font-size:12px;overflow-wrap:anywhere}
+.switch{padding-top:10px}
+input{position:absolute;opacity:0;width:1px;height:1px}
+label{display:inline-block;padding:9px 17px;border-radius:8px;border:1px solid var(--line)}
+input:checked+label{background:var(--accent);color:var(--base)}
+input:focus-visible+label,summary:focus-visible{outline:2px solid white;outline-offset:3px}
+#price:checked~.adj,#adjusted:checked~.raw{display:none}
+.asset{display:grid;grid-template-columns:.6fr repeat(5,1fr);gap:10px;border-top:1px solid var(--line);padding:11px 0;text-align:right}
+.asset>*:first-child{text-align:left;color:var(--accent)}
+.labels{font-size:13px;color:var(--sub)}
+@media(max-width:920px){
+.tiles,.pilot{grid-template-columns:1fr 1fr}
+.columns{grid-template-columns:1fr}
+}
+@media(max-width:720px){
+header span{font-size:11px}
+.range{display:block;margin-left:0}
+section,article{padding:15px}
+.tiles,.columns,.pilot{gap:9px}
+.pilot{grid-template-columns:1fr}
+.tiles article{padding:12px}
+small{font-size:10px}
+article strong{font-size:26px}
+article span{font-size:13px}
+.asset{display:block;text-align:left}
+.asset span{display:flex;justify-content:space-between;gap:10px;margin-top:6px}
+.asset span:before{color:var(--sub)}
+.asset span:nth-child(2):before{content:"Return"}
+.asset span:nth-child(3):before{content:"Drawdown"}
+.asset span:nth-child(4):before{content:"Volatility"}
+.asset span:nth-child(5):before{content:"Worst day"}
+.asset span:nth-child(6):before{content:"Date"}
+.labels{display:none}
+label{padding:9px 12px}
+}

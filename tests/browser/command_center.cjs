@@ -1,0 +1,57 @@
+"use strict";
+const assert = require("node:assert/strict");
+const {execFileSync} = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const {pathToFileURL} = require("node:url");
+const {chromium} = require("playwright");
+
+async function check(browser, url, width) {
+  const mobile = width <= 390;
+  const page = await browser.newPage({offline:true, viewport:{width,height:850}, isMobile:mobile, hasTouch:mobile});
+  const errors = [];
+  page.on("request", req => {if (req.url() !== url) errors.push(req.url())});
+  page.on("pageerror", err => errors.push(err.message));
+  await page.goto(url);
+  const activate = selector => mobile ? page.tap(selector) : page.click(selector);
+  assert.ok(await page.locator(".raw").isVisible());
+  assert.equal(await page.locator(".pilot article").count(), 3);
+  await activate(".pilot summary");
+  assert.match(await page.locator(".pilot details[open]").innerText(), /ex-date/);
+  await activate("#investigations > details summary");
+  await activate("label[for=adjusted]");
+  assert.ok(await page.locator(".adj").isVisible());
+  assert.ok(await page.locator(".raw").isHidden());
+  assert.ok(await page.locator(".adj").innerText().then(s => s.includes("SPY")));
+  await activate("section:last-of-type details summary");
+  for (const basis of ["price","adjusted"]) {
+    await activate("label[for=" + basis + "]");
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll(
+      "html, section, article, .asset, .asset span, .checks div, details[open]"
+    )].filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.outerHTML.slice(0,100))), []);
+  }
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
+async function run() {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "command-center-"));
+  let browser;
+  try {
+    const file = path.join(folder, "view.html");
+    const html = execFileSync(process.env.QUANTLAB_TEST_PYTHON || "python", ["-B", "-c",
+      "import sys; sys.path.insert(0,'tests'); from test_command_center import fixture, render; print(render(**fixture()))"]);
+    fs.writeFileSync(file, html, {mode:0o600});
+    browser = await chromium.launch({channel:"chrome", headless:true, args:["--disable-background-networking"]});
+    for (const width of [1360, 1024, 390, 320]) {
+      await check(browser, pathToFileURL(file).href, width);
+      console.log("Passed research command center at", width, "px");
+    }
+  } finally {
+    await browser?.close();
+    fs.rmSync(folder, {recursive:true, force:true});
+  }
+}
+
+run().catch(err => { console.error(err); process.exitCode = 1; });

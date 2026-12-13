@@ -271,6 +271,16 @@ On review, the 14 SPY and BIL cash discrepancies each changed daily returns by l
 
 The December 13 common-window replay found all 49,170 expected price rows. Of 39,334 comparable closes, 1,012 differed by more than one basis point. All 33 opposite moves remain open. The 81 economic return flags were consistent with a backward adjustment convention. This evidence provides no study approval. Preserve the three original captures and the separate longer histories.
 
+### P10 · Research command center and study verification
+
+| Track | Implemented | Remaining evidence |
+|---|---|---|
+| P10.1 · [Pilot refresh](P10_REFRESH.md) | Compare timestamped pairs with a fixed EODHD pilot, separating capture cutoff from study end. | Obtain reviewed SPY, IEF and BIL exports. The old archive lacks both ZIP times and paired IEF prices. |
+| P10.2 · [Payment and split evidence](P10_ACTIONS.md) | Check issuer workbook context, secondary dates and explicit split coverage. | Two BIL dates remain disputed. Issuer records support only one of 14,748 fund-sessions for splits. |
+| P10.3 · [Discrepancy impact](P10_IMPACT.md) | Measure per-fund return, drawdown and volatility gaps, with distinct price and adjusted comparisons. | Seven complete price comparisons and two adjusted pairs. Retain incomplete histories and disputed prices for investigation. |
+| P10.4 · [Study execution](P10_COMMAND_CENTER.md#decision-workflow) | Check a selected input, verify eight ledgers before publication, then replay and confirm the decision. | Rehearsed on synthetic data. Real execution awaits qualification, owner approval and registration. |
+| P10.5 · [Command center](P10_COMMAND_CENTER.md) | Combine historical evidence, a fresh preflight and the dated operational report in a private offline page. | Regenerate after the next paired delivery and first two scheduled daily sessions. |
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

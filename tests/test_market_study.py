@@ -4,7 +4,7 @@ import json
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -211,6 +211,49 @@ class MarketStudyTests(unittest.TestCase):
                 market_study.run_study(self.home, key, self.events)
             calculation.assert_not_called()
         self.assertFalse((self.root / "market-studies").exists())
+
+    def test_preflight_is_read_only_and_execution_requires_clean_revision(self):
+        from quantlab.study_workflow import workflow
+        with patch.object(market_study, "_scenarios", side_effect=AssertionError):
+            report = workflow(self.home, self.events, snapshot=self.snapshot)
+            self.assertEqual(report["checks"]["approval"], "Waiting")
+            self.assertEqual(report["status"], "BLOCKED")
+            key = self._register()
+            self.assertEqual(json.loads(self._cli("check", "--registration", key))["status"], "READY")
+            with patch("quantlab.study_workflow._provenance", return_value={"dirty": True}), \
+                    redirect_stderr(StringIO()), self.assertRaises(SystemExit) as stop:
+                self._cli("execute", key)
+            self.assertEqual(stop.exception.code, 1)
+            self.assertFalse((self.root / "market-studies").exists())
+
+    def test_workflow_verifies_eight_ledgers_and_rejects_an_incorrect_decision(self):
+        from quantlab.study_workflow import cross_check
+        key = self._register()
+        revision = {"dirty": False, "commit": "fixture"}
+        with patch("quantlab.study_workflow._provenance", return_value=revision), \
+                patch.object(market_study, "_provenance", return_value=revision):
+            with patch("quantlab.study_workflow.cross_check", side_effect=ValueError("incorrect decision")), \
+                    redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                self._cli("execute", key)
+            self.assertFalse((self.root / "market-studies").exists())
+            output = self._cli("execute", key)
+            self.assertNotIn("Fixture only", output)
+            report = json.loads(output)
+            study = report["pins"]["study"]
+            self.assertEqual(self._cli("confirm", study), output)
+            self.assertEqual(report["status"], "VERIFIED")
+            self.assertEqual(report["verification"], dict(ledgers=8, sessions_per_ledger=2, decision="keep_passive"))
+            receipt, files = market_study.replay(self.home, study, self.events)
+            receipt["decision"]["status"] = "worth_observation"
+            with self.assertRaisesRegex(ValueError, "thresholds"):
+                cross_check(receipt, files)
+            path = "15/defensive"
+            rows = json.loads(files[path])
+            rows[-1]["net_interval_return"] = "0.5"
+            files[path] = json_bytes(rows)
+            receipt["results"]["15"]["portfolios"]["defensive"]["ledger_sha256"] = digest(files[path])
+            with self.assertRaisesRegex(ValueError, "Independent"):
+                cross_check(receipt, files)
 
     def test_public_simulator_and_independent_ledger_checks(self):
         inputs = study_registration.verified_inputs(self.home, self._register(), self.events)

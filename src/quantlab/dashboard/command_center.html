@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>QuantLab · Research command center</title><style>{css}</style></head>
+<body><main>
+<header><strong>◩ &nbsp; QuantLab</strong><span>Private &nbsp; / &nbsp; Offline snapshot</span></header>
+<div class="intro"><small>Research command center</small><h1>Treasury substitution</h1>
+<p>SPY · IEF · BIL <span class="range">{start} – {through}</span></p></div>
+<section class="tiles">{tiles}</section>
+<div class="columns">
+<section><small>01 &nbsp; / &nbsp; Experiment</small><h2>Study preflight <em>{status}</em></h2>
+<div class="checks">{checks}</div><p>{action}</p>{findings}
+<p>Only the selected evidence is checked. This page cannot approve data or start a study.</p></section>
+<section><small>02 &nbsp; / &nbsp; Operations</small><h2>Collection &amp; recovery</h2>{operations}</section>
+</div>
+<section id="investigations"><small>03 &nbsp; / &nbsp; Evidence</small>
+<h2>Open investigations</h2><ol>{tasks}</ol>
+<div class="pilot">{pilot}</div>
+<p>Requested capture through {cutoff} · Price check {refresh} · Corporate actions {actions}</p>
+<details><summary>All price refresh findings</summary>{blockers}</details></section>
+<section id="impact"><small>04 &nbsp; / &nbsp; Sensitivity</small><h2>How much do prices disagree?</h2>
+<p>EODHD minus reference, in basis points. Positive drawdown gaps indicate a deeper loss.
+Return spans the full window. Volatility is annualized. Worst day retains the sign of the largest absolute daily difference.</p>
+<div class="switch">
+<input type="radio" name="basis" id="price" checked><label for="price">Price only</label>
+<input type="radio" name="basis" id="adjusted"><label for="adjusted">Adjusted</label>
+<div class="raw"><p>Reported EODHD splits applied to both raw series. Excludes distributions. Share units remain under review.</p>{price}</div>
+<div class="adj"><p>Each vendor’s adjusted series. Only paired Marilux files qualify for comparison.</p>{adjusted}</div>
+</div></section>
+<section><details><summary>Report and study fingerprints</summary>{identities}</details></section>
+<footer>QuantLab &nbsp; / &nbsp; Historical research · Capture status can change after export.</footer>
+</main></body></html>
