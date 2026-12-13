@@ -49,7 +49,8 @@ def _budget_limit(policy, day):
     if policy is None:
         return 27 if day == "2026-12-13" else 18
     try:
-        if (isinstance(policy, dict) and set(policy) == {"tier", "starts", "expires", "local_limit"}
+        if (isinstance(policy, dict) and set(policy) - {"max_batch"} == {"tier", "starts", "expires", "local_limit"}
+                and type(policy.get("max_batch",1)) is int and 1 <= policy.get("max_batch",1) <= 400
                 and policy["tier"] == "historian" and type(policy["local_limit"]) is int
                 and 18 < policy["local_limit"] <= 200
                 and all(str(date.fromisoformat(policy[k])) == policy[k] for k in ("starts", "expires"))

@@ -5,6 +5,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import shutil
 import stat
 import sys
@@ -28,6 +29,7 @@ DAY = timedelta(days=1)
 CALENDAR_SHA256 = "2a3ff34a92159bedf3a3d6bad18be024017866f83c48f21981a86b55aab75300"
 DAILY_LIMIT = 18
 MAX_PAID_LIMIT = 200
+MAX_HISTORIAN_BATCH = 400  # At most 80,000 unit-cost requests across 200 daily slots.
 SUBSCRIPTION = Path(__file__).with_name("subscription.json")
 MINUTE_LIMIT = 10
 SPACING = timedelta(seconds=6.1)
@@ -66,7 +68,9 @@ def validate_subscription(policy):
         starts = date.fromisoformat(policy["starts"])
         expires = date.fromisoformat(policy["expires"])
         limit = policy["local_limit"]
-        if (set(policy) == {"tier", "starts", "expires", "local_limit"}
+        batch = policy.get("max_batch", 1) if isinstance(policy, dict) else None
+        if (set(policy) - {"max_batch"} == {"tier", "starts", "expires", "local_limit"}
+                and type(batch) is int and 1 <= batch <= MAX_HISTORIAN_BATCH
                 and policy["tier"] == "historian" and type(limit) is int
                 and DAILY_LIMIT < limit <= MAX_PAID_LIMIT and starts < expires
                 and str(starts) == policy["starts"] and str(expires) == policy["expires"]):
@@ -108,8 +112,11 @@ def call_order(path):
     raise Reject("Invalid quota filename")
 
 
-def reservation_bytes(stamp, subscription):
-    return json.dumps(dict(reserved=stamp, subscription=subscription), indent=2, sort_keys=True).encode()
+def reservation_bytes(stamp, subscription, batch=None):
+    record = dict(reserved=stamp, subscription=subscription)
+    if batch is not None:
+        record["batch"] = batch
+    return json.dumps(record, indent=2, sort_keys=True).encode()
 
 
 def validate_reservation(record, day, index):
@@ -123,7 +130,15 @@ def validate_reservation(record, day, index):
     used = index + PRIOR_USAGE.get(day, 0)
     if "subscription" in record:
         policy = validate_subscription(record["subscription"])
-        if (set(record) != {"reserved", "subscription"} or not _active(policy, day)
+        if "batch" in record:
+            batch = record["batch"]
+            if (not isinstance(batch, dict) or set(batch) != {"units", "jobs_sha256"}
+                    or type(batch["units"]) is not int
+                    or not 2 <= batch["units"] <= policy.get("max_batch", 1)
+                    or not isinstance(batch["jobs_sha256"], str)
+                    or not re.fullmatch("[0-9a-f]{64}", batch["jobs_sha256"])):
+                raise Reject("Invalid Historian batch")
+        if (set(record) - {"batch"} != {"reserved", "subscription"} or not _active(policy, day)
                 or used >= policy["local_limit"]):
             raise Reject("Invalid quota history")
     elif used >= DAILY_LIMIT:
@@ -364,7 +379,7 @@ class Quota:
         # Even instantaneous responses cannot finish faster than reservation pacing.
         self._ready(self._clock(), cutoff - (attempts - 1) * SPACING)
 
-    def reserve(self, *, cutoff=None, not_before=None):
+    def reserve(self, *, cutoff=None, not_before=None, batch=None):
         """Charge one attempt before sending. Never refund or reuse a reservation."""
         clock = self._clock()
         if not_before is not None and clock < not_before:
@@ -382,8 +397,12 @@ class Quota:
         index = self._index(day)
         ensure_directory(self.calls)
         if _active(self.subscription, day):
-            body = reservation_bytes(clock.isoformat(), self.subscription)
+            body = reservation_bytes(clock.isoformat(), self.subscription, batch)
+            if batch is not None:
+                validate_reservation(json.loads(body), day, index)
         else:
+            if batch is not None:
+                raise Reject("Paid subscription required for Historian batch")
             record = {"reserved": clock.isoformat()}
             if index >= DAILY_LIMIT:
                 record["purpose"] = self.backfill

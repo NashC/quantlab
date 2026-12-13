@@ -185,6 +185,8 @@ echo budget | sudo "$dest/run-history-request.sh"
 
 Each paid reservation records its policy. Offline replay validates that term even after expiry or removal. Slot names keep their original minimum two digits and sort numerically through 199. The [historical queue](../EODHD_HISTORY.md#sector-and-industry-queue) requires an active term for fresh sector and industry requests. Recovering a cached response remains possible after expiry. The shared budget protects scheduled capacity even during a paid term.
 
+For the [worldwide archive](../HISTORIAN.md), the optional integer `max_batch` allows 1 through 400 single-unit history endpoints per reservation. Omitting it keeps one request per slot. Only the worldwide helper can group jobs. Each grouped reservation records the number of units and a SHA-256 digest of the ordered request list before the first request. The budget command reports slots. With 200 slots and `max_batch` of 400, the absolute local ceiling is 80,000 paid requests per UTC day. Scheduled reservations, directories, smaller groups and interrupted transfers reduce that maximum. The full cost of an interrupted group stays reserved. Deploy the versioned collector and both Mac verifier copies before adding this field. Preserve compatible verifiers after the term ends.
+
 ### Earlier one-time allowances
 
 On **December 13, 2026 UTC only**, the owner approved 15 additional Historian attempts

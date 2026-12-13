@@ -1,0 +1,98 @@
+# EODHD Historian archive
+
+The Mac keeps the data private. The Pi holds the encrypted credential. The [All World plan](https://eodhd.com/help/plans) covers daily prices, splits and dividends, including delisted symbols. The [personal storage terms](https://eodhd.com/help/storage) allow private retention. Keep data, receipts, credentials and database files outside Git.
+
+## Start with the existing ETF warehouse
+
+Use the installed tools from the repository root. These commands make no market data requests.
+
+```sh
+base="$HOME/Library/Application Support/QuantLab"
+history="$base/HistoryTools/bin/python"
+market="$base/MarketTools/venv/bin/python"
+warehouse="$base/Market/Historian/etfs-20261211.duckdb"
+"$market" -I -B market/verify_historian.py "$warehouse"
+```
+
+Open the DuckDB file read-only. Query `longest_capture` for coverage and `selected_prices`, `selected_distributions` and `selected_splits` for one consistent delivery per ETF. Selection prefers the latest last session, then the earliest start and the latest capture. The base tables include overlapping deliveries. Joining those by ticker alone duplicates observations.
+
+```sql
+SELECT ticker, first_session, last_session, bars, missing_sessions, excluded_quotes,
+       check_status, research_authorized
+FROM longest_capture WHERE ticker IN ('SPY.US','IEF.US','BIL.US');
+```
+
+The builder reconciles the [original deliveries](EODHD_HISTORY.md) with both backups. It preserves excluded zero-volume observations in the source objects and records counts in DuckDB. The verifier compares the imported fields with the source responses. Rebuild to a new filename with `"$market" -I -B market/historian.py --out "$base/Market/Historian/another.duckdb"`. The database is a rebuildable local copy outside the backed-up archive.
+
+**Quality threshold.** Intake requires an identifiable request, a receipt, a matching digest and readable original data. Retain unusual data with review flags. For a portfolio study, also check session coverage, instrument identity, actions and reconstructed returns for its specific assets and dates. Assess material disagreements against independent evidence and [test sensitivity](RESEARCH_POLICY.md). A flag consistent with dividend discounting explains a calculation difference. It cannot establish an independent closing price. No intake result grants research approval.
+
+## Check the worldwide archive
+
+The vintage identifies a resumable run spanning multiple days. It does not claim that all listings existed on the starting date. Keep the vintage unchanged when continuing an acquisition. These checks do not spend quota.
+
+```sh
+"$history" -I -B -m quantlab.historian 2026-12-13
+"$history" -I -B collector/backup/audit_world.py
+```
+
+The SQLite database is `~/.quantlab/providers/eodhd/world/2026-12-13.sqlite`. The `inventory` view shows receipt times, counts, digests and review flags. The `listings` table preserves every active and delisted directory entry. Use market and code together. Reused symbols can refer to different instruments. A single returned history does not resolve that ambiguity. The original `supported` flag describes the initial parser. The queue also handles percent-encoded ampersands.
+
+The Python reader exposes a temporary view over the hash-checked compressed provider responses without making another permanent copy. An empty result can indicate a pending job. Check inventory first.
+
+```sh
+"$history" -I -B - <<'PY'
+from contextlib import closing
+from quantlab import historian as h
+with closing(h.connection(h.ROOT / "2026-12-13.sqlite")) as db:
+    print(db.execute("SELECT market,population,count(*) FROM listings GROUP BY 1,2").fetchall())
+    print(db.execute("SELECT job,issues FROM inventory WHERE state='REVIEW'").fetchall())
+    print(db.execute("SELECT provider_json FROM history_rows WHERE job=? ORDER BY ordinal LIMIT 1",
+                     ("eod US AAA",)).fetchone())
+PY
+```
+
+## One-time restart at the UTC rollover
+
+For the December 13, 2026 archive, the Mac job starts at 7 p.m. Eastern on December 13 (December 14 at 00:00 UTC). The Pi checks its own clock before reserving a request. The two processes communicate on one SSH pipe opened while sudo was available. There is no stored sudo password, new listener, or change to sudo permissions. The session cannot reconnect after a logout, reboot or broken SSH connection. The Mac prevents idle sleep for this job. Keep it online with the lid open.
+
+The one-time job uses a private copy in Application Support. Check it from the Mac with the following commands.
+
+```sh
+base="$HOME/Library/Application Support/QuantLab/HistorianResume"
+cat "$base/2026-12-14.json"
+launchctl print "gui/$(id -u)/local.quantlab.historian-2026-12-14"
+tail "$base/2026-12-14/errors.log"
+sqlite3 -readonly "$HOME/.quantlab/providers/eodhd/world/2026-12-13.sqlite" \
+  'SELECT count(*), max(received) FROM inventory'
+```
+
+An armed job has verified the archive and exchanged readiness messages with the Pi. The initial inventory contains 54 responses. The progress file counts requested endpoints conservatively. The histories field counts saved responses across price, dividend and split endpoints. A separate one-time Codex check looks for a new response at startup. To cancel this run, unload only its job with `launchctl bootout "gui/$(id -u)/local.quantlab.historian-2026-12-14"`. A request in flight can still consume its reservation.
+
+The worker resumes missing directories with MONEY deferred. Isolated directory HTTP 403 or 404 responses remain pending, with a stop after five refusals. It then checks three responses for the first US ETF before allowing groups of up to 90 endpoints. Empty event lists are retained. Missing or structurally invalid pilot prices, other provider errors, stale backups and insufficient space stop the run. A valid response prefix can be saved even if a later request fails. The worker stops at the earliest of the protected account budget, 9,000 requested endpoints, eligible queue exhaustion or the 10:28 p.m. Eastern request cutoff. A final verification can continue beyond that time.
+
+No new groups begin between minute 28 and minute 42 of each hour. The writer releases its lock for the hourly backup at minute 35 and checks both backup results before resuming. The next scheduled backup after completion covers the last changes. Run the worldwide audit after it finishes.
+
+For a fresh first-history run, install `collector/historian_session.py` and `collector/run-historian-session.sh` beside the updated Pi helper, root-owned with modes 644 and 755 respectively. The command `/bin/sh collector/arm-historian-mac.sh VINTAGE UTC_DAY` accepts two ISO dates in the 80 minutes before the UTC day begins. It requires a catalogue with a US directory and no per-symbol histories. It arms one job immediately. An existing release or started marker prevents a duplicate. This does not create a daily schedule.
+
+## Continue manually within the paid allowance
+
+The Pi needs an active sudo session and a current [paid policy](collector/README.md#paid-subscription). Check `"$history" -I -B -m quantlab eodhd-history budget` for the shared reservation budget. Existing daily, rotating and weekly work has priority. The [provider quota](https://eodhd.com/help/limits) resets at midnight UTC. A policy expiry is an exclusive local cutoff. It does not confirm a billing date.
+
+The following commands **spend included requests**. First continue directory discovery. The virtual MONEY market returned HTTP 403 during discovery. Defer it explicitly and keep both directories visible as pending. The empty CM directory also needs review. Inspect subsequent refusals individually. Do not infer coverage from a missing or empty directory.
+
+```sh
+"$history" -I -B -m quantlab.historian 2026-12-13 --defer-market MONEY --max-calls 87
+```
+
+After discovery, run a small trial. Any remaining eligible directories run first. With only MONEY deferred, the first three history jobs fetch prices, dividends and splits for one US ETF. Check actual latency, provider responses, size and backup reconciliation before increasing the batch size.
+
+```sh
+"$history" -I -B -m quantlab.historian 2026-12-13 --defer-market MONEY --include-history --max-calls 3 --batch-size 3
+```
+
+- The default call limit is zero. Only `--include-history` authorizes per-symbol calls. The queue asks for full available histories without a date filter, with US ETFs first. It budgets three calls per symbol, including instruments where some endpoints may be empty or unavailable.
+- Each directory uses one slot. Each history group reserves one slot containing a count and a digest of the ordered jobs. A slot is never refunded. `--max-calls` bounds individual paid requests per invocation. `--batch-size` defaults to one. Groups require explicit Pi policy support. The Pi checks the [account usage endpoint](https://eodhd.com/financial-apis/api-limits), ignores extra credits, keeps 200 included units in reserve and spaces group requests. No purchasing or account changes are implemented.
+- Stop on a provider error, time or size limit, or loss of SSH. A completed prefix received by the Mac is committed one response at a time. A transport failure can consume reservations without delivering results. Inspect the failure and restart with the same vintage. A refusal remains pending. Wait for the one-time job to exit before starting a manual run.
+- Each run checks available space, reserving 50 GiB, a full simultaneous research restore and a margin. Additional capacity counts each future byte twice. Compressed bytes per symbol vary widely by instrument age. The reserve is a stop condition, not a guarantee the entire world fits. Check backup destination space separately before large runs.
+- Run between hourly backups. The writer lock prevents a backup of an in-progress database. After a run, let the [encrypted backup jobs](collector/backup/README.md) succeed before running the worldwide audit. It checks the full live research manifest against the restored snapshot, replays the quota digest and consumes distinct paid slots. A newer unrelated research file also requires a fresh backup. The archive database is mutable and covered by whole backup snapshots.
+- The installed Pi helper and wrapper are `collector/historian_request.py` and `collector/run-historian.sh`. Install root-owned at modes 644 and 755 alongside the history helper. Keep the verifier versions synchronized before enabling batch reservations. Preserve prior versions for historical replay.
