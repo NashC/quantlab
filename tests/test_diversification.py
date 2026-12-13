@@ -118,6 +118,18 @@ class DiversificationTests(unittest.TestCase):
         self.assertAlmostEqual(risk.variance_shares[0], .2)
         self.assertEqual(risk.variance_shares[-1], 0)
 
+    def test_nearly_constant_returns_keep_variation_in_each_window(self):
+        # The last two returns in each series differ by 1e-18. Both used to convert to 0.1.
+        levels = [2, 1, "1.1", "1.2100000000000000011"]
+        data = self.panel(levels, levels)
+        report = analyze_diversification(data, EQUAL, benchmark="A", window=2)
+        last = report.rolling[-1].risk
+        self.assertAlmostEqual(last.portfolio_volatility, 1e-18 / sqrt(2), delta=1e-32)
+        self.assertAlmostEqual(last.correlation[0][1], 1)
+        self.assertAlmostEqual(last.diversification_ratio, 1)
+        self.assertEqual(last, analyze_diversification(
+            data, EQUAL, benchmark="A", first_session=self.days[1]).full)
+
     def test_extreme_returns_fail_closed(self):
         for value in ("1e200", "1e400"):
             with self.assertRaisesRegex(ValueError, "numeric range"):

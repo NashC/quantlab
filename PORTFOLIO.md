@@ -30,7 +30,7 @@ This short case stays within December. Every schedule pays $0.05 at entry and en
 ## Mandate and timing
 
 - Supply a nonempty symbol-to-Decimal mapping. Weights must be nonnegative and sum to exactly one. All symbols, including zero-weight references, require aligned bars. Results use sorted symbols.
-- The engine checks the normalized bar hash, schema, XNYS closing timestamps, prices, volumes and chronological coverage by symbol. Optional `first_session` and `last_session` are inclusive dates. Defaults span the earliest through latest selected observation. Missing sessions raise an error. No prices are filled in.
+- The engine checks the normalized bar hash, schema, installed calendar version, XNYS closing timestamps, prices, volumes and chronological coverage by symbol. Both price references must identify positive row numbers in declared sources. The caller supplies the source hashes and snapshot ID. The simulator has no original files to authenticate those values. Optional `first_session` and `last_session` are inclusive dates. Defaults span the earliest through latest selected observation. Missing sessions raise an error. No prices are filled in.
 - Commit weights before the window. Invest at the first regular close. `Rebalance.BUY_AND_HOLD` is the default. `MONTHLY`, `QUARTERLY` and `ANNUAL` reset at the first regular close of each new calendar period. Positions held before that close earn the entire interval return. There is no terminal liquidation.
 - Dollar sleeves compound from their last trade using adjusted-close ratios. Distributions are already included. The ledger records raw closes as fill proxies. The model assumes fractional holdings and exact target weights at the closing auction. It omits taxes, capacity and execution uncertainty.
 
@@ -42,7 +42,7 @@ Default starting cash is $10,000. Every purchase and sale costs 5 basis points b
 x + c × sum(abs(w[i] × x − m[i])) = sum(m)
 ```
 
-The solver reclassifies any proposed purchases that become sales after fees. For example, $100 and $50 reset to equal weights at 1% cost per leg. Selling $25.25 and buying $24.75 leaves $74.75 in each sleeve and pays $0.50 in total fees. All calculations use 50-digit Decimal arithmetic. A scheduled reset skips trades when every weight is within `1e-45` of target. Cash reconciliation must hold within `1e-45` of pretrade wealth at every close.
+The solver reclassifies any proposed purchases that become sales after fees. For example, $100 and $50 reset to equal weights at 1% cost per leg. Selling $25.25 and buying $24.75 leaves $74.75 in each sleeve and pays $0.50 in total fees. All calculations use 50-digit Decimal arithmetic. A scheduled reset skips trades when every weight is within `1e-45` of target. Cash and signed trades must reconcile within `1e-45` of pretrade wealth at every close. Entry and rebalance allocations are also checked against the post-fee targets.
 
 - The immutable result carries the snapshot ID, assumptions and a session ledger. Each sleeve records earned and closing weights, marked and closing dollars, signed trade dollars, prices and source rows. A scheduled `rebalance` can have zero turnover.
 - Daily turnover divides the absolute value of all legs by pretrade wealth. Total turnover sums these fractions, including entry. Gross interval return precedes that close's fees. Net return includes them. Entry starts from cash.

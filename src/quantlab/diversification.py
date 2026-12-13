@@ -53,9 +53,12 @@ def _sample(returns: np.ndarray, weights: np.ndarray) -> RiskSample:
     if n < 2:
         return RiskSample(n)
 
-    # The last column is the weighted return computed before conversion to float.
-    # Subtract a common row first so a constant nonzero return has exactly zero risk.
-    centered = returns - returns[0]
+    # Subtract the sample's first row in Decimal before conversion. Converting
+    # levels first can erase the variation in nearly constant return series.
+    offsets = returns - returns[0]
+    centered = np.asarray(offsets, dtype=np.float64)
+    if not np.isfinite(centered).all() or np.any((centered == 0) & offsets.astype(bool)):
+        raise ValueError("Return differences exceed the supported numeric range")
     centered -= centered.mean(axis=0)
     cov = np.einsum("ti,tj->ij", centered, centered) / (n - 1)
     if not np.isfinite(cov).all() or np.any((cov.diagonal() == 0) & centered.any(axis=0)):
@@ -123,14 +126,14 @@ def analyze_diversification(
                             for a, b in zip(prior, current, strict=True))
             portfolio = sum(w * r for w, r in zip(target, changes, strict=True))
             returns.append((*changes, portfolio))
-    values = np.asarray(returns, dtype=np.float64)
+    values = np.asarray(returns, dtype=object)
     allocation = np.asarray(target, dtype=np.float64)
-    if not np.isfinite(values).all():
-        raise ValueError("Returns exceed the supported numeric range")
+    if any(w and not f for w, f in zip(target, allocation, strict=True)):
+        raise ValueError("Weights exceed the supported numeric range")
     mask = np.asarray(stress)
     stress_days = tuple(day for day, flag in zip(sessions[1:], stress, strict=True) if flag)
     try:
-        with np.errstate(all="raise"):
+        with localcontext(Context(prec=50)), np.errstate(all="raise"):
             rolling = tuple(
                 RiskWindow(sessions[i - window], sessions[i], _sample(values[i - window:i], allocation))
                 for i in range(window, len(sessions))

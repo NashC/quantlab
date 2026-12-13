@@ -5,6 +5,8 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Context, Decimal, Inexact, localcontext
 from enum import StrEnum
+from importlib.metadata import version
+from re import fullmatch
 
 from quantlab.calendar import xnys
 from quantlab.codec import digest, json_bytes
@@ -109,6 +111,13 @@ def aligned_bars(
         raise ValueError("Only synthetic inputs are eligible for this research tool")
     if manifest.schema_version != SCHEMA_VERSION or manifest.calendar != "XNYS":
         raise ValueError("Expected current-schema XNYS data")
+    if manifest.calendar_version != version("exchange-calendars"):
+        raise ValueError("Snapshot calendar version differs from the installed calendar")
+    if not manifest.source_sha256 or any(
+        not isinstance(key, str) or not fullmatch("[a-f0-9]{64}", key)
+        for key in (manifest.snapshot_sha256, *manifest.source_sha256)
+    ):
+        raise ValueError("Expected SHA-256 identities for snapshot and sources")
     if digest(json_bytes(dataset.bars)) != manifest.normalized_sha256:
         raise ValueError("Synthetic bars differ from the validated snapshot")
     bars = tuple(bar for bar in dataset.bars if bar.symbol in symbols)
@@ -129,6 +138,10 @@ def aligned_bars(
         close = calendar.session_close(day)
         row = tuple(by_key[day.date(), symbol] for symbol in symbols)
         for bar in row:
+            for source in (bar.raw_source, bar.adjusted_source):
+                if (not isinstance(source, SourceRow) or source.sha256 not in manifest.source_sha256
+                        or type(source.row_number) is not int or source.row_number < 1):
+                    raise ValueError("Bar does not identify a valid row in a declared source")
             if bar.close_utc != close:
                 raise ValueError(f"Incorrect XNYS close for {bar.symbol} on {bar.session}")
             if not all(_finite(value) for value in (
@@ -189,6 +202,8 @@ def simulate_portfolio(
 
     with localcontext(Context(prec=50)):
         rate = fee_basis_points_per_leg / 10000
+        if rate >= ONE or rate * 10000 != fee_basis_points_per_leg:
+            raise ValueError("Fee rate exceeds accounting precision")
         ledger = []
         wealth = peak = starting_cash_usd
         balances = (ZERO,) * len(symbols)
@@ -223,8 +238,14 @@ def simulate_portfolio(
                 anchor, anchor_values = row, balances
             fees = rate * traded
             wealth = sum(balances)
-            if wealth <= ZERO or abs(pretrade - fees - wealth) > pretrade * _TOLERANCE:
+            funding = starting_cash_usd if index == 0 else ZERO
+            tolerance = pretrade * _TOLERANCE
+            if (wealth <= ZERO or abs(pretrade - fees - wealth) > tolerance
+                    or abs(sum(trades) + fees - funding) > tolerance):
                 raise ArithmeticError("Portfolio failed cash reconciliation")
+            if action != "hold" and any(abs(w * wealth - value) > tolerance
+                                        for w, value in zip(target, balances, strict=True)):
+                raise ArithmeticError("Portfolio failed post-fee allocation reconciliation")
             peak = max(peak, wealth)
             sleeves = tuple(
                 Sleeve(bar.symbol, earned[i], marked[i], trades[i], balances[i], balances[i] / wealth,

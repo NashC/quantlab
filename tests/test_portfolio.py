@@ -156,10 +156,45 @@ class PortfolioTest(unittest.TestCase):
         dataset = _prices([(10, 10)])
         for kwargs in ({"frequency": "monthly"}, {"starting_cash_usd": D("NaN")},
                        {"starting_cash_usd": D(0)}, {"fee_basis_points_per_leg": D(-1)},
+                       {"fee_basis_points_per_leg": D("9999." + "9" * 60)},
                        {"fee_basis_points_per_leg": D(10000)}, {"last_session": date(2026, 1, 1)},
                        {"first_session": date(2026, 1, 2)}, {"first_session": date(2025, 12, 30)}):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 simulate_portfolio(dataset, HALF, **kwargs)
+
+    def test_reject_untraceable_sources_and_calendar_drift(self):
+        dataset = _prices([(10, 10), (20, 10)])
+        first, *tail = dataset.bars
+        for changes in (dict(source_sha256=()), dict(snapshot_sha256="bad"), dict(calendar_version="stale"),
+                        dict(source_sha256=("0" * 64,))):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                simulate_portfolio(replace(dataset, manifest=replace(dataset.manifest, **changes)), HALF)
+        for field in ("raw_source", "adjusted_source"):
+            for source in (SourceRow("0" * 64, 1), replace(first.raw_source, row_number=0)):
+                bar = replace(first, **{field: source})
+                with self.subTest(field=field, source=source), self.assertRaisesRegex(ValueError, "declared source"):
+                    simulate_portfolio(_panel((bar, *tail)), HALF)
+
+    def test_ten_assets_against_independent_fee_bisection(self):
+        # Solve from the traded notionals alone without classifying buys or sells.
+        start = tuple(100 for _ in range(10))
+        end = (40, 80, 120, 106, 103, 101, 99, 100, 140, 110)
+        weights = dict(zip("ABCDEFGHIJ", map(D, (".3", ".2", ".1", ".1", ".1", ".05", ".05", ".05", ".05", "0"))))
+        result = simulate_portfolio(_prices([start, end]), weights, frequency=Rebalance.MONTHLY,
+                                    starting_cash_usd=D("100.50"), fee_basis_points_per_leg=D(50))
+        with localcontext(prec=65):
+            marks = [w * price for w, price in zip(weights.values(), end)]
+            lo, hi = D(0), sum(marks)
+            for _ in range(190):
+                mid = (lo + hi) / 2
+                fees = sum(abs(mid * w - value) for w, value in zip(weights.values(), marks)) / 200
+                if mid + fees > sum(marks):
+                    hi = mid
+                else:
+                    lo = mid
+            self.assertAlmostEqual(lo, result.ending_wealth_usd, delta=D("1e-45"))
+            self.assertAlmostEqual(fees, result.ledger[-1].fees_usd, delta=D("1e-45"))
+            self.assertEqual(result.ledger[-1].sleeves[-1].after_usd, 0)
 
     def test_reject_bad_bars_and_market_data(self):
         dataset = _prices([(10, 10), (20, 10), (20, 30)])
