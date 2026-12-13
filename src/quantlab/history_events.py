@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest, json_bytes
-from quantlab.history_coverage import STARTS
+from quantlab.history_coverage import STARTS, panel_symbols
 from quantlab.history_sources import BIL_SPLIT, ISSUER_FILES, _json, _read, normalize, read_sources
 from quantlab.history_validation import _series, validate_history
 from quantlab.history_workbooks import check_workbooks, is_vanguard_distribution
@@ -22,9 +22,14 @@ from quantlab.records import now
 _CASH_GAPS = {"IEF": 55, "TLT": 55, "SPY": 120, "IWM": 120, "QQQ": 120, "VNQ": 120,
               "EFA": 400, "EEM": 400}
 
-# Dated notices documented in HISTORY_EVENTS.md. These are cross-checks,
+# Dated records in HISTORY_EVENTS.md and HISTORY_QUALIFICATION.md. These are cross-checks,
 # never replacements for missing event evidence.
-_KNOWN_SPLITS = {"BIL": (BIL_SPLIT, Decimal("0.5")), "EEM": ("2008-07-24", Decimal("3"))}
+_KNOWN_SPLITS = {
+    "BIL": {BIL_SPLIT: Decimal("0.5")},
+    "EEM": {"2005-06-09": Decimal(3), "2008-07-24": Decimal(3)},
+    "EFA": {"2005-06-09": Decimal(3)},
+    "IWM": {"2005-06-09": Decimal(2)},
+}
 _ISHARES = ("ishares.com", "blackrock.com")
 _ISSUERS = {
     "SPY": ("ssga.com",), "BIL": ("ssga.com",), "GLD": ("ssga.com", "spdrgoldshares.com"),
@@ -252,7 +257,7 @@ def _factor_drift(bars, sessions, events):
             low, high = min(low, current), max(high, current)
 
 
-def _check(symbol, panel, ledgers, sessions, provider):
+def _check(symbol, panel, ledgers, sessions, provider, *, split_through=None):
     start, through = sessions[0], sessions[-1]
     result = dict(status="UNVERIFIED", flags=[], issues=[], dividends=0, splits=0,
                   returns_checked=0, split_ratios={}, splits_verified=False, evidence={})
@@ -279,7 +284,8 @@ def _check(symbol, panel, ledgers, sessions, provider):
                 issues.append(issue)
         # Partial sources can contradict the primary record within their own span.
         # They cannot establish full coverage or certify a split-volume conversion.
-        first, last = max(ledger.first, sessions[1]), min(ledger.through, through)
+        required_end = split_through if kind == "splits" and split_through else through
+        first, last = max(ledger.first, sessions[1]), min(ledger.through, required_end)
         observed = {k: v for k, v in ledger.rows.items() if first <= k <= last}
         discrepancies = list(_discrepancies(panel, kind, observed, first, last)) if panel else []
         if kind == "dividends" and symbol in _CASH_GAPS:
@@ -287,16 +293,20 @@ def _check(symbol, panel, ledgers, sessions, provider):
             for left, right in pairwise([first, *observed, last]):
                 if (date.fromisoformat(right) - date.fromisoformat(left)).days > limit:
                     issues.append(f"Independent cash gap over {limit} days · {left} – {right}")
-        if kind == "splits" and symbol in _KNOWN_SPLITS:
-            ex_date, ratio = _KNOWN_SPLITS[symbol]
-            if first <= ex_date <= last and Decimal(observed.get(ex_date, "0")) != ratio:
-                issues.append(f"Check the {symbol} split on {ex_date}")
-                discrepancies.append(dict(date=ex_date, reason="known_split_disagreement",
-                                          reported=observed.get(ex_date), independent=str(ratio)))
+        if kind == "splits":
+            for ex_date, ratio in _KNOWN_SPLITS.get(symbol, {}).items():
+                if first <= ex_date <= last and Decimal(observed.get(ex_date, "0")) != ratio:
+                    issues.append(f"Check the {symbol} split on {ex_date}")
+                    discrepancies.append(dict(date=ex_date, reason="known_split_disagreement",
+                                              reported=observed.get(ex_date), independent=str(ratio)))
+            if required_end > through:
+                # Only share units depend on splits beyond the final study close.
+                result["later_split_ratios"] = {k: v for k, v in observed.items() if k > through}
+                observed = {k: v for k, v in observed.items() if k <= through}
         flags.extend(discrepancies)
         common_first, common_last = max(common_first, first), min(common_last, last)
         events[kind] = observed
-        if first > sessions[1] or last < through:
+        if first > sessions[1] or last < required_end:
             issues.append(f"Incomplete independent {kind} coverage")
             continue
         result[kind] = len(observed)
@@ -354,19 +364,24 @@ def _check(symbol, panel, ledgers, sessions, provider):
     return result
 
 
-def verify_events(manifest: dict, panels: dict, folder: Path | None, *, start: date, through: date) -> dict:
+def verify_events(manifest: dict, panels: dict, folder: Path | None, *, start: date, through: date,
+                  symbols=None, split_through: date | None = None) -> dict:
     """Compare a replayed price snapshot to independent actions on (start, through]."""
     if manifest["provider"] not in ("Marilux", "EODHD"):
         raise ValueError("Unknown price provider")
-    if not max(STARTS.values()) <= start < through <= date.fromisoformat(manifest["through"]):
+    selected = panel_symbols(symbols)
+    split_through = through if split_through is None else split_through
+    cutoff = date.fromisoformat(manifest["through"])
+    if not max(STARTS[s] for s in selected) <= start < through <= split_through <= cutoff:
         raise ValueError("Expected a bounded historical comparison window")
     calendar = xnys(start, through)
     if not calendar.is_session(start) or not calendar.is_session(through):
         raise ValueError("Action checks require XNYS session endpoints")
     sessions = [d.date().isoformat() for d in calendar.sessions_in_range(start, through)]
     source, key, ledgers = _read_evidence(folder, manifest)
-    funds = {symbol: _check(symbol, panels.get(symbol), ledgers.get(symbol, {}), sessions, manifest["provider"])
-             for symbol in STARTS}
+    funds = {symbol: _check(symbol, panels.get(symbol), ledgers.get(symbol, {}), sessions, manifest["provider"],
+                            split_through=split_through.isoformat())
+             for symbol in selected}
     states = {entry["status"] for entry in funds.values()}
     status = "REVIEW" if "REVIEW" in states else "UNVERIFIED" if "UNVERIFIED" in states else "PASS"
     return dict(status=status, source=source, evidence_sha256=key, funds=funds)

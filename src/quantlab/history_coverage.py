@@ -89,18 +89,36 @@ def coverage(symbol: str, dates: Iterable[date], *, through: date) -> dict:
     }
 
 
-def panel_coverage(dates_by_symbol: Mapping[str, Iterable[date]], *, through: date) -> dict:
-    """Measure ten-fund overlap. A return needs two adjacent unambiguous closes for every ETF."""
-    start = max(STARTS.values())
+def panel_symbols(symbols: Iterable[str] | None) -> tuple[str, ...]:
+    if symbols is None:
+        return tuple(STARTS)
+    requested = tuple(symbols)
+    if (not requested or any(not isinstance(s, str) or s not in STARTS for s in requested)
+            or len(set(requested)) != len(requested)):
+        raise ValueError("Expected distinct supported ETF symbols")
+    return tuple(sorted(requested))
+
+
+def panel_coverage(dates_by_symbol: Mapping[str, Iterable[date]], *, through: date,
+                   symbols: Iterable[str] | None = None, start: date | None = None) -> dict:
+    """A return needs two adjacent unambiguous closes for every requested ETF."""
+    selected = panel_symbols(symbols)
+    if start is None:
+        start = max(STARTS.values())
+    if type(start) is not date or start < max(STARTS[s] for s in selected):
+        raise ValueError("Use a session on or after all selected ETF starts")
     if type(through) is not date or through < start:
         raise ValueError(f"Expected a panel cutoff on or after {start}")
     if not isinstance(dates_by_symbol, Mapping) or dates_by_symbol.keys() - STARTS.keys():
         raise ValueError("Expected dates keyed by supported ETF symbols")
 
-    expected = [day.date() for day in _calendar(through).sessions_in_range(start, through)]
+    calendar = _calendar(through)
+    if not calendar.is_session(start):
+        raise ValueError("Expected a regular opening session")
+    expected = [day.date() for day in calendar.sessions_in_range(start, through)]
     common = set(expected)
     by_symbol = {}
-    for symbol in STARTS:
+    for symbol in selected:
         counts = _counts(dates_by_symbol.get(symbol, ()))
         usable = {day for day in expected if counts[day] == 1}
         by_symbol[symbol] = _gaps(expected, usable)

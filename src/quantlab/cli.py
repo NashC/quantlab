@@ -13,7 +13,7 @@ from importlib.metadata import version
 from pathlib import Path
 from zipfile import BadZipFile
 
-from quantlab import history, paper, portfolio_study, reference, release
+from quantlab import action_review, history, market_study, paper, portfolio_study, reference, release
 from quantlab.codec import digest, json_bytes
 from quantlab.contracts import DataKind, Stage
 from quantlab.dashboard import dashboard
@@ -324,6 +324,8 @@ def main() -> None:
     parser.add_argument("--version", action="version", version=version("quantlab"))
     commands = parser.add_subparsers(dest="command")
     history.arguments(commands)
+    action_review.arguments(commands)
+    market_study.arguments(commands)
     portfolio_study.arguments(commands)
     reference.arguments(commands)
     view = commands.add_parser("dashboard", help="Write an offline research dashboard (synthetic by default)")
@@ -377,6 +379,7 @@ def main() -> None:
         parser.print_help()
         return
     handlers = {
+        "action-review": action_review.run, "market-study": market_study.run,
         "reference": reference.run, "history": history.run, "portfolio-study": portfolio_study.run,
         "dashboard": dashboard, "register": _register, "fixture": _run, "prepare-development": _prepare, "develop": _run,
         "freeze": release.freeze, "evaluate": release.release, "observe": paper.observe,
@@ -385,7 +388,8 @@ def main() -> None:
     try:
         no_archive = (args.command == "dashboard" and not args.registry and args.run is None
                       or args.command == "reference" and args.dataset == "volatility"
-                      or args.command == "portfolio-study" and args.operation == "dataset")
+                      or args.command == "portfolio-study" and args.operation == "dataset"
+                      or args.command == "market-study" and args.operation in ("template", "demo"))
         home = None if no_archive else _archive()
         handlers[args.command](args, home)
     except (BadZipFile, OSError, ValueError, KeyError, TypeError, DecimalException, csv.Error,

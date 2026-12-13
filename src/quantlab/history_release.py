@@ -1,7 +1,7 @@
 """Version and replay approved historical datasets without running a study."""
 
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from quantlab.codec import digest, json_bytes
@@ -60,16 +60,17 @@ def _receipt(report: dict, approval_raw: bytes, qualification_raw: bytes) -> dic
     )
 
 
-def _qualification(home: Path, snapshot: str, evidence: Path) -> dict:
-    report = qualify(home, snapshot, evidence=evidence)
+def _qualification(home: Path, snapshot: str, evidence: Path, *, symbols, start, through) -> dict:
+    report = qualify(home, snapshot, evidence=evidence, symbols=symbols, start=start, through=through)
     if report["status"] != "PASS":
         raise ValueError("Snapshot is blocked. Review the history qualify report before release")
     return report
 
 
-def publish_release(home: Path, snapshot: str, *, evidence: Path, approval: Path) -> dict:
+def publish_release(home: Path, snapshot: str, *, evidence: Path, approval: Path,
+                    symbols=None, start: date | None = None, through: date | None = None) -> dict:
     """Publish a release for the exact qualification reviewed by the owner."""
-    report = _qualification(home, snapshot, evidence)
+    report = _qualification(home, snapshot, evidence, symbols=symbols, start=start, through=through)
     report_bytes = json_bytes(report)
     if approval.is_symlink() or not approval.is_file():
         raise ValueError("Expected a regular dataset approval file")
@@ -98,7 +99,11 @@ def verify_release(home: Path, key: str, *, evidence: Path) -> dict:
         raise ValueError("Expected a history release with an archived approval record")
     archived_report = _blob(root / "objects", receipt["qualification_sha256"])
     archived_approval = _blob(root / "objects", receipt["approval_sha256"])
-    report = _qualification(home, receipt["snapshot_sha256"], evidence)
+    reviewed = json.loads(archived_report)
+    report = _qualification(
+        home, receipt["snapshot_sha256"], evidence, symbols=tuple(reviewed["funds"]),
+        start=date.fromisoformat(reviewed["start"]), through=date.fromisoformat(reviewed["through"]),
+    )
     if json_bytes(report) != archived_report:
         raise ValueError("History release replay differs from the approved qualification or receipt")
     rebuilt = _receipt(report, archived_approval, archived_report)

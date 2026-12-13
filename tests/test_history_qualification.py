@@ -294,3 +294,37 @@ class QualificationTests(unittest.TestCase):
         self.assertEqual(report["panel"]["common_returns"], 0)
         self.assertEqual(report["through"], DAYS[-1])
         self.assertIn("Missing XNYS sessions", report["funds"]["BIL"]["blockers"])
+
+    def test_scope_rejects_invalid_boundaries_or_names_and_preserves_unselected_duplicates(self):
+        folder = paired(self.base / "source", ["SPY", "QQQ"])
+        for name in ("raw.csv", "adj.csv"):
+            path = folder / name
+            path.write_text(path.read_text().replace("QQQ,102,102,102,102,10", "QQQ,102,102,99,100,20"))
+        key, _ = capture(self.home, "Marilux", [folder], END)
+        result = qualify(self.home, key, evidence=self.events, symbols=["SPY"])
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertEqual(result["funds"]["SPY"]["blockers"], ["Repeated raw close history across QQQ, SPY"])
+        for invalid in (
+            dict(symbols=[]), dict(symbols=["SPY", "SPY"]), dict(symbols=["QQQQ"]),
+            dict(symbols=["BIL"], start=date(2007, 5, 29)),
+            dict(symbols=["SPY"], start=date(2007, 5, 27)),
+            dict(symbols=["SPY"], start=date(2007, 5, 24), through=date(2007, 5, 27)),
+            dict(through=date(2007, 6, 1)), dict(start=END, through=date(2007, 5, 30)),
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                qualify(self.home, key, evidence=self.events, **invalid)
+
+    def test_scope_checks_only_requested_sessions_but_keeps_each_requested_symbol(self):
+        days = ("2007-05-29", *DAYS)
+        folder = paired(self.base / "source", ["SPY", "IEF"], days=days)
+        path = folder / "adj.csv"
+        path.write_text(path.read_text().replace("2007-05-30,SPY,100,100,100,100,10", "2007-05-30,SPY,100,100,100,100,20"))
+        key, _ = capture(self.home, "Marilux", [folder], END)
+        for symbols, issue in ((["IEF", "BIL"], "Missing price history"), (["SPY"], "Share units")):
+            result = qualify(self.home, key, evidence=self.events, symbols=symbols)
+            self.assertEqual(result["status"], "BLOCKED")
+            self.assertIn(issue, result["funds"][symbols[-1]]["blockers"][0])
+        result = qualify(self.home, key, evidence=self.events, symbols=["IEF"], start=date(2007, 5, 29))
+        self.assertEqual(result["status"], "PASS")
+        self.assertEqual(result["panel"]["common_returns"], 2)
+        self.assertEqual(result["start"], days[0])

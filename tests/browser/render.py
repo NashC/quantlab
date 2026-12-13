@@ -13,6 +13,7 @@ from quantlab.contracts import DataKind, Stage
 from quantlab.dashboard import archived, payload, render, export_registry
 from quantlab.dashboard.builder import render_portfolio
 from quantlab.dashboard.demo import demo_files
+from quantlab.market_study import demo as study_demo
 from quantlab.records import attempt, complete, publish
 
 from dashboard_input import accounting_view
@@ -45,6 +46,7 @@ if __name__ == "__main__":
     output = Path(sys.argv[1])
     output.mkdir(mode=0o700)
     (output / "portfolio.html").write_text(render_portfolio())
+    (output / "study.html").write_text(study_demo())
     with TemporaryDirectory() as tmp:
         (output / "history.html").write_text(partial_dashboard(Path(tmp)))
     demo = demo_files()

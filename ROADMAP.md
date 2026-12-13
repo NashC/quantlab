@@ -160,6 +160,18 @@ Keep P4.10g blocked until a consistent snapshot and independent action records m
 | P4.12c · Portfolio runner | Save and replay a deterministic portfolio experiment on the synthetic fixture with fixed mandate, dates and costs. | Match the ledger hashes and summary metrics. A separate market adapter will need to verify the release and registered mandate before loading prices. |
 | P4.12d · [Study protocol](PORTFOLIO_STUDY.md) | Compare one fixed allocation with SPY and an 80/20 SPY/BIL mix. Set dates, accounting and decision thresholds before scoring. | The owner records the protocol and prior exposure. Run the market comparison after the approved dataset and the market adapter are available. |
 
+### P4.13 · Registered portfolio comparison
+
+| Track | Implemented | Next check |
+|---|---|---|
+| P4.13a · [Scoped release](HISTORY_QUALIFICATION.md#qualify-a-study-window) | Pin a specific set of ETFs and two XNYS endpoints in the reviewed release. | Obtain one consistent SPY, IEF and BIL capture, with verified retrieval times and complete independent events. |
+| P4.13b · [Action review](ACTION_REVIEW.md) | Reconstruct return conventions on each action date and replay linked reviews across deliveries. | Resolve the IEF September 2007 omission, SPY return flags and BIL share basis. |
+| P4.13c · [Registration](MARKET_STUDY.md) | Bind the dated owner statements, protocol and approved release. | Owner reviews the draft and registers it when the data are eligible. |
+| P4.13d · Market runner | Apply both entry costs to all four portfolios and independently reconcile every close. | Require exact replay from the registered inputs and original revision. |
+| P4.13e · [Decision dashboard](STUDY_DASHBOARD.md) | Compare stress periods, recovery, rolling paths and full-precision decision inputs. | Interpret the replayed historical outcome before deciding on prospective observation. |
+
+The separate ten-fund acquisition and operations checks continue. The [study](PORTFOLIO_STUDY.md) uses a fixed retrospective window. A synthetic rehearsal supplies engineering evidence only.
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

@@ -215,6 +215,12 @@ def verify(home, key, *, current=False):
     return manifest
 
 
+def _scope_arguments(command):
+    command.add_argument("--symbols", nargs="+", choices=sorted(STARTS), help="Qualify these ETFs together")
+    command.add_argument("--start", type=date.fromisoformat, help="First XNYS close, default 2007-05-30")
+    command.add_argument("--through", type=date.fromisoformat, help="Final XNYS close, default capture cutoff")
+
+
 def arguments(commands):
     actions = commands.add_parser("history", help="Audit private ETF history offline").add_subparsers(
         dest="action", required=True)
@@ -237,6 +243,8 @@ def arguments(commands):
         command.add_argument("--inventory", help="Optional staged capture ID for separate diagnostics")
         if name == "dashboard":
             command.add_argument("--out", type=Path, required=True, help="New private .html file")
+        else:
+            _scope_arguments(command)
     batch = actions.add_parser("reconcile", help="Stage and review separate deliveries against one snapshot")
     batch.add_argument("snapshot")
     batch.add_argument("--inventory", action="append", default=[], help="Repeat for each staged inventory ID")
@@ -245,6 +253,7 @@ def arguments(commands):
     batch.add_argument("--events", type=Path, help="Independent issuer evidence or EODHD receipt folder")
     batch.add_argument("--format", choices=("json", "markdown"), default="json")
     release = actions.add_parser("release", help="Record explicit approval of an exact passing qualification")
+    _scope_arguments(release)
     release.add_argument("snapshot")
     release.add_argument("--events", type=Path, required=True, help="Independent action evidence folder")
     release.add_argument("--approval", type=Path, required=True, help="Dated JSON approval for the reviewed report")
@@ -264,7 +273,8 @@ def run(args, home):
         from quantlab.history_release import publish_release, verify_release
 
         if args.action == "release":
-            report = publish_release(home, args.snapshot, evidence=args.events, approval=args.approval)
+            report = publish_release(home, args.snapshot, evidence=args.events, approval=args.approval,
+                                     symbols=args.symbols, start=args.start, through=args.through)
         else:
             report = verify_release(home, args.release, evidence=args.events)
         print(json_bytes(report).decode(), end="")
@@ -321,7 +331,12 @@ def run(args, home):
 def _review(args, home):
     from quantlab.history_qualification import qualify
 
-    report = qualify(home, args.snapshot, evidence=args.events)
+    scope = {}
+    if args.action == "qualify":
+        scope = dict(symbols=args.symbols, start=args.start, through=args.through)
+        if args.inventory and any(value is not None for value in scope.values()):
+            raise ValueError("Review staged inventory separately from a scoped qualification")
+    report = qualify(home, args.snapshot, evidence=args.events, **scope)
     if args.inventory:
         from quantlab.history_inventory import review_inventory
 

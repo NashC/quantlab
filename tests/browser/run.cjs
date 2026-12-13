@@ -481,6 +481,33 @@ async function health(page, activate, embedded, state) {
   await audit(page);
 }
 
+async function study(page, activate) {
+  const loc = selector => page.locator(selector);
+  assert.equal(await loc(".badge").innerText(), "Synthetic example");
+  const endValues = await loc('[aria-label="Full period at 5 bp"] tbody td:first-of-type').allInnerTexts();
+  assert.equal(endValues.length, 4);
+  assert.deepEqual(await loc("#readout strong").allInnerTexts(), endValues);
+  await activate('[data-measure="drawdown"]');
+  await loc("#session").press("Home");
+  assert.equal(await loc("#mark").innerText(), "2022-01-03");
+  assert.deepEqual(await loc("#readout strong").allInnerTexts(), Array(4).fill("-0.05%"));
+  await activate('[data-measure="rolling"]');
+  await loc("#session").press("Home");
+  assert.equal(await loc("#mark").innerText(), "2023-01-04");
+  const firstWindow = await loc("#paths").evaluate(node => JSON.parse(node.textContent).paths.map(
+    p => ((p.wealth[252] / p.wealth[0] - 1) * 100).toFixed(2) + "%"));
+  assert.deepEqual(await loc("#readout strong").allInnerTexts(), firstWindow);
+  await loc("#session").press("End");
+  assert.equal(await loc("#mark").innerText(), "2024-12-31");
+  await activate("#sensitivity summary");
+  assert.equal(await loc("#sensitivity tbody tr").count(), 4);
+  await activate("#evidence summary");
+  assert.match(await loc("#evidence").innerText(), /[a-f0-9]{64}/);
+  const stress = loc("table[aria-label='Common stress returns']");
+  assert.equal(await stress.getByText("Unavailable").count(), 12);
+  await audit(page);
+}
+
 async function check(browser, folder, mobile, light) {
   const viewport = mobile ? {width:390, height:844} : {width:1360, height:900};
   const context = await browser.newContext({viewport, isMobile:mobile, hasTouch:mobile,
@@ -504,6 +531,13 @@ async function check(browser, folder, mobile, light) {
     }
   };
   try {
+    await open("study");
+    await study(page, activate);
+    if (mobile) {
+      await page.setViewportSize({...viewport, width:320});
+      await audit(page);
+      await page.setViewportSize(viewport);
+    }
     await open("portfolio");
     await portfolio(page, activate, audit);
     if (mobile) {

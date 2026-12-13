@@ -287,7 +287,14 @@ class EventTests(unittest.TestCase):
             panels[symbol] = dict(actions="missing", splits=[], dividends=[],
                                   bars=[bar(day.date().isoformat(), "100", "100") for day in sessions])
         self.record.write_bytes(json_bytes(dict(schema=1, funds=entries)))
-        return verify_events(self.manifest, panels, self.folder, start=left, through=right)["funds"]
+        return verify_events(self.manifest, panels, self.folder, start=left, through=right, symbols=symbols)["funds"]
+
+    def test_selected_funds_before_the_common_start_check_june_2005_splits(self):
+        funds = self._flat_window(["EEM", "EFA", "IWM"], "2005-06-08", "2005-06-10")
+        for symbol, expected in (("EEM", "3"), ("EFA", "3"), ("IWM", "2")):
+            self.assertFalse(funds[symbol]["splits_verified"])
+            self.assertEqual(funds[symbol]["flags"], [
+                dict(date="2005-06-09", reason="known_split_disagreement", reported=None, independent=expected)])
 
     def test_empty_cash_records_do_not_certify_long_gaps_even_when_both_prices_match(self):
         result = self._flat_window(ISSUERS, "2020-01-02", "2021-03-01")

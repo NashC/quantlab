@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from argparse import ArgumentParser
 from contextlib import redirect_stdout
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -84,6 +84,73 @@ class HistoryReleaseTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 1)
         self.assertIn("Snapshot is blocked", errors.getvalue())
         self.assertFalse((self.root / "releases").exists())
+
+    def test_scoped_qualification_pins_exact_subset_and_window_across_cli_replay(self):
+        folder = paired(self.base / "source", ["SPY", "BIL", "IEF"], days=("2007-05-29", *DAYS))
+        snapshot, _ = capture(self.home, "Marilux", [folder], END)
+        full = qualify(self.home, snapshot, evidence=self.events)
+        self.assertEqual(full["status"], "BLOCKED")
+        scope = ["--symbols", "SPY", "BIL", "IEF", "--start", DAYS[0], "--through", DAYS[1]]
+        raw = self._cli("qualify", snapshot, *scope).encode()
+        report = json.loads(raw)
+        self.assertEqual(report["status"], "PASS")
+        self.assertFalse(report["research_authorized"])
+        self.assertEqual(report["funds_passing"], 3)
+        self.assertEqual(report["current_assessment"], full["current_assessment"])
+        for fields in (report["panel"]["gaps_by_symbol"], report["funds"], report["independent_events"]["funds"]):
+            self.assertEqual(sorted(fields), ["BIL", "IEF", "SPY"])
+        self.approval.write_bytes(json_bytes(dict(
+            schema_version=1, decision="approve", approved_at_utc=datetime.now(UTC),
+            snapshot_sha256=snapshot, qualification_sha256=digest(raw),
+        )))
+        args = ["release", snapshot, "--approval", str(self.approval)]
+        with self.assertRaisesRegex(ValueError, "exact snapshot and qualification"):
+            self._cli(*args, "--symbols", "SPY", "IEF")
+        released = json.loads(self._cli(*args, *scope))
+        self.assertEqual(released["symbols"], ["BIL", "IEF", "SPY"])
+        self.assertEqual((released["first_session"], released["last_session"]), DAYS)
+        self.assertEqual(json.loads(self._cli("verify-release", released["release_sha256"])), released)
+
+    def test_scoped_end_before_later_split_retains_terminal_anchor_and_split_volume_basis(self):
+        cutoff = date(2007, 6, 1)
+        when = "2007-06-01T22:00:00Z"
+        folder = paired(self.base / "source", ["SPY"], days=(*DAYS, "2007-06-01"), retrieved=when)
+        path = folder / "adj.csv"
+        data = path.read_text().replace(",100,100,100,100,10", ",50,50,50,50,20", 2)
+        raw = folder / "raw.csv"
+        raw.write_text(raw.read_text().replace("2007-06-01,SPY,100,100,100,100", "2007-06-01,SPY,50,50,50,50"))
+        data = data.replace("2007-06-01,SPY,100,100,100,100", "2007-06-01,SPY,50,50,50,50")
+        path.write_text(data)
+        snapshot, _ = capture(self.home, "Marilux", [folder], cutoff)
+        scope = dict(evidence=self.events, symbols=["SPY"], through=END)
+        blocked = qualify(self.home, snapshot, **scope)
+        self.assertEqual(blocked["status"], "BLOCKED")
+        self.assertFalse(blocked["independent_events"]["funds"]["SPY"]["splits_verified"])
+        record = self.events / "evidence.json"
+        entries = json.loads(record.read_bytes())
+        entries["funds"]["SPY"]["splits"].update(
+            through="2007-06-01", received=when, rows=[dict(date="2007-06-01", ratio="2")])
+        record.write_bytes(json_bytes(entries))
+        report = qualify(self.home, snapshot, **scope)
+        self.assertEqual(report["status"], "PASS")
+        self.assertEqual(report["through"], DAYS[1])
+        self.assertEqual(report["panel"]["common_returns"], 1)
+        self.assertEqual(report["funds"]["SPY"]["volume"]["sessions_checked"], 2)
+        evidence = report["independent_events"]["funds"]["SPY"]
+        self.assertEqual(evidence["splits"], 0)
+        self.assertEqual(evidence["later_split_ratios"], {"2007-06-01": "2"})
+        self.approval.write_bytes(json_bytes(dict(
+            schema_version=1, decision="approve", approved_at_utc=datetime.now(UTC),
+            snapshot_sha256=snapshot, qualification_sha256=digest(json_bytes(report)),
+        )))
+        released = publish_release(self.home, snapshot, approval=self.approval, **scope)
+        self.assertEqual(released["last_session"], DAYS[1])
+        self.assertEqual(verify_release(self.home, released["release_sha256"], evidence=self.events), released)
+        path.write_text(data.replace("2007-06-01,SPY,50,50,50,50", "2007-06-01,SPY,49,49,49,49"))
+        changed, _ = capture(self.home, "Marilux", [folder], cutoff)
+        blocked = qualify(self.home, changed, **scope)
+        self.assertEqual(blocked["status"], "BLOCKED")
+        self.assertEqual(blocked["funds"]["SPY"]["price_flags"][0]["reason"], "terminal_anchor_mismatch")
 
     def test_requires_review_of_exact_report_and_explicit_approval(self):
         snapshot, _, _ = self._capture()

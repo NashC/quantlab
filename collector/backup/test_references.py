@@ -118,6 +118,7 @@ class ReferenceTests(unittest.TestCase):
         paths = {".quantlab/" + item: "hash" for item in (
             "history/objects/original", "history/references/snapshot",
             "history/releases/receipt", "portfolio-studies/receipt.json",
+            "history/registrations/receipt", "history/market-studies/receipt", "history/action-reviews/receipt",
         )}
         self.assertEqual(b.protected_files(paths), paths)
         with self.assertRaises(b.Failure):

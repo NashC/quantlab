@@ -1,4 +1,4 @@
-"""Synthetic, fixed-weight portfolios for exploratory research. See PORTFOLIO.md."""
+"""Shared portfolio accounting and synthetic exploration. See PORTFOLIO.md."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -105,10 +105,14 @@ def aligned_bars(
     first_session: date | None = None, last_session: date | None = None,
 ) -> tuple[tuple[SessionBar, ...], ...]:
     """Return a complete XNYS panel ordered by session, then by requested symbol."""
+    if dataset.manifest.data_kind is not DataKind.SYNTHETIC:
+        raise ValueError("Only synthetic inputs are eligible for this research tool")
+    return _aligned_bars(dataset, symbols, first_session, last_session)
+
+
+def _aligned_bars(dataset, symbols, first_session, last_session):
     _check_symbols(symbols)
     manifest = dataset.manifest
-    if manifest.data_kind is not DataKind.SYNTHETIC:
-        raise ValueError("Only synthetic inputs are eligible for this research tool")
     if manifest.schema_version != SCHEMA_VERSION or manifest.calendar != "XNYS":
         raise ValueError("Expected current-schema XNYS data")
     if manifest.calendar_version != version("exchange-calendars"):
@@ -119,7 +123,7 @@ def aligned_bars(
     ):
         raise ValueError("Expected SHA-256 identities for snapshot and sources")
     if digest(json_bytes(dataset.bars)) != manifest.normalized_sha256:
-        raise ValueError("Synthetic bars differ from the validated snapshot")
+        raise ValueError("Session bars differ from the validated snapshot")
     bars = tuple(bar for bar in dataset.bars if bar.symbol in symbols)
     if not bars or any(type(bar.session) is not date for bar in bars):
         raise ValueError("Expected dated bars for the selected symbols")
@@ -199,6 +203,11 @@ def simulate_portfolio(
         raise ValueError("Expected Decimal basis points per leg in [0, 10000)")
     symbols, target = ordered_weights(weights)
     panel = aligned_bars(dataset, symbols, first_session=first_session, last_session=last_session)
+    return _account(dataset.manifest, panel, symbols, target, frequency, starting_cash_usd, fee_basis_points_per_leg)
+
+
+def _account(manifest, panel, symbols, target, frequency, starting_cash_usd, fee_basis_points_per_leg):
+    """Apply a validated mandate to a complete panel in the same symbol order."""
 
     with localcontext(Context(prec=50)):
         rate = fee_basis_points_per_leg / 10000
@@ -260,7 +269,7 @@ def simulate_portfolio(
         days = (ledger[-1].session - ledger[0].session).days
         cagr = (wealth / starting_cash_usd) ** (Decimal("365.25") / days) - ONE if days else None
         return PortfolioResult(
-            dataset.manifest.snapshot_sha256, dataset.manifest.data_kind, frequency,
+            manifest.snapshot_sha256, manifest.data_kind, frequency,
             starting_cash_usd, fee_basis_points_per_leg, tuple(zip(symbols, target, strict=True)),
             tuple(ledger), wealth, cagr, max(mark.drawdown for mark in ledger),
             sum(mark.fees_usd for mark in ledger), sum(mark.turnover for mark in ledger),

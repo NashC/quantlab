@@ -1,0 +1,48 @@
+# Register and replay the Treasury substitution study
+
+The [proposed protocol](PORTFOLIO_STUDY.md) covers the four fixed buy-and-hold portfolios and two entry fees. Preview the [offline dashboard](STUDY_DASHBOARD.md) on invented prices with `market-study demo`. The draft and the demo are available before any data approval.
+
+## Prepare the private record
+
+Use the original checkout with its locked Python environment. Set `PRIVATE_DIR` to a private working directory outside the checkout and `EVENTS_DIR` to the independent evidence directory. Choose a fresh filename for the draft.
+
+```sh
+umask 077
+export QL_HOME="$HOME/.quantlab"
+uv run --locked --offline python -m quantlab market-study template > "$PRIVATE_DIR/owner.json"
+```
+
+Review the generated weights, dates, assumptions, thresholds and the written protocol. The template pins the protocol with a SHA-256 hash. Changes to these terms require a revised protocol and fresh template. The private owner fields are free text.
+
+| Field | Owner statement |
+|---|---|
+| `owner_prior` | What do you expect IEF to contribute and what would change your mind? |
+| `decision_this_could_change` | Which research decision could the result change? |
+| `prior_knowledge_and_trials` | What SPY, BIL or IEF results, prior tests or historical episodes have you seen? |
+| `personal_data_access_basis` | What permission supports this private study and retention of its inputs? |
+
+[Qualify and approve the data](HISTORY_QUALIFICATION.md#qualify-a-study-window) separately. Use one paired Marilux release spanning May 30, 2007 through December 11, 2026 with SPY, IEF and BIL. Check the [corporate-action findings](ACTION_REVIEW.md) and any outstanding provider differences. A successful data check alone leaves the study unregistered.
+
+## Register the decision
+
+After approval, put the full release ID into `release_sha256`. Enter the actual time of your decision as an ISO 8601 UTC timestamp ending in `Z` in `recorded_at_utc`. Set `decision` to `register` when you have reviewed the record. The owner uses the private OS account to file the decision. Each registration creates a new timestamped receipt that retains the exact owner file and protocol document in the private archive.
+
+```sh
+uv run --locked --offline python -m quantlab market-study register "$PRIVATE_DIR/owner.json" --events "$EVENTS_DIR"
+uv run --locked --offline python -m quantlab market-study verify-registration "$REGISTRATION_SHA256" --events "$EVENTS_DIR"
+```
+
+Use the full printed `registration_sha256` for `REGISTRATION_SHA256`. Verification rebuilds the registration, rechecks the archived approval, original snapshot and evidence, and confirms that the exact study dates and required funds are covered. The archived trend experiment has its own registration and decision process.
+
+## Execute and verify
+
+```sh
+uv run --locked --offline python -m quantlab market-study run "$REGISTRATION_SHA256" --events "$EVENTS_DIR"
+uv run --locked --offline python -m quantlab market-study replay "$STUDY_SHA256" --events "$EVENTS_DIR"
+uv run --locked --offline python -m quantlab market-study replay "$STUDY_SHA256" --events "$EVENTS_DIR" \
+  --ledger candidate --fee 5 > "$PRIVATE_DIR/candidate-5.json"
+```
+
+Run returns the `study_sha256` to use as `STUDY_SHA256`. Each original CSV member and data row remains traceable, including exports in ZIP files. The independent calculation derives fixed adjusted units from entry cash and verifies every session, sleeve, fee, drawdown and portfolio summary at higher decimal precision. The runner archives all eight ledgers and the dashboard, then publishes the study receipt. A repeated run with identical inputs and environment returns the same ID.
+
+Replay regenerates all artifacts and compares their exact bytes and receipt before emitting the summary or a requested export. Choose `candidate`, `passive`, `defensive` or `equity` and a fee of `5` (default) or `15`. Use [the dashboard export](STUDY_DASHBOARD.md) for the full decision view. If verification fails, treat the study as blocked and inspect the reported input or environment difference. Preserve the private archive, independent evidence folder, original checkout and recorded environment for replay.

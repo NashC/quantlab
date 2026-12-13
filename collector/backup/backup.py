@@ -432,7 +432,9 @@ def protected_files(entries):
     return {k: v for k, v in entries.items() if k.startswith(
         (AUTHORITY.name + "/", LAB.name + "/runs/", LAB.name + "/recovery/",
          LAB.name + "/history/references/", LAB.name + "/history/objects/",
-         LAB.name + "/history/releases/", LAB.name + "/portfolio-studies/"))
+         LAB.name + "/history/releases/", LAB.name + "/history/registrations/",
+         LAB.name + "/history/market-studies/", LAB.name + "/history/action-reviews/",
+         LAB.name + "/portfolio-studies/"))
         and not k.endswith(("/.DS_Store", "/.lock"))}
 
 
