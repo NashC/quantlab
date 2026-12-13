@@ -95,6 +95,19 @@ The [dashboard](README.md#open-the-research-dashboard) already links dates, benc
 - **P2 · Presentation.** Add a command palette, per-run layouts with reset, presentation mode or chart exports only when repeated use identifies friction. Keep exports private and include run, stage, benchmark, dates and units. Test keyboard access and offline use.
 - **P3 · Prospective review.** Start with the operating log below. If an extended series makes manual review unreliable, build a read-only paper view. Link commitments to later fills, corrections and misses. Reconstruct any cutoff without later revisions, reconcile exposure, costs and drawdowns to paper replay and keep historical series separate. Add journal search only when finding a decision or failed idea becomes difficult.
 
+## P4 · Research tools
+
+This software track runs independently of the S4 day-42 review. It grants no new data access, evaluation window or paper authority. The [private registry](REGISTRY.md) shows current decisions. Keep dated outcomes and provider observations outside Git.
+
+| Workstream | Delivered | Verification and remaining work |
+|---|---|---|
+| P4.1 · Registry | Offline summary and optional linked run dashboards with distinct screen, replay and owner status | Verify frozen seals and cited replays. Withhold pending results from discovery. Keep the installed development pin separate. |
+| P4.2 · [Portfolio construction](PORTFOLIO.md) | Synthetic long-only buy-and-hold and monthly, quarterly and annual resets | Match both passive ledgers, reconcile each leg and cost, test calendar boundaries and future-data changes. |
+| P4.3 · [Diversification](DIVERSIFICATION.md) | Synthetic full, rolling and prior-close drawdown samples, correlations, volatility and variance shares | Use identical session panels. Distinguish frictionless constant weights from the simulator's drifting holdings. |
+| P4.4 · [Discrepancy investigation](market/README.md#reproduce-a-discrepancy-review) | Reproducible cash precision and isolated volume sensitivity checks on a pinned manifest | Preserve the ten initial flags. Compare the next overlapping capture during O1–O3. Provider attribution remains open. |
+| P4.5 · Next, after P4.2–3 | Add a synthetic portfolio comparison view | Display schedules, fees, wealth, drawdowns, window counts and risk assumptions together. Keep archived results isolated. |
+| P4.6 · After integration | Independently verify the comparison | Rebuild balances, sample moments and exports from small hand cases. Require a separate data qualification and research decision before considering any market study. |
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

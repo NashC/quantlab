@@ -68,6 +68,21 @@ suspends the share-volume comparison. No overlap cannot establish agreement.
   has a signal. A dash means the comparison did not run. Results cannot authorize
   feed substitution, change the historical protocol or alter a paper decision.
 
+## Reproduce a discrepancy review
+
+Run the [offline investigation](discrepancies.py) from the repository root. It reads the original comparison pin and the earliest and latest complete receipts in one verified warehouse manifest. Save the printed JSON privately with the manifest digest. No request or refresh is made.
+
+```sh
+base="$HOME/Library/Application Support/QuantLab"
+version="$(cat "$base/Market/CURRENT")"
+"$base/MarketTools/venv/bin/python" -B market/discrepancies.py --version "$version"
+```
+
+- `checks` contains one entry if the earliest and latest captures coincide. Check the session range and observation counts before interpreting any empty list. The `history` section preserves the warehouse's intermediate revisions and out-of-coverage statuses, including smaller volume gaps tracked for follow-up.
+- Cash uses paired ex-dates only for precision tests. Compare `nearest_5dp` (half up) and `truncated_5dp` with `paired`. Unmatched payments remain flags. The absolute gap in basis points is omitted without a comparable prior close. A precision match cannot establish provider policy.
+- Each affected window substitutes **only** volumes flagged above 1% into the primary series, holding closes and other volumes fixed. The percent difference divides the substituted 20-session median dollar volume by the primary median and subtracts one, times 100. `changed_screens` compares both feeds in full. A split suppresses the volume experiment. Days beyond the fixed reference remain untested.
+- Use the baseline receipt and the first later capture to check whether either discrepancy changes. Preserve original tolerances, source hashes and open issues until independent evidence explains them.
+
 ## Install or refresh on this Mac
 
 From the checkout root, after at least one successful weekly backup and a pinned

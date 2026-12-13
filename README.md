@@ -2,6 +2,8 @@
 
 QuantLab runs a local comparison of a weekly SPY/BIL trend rule against buy-and-hold SPY and a buy-and-hold 80/20 SPY/BIL portfolio. [Design](DESIGN.md) · [Roadmap](ROADMAP.md) · [Protocol](PROTOCOL.md)
 
+The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICATION.md) share a synthetic dataset and weight format. Try the examples to trace rebalancing fees, rolling correlations and exposure to benchmark declines. These Python tools are separate from the archived strategy and the live secondary feed.
+
 ## Open the research dashboard
 
 With the Python environment below synced, run the demo from the checkout and open the printed file URL in a browser.
@@ -11,6 +13,14 @@ uv run --locked --offline python -m quantlab dashboard
 ```
 
 The demo uses invented prices and the weekly evaluator on the development calendar. It needs no `QL_HOME` and creates no research records. It provides no investment evidence.
+
+To browse the [research registry](REGISTRY.md), point `QL_HOME` at your private archive and open the printed URL.
+
+```sh
+QL_HOME="$HOME/.quantlab" uv run --locked --offline python -m quantlab dashboard --registry
+```
+
+Add [`--pages` with a new directory](REGISTRY.md) to open linked dashboards directly from the cards. The registry reads saved runs and displays the owner's recorded decision separately from the computed result. It leaves the selected development dashboard and the archive unchanged.
 
 For a private view of a completed development, frozen historical or fixture run, set `QL_HOME` and use its original run ID.
 

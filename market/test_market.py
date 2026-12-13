@@ -10,6 +10,7 @@ from unittest.mock import patch
 import warehouse as w
 import health
 import investigate
+import discrepancies
 import test_daily_backup as fixture
 
 b, c = w.b, w.c
@@ -40,6 +41,37 @@ class FollowTests(unittest.TestCase):
         self.assertFalse(cash["rounding"])
         self.assertEqual(vol["percent"], D("-1.01"))
         self.assertTrue(vol["flag"])
+
+    def test_precision_diagnostic_excludes_missing_and_unscaled_cash(self):
+        bars, cash, split = self.capture("first")[1]["SPY"]
+        cash[min(bars)] = D("0.11")
+        _, rows = investigate.findings("SPY", self.ref, bars, cash, split, set())
+        result = discrepancies.sensitivity(self.bars, bars, rows, split)["cash"]
+        self.assertEqual((result["events"], result["paired"], result["flagged"]), (2, 1, 2))
+        self.assertEqual((result["nearest_5dp"], result["truncated_5dp"]), (1, 0))
+        self.assertEqual(result["largest_abs_gap_bp"], D(".004"))
+        _, rows = investigate.findings("SPY", self.ref, bars, cash, True, set())
+        result = discrepancies.sensitivity(self.bars, bars, rows, True)
+        self.assertIsNone(result["volume"])
+        self.assertIsNone(result["cash"]["largest_abs_gap_bp"])
+
+    def test_only_flagged_volume_is_substituted_and_threshold_is_strict(self):
+        days = c.CALENDAR.read_text().splitlines()[:21]
+        def bar(volume):
+            return (D(10),) * 4 + (D(volume), D(10))
+        primary = {day: bar(900000 if i < 9 else 1000000) for i, day in enumerate(days)}
+        bars = {day: bar(990000) if i >= 9 else primary[day] for i, day in enumerate(days)}
+        bars[days[9]] = bar(800000)
+        ref = dict(bars={"SPY": primary}, cash={"SPY": {}})
+        _, rows = investigate.findings("SPY", ref, bars, {}, False, set())
+        result = discrepancies.sensitivity(primary, bars, rows, False)
+        self.assertEqual(result["volume"]["flagged"], 1)
+        first, second = result["volume"]["affected_windows"]
+        self.assertEqual(first["primary_median_usd"], 10000000)
+        self.assertEqual(first["substituted_median_usd"], 9500000)
+        self.assertTrue(first["changed_screen"])
+        self.assertEqual(second["gap_pct"], 0)
+        self.assertFalse(second["changed_screen"])
 
     def test_corrections_missing_events_splits_and_expiry(self):
         captures = [self.capture("first", 9800), self.capture("second", 10000, None)]
@@ -141,6 +173,24 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(w.load(self.root)["batches"].keys() & w.load(self.root, first)["batches"].keys(),
                          {"weeks/2026-01-03/receipt.json"})
         self.assertFalse(any(self.pi.secret in p.read_bytes() for p in self.root.iterdir() if p.is_file()))
+
+    def test_investigation_keeps_first_and_latest_receipts_and_rejects_changed_pin(self):
+        version = w.refresh(self.root)
+        baseline = discrepancies.review(self.root, self.pin, version)
+        self.assertEqual(baseline["captures"], 1)
+        self.assertEqual(baseline["baseline"], baseline["latest"])
+        fixture.daily.run(self.pi.root)
+        self.stage()
+        second = w.refresh(self.root)
+        result = discrepancies.review(self.root, self.pin, second)
+        self.assertEqual(result["checks"][result["baseline"]], baseline["checks"][baseline["baseline"]])
+        latest = result["checks"][result["latest"]]
+        self.assertEqual(latest["symbols"]["SPY"]["sessions"], 2)
+        self.assertEqual(latest["symbols"]["BIL"]["windows"], 0)
+        self.assertEqual(discrepancies.review(self.root, self.pin, version), baseline)
+        (self.pin / "reference.json").write_text("{}")
+        with self.assertRaises(b.Failure):
+            discrepancies.review(self.root, self.pin, second)
 
     def test_daily_review_after_a_gap_reaches_only_the_revised_symbol(self):
         fixture.daily.run(self.pi.root)
