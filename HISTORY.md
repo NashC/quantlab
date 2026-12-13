@@ -65,6 +65,32 @@ Check `possible_reimport` before counting a second observation. Identical source
 
 Agreement measures the specified price window only. A capture can still have `capture_status=REVIEW`. Two vendors can share upstream data and repeated deliveries can contain the same error. Resolve conflicts against primary records, check [corporate actions](EVIDENCE.md) and run [qualification](HISTORY_QUALIFICATION.md) separately. No comparison approves research.
 
+### Diagnose ETF discrepancies
+
+Use `history diagnose` to investigate a single capture or explain raw price conflicts. It replays the snapshot and any reference snapshot or inventory. Choose one reference per report. With no reference it still checks the candidate's bars and reported actions.
+
+```sh
+export QL_HOME="$HOME/.quantlab"
+umask 077
+uv run --locked --offline python -m quantlab history diagnose "$NEW_ID" \
+  --symbols EEM EFA --start 2007-05-30 --through 2026-12-11 \
+  --inventory "$STAGED_ID" --all-differences > "$PRIVATE_DIR/diagnostics.json"
+```
+
+Use a fresh private output path. Replace `--inventory` with `--reference "$REFERENCE_ID"` for a second snapshot. For GLD alone, use `--gld-workbook "$FILE" --gld-sha256 "$EXPECTED_SHA256"` with the sponsor's US GLD Historical Archive XLSX. The optional digest from your receipt is checked before parsing. Without it the report records the file hash for future replay. A hash alone cannot establish authenticity. The reader preserves literal Closing Price and Daily Share Volume cells, rejects ambiguous rows and skips holidays.
+
+Schema 2 is the default. Add `--schema 1` to the original commands when replaying earlier reports. The command exits 0 when the diagnostic completes, even with findings. Invalid inputs and replay failures exit 1. Check each fund's `limitations` first. It highlights absent references, unavailable ledgers, incomplete coverage, unexpected dates and gaps that leave no intervals to check. Two snapshots with identical price files and no distinct recorded retrieval times get a possible reimport warning. This check does not establish independence and does not apply to staged files or workbooks. Use `history compare` separately for the exact comparison status and adjusted-return drift.
+
+Each fund reports coverage, input hashes, and findings grouped by reason. Check `usable_sessions` against `expected_sessions` first. Missing or invalid bars interrupt comparisons. Duplicate dates are rejected. Each group includes severity, resolution, count, up to five examples and a largest example where applicable. Add `--all-differences` for all examples. Groups can overlap. Use the counts in `closes` and `closes.price_returns` for distinct sessions and intervals.
+
+- **Adjustments.** For prior close per new share P, current close C and cash per new share D, compare adjusted growth with (C + D) / P and C / (P − D). A cash-date economic gap over 1 bp is consistent with backward adjustment only when both the backward return gap and relative factor error are within 1 bp. A convention explains arithmetic only. `checked` counts economic returns. `backward_checked` excludes nonpositive denominators. Each test reports its own count above 1 bp. Unexplained discrepancies and economic moves of at least 30% stay visible. Missing action coverage disables this check. A first-session action lacks a prior in-window price.
+- **Close differences.** Signed gap in basis points equals 10,000 × (candidate / reference − 1). Levels above 1 bp and above 10 bp have distinct groups. Every unequal close retains its precision label, including gaps within half a cent. A cent tail requires both values within $0.00000000000003 of the same cent. The range check applies this test separately to the violated high or low. The original values remain unchanged.
+- **Return impact.** Each feed uses its own consecutive raw closes, excluding cash, with the candidate's reported split ratio applied to both. Without ledgers these returns are explicitly unadjusted. `into` and `out` show the adjacent intervals. A missing interval is null. A sign flip requires strictly opposite signs. Schema 2 reports reversals that disappear when cent tails are removed separately under `precision_sensitive_direction_flip`. The original values still determine the return gap. An interval can reflect two disputed endpoints, so these gaps cannot establish which observation is wrong.
+- **Volume.** Compare candidate to reference by split period. When one feed uses post-split volume and the other as-traded shares, the hypothesis uses the post-split feed's own ledger through its recorded cutoff. Later splits can affect historical volume even when the price window ends before the split. The ratio is inverted if the reference uses post-split shares. Missing coverage, non-session splits or a conflict with a known split withhold the hypothesis. The median observed ratio and parity counts remain available. No volume is rescaled. Schema 1 used only candidate splits within the price window.
+- **Other warnings.** Open, high or low gaps above 10% of the candidate field, closes outside the other feed's range and repeated close/volume pairs warrant review. Identical raw bars have their own category.
+
+The [diagnose_bars function](src/quantlab/bar_diagnostics.py) also accepts normalized fixed-point strings directly. Supply an independent ordered session list, full candidate OHLCV bars with adjusted closes, and optional raw OHLCV or close/volume reference rows. Supply both dividend and split ledgers or omit both. Empty lists mean explicitly reported zero events. For direct calls, validate the source and calendar yourself. Pass `volume_splits` for the full relevant post-split ledger from the first session through retrieval. Omitting it allows only the candidate's in-window hypothesis. Pass `None` to withhold the hypothesis. This USD ETF diagnostic has no release or approval authority. Its severity labels prioritize review and leave historical validation, qualification and immutable captures unchanged.
+
 ### Reuse the check for another daily dataset
 
 Call [verify_series](src/quantlab/data_verification.py) once per instrument or contract from a trusted reader. This synthetic example has matching settlements and a displaced volume.

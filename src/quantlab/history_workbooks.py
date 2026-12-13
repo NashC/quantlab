@@ -96,47 +96,55 @@ def _ishares(data, symbol, meta, splits):
     return distributions
 
 
-def _ici_rows(data):
-    """Read the named Invesco primary report, whose sheet position varies by year."""
+def _workbook_rows(data, sheet, columns):
+    """Read selected columns from a single named worksheet, independent of sheet position."""
     with ZipFile(BytesIO(data)) as book:
         def xml(name):
             if book.namelist().count(name) != 1 or book.getinfo(name).file_size > 32 * 1024**2:
-                raise ValueError("Unexpected Invesco workbook member")
+                raise ValueError("Unexpected workbook member")
             raw = book.read(name)
             if b"<!" in raw:
-                raise ValueError("Unexpected markup in Invesco workbook")
+                raise ValueError("Unexpected markup in workbook")
             try:
                 return ET.fromstring(raw)
             except ET.ParseError as exc:
-                raise ValueError("Malformed Invesco XML") from exc
+                raise ValueError("Malformed XML") from exc
 
         workbook = xml("xl/workbook.xml")
         if any(node.get("date1904", "0") not in ("0", "false") for node in workbook.findall("{*}workbookPr")):
-            raise ValueError("Unsupported Invesco date system")
+            raise ValueError("Unsupported date system")
         rid = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
         sheets = [s.get(rid) for s in workbook.findall("{*}sheets/{*}sheet")
-                  if s.get("name") == "Primary ICI Report"]
+                  if s.get("name") == sheet]
         if len(sheets) != 1 or not sheets[0]:
-            raise ValueError("Expected one Primary ICI Report")
+            raise ValueError(f"Expected one {sheet} worksheet")
         targets = [r.get("Target", "") for r in xml("xl/_rels/workbook.xml.rels") if r.get("Id") == sheets[0]]
         if len(targets) != 1 or not re.fullmatch(r"worksheets/sheet\d+\.xml", targets[0]):
-            raise ValueError("Unknown Invesco worksheet relationship")
+            raise ValueError("Unknown worksheet relationship")
         strings = ["".join(node.itertext()) for node in xml("xl/sharedStrings.xml")]
         rows = xml("xl/" + targets[0]).findall("{*}sheetData/{*}row")
     for row in rows:
         cells = {}
+        row_number = row.get("r")
         for cell in row.findall("{*}c"):
-            col = re.sub(r"\d+$", "", cell.get("r", ""))
-            if col not in ("A", "B", "C", "D", "H", "J", "M"):
+            address = re.fullmatch(r"([A-Z]+)([1-9][0-9]*)", cell.get("r", ""))
+            if not address:
+                raise ValueError("Missing or invalid cell address")
+            col, number = address.groups()
+            if col not in columns:
                 continue
+            if row_number is None:
+                row_number = number
+            if number != row_number or len(cell.findall("{*}v")) > 1:
+                raise ValueError("Ambiguous worksheet row or cell value")
             if col in cells or cell.get("t", "n") not in ("s", "n"):
-                raise ValueError("Unexpected Invesco cell format")
+                raise ValueError("Unexpected cell format")
             if cell.find("{*}f") is not None:
                 cells["formula"] = True
             value = cell.findtext("{*}v") or ""
             if cell.get("t") == "s":
                 if not value.isdecimal() or int(value) >= len(strings):
-                    raise ValueError("Invalid Invesco shared string")
+                    raise ValueError("Invalid shared string")
                 value = strings[int(value)]
             cells[col] = value
         yield cells
@@ -148,7 +156,7 @@ def _invesco(data, meta):
         raise ValueError("An Invesco annual report cannot cover multiple years")
     values, headers = {}, []
     identity = ("Invesco QQQ Trust", "46090E103", "QQQ")
-    for cells in _ici_rows(data):
+    for cells in _workbook_rows(data, "Primary ICI Report", tuple("ABCDHJM")):
         if len(headers) < 20:
             headers.append({} if cells.get("formula") else cells)
         fund = tuple(cells.get(k) for k in "ABC")
@@ -291,3 +299,28 @@ def check_workbooks(folder: Path, funds: dict) -> None:
         reviewed = {row["date"]: Fraction(row["amount"]) for row in meta["rows"]}
         if actual != reviewed:
             raise ValueError(f"Reviewed cash does not match the {symbol} issuer workbook")
+
+
+def gld_prices(data):
+    """Read literal sponsor closes and volumes, leaving holiday rows absent."""
+    rows = _workbook_rows(data, "US GLD Historical Archive", ("A", "B", "H"))
+    if next(rows, None) != dict(A="Date", B="Closing Price", H="Daily Share Volume"):
+        raise ValueError("Unexpected GLD price columns")
+    result = []
+    previous = None
+    for row in rows:
+        if row.keys() != {"A", "B", "H"} or not re.fullmatch(r"\d{1,2}-[A-Z][a-z]{2}-\d{4}", row["A"]):
+            raise ValueError("Unexpected GLD price row")
+        number, month, year = row["A"].split("-")
+        day = date(int(year), _MONTHS.index(month) + 1, int(number)).isoformat()
+        if previous and previous >= day:
+            raise ValueError("Expected unique ascending GLD dates")
+        previous = day
+        if row["B"] == row["H"] == "US Holiday":
+            continue
+        if any(not re.fullmatch(r"[0-9]*\.?[0-9]+", row[k]) or len(row[k]) > 38 for k in ("B", "H")):
+            raise ValueError("Unexpected GLD price or volume")
+        result.append(dict(date=day, close=row["B"], volume=row["H"]))
+    if not result:
+        raise ValueError("Missing GLD prices")
+    return result

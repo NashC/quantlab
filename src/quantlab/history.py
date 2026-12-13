@@ -277,10 +277,19 @@ def arguments(commands):
     compare = actions.add_parser("compare", help="Compare two replayed ETF price snapshots offline")
     compare.add_argument("candidate", help="New snapshot ID")
     compare.add_argument("reference", help="Comparison snapshot ID")
-    compare.add_argument("--symbols", nargs="+", choices=sorted(STARTS), required=True)
-    compare.add_argument("--start", type=date.fromisoformat, required=True)
-    compare.add_argument("--through", type=date.fromisoformat, required=True)
-    compare.add_argument("--all-differences", action="store_true", help="Include every discrepancy and missing date")
+    diagnose = actions.add_parser("diagnose", help="Explain ETF price and adjustment discrepancies offline")
+    diagnose.add_argument("candidate", help="Snapshot ID")
+    other = diagnose.add_mutually_exclusive_group()
+    other.add_argument("--reference", help="Reference snapshot ID for raw prices")
+    other.add_argument("--inventory", help="Staged Marilux inventory ID for raw prices")
+    other.add_argument("--gld-workbook", type=Path, help="GLD sponsor price archive (.xlsx)")
+    diagnose.add_argument("--gld-sha256", help="Require this exact SHA-256 before reading the GLD workbook")
+    diagnose.add_argument("--schema", type=int, choices=(1, 2), default=2, help="Use 1 to replay earlier reports")
+    for command in (compare, diagnose):
+        command.add_argument("--symbols", nargs="+", choices=sorted(STARTS), required=True)
+        command.add_argument("--start", type=date.fromisoformat, required=True)
+        command.add_argument("--through", type=date.fromisoformat, required=True)
+        command.add_argument("--all-differences", action="store_true", help="Include all examples and missing dates")
     release = actions.add_parser("release", help="Record explicit approval of an exact passing qualification")
     _scope_arguments(release)
     release.add_argument("snapshot")
@@ -298,6 +307,14 @@ def arguments(commands):
 
 
 def run(args, home):
+    if args.action == "diagnose":
+        from quantlab.history_compare import diagnose_snapshot
+
+        report = diagnose_snapshot(home, args.candidate, symbols=args.symbols, start=args.start, through=args.through,
+                                   reference=args.reference, inventory=args.inventory, gld_workbook=args.gld_workbook,
+                                   gld_sha256=args.gld_sha256, all_differences=args.all_differences, schema=args.schema)
+        print(json_bytes(report).decode(), end="")
+        return
     if args.action == "compare":
         from quantlab.history_compare import compare_snapshots
 

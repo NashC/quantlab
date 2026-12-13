@@ -18,6 +18,13 @@ def _day(value):
     return value
 
 
+def _sessions(values):
+    sessions = tuple(_day(s) for s in values)
+    if not sessions or sessions != tuple(sorted(set(sessions))):
+        raise ValueError("Supply nonempty unique ascending expected sessions")
+    return sessions
+
+
 def _index(rows, fields):
     result = {}
     previous = None
@@ -176,9 +183,7 @@ def verify_series(candidate, reference, *, sessions, fields, all_differences=Fal
     or diagnostic (unconfirmed units). Dates outside the calendar are unexpected.
     Set all_differences to include every level and daily mismatch and coverage gap.
     """
-    sessions = tuple(_day(s) for s in sessions)
-    if not sessions or sessions != tuple(sorted(set(sessions))):
-        raise ValueError("Supply nonempty unique ascending expected sessions")
+    sessions = _sessions(sessions)
     if (not isinstance(fields, dict) or not fields
             or any(not isinstance(f, str) or not f or f == "date"
                    or mode not in ("exact", "adjusted_return", "diagnostic") for f, mode in fields.items())):
