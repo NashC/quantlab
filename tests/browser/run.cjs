@@ -7,11 +7,12 @@ const os = require("node:os");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
+const {portfolio} = require("./portfolio.cjs");
 const {accounting} = require("../fixtures/dashboard-hand.cjs");
 
 async function audit(page) {
   // Check real accessible names, including icon-only controls and native form labels.
-  for (const role of ["button", "combobox", "link", "slider"]) {
+  for (const role of ["button", "combobox", "link", "slider", "spinbutton"]) {
     const unnamed = page.getByRole(role, {name: "", exact: true});
     assert.deepEqual(await unnamed.evaluateAll(nodes => nodes.map(n => n.outerHTML.slice(0, 120))), []);
   }
@@ -494,6 +495,8 @@ async function check(browser, folder, mobile, light) {
     }
   };
   try {
+    await open("portfolio");
+    await portfolio(page, activate, audit);
     await open("demo");
     await demo(page, activate, mobile);
     await open("gap");

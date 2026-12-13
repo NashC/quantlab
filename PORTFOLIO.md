@@ -2,6 +2,17 @@
 
 Use `quantlab.portfolio.simulate_portfolio` to compare an initial allocation left to drift with the same allocation reset on a calendar schedule. This exploratory API accepts **synthetic** `ValidatedDataset` inputs only. It reads no archive, generates no signals and makes no experiment decisions. Market observations remain ineligible until separately qualified.
 
+## Interactive comparison
+
+Run `uv run --locked --offline python -m quantlab dashboard --portfolio`. Optionally add `--out /path/to/new.html` to keep a named copy. The self-contained HTML includes the synthetic price panel, snapshot hash and sample moments. The command cannot combine this view with a saved run, registry or linked export.
+
+1. Start with 60% SPY and 40% BIL reset quarterly against all ten assets held from equal starting weights. **Copy A to B** then change just one schedule to isolate the effects of rebalancing. Alternatively, choose a preset or edit any weight. Weights are percentages with up to two decimal places. Both columns must total 100%. If possible, the page offers a button to assign the residual to BIL. No weights change automatically.
+2. Set a common cost from 0 to 100 basis points per purchase or sale. Both simulations start with $10,000. Choose wealth, drawdown, cumulative turnover or cumulative fees. Drag, tap or use the session slider and arrow keys to inspect one close. The summary always covers the full period.
+3. Select a [risk sample](DIVERSIFICATION.md#inputs-and-interpretation) to see correlations, daily volatility, diversification ratios and signed variance contributions. Stress uses the prior SPY close and a 10% threshold. The trailing estimate covers the last 63 returns. This panel assumes fixed target weights before fees, so changing a schedule or trading cost leaves it unchanged.
+4. **Export CSV** writes all sessions for A and then B, with the scenario hash, settings and target weights on every row. Drawdown is a positive loss fraction. Turnover and weights are fractions. Reloading discards edits.
+
+All 753 closes from January 2022 through December 2024 follow an invented scenario on the XNYS calendar. A seeded generator combines two shared shocks with individual variation and a period of decline and recovery. ETF labels identify the inputs. The values carry no evidence about those funds. The page uses JavaScript floating-point arithmetic and solves the post-fee balance by bisection. The [checks](tests/dashboard-portfolio.test.cjs) compare every close under each schedule to the Decimal engine and recalculate correlations and risk contributions directly from returns. [Browser tests](tests/browser/README.md) independently reconstruct both exported paths for a buy-and-hold case and a single-asset case.
+
 ## Try the accounting case
 
 Run from the repository root in the locked research environment.

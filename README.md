@@ -4,6 +4,14 @@ QuantLab runs a local comparison of a weekly SPY/BIL trend rule against buy-and-
 
 The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICATION.md) share a synthetic dataset and weight format. Try the examples to trace rebalancing fees, rolling correlations and exposure to benchmark declines. These Python tools are separate from the archived strategy and the live secondary feed.
 
+## Compare two portfolios offline
+
+```sh
+uv run --locked --offline python -m quantlab dashboard --portfolio
+```
+
+Open the printed file URL. [Edit both portfolios](PORTFOLIO.md#interactive-comparison), inspect dates on the chart and switch between full, stress, ordinary and trailing risk samples. This standalone page uses invented prices for ten ETF labels. It needs no server, archive or market credentials.
+
 ## Open the research dashboard
 
 With the Python environment below synced, run the demo from the checkout and open the printed file URL in a browser.

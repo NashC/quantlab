@@ -105,8 +105,12 @@ This software track runs independently of the S4 day-42 review. It grants no new
 | P4.2 · [Portfolio construction](PORTFOLIO.md) | Synthetic long-only buy-and-hold and monthly, quarterly and annual resets | Match both passive ledgers, reconcile each leg and cost, test calendar boundaries and future-data changes. |
 | P4.3 · [Diversification](DIVERSIFICATION.md) | Synthetic full, rolling and prior-close drawdown samples, correlations, volatility and variance shares | Use identical session panels. Distinguish frictionless constant weights from the simulator's drifting holdings. |
 | P4.4 · [Discrepancy investigation](market/README.md#reproduce-a-discrepancy-review) | Reproducible cash precision and isolated volume sensitivity checks on a pinned manifest | Preserve the ten initial flags. Compare the next overlapping capture during O1–O3. Provider attribution remains open. |
-| P4.5 · Next, after P4.2–3 | Add a synthetic portfolio comparison view | Display schedules, fees, wealth, drawdowns, window counts and risk assumptions together. Keep archived results isolated. |
-| P4.6 · After integration | Independently verify the comparison | Rebuild balances, sample moments and exports from small hand cases. Require a separate data qualification and research decision before considering any market study. |
+| P4.5a · [Builder](PORTFOLIO.md#interactive-comparison) | Two editable mixes, four schedules and shared costs in a standalone synthetic page | Require 100% per mix and block invalid exports. Keep archive and provider inputs separate. |
+| P4.5b · Performance | Interactive wealth, drawdown, turnover and fee comparisons, full-period summary and daily CSV | Include entry costs and show signed A minus B differences using unrounded values. |
+| P4.5c · Diversification | Correlation heatmap, daily risk, diversification ratios and signed variance shares | Label full, stress, ordinary and trailing counts. Separate fixed-weight risk from scheduled trades. |
+| P4.5d · [Independent checks](tests/dashboard-portfolio.test.cjs) | Hand examples, Decimal comparisons for every close, direct return calculations and offline [browser tests](tests/browser/README.md) | Reconstruct both exported paths. Exercise keyboard and touch controls in both themes. |
+| P4.6 · Integration | One offline portfolio page and a clean-revision verification command | Run the combined suite before integrating into main. Keep the installed research page separate. |
+| P4.7 · Next, data qualification | Scope historical total-return coverage for the ten ETFs | Check rights, price and distribution coverage, splits, revisions and independent reconciliation. Require a separate research decision before starting any market study. |
 
 ## Who works where
 

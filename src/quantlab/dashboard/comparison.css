@@ -1,0 +1,55 @@
+#comparison { min-width:0; display:grid; gap:var(--space); grid-template-columns:minmax(0,1fr); container-type:inline-size }
+#comparison h2 { margin:0 }
+#comparison .cmp-chart { padding:20px var(--pad); display:flex; flex-direction:column }
+#comparison .cmp-head { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:10px }
+#comparison .switch button { min-height:34px }
+#comparison .cmp-values { display:flex; gap:6px 32px; margin:20px 0 24px; align-items:center; flex-wrap:wrap }
+#comparison .cmp-values strong { display:block; font-size:clamp(21px,3.7cqi,29px); font-weight:570; letter-spacing:-.04em }
+#comparison .cmp-key { font-size:13px; color:var(--muted) }
+#comparison .cmp-key:before { content:""; display:inline-block; width:18px; margin-right:7px; border-top:3px solid var(--accent); vertical-align:middle }
+#comparison .cmp-key[data-id=B]:before { border-top:3px dashed var(--spy) }
+#comparison #compare-date { margin-left:auto; color:var(--muted); font-size:13px }
+#comparison .cmp-frame { flex:1; min-height:clamp(192px,34cqi,295px); margin-inline:65px 5px; position:relative }
+#comparison .cmp-tick { position:absolute; width:100%; border-top:1px solid var(--grid) }
+#comparison .cmp-tick span { position:absolute; right:calc(100% + 9px); transform:translateY(-55%); white-space:nowrap }
+#comparison :is(.cmp-dates,.cmp-tick) { color:var(--muted); font-size:11px }
+#comparison #compare-plot { position:absolute; inset:0; width:100%; height:100%; overflow:visible; touch-action:pan-y; cursor:crosshair; user-select:none }
+#comparison [data-series] { stroke:var(--accent); stroke-width:2.1; stroke-linejoin:round; fill:none }
+#comparison [data-series=B] { stroke:var(--spy); stroke-dasharray:6 3 }
+#comparison .cmp-cursor { position:absolute; top:0; height:100%; pointer-events:none; border-left:1px dashed var(--muted) }
+#comparison .cmp-cursor i { position:absolute; transform:translate(-55%,-50%); border-radius:50%; background:var(--accent); width:11px; height:11px; border:2px solid var(--panel) }
+#comparison .cmp-cursor i+i { background:var(--spy); border-radius:2px; width:9px; height:9px; border-width:1px }
+#comparison .cmp-dates { margin:12px 0 0 65px; display:flex; justify-content:space-between }
+#comparison #compare-session { width:calc(100% - 55px); margin:0 0 6px 55px; cursor:ew-resize; accent-color:var(--accent); height:32px }
+#comparison .cmp-summary h2 { padding:18px var(--pad) }
+#comparison .cmp-summary .sub { border-top:1px solid var(--line); padding:14px var(--pad) }
+#comparison .cmp-summary tbody th { background:none; color:var(--text); white-space:normal }
+#comparison .cmp-summary :is(th,td) { padding-block:10px }
+#comparison .cmp-summary td:nth-child(2) { background:transparent }
+#comparison .cmp-summary tbody tr:first-child td { font-weight:560 }
+@container (max-width:585px) {
+  #comparison .cmp-chart { padding:15px }
+  #comparison .switch { width:100% }
+  #comparison .switch button { padding-inline:3px; flex:auto; font-size:12px }
+  #comparison .cmp-values { gap:4px 18px; margin-top:14px }
+  #comparison .cmp-summary tr>* { padding-inline:6px; font-size:12px }
+  #comparison .cmp-summary tr>:first-child { padding-left:12px }
+  #comparison .cmp-summary tr>:last-child { padding-right:12px }
+  #comparison .cmp-key { font-size:12px }
+  #comparison .cmp-key:before { width:12px; margin-right:4px }
+}
+@container (max-width:420px) {
+  #comparison #compare-date { order:-1; width:100%; font-size:12px }
+  #comparison .cmp-dates span:nth-child(2):not(:last-child) { display:none }
+  #comparison .cmp-summary .cmp-key:before { display:none }
+  #comparison .cmp-summary tr>* { font-size:11.5px; padding-inline:4px }
+  #comparison .cmp-summary tr>:first-child { padding-left:10px }
+  #comparison .cmp-summary tr>:last-child { padding-right:10px }
+}
+@container (max-width:330px) {
+  #comparison .cmp-summary tr>:last-child,#comparison .cmp-diff { display:none }
+  #comparison .cmp-summary tr>:nth-child(3) { padding-right:10px }
+  #comparison .switch button { font-size:11px; padding-inline:2px }
+  #comparison .cmp-values strong { font-size:18px }
+  #comparison .cmp-summary .cmp-key { font-size:11px }
+}

@@ -340,6 +340,9 @@ def dashboard(args, home: Path | None) -> None:
         return
     if registry:
         page = render_registry(home)
+    elif getattr(args, "portfolio", False):
+        from quantlab.dashboard.builder import render_portfolio
+        page = render_portfolio()
     elif args.run is not None:
         page = render(archived(home, args.run))
     else:

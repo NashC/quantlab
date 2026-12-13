@@ -11,6 +11,7 @@ sys.path[:0] = [str(HERE.parents[1] / "src"), str(HERE), str(HERE.parent / "fixt
 from quantlab.codec import json_bytes
 from quantlab.contracts import DataKind, Stage
 from quantlab.dashboard import archived, payload, render, export_registry
+from quantlab.dashboard.builder import render_portfolio
 from quantlab.dashboard.demo import demo_files
 from quantlab.records import attempt, complete, publish
 
@@ -42,6 +43,7 @@ def pending(demo):
 if __name__ == "__main__":
     output = Path(sys.argv[1])
     output.mkdir(mode=0o700)
+    (output / "portfolio.html").write_text(render_portfolio())
     demo = demo_files()
     view = payload(demo)
     html = render(view)

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>QuantLab · Portfolio comparison · Synthetic</title>
+<style>/*STYLE*/</style>
+</head>
+<body id="top">
+<header>
+  <div class="wrap top">
+    <a class="brand" href="#top" aria-label="QuantLab">
+      <svg viewBox="0 0 36 36" width="33" height="33" aria-hidden="true" fill="currentColor">
+        <path fill-rule="evenodd" d="M17 2a15 15 0 1 0 0 30 15 15 0 1 0 0-30Zm0 6a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/>
+        <path d="M15 18h8l13 16h-8Z" stroke="var(--header)" stroke-width="3" paint-order="stroke"/>
+      </svg>QuantLab
+    </a>
+    <div class="tools"><span class="local"><i></i>Offline</span>
+      <button id="theme" aria-label="Switch color theme">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="heading">
+    <div>
+      <div class="title"><h1>Portfolio comparison</h1><span class="badge">Synthetic</span></div>
+      <p class="sub" id="horizon"></p>
+    </div>
+    <div class="actions">
+      <button id="reset" class="btn">Reset inputs</button>
+      <button id="download" class="btn primary" disabled>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>
+        </svg>Export CSV
+      </button>
+    </div>
+  </div>
+  <noscript>Enable JavaScript to compare the two portfolios offline.</noscript>
+  <div class="workbench">
+    <article id="builder">
+      <div class="build-title"><h2>Allocation</h2><button id="copy">Copy A to B</button></div>
+      <div id="mixes"></div>
+      <label id="fee-row" for="fee">Trading cost per leg
+        <span><input id="fee" type="number" min="0" max="100" step=".01" inputmode="decimal" required value="5"> bps</span>
+      </label>
+      <p class="sub">Each portfolio starts with $10,000. Changes apply when both columns total 100%.</p>
+      <p id="validation" role="alert"></p>
+      <div id="balance-options"></div>
+      <div id="jump" hidden><a href="#comparison">Performance ↓</a><a href="#allocationRisk">Diversification ↓</a></div>
+    </article>
+    <div id="comparison"></div>
+  </div>
+  <div id="allocationRisk"></div>
+  <details class="model">
+    <summary>How this simulation works</summary>
+    <p>These prices follow an invented scenario. The dates follow the XNYS calendar. The tickers are labels only. No historical ETF prices, research runs or forecasts are included.</p>
+    <p>Buy fractional holdings at the first close. Buy and hold lets weights drift. Other schedules reset to target at the first close of each new period, after the previous holdings earn that day's return. There is no final sale.</p>
+    <p>Each purchase and sale costs the same rate, including entry. One basis point is 0.01%. Fees reduce the cash available to invest. The model assumes exact close fills and omits taxes and slippage.</p>
+    <p>CSV rows show the two simulated paths. Drawdown, cumulative turnover and target weights are fractions. Prices and settings stay in your browser. Reloading restores the original inputs.</p>
+    <p>Synthetic snapshot SHA-256 <code id="identity"></code></p>
+  </details>
+</main>
+<footer class="wrap"><span>QuantLab · Synthetic portfolio lab</span><a href="#top">Back to top ↑</a></footer>
+<script type="application/json" id="portfolio-data">/*DATA*/</script>
+<script>/*APP*/</script>
+</body>
+</html>

@@ -325,6 +325,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command")
     view = commands.add_parser("dashboard", help="Write an offline research dashboard (synthetic by default)")
     source = view.add_mutually_exclusive_group()
+    source.add_argument("--portfolio", action="store_true", help="Compare two mixes on invented ETF paths")
     source.add_argument("--run", help="Completed development, frozen historical or fixture run UUID")
     source.add_argument("--registry", action="store_true", help="Browse recorded research and owner decisions")
     destination = view.add_mutually_exclusive_group()

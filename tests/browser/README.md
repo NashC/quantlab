@@ -31,6 +31,13 @@ No running server, Pi connection, API token or private archive is needed.
 - Desktop at 1360 × 900 and touch emulation at 390 × 844 exercise both dashboard
   themes. The standalone health page has a single theme. Emulation does not test
   hardware, mobile Safari or a screen reader.
+- Edit allocations and schedules in the synthetic portfolio builder. Confirm
+  invalid entries hide prior results and block downloads. Inspect both paths
+  by touch or mouse and keyboard. Check all four correlation samples, then
+  rebuild every exported balance, drawdown, fee and turnover from the initial
+  shares in two portfolios whose holdings stay fixed. The companion
+  [Node tests](../dashboard-portfolio.test.cjs) compare all four schedules
+  against the Decimal simulator and reconstruct risk directly from prices.
 - Check keyboard focus, date limits, trade details and recovery links. Drag the
   selected period with the mouse or an emulated touch gesture, then check that
   Overview and Timeline still agree on the exact closes. Compare

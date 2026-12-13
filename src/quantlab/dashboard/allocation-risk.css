@@ -1,0 +1,68 @@
+#allocationRisk { min-width:0 }
+#allocationRisk .risk-heading,.risk-period {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 20px;
+}
+#allocationRisk h2 { font-size:21px; margin-bottom:4px }
+#allocationRisk h3 { font-size:16px; font-weight:600; letter-spacing:-.02em }
+.risk-heading label { display:flex; gap:10px; align-items:center; color:var(--muted); font-size:13px }
+.risk-period { justify-content:flex-start; margin:12px 0 16px; gap:6px 12px }
+#riskCount { color:var(--text); padding-right:12px; border-right:1px solid var(--border) }
+.risk-panels { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(380px,1fr); gap:var(--space) }
+.risk-panels article { display:flex; flex-direction:column; gap:14px; padding:var(--pad) }
+.risk-panels p { margin-top:auto }
+.risk-scale { display:flex; align-items:center; gap:5px; font-size:12px; color:var(--muted) }
+.risk-scale i {
+  height:10px; width:54px; border-radius:3px;
+  background:linear-gradient(to right,var(--mix),var(--faint)); opacity:.5;
+}
+.risk-scale i+i { background:linear-gradient(to right,var(--faint),var(--green)) }
+.risk-hint { display:none }
+.risk-scroll { overflow-x:auto; flex:1; min-height:388px }
+#correlationMatrix { border-spacing:3px; height:100% }
+#correlationMatrix :is(th,td) {
+  padding:6px 2px; min-width:44px; font-size:12px; text-align:center; border:0; border-radius:5px;
+}
+#correlationMatrix th { font-weight:600; background:var(--panel) }
+#correlationMatrix tr th:first-child { position:sticky; left:0 }
+#correlationMatrix td {
+  background:color-mix(in srgb,var(--hue,var(--muted)) var(--intensity,5%),var(--panel));
+}
+#correlationMatrix tr:hover { background:var(--panel) }
+#correlationMatrix td:hover { outline:2px solid var(--text); outline-offset:-2px }
+#allocationRisk [data-side="0"] { --side:var(--accent) }
+#allocationRisk [data-side="1"] { --side:var(--spy) }
+#riskSummary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+#riskSummary [data-side] { display:grid; gap:5px; font-size:12px; color:var(--muted) }
+#riskSummary [data-side]+div { padding-left:12px; border-left:1px solid var(--line) }
+#riskSummary strong { color:var(--text); font-size:13px }
+#riskSummary strong:before {
+  content:""; display:inline-block; margin-right:6px; width:9px; height:9px; border-radius:3px; background:var(--side);
+}
+#riskSummary [data-side]>div { display:flex; align-items:baseline; flex-wrap:wrap; justify-content:space-between; gap:1px 4px }
+#riskSummary b { font-size:14px; color:var(--text) }
+#riskContributions { table-layout:fixed; margin-bottom:4px }
+#riskContributions :is(th,td) { font-size:12.5px; padding:6px; border:0 }
+#riskContributions thead th { white-space:normal; vertical-align:bottom }
+#riskContributions tbody th { background:none; font-weight:550 }
+#riskContributions td {
+  background:linear-gradient(to right,color-mix(in srgb,var(--side) 17%,transparent) var(--share,0%),transparent 0);
+  border-block:1px solid var(--panel); border-radius:4px;
+}
+#riskContributions td.offset {
+  background:linear-gradient(to left,color-mix(in srgb,var(--mix) 24%,transparent) var(--share),transparent 0);
+}
+@media(max-width:1040px) {
+  .risk-panels { grid-template-columns:minmax(0,1fr) }
+  #riskSummary [data-side] { gap:9px }
+}
+@media(max-width:680px) {
+  #allocationRisk h2 { font-size:18px }
+  .risk-hint { display:inline; font-weight:600 }
+  #riskSample { min-height:40px }
+  #riskCount { border:0 }
+  .risk-period { display:grid }
+  #riskSummary [data-side]>div { display:grid }
+  #riskSummary b { font-size:16px }
+  #riskContributions :is(th,td) { padding:7px 3px; font-size:12px }
+  #correlationMatrix :is(th,td) { padding-block:9px }
+}
