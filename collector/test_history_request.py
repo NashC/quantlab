@@ -113,6 +113,24 @@ class RequestTests(unittest.TestCase):
         self.assertGreaterEqual(times[1] - times[0], c.SPACING)
         self.send.assert_called_with("SPY", "eod", "2007-05-30", "2026-12-11", b"synthetic-token")
 
+    def test_sector_and_industry_calls_require_paid_term_but_cache_replay_is_free(self):
+        policy = dict(tier="historian", starts="2026-12-14", expires="2026-12-15", local_limit=120)
+        self.assertEqual(len(h.ARCHIVE_ONLY), 28)
+        self.assertTrue(h.ARCHIVE_ONLY.isdisjoint(h.universe.SYMBOLS))
+        with patch.object(c, "load_subscription", return_value=policy):
+            info, _ = h.handle(self.root, "budget")
+            self.assertEqual((info["subscription"], info["available"]), (policy, 104))
+            for i, symbol in enumerate(sorted(h.ARCHIVE_ONLY)):
+                request = f"{i:032x} - {symbol} eod 2024-01-02 2026-12-11"
+                self.assertEqual(h.handle(self.root, request)[0]["status"], "ok")
+            self.clock += timedelta(days=1)
+            self.assertTrue(h.handle(self.root, request)[0]["replayed"])
+            for symbol in ("XLRE", "KRE"):
+                info, _ = h.handle(self.root, f"{ID} - {symbol} eod 2024-01-02 2026-12-11")
+                self.assertEqual((info["status"], info["subscription"], info["available"]), ("budget", None, 2))
+            self.assertEqual(self.token.call_count, 28)
+            self.assertEqual(self.send.call_count, 28)
+
     def test_weekend_and_reset_margin(self):
         self.clock += timedelta(days=5)
         self.assertEqual(h.handle(self.root, "budget")[0]["available"], 12)

@@ -2,7 +2,7 @@
 import json
 import tempfile
 import unittest
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal as D
 from pathlib import Path
 from unittest.mock import patch
@@ -140,13 +140,15 @@ class StoreTests(unittest.TestCase):
         (self.pin / "reference.sha256").write_text(c.sha(data))
         self.stage()
 
-    def stage(self):
+    def stage(self, *, subscriptions=None):
         raw = self.pi.export()
         self.restic.return_value = raw
         history, daily = self.pi.inspect()
         state = dict(history=history, daily=daily, quota=c.read(self.pi.root / ".quota.json"),
                      snapshot=c.sha(raw), digest=c.sha(raw),
                      through="2026-01-03", verified_ids=[c.sha(raw)])
+        if subscriptions:
+            state["subscriptions"] = subscriptions
         state["replay_checksum"] = b.replay_checksum(state)
         b.save(b.BASE / "collector.json", state)
         b.save(b.BASE / "status.json", dict(collector=dict(ok=True, snapshot=state["snapshot"])))
@@ -257,6 +259,25 @@ class StoreTests(unittest.TestCase):
         result = verify_delivery.commissioning(report)
         self.assertEqual(result["status"], "VERIFIED")
         self.assertEqual(result["primary_review_dates"], ["2026-01-06"])
+
+    def test_historical_paid_calls_share_ledger_without_expanding_daily_symbols(self):
+        self.pi.activate_actions()
+        fixture.daily.run(self.pi.root)
+        self.pi.advance(240)
+        fixture.actions.run(self.pi.root)
+        day = str(self.pi.clock.date())
+        policy = dict(tier="historian", starts=day, expires="2026-01-06", local_limit=200)
+        for i in range(16, 101):
+            stamp = (self.pi.clock + timedelta(seconds=7 * (i - 15))).isoformat()
+            path = self.pi.root / "calls" / f"{day}-{i:02}"
+            c.write(path, c.reservation_bytes(stamp, policy))
+        self.stage(subscriptions={day: [policy]})
+        w.refresh(self.root)
+        report = verify_delivery.verify(self.root)
+        self.assertEqual(report["daily"][0]["symbols"], 10)
+        self.assertEqual(report["daily"][0]["utc_day_charged"], 101)
+        self.assertEqual(report["supplements"][0]["primary_and_supplement_attempts"], 16)
+        self.assertEqual(report["supplements"][0]["other_utc_day_charges"], 85)
 
     def test_delivery_rejects_rehashed_but_incorrect_warehouse(self):
         fixture.daily.run(self.pi.root)

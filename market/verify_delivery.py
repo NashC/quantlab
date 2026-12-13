@@ -45,6 +45,9 @@ def compare_rows(db, cadence, stamp, rows, *, partitions=None):
 
 def replay(db, root, folder, batches, cadence, now):
     prefix = "days/" if cadence == "daily" else "weeks/"
+    # Validates each charge against its original policy, including days shared
+    # with historical acquisitions. Today's live limit may differ.
+    ledger = c.Quota(folder, None) if cadence == "daily" else None
     previous = {table: [] for table in w.SCHEMA}
     last = None
     captures = []
@@ -70,8 +73,8 @@ def replay(db, root, folder, batches, cadence, now):
             files = meta["files"]
             used = sum(len(f["attempts"]) for f in files.values())
             day = stamp.astimezone(UTC).date()
-            charged = len(list((folder / "calls").glob(f"{day}-*"))) + c.PRIOR_USAGE.get(day, 0)
-            b.require(len(w.universe.PLAN) <= used <= charged <= c.DAILY_LIMIT, "daily ledger mismatch")
+            charged = ledger.counts.get(day, 0) + c.PRIOR_USAGE.get(day, 0)
+            b.require(len(w.universe.PLAN) <= used <= charged, "daily ledger mismatch")
             symbols = {r["symbol"] for r in rows["bars"] if r["session"] == item["vintage"]}
             b.require(symbols == set(w.universe.SYMBOLS), "incomplete closing session")
             revisions = [f["revision"] for f in files.values()]
@@ -99,7 +102,7 @@ def _supplements(folder, daily, actions):
         attempts = sum(len(row["attempts"]) for row in files)
         total = batch["attempts"] + attempts
         charged = batch["utc_day_charged"]
-        b.require(2 <= attempts and total <= charged <= c.DAILY_LIMIT, "supplemental ledger mismatch")
+        b.require(2 <= attempts and total <= charged, "supplemental ledger mismatch")
         results.append(dict(vintage=stamp, symbol=symbol, attempts=attempts, retries=attempts - 2,
                             primary_and_supplement_attempts=total, other_utc_day_charges=charged - total,
                             previous=meta["previous"], flags=meta["flags"],
@@ -121,7 +124,8 @@ def verify(root=w.ROOT, *, live=False, now=None):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / "verified"
         restored = b.restored_evidence(point["snapshot"], point["digest"], folder)
-        b.require(all(restored[k] == point[k] for k in ("history", "through", "quota")),
+        b.require(all(restored[k] == point[k] for k in ("history", "through", "quota"))
+                  and restored.get("subscriptions") == point.get("subscriptions"),
                   "restore differs from checkpoint")
         # The missing-session list can advance with the clock between backup and replay.
         b.require(all(restored["daily"][k] == point["daily"][k] for k in

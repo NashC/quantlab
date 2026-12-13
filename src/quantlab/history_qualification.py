@@ -150,6 +150,8 @@ def qualify(home: Path, key: str, *, evidence: Path | None = None,
             symbols=None, start: date | None = None, through: date | None = None) -> dict:
     """Replay a pinned snapshot before assessment. Never merge captures or write approval."""
     current = verify(home, key, current=True)
+    if current["schema"] == 3:
+        raise ValueError("Sector and industry snapshots support verification and diagnostics only")
     objects = home / "history" / "objects"
     prices = json.loads(_blob(objects, current["normalized_sha256"]))
     selected = panel_symbols(symbols)

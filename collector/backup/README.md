@@ -125,6 +125,14 @@ previous daily directories, files and the activation date against disappearance 
 changes. The mutable quota checkpoint is validated against the reservations.
 Failed attempts remain evidence. A successful backup can contain a failed collection.
 
+The verifier reads each UTC day's slots in numeric order from `00` through
+`199`. Paid reservations include the local limit and subscription dates that
+applied when the request was made. The verified collector checkpoint indexes
+these terms by UTC day so the offline historical audit can reproduce the exact
+reservation hashes after expiry. The original free and one-time allowance records
+retain their own replay rules. Update both Mac verifiers (Backup and MarketTools)
+before enabling a paid policy on the Pi.
+
 Read `collector.daily` in the Mac's `status.json`. Each successful export check
 recomputes coverage from the activation date, including checks that reuse a snapshot.
 
@@ -307,6 +315,8 @@ PY
 Compare the reported date with your latest collection record. Keep calls, weeks, days, daily-index,
 daily-start.txt and .quota.json together. Preserve the versioned code and calendar. Reprovision the API credential
 separately on replacement hardware. Do not overwrite a running collector.
+The export excludes the live `subscription.json`. A replacement Pi defaults to
+the free cap until a current paid term is configured separately.
 
 ## Installation on this pair of devices
 

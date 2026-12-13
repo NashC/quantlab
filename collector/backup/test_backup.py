@@ -1,5 +1,6 @@
 """Synthetic tests only. No SSH, Keychain or real archives."""
 import fcntl
+import hashlib
 import io
 import os
 import shutil
@@ -202,6 +203,70 @@ class BackupTests(unittest.TestCase):
             with self.assertRaisesRegex(b.Failure, "invalid call history"):
                 self.inspect(self.export(extra=invalid))
 
+    def test_preflight_requires_all_pinned_inputs_but_allows_progress(self):
+        import audit_history
+
+        lab = self.root.resolve() / ".quantlab"
+        paths = ["providers/eodhd/historical/a/plan.json", "history/snapshots/id", "history/objects/id"]
+        pins = {".quantlab/" + path: b.sha(b"pinned") for path in paths}
+        for name in paths:
+            (lab / name).parent.mkdir(parents=True)
+            (lab / name).write_bytes(b"pinned")
+        (lab / "history/objects/new").write_bytes(b"extra")
+        audit_history.verify_pins(lab, dict(authority=pins))
+        with self.assertRaises(b.Failure):
+            audit_history.verify_pins(lab, dict(authority={}))
+        for name in paths:
+            (lab / name).unlink()
+            with self.assertRaisesRegex(b.Failure, "historical file"):
+                audit_history.verify_pins(lab, dict(authority=pins))
+            (lab / name).write_bytes(b"pinned")
+
+    def test_paid_reservations_restore_in_numeric_order_and_audit_offline(self):
+        import audit_history
+
+        day = "2026-12-14"
+        policy = dict(tier="historian", starts=day, expires="2026-12-15", local_limit=200)
+        start = datetime.fromisoformat(day + "T12:00:00+00:00")
+        calls = []
+        for i in range(200):
+            stamp = (start + timedelta(seconds=i * 7)).isoformat()
+            calls.append((f"calls/{day}-{i:02}", b.collect.reservation_bytes(stamp, policy)))
+        data = self.export(extra=calls)
+        (self.root / "xnys.txt").write_bytes(b"calendar")
+        with patch.object(b, "TOOLS", self.root), patch.object(b, "restic", return_value=data):
+            point = b.restored_evidence("id", b.sha(data), self.root / "restore")
+        self.assertEqual(point["subscriptions"], {day: [policy]})
+        self.assertNotEqual(point["replay_checksum"], b.replay_checksum(dict(point, subscriptions={})))
+        paid = dict(point, history={name: point["history"][name] for name, _ in reversed(calls)})
+        marker = dict(count=199, digest=hashlib.sha256(b"".join(
+            hashlib.sha256(data).digest() for _, data in calls[:199])).hexdigest())
+        ledger = audit_history.reservations(dict(paid, quota=marker))
+        self.assertEqual(len(ledger), 200)
+        for invalid in (dict(marker, count=True), dict(marker, count=201), dict(marker, digest="0" * 64)):
+            with self.assertRaisesRegex(b.Failure, "quota checkpoint"):
+                audit_history.reservations(dict(paid, quota=invalid))
+        missing = dict(point["history"])
+        del missing[calls[99][0]]
+        with self.assertRaisesRegex(b.Failure, "slot gap"):
+            audit_history.reservations(dict(point, history=missing))
+        args = (ledger, stamp, "XLB", "1998-12-22", "2026-12-11")
+        free = {b.sha(json.dumps(dict(reserved=stamp), indent=2).encode()): (day, 0)}
+        with self.assertRaisesRegex(b.Failure, "reservation"):
+            audit_history.match_attempt(free, *args[1:], policies=[policy])
+        with self.assertRaisesRegex(b.Failure, "reservation"):
+            audit_history.match_attempt(*args, policies=[dict(policy, local_limit=199)])
+        audit_history.match_attempt(*args, policies=point["subscriptions"][day])
+        with self.assertRaisesRegex(b.Failure, "reservation"):
+            audit_history.match_attempt(*args, policies=[policy])
+        for bad in (dict(policy, local_limit=199), dict(policy, expires=day)):
+            row = json.dumps(dict(reserved=stamp, subscription=bad)).encode()
+            with self.assertRaisesRegex(b.Failure, "invalid call history"):
+                self.inspect(self.export(extra=[*calls[:-1], (calls[-1][0], row)]))
+        for suffix in ("000", "099", "200"):
+            with self.assertRaisesRegex(b.Failure, "unexpected export member"):
+                self.inspect(self.export(extra=[(f"calls/{day}-{suffix}", calls[0][1])]))
+
     def test_restore_mismatch_does_not_validate(self):
         with patch.object(b, "inventory", return_value=[]), \
                 patch.object(b, "snapshot", return_value="id"), \
@@ -260,6 +325,30 @@ class BackupTests(unittest.TestCase):
         for name in immutable:
             with self.subTest(name=name), self.assertRaises(b.Failure):
                 b.protect_history(immutable, b.protected_files(immutable | {name: "changed"}))
+
+    def test_interrupted_batch_can_finish_but_cannot_replace_saved_response(self):
+        home = self.research_fixture()
+        batch = b.LAB / "providers/eodhd/historical/sector-xlb"
+        batch.mkdir(parents=True)
+        (batch / "plan.json").write_bytes(b"plan")
+        price = batch / "XLB-eod.json.part"
+        price.write_bytes(b"price response")
+        pending = batch / "tmp"
+        pending.mkdir()
+        (pending / "receipt.json").write_bytes(b"unfinished")
+        with patch.object(b, "restore_research", side_effect=lambda *a: b.manifest(home, b.ROOTS)), \
+                patch.object(b, "snapshot", side_effect=["a" * 64, "b" * 64]) as upload:
+            interrupted = b.research({}, False, self.root)
+            self.assertIn(str(price.relative_to(home)), interrupted["authority"])
+            price.write_bytes(b"changed")
+            with self.assertRaisesRegex(b.Failure, "saved history lost"):
+                b.research(interrupted, False, self.root)
+            price.write_bytes(b"price response")
+            (pending / "receipt.json").write_bytes(b"done")
+            pending.rename(batch / "delivery")
+            complete = b.research(interrupted, False, self.root)
+            self.assertIn(str((batch / "delivery/receipt.json").relative_to(home)), complete["authority"])
+            self.assertEqual(upload.call_count, 2)
 
     def test_upgrade_recovers_missing_delivery_from_prior_vault_before_upload(self):
         home = self.research_fixture()

@@ -48,6 +48,40 @@ def _bp(value):
     return text
 
 
+def cash_factor_comparison(panel):
+    """Compare two discount bases for cash-only events in a normalized panel.
+
+    Keep this separate from acceptance flags. A small residual is evidence of a
+    convention, not independent confirmation of a cash amount or trading price.
+    """
+    cash = {day: value for day, (value,) in _series(panel["dividends"], "amount")}
+    splits = {row["date"] for row in panel["splits"]}
+    bars = {row["date"]: row for row in panel["bars"]}
+    if not cash or not bars:
+        return {}
+    start, end = (date.fromisoformat(d) for d in (min(bars), max(bars)))
+    previous = None
+    result = {}
+    with localcontext(Context(prec=192)):
+        for session in xnys(start, end).sessions_in_range(start, end):
+            day = session.date()
+            prior, previous = previous, bars.get(day.isoformat())
+            if prior is None or previous is None or day not in cash or day.isoformat() in splits:
+                continue
+            p, c = Decimal(prior["close"]), Decimal(previous["close"])
+            if min(p, c) <= cash[day]:
+                continue
+            # Implied factor = (prior adjusted / prior raw) / (ex adjusted / ex raw).
+            numerator = Decimal(prior["adjusted_close"]) * c
+            denominator = Decimal(previous["adjusted_close"]) * p
+            row = dict(prior_date=prior["date"])
+            for key, basis in (("prior_close_bp", p), ("ex_close_bp", c)):
+                expected = denominator * (basis - cash[day])
+                row[key] = _bp(abs(numerator * basis - expected) / expected)
+            result[day.isoformat()] = row
+    return result
+
+
 def validate_history(bars, dividends, splits) -> dict:
     """Check consecutive XNYS closes, including dates with no reported actions.
 

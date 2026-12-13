@@ -1,4 +1,5 @@
 """Offline reconciliation of completed historical batches against both verified backups."""
+import hashlib
 import json
 import sys
 from collections import defaultdict
@@ -16,40 +17,60 @@ import collect
 def reservations(checkpoint):
     """Index the exact serialized reservation bytes, including the dated purpose tag."""
     calls = {}
-    for name, sha in checkpoint["history"].items():
-        if name.startswith("calls/"):
-            day, index = name.removeprefix("calls/").rsplit("-", 1)
-            b.require(sha not in calls, "duplicate reservation digest")
-            calls[sha] = day, int(index)
+    slots = defaultdict(int)
+    names = [name for name in checkpoint["history"] if name.startswith("calls/")]
+    prefix = hashlib.sha256()
+    marker = checkpoint.get("quota")
+    if marker is not None:
+        b.require(type(marker["count"]) is int and 0 < marker["count"] <= len(names),
+                  "incomplete quota checkpoint")
+    try:
+        for name in sorted(names, key=lambda name: collect.call_order(Path(name))):
+            day, index = collect.call_order(Path(name))
+            b.require(name == f"calls/{date.fromisoformat(day)}-{slots[day]:02}", "quota slot gap")
+            slots[day] += 1
+            sha = checkpoint["history"][name]
+            b.require(sha not in calls and len(sha) == 64, "duplicate or invalid reservation digest")
+            calls[sha] = day, index
+            # Like the Pi, tolerate a charged tail after an interrupted checkpoint.
+            prefix.update(bytes.fromhex(sha))
+            if marker is not None and len(calls) == marker["count"]:
+                b.require(marker["digest"] == prefix.hexdigest(), "quota checkpoint mismatch")
+    except collect.Reject as exc:
+        raise b.Failure("invalid quota filename") from exc
     return calls
 
 
-def match_attempt(calls, stamp, symbol, first, through):
+def match_attempt(calls, stamp, symbol, first, through, policies=()):
     """Consume one slot. Unmatched ledger entries may belong to other jobs or failed attempts."""
-    from history_request import INCEPTION
+    from history_request import ARCHIVE_ONLY, INCEPTION
 
     day = date.fromisoformat(stamp[:10])
-    row = {"reserved": stamp}
-    candidates = [None]
+    candidates = [] if symbol in ARCHIVE_ONLY else [json.dumps(dict(reserved=stamp), indent=2).encode()]
     if through == "2026-12-11":
         if first == INCEPTION.get(symbol):
-            candidates.append("historian_inception")
+            candidates.append(json.dumps(dict(reserved=stamp, purpose="historian_inception"), indent=2).encode())
         if first == "2007-05-30" and symbol in {"EEM", "EFA", "GLD", "TLT", "VNQ"}:
-            candidates.append("historian_backfill")
-    for purpose in candidates:
-        if purpose:
-            row["purpose"] = purpose
-        sha = b.sha(json.dumps(row, indent=2).encode())
-        if sha in calls:
-            recorded, index = calls.pop(sha)
-            _, expected = collect.backfill_window(day, index)
-            if (recorded == str(day) and expected == purpose and
-                    (purpose or index + collect.PRIOR_USAGE.get(day, 0) < collect.DAILY_LIMIT)):
-                return
+            candidates.append(json.dumps(dict(reserved=stamp, purpose="historian_backfill"), indent=2).encode())
+    # Reconstruct only from policies witnessed in the restored ledger on this UTC
+    # date. Current Pi configuration cannot legitimize a past reservation.
+    candidates.extend(collect.reservation_bytes(stamp, policy) for policy in policies)
+    for raw in candidates:
+        sha = b.sha(raw)
+        if sha not in calls:
+            continue
+        recorded, index = calls[sha]
+        try:
+            collect.validate_reservation(json.loads(raw), day, index)
+        except collect.Reject:
+            break
+        if recorded == str(day):
+            del calls[sha]
+            return
     raise b.Failure("missing, reused or out-of-scope reservation")
 
 
-def audit():
+def audit(*, preflight=False):
     from quantlab import eodhd_history as downloader
 
     status = downloader._backup_status(b.LAB, downloader.now())
@@ -60,9 +81,26 @@ def audit():
               and collector["replay_checksum"] == b.replay_checksum(collector)
               and research["research_checksum"] == b.research_checksum(research)
               and research.get("protection_version") == 2, "refresh backup verification")
-    result = reconcile(b.LAB, collector, research)
+    if preflight:
+        b.require(collector.get("quota") and reservations(collector), "missing quota checkpoint")
+        verify_pins(b.LAB, research)
+        result = dict(preflight="PASS")
+    else:
+        result = reconcile(b.LAB, collector, research)
     b.require(status == downloader._backup_status(b.LAB, downloader.now()), "backup changed during audit")
     return dict(result, backups=status)
+
+
+def verify_pins(lab, research):
+    """A partial run may add files, but must not lose a single backed-up input."""
+    prefixes = tuple(f"{lab.name}/{part}/" for part in (
+        "providers/eodhd/historical", "history/snapshots", "history/objects"))
+    pins = {k: v for k, v in research["authority"].items() if k.startswith(prefixes)}
+    b.require(pins, "missing historical backup index")
+    for name, sha in pins.items():
+        path = lab.parent / name
+        b.require(".." not in path.parts and path.resolve() == path and path.is_file()
+                  and b.sha(path.read_bytes()) == sha, "historical file differs from verified backup")
 
 
 def reconcile(lab, collector, research):
@@ -94,7 +132,8 @@ def reconcile(lab, collector, research):
         b.require(replay["remaining_endpoints"] == 0, f"incomplete batch {folder.name}")
         receipt = json.loads((folder / "delivery/receipt.json").read_bytes())
         for name, meta in receipt["files"].items():
-            match_attempt(calls, meta["reserved"], name.split("-")[0], meta["first"], meta["through"])
+            policies = collector.get("subscriptions", {}).get(meta["reserved"][:10], ())
+            match_attempt(calls, meta["reserved"], name.split("-")[0], meta["first"], meta["through"], policies)
         ids = captures[replay["receipt_sha256"]]
         b.require(ids, f"missing imported snapshot for {folder.name}")
         for key in ids:
@@ -111,6 +150,7 @@ def reconcile(lab, collector, research):
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(audit(), sort_keys=True, indent=2))
+        b.require(sys.argv[1:] in ([], ["--preflight"]), "unknown audit option")
+        print(json.dumps(audit(preflight=bool(sys.argv[1:])), sort_keys=True, indent=2))
     except (b.Failure, OSError, ValueError, KeyError, TypeError) as exc:
         sys.exit(f"Historical backup audit failed: {exc}")

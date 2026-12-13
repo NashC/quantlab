@@ -266,6 +266,8 @@ def _read_evidence(folder, manifest):
         raise ValueError("EODHD cannot independently verify its own price feed")
     files = read_sources("EODHD", folder)
     panels, _, _, _, diagnostics = normalize("EODHD", files, now())
+    if panels.keys() - STARTS.keys():
+        raise ValueError("Sector and industry receipts cannot serve as study evidence")
     receipt = _json(files["receipt.json"])
     ledgers = {}
     for symbol, panel in panels.items():

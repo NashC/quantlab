@@ -1,6 +1,31 @@
 # Historical EODHD downloader
 
-Use this for a bounded, manual ETF backfill. The Mac owns the private batch. The Pi uses its existing encrypted EODHD credential and [shared quota ledger](collector/README.md#shared-eodhd-quota). There is no new timer. Only `probe` and `download` can spend provider calls.
+Use this for a bounded ETF backfill. The Mac owns the private batch. The Pi uses its existing encrypted EODHD credential and [shared quota ledger](collector/README.md#shared-eodhd-quota). Only `probe`, `download` and `queue --max-calls` can spend provider calls. No new timer runs.
+
+## Sector and industry queue
+
+Run from this checkout on the Mac with the installed HistoryTools environment. The default queue covers [11 sectors and 17 industries](HISTORY_COVERAGE.md#sector-and-industry-archive) from each first targeted trade through the chosen close. The example expects 68,268 sector prices and 80,844 industry prices. Each ETF has a separate capture with prices, dividends and splits. The research and daily collection panels stay at ten funds.
+
+```sh
+umask 077
+export QL_HOME="$HOME/.quantlab"
+python="$HOME/Library/Application Support/QuantLab/HistoryTools/bin/python"
+"$python" -I -B -m quantlab eodhd-history queue --through 2026-12-11
+"$python" -I -B -m quantlab eodhd-history budget
+"$python" -I -B -m quantlab eodhd-history queue --through 2026-12-11 --max-calls 84
+```
+
+The first command inspects local plans and replays existing checkpoints offline. The second checks the Pi without provider traffic. Confirm the active `subscription`, its exclusive UTC expiry, and the available slots. The third processes up to 84 endpoints, sectors first. Use `--group sectors`, `--group industries` or `--symbols XLRE XLC` to narrow either queue command. An invocation processes its bounded scope once. To resume after a pause or power loss, repeat with the same cutoff and a new maximum. Recovered responses count against the invocation cap. The Pi charges only new attempts and rechecks capacity under lock.
+
+Before spending, the queue checks both backup inventories, reconstructs the Pi quota checkpoint in numeric slot order and verifies every pinned plan, response, snapshot and history object. Pending additions can still be resumed. Run `"$python" -I -B collector/backup/audit_history.py --preflight` to repeat just this check offline. A full audit also matches individual requests and requires all batches to be complete.
+
+The queue finds matching single-fund plans even under manual batch names. It stops on ambiguous matches, damaged data, truncated windows, transport errors and provider rejections. Inspect the retained checkpoint before resuming a rejected job. Other ETFs can be selected separately. A different cutoff requests a new vintage. The queue imports verified deliveries once by receipt digest, including after a crash between publication and import. Warnings and exact discrepancy dates stay visible even when every requested response is present.
+
+New archive-only plans use schema 3. Cumulative factor checks restart after every gap or action. Older schema 2 plans still replay byte for byte. Where screening differs, `receipt_warnings` preserves the original assessment and `warnings` gives the current one. On flagged cash-only dates, `factor_comparisons` reports the absolute residual in basis points using the prior close and the ex-date close as alternative dividend discount bases. Only consecutive XNYS sessions with both prices qualify. A close fit does not verify the cash amount or remove the original flag.
+
+The ten study ETFs still require every price session. In the sector and industry archive, a response covering both bounds with interior gaps can be preserved for **REVIEW**. Prices must be valid XNYS bars with at least one adjacent return. Archive-only actions on missing or excluded XNYS dates within the window are retained and flagged as unverifiable. Non-session actions are rejected. Flat zero-volume quotes remain in the original response. The normalized series excludes them and the report lists their dates under `excluded_zero_volume`. The verifier flags missing dates and excludes returns across gaps. Never fill missing prices or assume an absent action means zero cash. A provider split factor can also represent a special distribution. In particular, [XLF distributed XLRE shares in September 2016](https://www.sec.gov/Archives/edgar/data/886982/000114036119000834/form424b2.htm). Do not increase XLF share quantities using the vendor adjustment.
+
+Live runs require the standard private archive, active Historian access for new requests and a working encrypted backup installation. They save content-addressed JSON summaries in `~/.quantlab/history/queue-reports`, run both verified backups even on an ordinary interruption, then reconcile completed queues with the ledger and snapshots. A global audit fails if any historical batch is unfinished. The command output includes backup IDs and, on completion, audit results. A stored summary alone cannot establish that the subsequent backup succeeded. Exit 2 indicates incomplete work or review. Exit 1 indicates a failed run or audit. No result grants research approval.
 
 ## Purchase decision
 
@@ -35,7 +60,7 @@ Each symbol gets a [daily price](https://eodhd.com/financial-apis/api-for-histor
 
 Use a collector and schema 2 helper that understand both [dated Historian allowances](collector/README.md#shared-eodhd-quota) when replaying the December 13 ledger. Keep the Mac backup and market verifiers in sync. Older versions reject the extra reservations even after the allowance expires. Skip installation on an already verified Pi. The downloader records the cutoff close in UTC and stores the plan and a random `capture_id` in `plan.json`. It cannot resume draft schema 1 batches. Preserve any such batch with its original code and use a fresh name for a new capture.
 
-From a trusted copy of this revision on the Pi, install only the two files below. The helper depends on the installed `collect.py`, `daily.py` and their siblings. No changes to the weekly, daily, action or backup services are required.
+For a paid quota, first [upgrade the shared verifier and configure the term](collector/README.md#paid-subscription). From a trusted copy of the same revision on the Pi, install the helper and wrapper below. The helper depends on the installed `collect.py`, `daily.py` and their siblings. No changes to the weekly, daily, action or backup services are required.
 
 ```sh
 sudo install -o root -g root -m 644 collector/history_request.py /opt/quantlab-collector/history_request.py
@@ -54,7 +79,7 @@ Look for `READY_FOR_PROBE`, `first_file` equal to `BIL-eod.json` and ideally `en
 
 SSH must reach `nash@pi5.local` and run the fixed wrapper with `sudo -n`. If authentication has expired, run `ssh -t nash@pi5.local 'sudo -v'` in Terminal, enter the Pi password there and retry. The wrapper starts a transient [systemd service](https://man7.org/linux/man-pages/man1/systemd-run.1.html) as the collector user. The key stays on the Pi. Do not supply an API key on the command line or use a second local ledger.
 
-The [provider limits](https://eodhd.com/help/limits) and local cap are separate. The Pi keeps its 18-attempt UTC budget and existing pacing even after an upgrade. The helper reserves capacity for 14 daily and two rotating requests on weekdays until their receipts exist, or six weekend requests until the weekly receipt exists. This conservatively includes weekday holidays. Allow for retries by scheduling after normal collection, ideally after the Saturday receipt. `available` is a count at the time of inspection. The ledger rechecks each attempt under lock. A cooldown or proximity to midnight UTC can still block sending.
+The [provider limits](https://eodhd.com/help/limits) and local cap are separate. Without an active local subscription the regular cap is 18 attempts per UTC day. Pacing stays fixed across plans. The helper reserves capacity for 14 daily and two rotating requests on weekdays until their receipts exist, or six weekend requests until the weekly receipt exists. This conservatively includes weekday holidays. Allow for retries by scheduling after normal collection, ideally after the Saturday receipt. `available` is a count at the time of inspection. The ledger rechecks each attempt under lock. A cooldown or proximity to midnight UTC can still block sending.
 
 ## After activation
 
