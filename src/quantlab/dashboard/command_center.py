@@ -134,9 +134,8 @@ def _tile(label, number, detail):
     return f"<article><small>{label}</small><strong>{number}</strong><span>{detail}</span></article>"
 
 
-def _operations(report):
-    if report is None:
-        return "<p>No delivery report supplied. Check the Pi export, restore and monitor.</p>"
+def delivery_checks(report):
+    """Validate internal consistency before displaying a dated delivery observation."""
     state = report["commissioning"]
     live = report["pi_export_matched"] is True
     checks = {"Monitor": report["monitor_ok"], "Pages": report["pages_match"],
@@ -166,9 +165,38 @@ def _operations(report):
             or status == "VERIFIED" and not all(checks.values())
             or status != "ATTENTION" and not (checks["Monitor"] and checks["Pages"])):
         raise ValueError("Inconsistent commissioning report")
+    if "launch_sessions" in report or "launch_comparison_verified" in report:
+        first, second = report["launch_sessions"]
+        opening = date.fromisoformat(report["first_scheduled_session"])
+        calendar = xnys(opening, opening)
+        scheduled = [opening.isoformat(), calendar.next_session(opening).date().isoformat()]
+        if [first["session"], second["session"]] != scheduled:
+            raise ValueError("Unexpected launch calendar")
+        for point in (first, second):
+            batch = next((r for r in daily if r["vintage"] == point["session"]), None)
+            changes = (batch["changed_fields"] if batch and batch["previous"] is not None
+                       and batch["compared"] == 14 else None)
+            if ((point["primary"] == "verified") != bool(batch)
+                    or point["receipt"] != (batch["receipt"] if batch else None)
+                    or point["previous"] != (batch["previous"] if batch else None)
+                    or point["compared_changes"] != changes):
+                raise ValueError("Launch does not match delivery history")
+        compared = (checks["First session"] and second["previous"] == first["session"]
+                    and second["compared_changes"] is not None)
+        if report["launch_comparison_verified"] is not compared or status == "VERIFIED" and not compared:
+            raise ValueError("Inconsistent launch comparison")
     when = datetime.fromisoformat(report["as_of"])
     if when.tzinfo is None:
         raise ValueError("Delivery check needs a timestamp with offset")
+    return when, live, checks
+
+
+def _operations(report):
+    if report is None:
+        return "<p>No delivery report supplied. Check the Pi export, restore and monitor.</p>"
+    when, live, checks = delivery_checks(report)
+    state = report["commissioning"]
+    status = state["status"]
     local = when.astimezone(NEW_YORK).strftime("%b %d, %Y · %H:%M %Z")
     scope = "Pi matched restore" if live else "Local restore only"
     details = "".join(f'<div>{label}<b>{"Passed" if ok else "Unconfirmed"}</b></div>'

@@ -159,6 +159,8 @@ class StoreTests(unittest.TestCase):
         self.assertFalse(report["first_delivery_verified"])
         self.assertIsNone(report["pi_export_matched"])
         self.assertEqual(report["daily"], [])
+        self.assertFalse(report["launch_comparison_verified"])
+        self.assertEqual(report["export_sha256"], w.checkpoint()["digest"])
         with patch.object(b, "run", return_value=b""):
             with self.assertRaisesRegex(b.Failure, "Pi export empty"):
                 verify_delivery.verify(self.root, live=True)
@@ -192,6 +194,15 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(extra["completed"][str(self.pi.clock.date())], symbol)
             supplement = report["supplements"][-1]
             self.assertEqual(supplement["symbol"], symbol)
+            launch = report["launch_sessions"][day - 5]
+            self.assertEqual(launch["primary"], "verified")
+            self.assertEqual(launch["supplement"], "verified")
+            self.assertEqual(launch["symbol"], symbol)
+            self.assertEqual(launch["receipt"], report["daily"][-1]["receipt"])
+            self.assertEqual(launch["supplement_receipt"],
+                             w.checkpoint()["history"][f"actions/{launch['session']}/receipt.json"])
+            self.assertEqual(launch["compared_changes"], None if day == 5 else 0)
+            self.assertEqual(report["launch_comparison_verified"], day == 6)
             self.assertEqual(supplement["attempts"], 2)
             self.assertEqual(supplement["primary_and_supplement_attempts"], 16)
             self.assertEqual(supplement["other_utc_day_charges"], 0)
@@ -205,6 +216,34 @@ class StoreTests(unittest.TestCase):
         b.save(b.BASE / "collector.json", point)
         with self.assertRaisesRegex(b.Failure, "supplemental summary"):
             verify_delivery.verify(self.root)
+
+    def test_replay_rejects_supplement_completed_after_the_check_started(self):
+        self.pi.activate_actions()
+        fixture.daily.run(self.pi.root)
+        cutoff = self.pi.clock
+        self.pi.advance(240)
+        fixture.actions.run(self.pi.root)
+        self.stage()
+        w.refresh(self.root)
+        with self.assertRaisesRegex(b.Failure, "supplemental completion time"):
+            verify_delivery.verify(self.root, now=cutoff)
+
+    def test_interrupted_first_session_is_a_problem_even_before_the_deadline(self):
+        (self.pi.days / "2026-01-05").mkdir()
+        self.stage()
+        w.refresh(self.root)
+        report = verify_delivery.verify(self.root)
+        point = w.checkpoint()
+        point["daily"]["missed"] = []
+        report.update(status=b.daily_status(point, self.pi.clock), monitor_ok=True, coverage="Attention",
+                      pages={"dashboard.html": True, "health.html": True})
+        launch = verify_delivery.launch_sessions(report["status"], [], [])
+        self.assertEqual([(row["session"], row["primary"]) for row in launch],
+                         [("2026-01-05", "incomplete"), ("2026-01-06", "waiting")])
+        outcome = verify_delivery.commissioning(report)
+        self.assertEqual(outcome["status"], "ATTENTION")
+        self.assertIn("first_scheduled_delivery", outcome["problems"])
+        self.assertNotIn("first_scheduled_delivery", outcome["waiting_for"])
 
     def test_commissioning_distinguishes_a_pending_supplement_from_a_missed_one(self):
         self.pi.activate_actions()
@@ -226,6 +265,8 @@ class StoreTests(unittest.TestCase):
 
         def check(minute):
             report["status"] = b.daily_status(point, self.pi.clock.replace(minute=minute))
+            launch = verify_delivery.launch_sessions(report["status"], report["daily"], report["supplements"])
+            self.assertEqual(launch[1]["supplement"], "pending" if minute < 50 else "missed")
             return verify_delivery.commissioning(report)
 
         early = check(25)
@@ -241,6 +282,7 @@ class StoreTests(unittest.TestCase):
     def test_commissioning_identifies_persistent_revision_gaps_and_retains_reviews(self):
         report = dict(pages={"dashboard.html": True, "health.html": True}, coverage="Review",
                       monitor_ok=True, first_delivery_verified=True, revisions_verified=False,
+                      launch_comparison_verified=False,
                       pi_export_matched=True, status=dict(review={"2026-01-06": ["SPY-eod.json"]},
                                                          failed=[], missed=[], incomplete=[]),
                       daily=[dict(vintage="2026-01-05", compared=0),
@@ -256,6 +298,7 @@ class StoreTests(unittest.TestCase):
         report["daily"][1]["compared"] = 14
         report["supplements"][1]["compared"] = 2
         report["revisions_verified"] = True
+        report["launch_comparison_verified"] = True
         result = verify_delivery.commissioning(report)
         self.assertEqual(result["status"], "VERIFIED")
         self.assertEqual(result["primary_review_dates"], ["2026-01-06"])
@@ -291,6 +334,19 @@ class StoreTests(unittest.TestCase):
         w.publish(self.root / (version + ".json"), data)
         (self.root / "CURRENT").write_text(version)
         with self.assertRaisesRegex(b.Failure, "cutoff replay mismatch"):
+            verify_delivery.verify(self.root)
+
+    def test_delivery_replays_discrepancy_history_even_with_intact_partitions(self):
+        manifest = w.load(self.root, w.refresh(self.root))
+        report = verify_delivery.verify(self.root)
+        self.assertEqual(report["comparison_sha256"], manifest["reference"])
+        self.assertEqual(report["investigation_events"], len(manifest["investigation"]["events"]))
+        manifest["investigation"]["comparison"]["SPY"]["cash"] += 1
+        data = json.dumps(manifest).encode()
+        version = c.sha(data)
+        w.publish(self.root / (version + ".json"), data)
+        (self.root / "CURRENT").write_text(version)
+        with self.assertRaisesRegex(b.Failure, "investigation replay mismatch"):
             verify_delivery.verify(self.root)
 
     def test_delivery_rejects_extra_rows_hidden_from_every_cutoff(self):
@@ -382,6 +438,7 @@ class StoreTests(unittest.TestCase):
         replay = verify_delivery.verify(self.root)
         self.assertTrue(replay["revisions_verified"])
         self.assertEqual([d["changed_fields"] for d in replay["daily"]], [0, 2])
+        self.assertEqual(replay["launch_sessions"][1]["compared_changes"], 2)
         self.assertEqual([d["rows"]["actions"] for d in replay["daily"]], [1, 0])
         daily = w.load(self.root)["batches"]
         self.assertNotIn("coverage", daily["weeks/2026-01-03/receipt.json"])
@@ -470,6 +527,14 @@ class StoreTests(unittest.TestCase):
         replay = verify_delivery.verify(self.root)
         self.assertTrue(replay["revisions_verified"])
         self.assertEqual(replay["daily"][1]["previous"], "2026-01-05")
+        self.assertFalse(replay["launch_comparison_verified"])
+        self.assertEqual(replay["launch_sessions"][1]["session"], "2026-01-06")
+        self.assertEqual(replay["launch_sessions"][1]["primary"], "missed")
+        self.assertIsNone(replay["launch_sessions"][1]["compared_changes"])
+        replay.update(pages={"dashboard.html": True, "health.html": True}, coverage="Review", monitor_ok=True)
+        outcome = verify_delivery.commissioning(replay)
+        self.assertEqual(outcome["status"], "ATTENTION")
+        self.assertIn("launch_comparison", outcome["problems"])
         self.assertEqual(replay["daily"][1]["changed_fields"], 1)
         self.assertIn("2026-01-06", replay["status"]["missed"])
         # The restore subprocess used the wall clock. Recompute its gap list

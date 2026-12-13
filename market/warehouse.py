@@ -176,19 +176,23 @@ def builder():
         Path(b.__file__), Path(universe.__file__))})
 
 
-def build(root, state, tmp, old):
-    b.require(shutil.disk_usage(root).free > 2 * b.GIB, "insufficient space for market restore")
-    folder = tmp / "verified"
-    restored = b.restored_evidence(state["snapshot"], state["digest"], folder)
-    b.require(all(restored[k] == state[k] for k in ("history", "through")), "history mismatch")
+def comparison_reference(tmp, calendar):
     # Anchor follow-up to the initial comparison even after a sampled paper reference arrives.
     pin = tmp / "pin"
     pin.mkdir()
     for name in ("reference.json", "reference.sha256"):
         b.require(not (q.ROOT / name).is_symlink(), "invalid comparison pin")
         (pin / name).write_bytes((q.ROOT / name).read_bytes())
+    return q.reference(pin, calendar)
+
+
+def build(root, state, tmp, old):
+    b.require(shutil.disk_usage(root).free > 2 * b.GIB, "insufficient space for market restore")
+    folder = tmp / "verified"
+    restored = b.restored_evidence(state["snapshot"], state["digest"], folder)
+    b.require(all(restored[k] == state[k] for k in ("history", "through")), "history mismatch")
     calendar = c.CALENDAR.read_text().splitlines()
-    ref, digest = q.reference(pin, calendar)
+    ref, digest = comparison_reference(tmp, calendar)
     files = {k: v for k, v in state["history"].items()
              if re.fullmatch(rf"(?:days|weeks)/{b.DATE}/receipt\.json", k)}
     previous = old.get("batches", {})

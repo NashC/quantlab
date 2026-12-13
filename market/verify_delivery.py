@@ -43,7 +43,7 @@ def compare_rows(db, cadence, stamp, rows, *, partitions=None):
             b.require(not delta, f"{cadence} {table} partition mismatch")
 
 
-def replay(db, root, folder, batches, cadence, now):
+def replay(db, root, folder, batches, cadence, now, observations):
     prefix = "days/" if cadence == "daily" else "weeks/"
     # Validates each charge against its original policy, including days shared
     # with historical acquisitions. Today's live limit may differ.
@@ -59,7 +59,8 @@ def replay(db, root, folder, batches, cadence, now):
         stamp = datetime.fromisoformat(meta["completed"])
         b.require(batch["completed"] == meta["completed"] and stamp <= now
                   and (last is None or last < stamp), "inconsistent completion time")
-        rows, _, coverage = w.extract(path.parent, cadence)
+        rows, pairs, coverage = w.extract(path.parent, cadence)
+        observations.append((stamp, key, pairs))
         b.require(batch.get("coverage", {}) == coverage, "revision summary differs from receipt")
         b.require(all(batch["tables"][k]["rows"] == len(v) for k, v in rows.items()),
                   "manifest row count differs from receipt")
@@ -87,7 +88,7 @@ def replay(db, root, folder, batches, cadence, now):
     return captures
 
 
-def _supplements(folder, daily, actions):
+def _supplements(folder, daily, actions, now):
     """Account for new action calls once. The copied price uses the primary reservation."""
     if actions is None:
         return []
@@ -97,19 +98,54 @@ def _supplements(folder, daily, actions):
         symbol = actions["completed"].get(stamp)
         if symbol is None:
             continue
-        meta = c.read(folder / "actions" / stamp / "receipt.json")
+        path = folder / "actions" / stamp / "receipt.json"
+        meta = c.read(path)
+        b.require(datetime.fromisoformat(batch["completed"]) <= datetime.fromisoformat(meta["completed"]) <= now,
+                  "inconsistent supplemental completion time")
+        b.require(meta["daily_receipt_sha256"] == batch["receipt"], "supplemental primary receipt mismatch")
         files = [meta["files"][f"{symbol}-{k}.json"] for k in ("div", "splits")]
         attempts = sum(len(row["attempts"]) for row in files)
         total = batch["attempts"] + attempts
         charged = batch["utc_day_charged"]
         b.require(2 <= attempts and total <= charged, "supplemental ledger mismatch")
-        results.append(dict(vintage=stamp, symbol=symbol, attempts=attempts, retries=attempts - 2,
+        results.append(dict(vintage=stamp, symbol=symbol, receipt=c.sha(path.read_bytes()),
+                            completed=meta["completed"], attempts=attempts, retries=attempts - 2,
                             primary_and_supplement_attempts=total, other_utc_day_charges=charged - total,
                             previous=meta["previous"], flags=meta["flags"],
                             compared=sum(row["revision"]["status"] == "compared" for row in files),
                             changed_fields=sum(len(row["revision"]["changes"]) for row in files)))
     b.require(len(results) == len(actions["completed"]), "missing supplemental batch")
     return results
+
+
+def launch_sessions(status, daily, supplements):
+    """Keep scheduled opportunities fixed even if later successful captures compare cleanly."""
+    sessions = [day for day in c.CALENDAR.read_text().splitlines() if day >= status["start"]][:2]
+    b.require(len(sessions) == 2, "calendar lacks two launch sessions")
+    primary = {row["vintage"]: row for row in daily}
+    rotating = {row["vintage"]: row for row in supplements}
+    actions = status.get("actions")
+    result = []
+    for day in sessions:
+        batch, extra = primary.get(day), rotating.get(day)
+        capture = next((key for key in ("missed", "failed", "incomplete") if day in status[key]),
+                       "verified" if batch else "waiting")
+        if actions is None or day < actions["start"]:
+            supplement = "inactive"
+        elif not batch:
+            supplement = "no_primary"
+        else:
+            supplement = next((key for key in ("missed", "failed") if day in actions[key]),
+                              "verified" if extra else "pending")
+        # Distinguish zero changes after comparison from a baseline or missing receipt.
+        changes = None
+        if batch and batch["previous"] is not None and batch["compared"] == len(w.universe.PLAN):
+            changes = batch["changed_fields"]
+        result.append(dict(session=day, primary=capture, receipt=batch["receipt"] if batch else None,
+                           previous=batch["previous"] if batch else None, compared_changes=changes,
+                           supplement=supplement, symbol=extra["symbol"] if extra else None,
+                           supplement_receipt=extra["receipt"] if extra else None))
+    return result
 
 
 def verify(root=w.ROOT, *, live=False, now=None):
@@ -137,19 +173,35 @@ def verify(root=w.ROOT, *, live=False, now=None):
                     if key.startswith(("days/", "weeks/")) and key.endswith("/receipt.json")}
         batches = manifest["batches"]
         b.require(receipts == {k: v["receipt"] for k, v in batches.items()}, "receipt inventory mismatch")
+        observations = []
         with w.connect(root, version) as db:
-            weekly = replay(db, root, folder, batches, "weekly", now)
-            daily = replay(db, root, folder, batches, "daily", now)
-        supplements = _supplements(folder, daily, actions)
+            weekly = replay(db, root, folder, batches, "weekly", now, observations)
+            daily = replay(db, root, folder, batches, "daily", now, observations)
+        supplements = _supplements(folder, daily, actions, now)
+        # Intact Parquet rows alone cannot establish that the published discrepancy
+        # history preserved every withdrawal, review and intervening revision.
+        calendar = w.hashed(c.CALENDAR, manifest["calendar"]).decode("ascii").splitlines()
+        ref, digest = w.comparison_reference(Path(tmp), calendar)
+        b.require(digest == manifest["reference"], "comparison pin changed")
+        captures = [(key, pairs) for _, key, pairs in sorted(observations)]
+        investigation = w.investigate.follow(captures, ref, w.q.weekly_ends(calendar))
+        b.require(json.dumps(investigation, sort_keys=True, default=str)
+                  == json.dumps(manifest["investigation"], sort_keys=True), "investigation replay mismatch")
     status = health.daily_quality.status(restored, now)
     b.require(status.get("ok") is True, "invalid daily status")
     b.require((root / "CURRENT").read_text().strip() == version and w.checkpoint() == point,
               "checkpoint changed during replay")
-    first = next((day for day in c.CALENDAR.read_text().splitlines() if day >= status["start"]), None)
+    launch = launch_sessions(status, daily, supplements)
+    first, second = launch
     return dict(as_of=now.isoformat(), snapshot=point["snapshot"], manifest=version,
+                export_sha256=point["digest"], launch_sessions=launch, comparison_sha256=digest,
+                investigation_events=len(investigation["events"]),
                 pi_export_matched=True if live else None, weekly=weekly, daily=daily, supplements=supplements,
-                status=status, first_scheduled_session=first,
-                first_delivery_verified=bool(daily) and daily[0]["vintage"] == first,
+                status=status, first_scheduled_session=first["session"],
+                first_delivery_verified=first["primary"] == "verified",
+                launch_comparison_verified=(first["primary"] == second["primary"] == "verified"
+                                            and second["previous"] == first["session"]
+                                            and second["compared_changes"] is not None),
                 revisions_verified=len(daily) >= 2 and all(
                     item["compared"] == len(w.universe.PLAN) for item in daily[1:]))
 
@@ -209,12 +261,15 @@ def commissioning(report):
         problems.append("actions_revision_comparison")
     waiting = []
     if not report["first_delivery_verified"]:
-        if report["daily"] or report["first_scheduled_session"] in status["failed"] + status["missed"]:
+        if report["daily"] or any(report["first_scheduled_session"] in status[key]
+                                  for key in ("failed", "missed", "incomplete")):
             problems.append("first_scheduled_delivery")
         else:
             waiting.append("first_scheduled_delivery")
     if not report["revisions_verified"] and not gaps:
         waiting.append("revision_comparison")
+    if report["revisions_verified"] and not report["launch_comparison_verified"]:
+        problems.append("launch_comparison")
     if pending:
         waiting.append("rotating_actions")
     state = "ATTENTION" if problems else "WAITING" if waiting else "VERIFIED"

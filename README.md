@@ -6,6 +6,8 @@ The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICA
 
 ## Compare equity, bills and intermediate Treasuries
 
+[Build the private study brief](P11_EVIDENCE.md) to review price coverage, three-source distributions, independent split gaps, live delivery evidence and owner decisions together. [Investigate price differences](P11_PRICES.md) across consecutive sessions before attributing a discrepancy to one feed.
+
 Preview the [four-portfolio decision dashboard](STUDY_DASHBOARD.md) on invented prices with `uv run --locked --offline python -m quantlab market-study demo > /tmp/quantlab-study.html`. For the historical comparison, [review discrepancies](ACTION_REVIEW.md), [qualify the study window](HISTORY_QUALIFICATION.md#qualify-a-study-window) and follow the [private registration and replay workflow](MARKET_STUDY.md).
 
 Open [research readiness](READINESS.md) to see the next step for each experiment. [Prepare historical downloads](HISTORY_ACQUISITION.md), [audit independent evidence](EVIDENCE.md) and [track unresolved adjustments](ACTION_RESOLUTION.md) before approving a dataset. The study dashboard includes [rolling returns, daily capture and time underwater](STUDY_DASHBOARD.md#robustness-diagnostics).

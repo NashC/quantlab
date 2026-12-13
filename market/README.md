@@ -152,6 +152,8 @@ comparison evidence. Rerun the installer after changing the collector verifier.
 
 ## Verify delivery from the Pi
 
+The [first two scheduled sessions](../P11_OPERATIONS.md) remain visible under `launch_sessions`. The verifier also reconstructs the full SPY/BIL discrepancy history from the original comparison pin and restored observations.
+
 Run this from the repository root after the scheduled backup and page refresh. The installed market environment supplies DuckDB. The Mac needs access to the existing collector Keychain item.
 
 ```sh

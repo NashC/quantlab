@@ -134,6 +134,20 @@ class CommandCenterTests(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "commissioning"):
                 render(**data)
 
+    def test_launch_cannot_substitute_a_later_session_or_claim_unobserved_changes(self):
+        data = fixture()
+        ops = data["operations"]
+        launch = [dict(session=f"2024-01-{day}", primary="waiting", receipt=None, previous=None,
+                       compared_changes=None) for day in (16, 17)]
+        ops.update(launch_sessions=launch, launch_comparison_verified=False)
+        self.assertIn("First scheduled delivery", render(**data))
+        for field, value in (("session", "2024-01-18"), ("compared_changes", 0), ("receipt", "a" * 64)):
+            with patch.dict(launch[1], {field: value}), self.assertRaisesRegex(ValueError, "[Ll]aunch"):
+                render(**data)
+        ops["launch_comparison_verified"] = True
+        with self.assertRaisesRegex(ValueError, "launch comparison"):
+            render(**data)
+
     def test_reports_are_escaped_and_incomplete_metrics_withheld(self):
         data = fixture()
         data["refresh"]["blockers"].append("<script>alert(1)</script>")

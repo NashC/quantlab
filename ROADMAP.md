@@ -281,6 +281,16 @@ The December 13 common-window replay found all 49,170 expected price rows. Of 39
 | P10.4 · [Study execution](P10_COMMAND_CENTER.md#decision-workflow) | Check a selected input, verify eight ledgers before publication, then replay and confirm the decision. | Rehearsed on synthetic data. Real execution awaits qualification, owner approval and registration. |
 | P10.5 · [Command center](P10_COMMAND_CENTER.md) | Combine historical evidence, a fresh preflight and the dated operational report in a private offline page. | Regenerate after the next paired delivery and first two scheduled daily sessions. |
 
+### P11 · Treasury study evidence and daily delivery
+
+| Track | December 13 findings | Next evidence |
+|---|---|---|
+| P11.1 · [Historical qualification](P11_EVIDENCE.md) | Replayed the legacy pairs and separately checked all 4,917 raw IEF closes. Marilux omits one IEF distribution. | Capture both ZIPs with actual completion times and check IEF’s September 4, 2007 adjusted return. |
+| P11.2 · [Issuer evidence](P11_ISSUER.md) | Combined records cover 10,082 of 14,748 split checks for Marilux. Both BIL payments remain under review. | Seek earlier SPY split history and BIL event notices. Keep issuer-only coverage separate. |
+| P11.3 · [Price episodes](P11_PRICES.md) | Grouped 1,474 daily gaps into 394 episodes and checked their compounded impact. | Verify the disputed EEM and SPY closes and seek dated IEF price evidence. |
+| P11.4 · [Daily operations](P11_OPERATIONS.md) | Matched the Pi export, restore and warehouse, including 13 tracked observations after updating the Mac checker. | Verify the first two scheduled sessions on December 14 and 15. |
+| P11.5 · [Decision brief](P11_EVIDENCE.md) | Rebuild per-fund checks and review the selected qualification, approval and registration. Current study blocked. | Replay after the new paired delivery. A reviewed dataset and owner registration are required before execution. |
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |
