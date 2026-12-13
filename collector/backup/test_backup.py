@@ -233,7 +233,7 @@ class BackupTests(unittest.TestCase):
         home = self.research_fixture()
         old = b.manifest(home, b.ROOTS)
         prior = dict(snapshot="a"*64, digest=b.fingerprint(old), restored=b.stamp(),
-                     authority=b.protected_files(old), files=len(old))
+                     authority=b.protected_files(old), files=len(old), protection_version=2)
         prior["research_checksum"] = b.research_checksum(prior)
         missing = ".quantlab/runs/prior with spaces"
         del prior["authority"][missing]
@@ -244,6 +244,50 @@ class BackupTests(unittest.TestCase):
                 b.research(prior, False, self.root)
             restore.assert_called_once()
             upload.assert_not_called()
+
+    def test_historical_evidence_is_append_only_without_pinning_staging_files(self):
+        batch = ".quantlab/providers/eodhd/historical/pilot/"
+        history = ".quantlab/history/"
+        immutable = {batch + name: "hash" for name in (
+            "plan.json", "SPY-eod.json.part", "delivery/receipt.json", "delivery/SPY-eod.json")}
+        immutable.update({history + name: "hash" for name in (
+            "snapshots/key", "inventories/id", "inception-run/SHA256SUMS", "inception-run/checks.json",
+            "direction-review-test/SHA256SUMS", "direction-review-test/intervals.csv")})
+        staged = {batch + name: "hash" for name in (
+            ".lock", "tmp1", "tmp2/receipt.json", "delivery/.DS_Store")}
+        staged[history + "inception-draft/checks.json"] = "draft"
+        self.assertEqual(b.protected_files(immutable | staged), immutable)
+        for name in immutable:
+            with self.subTest(name=name), self.assertRaises(b.Failure):
+                b.protect_history(immutable, b.protected_files(immutable | {name: "changed"}))
+
+    def test_upgrade_recovers_missing_delivery_from_prior_vault_before_upload(self):
+        home = self.research_fixture()
+        before = b.manifest(home, b.ROOTS)
+        receipt = b.LAB / "providers/eodhd/historical/pilot/delivery/receipt.json"
+        receipt.parent.mkdir(parents=True)
+        receipt.write_bytes(b"original")
+        old = b.manifest(home, b.ROOTS)
+        prior = dict(snapshot="a"*64, digest=b.fingerprint(old), restored=b.stamp(),
+                     authority=b.protected_files(before), files=len(old))
+        prior["research_checksum"] = b.fingerprint(prior)
+        receipt.unlink()
+        with patch.object(b, "restore_research", return_value=old) as restore, patch.object(b, "snapshot") as upload:
+            with self.assertRaisesRegex(b.Failure, "saved history lost"):
+                b.research(prior, False, self.root)
+            restore.assert_called_once()
+            upload.assert_not_called()
+            receipt.write_bytes(b"original")
+            upload.return_value = prior["snapshot"]
+            updated = b.research(prior, False, self.root)
+            self.assertEqual(updated["protection_version"], 2)
+            self.assertEqual(updated["authority"], b.protected_files(old))
+            self.assertEqual(b.research(updated, False, self.root), updated)
+            self.assertEqual(restore.call_count, 2)
+            receipt.write_bytes(b"changed")
+            with self.assertRaisesRegex(b.Failure, "saved history lost"):
+                b.research(updated, False, self.root)
+            upload.assert_called_once()
 
     def test_legacy_research_checkpoint_reverified_once_without_upload(self):
         home = self.research_fixture()

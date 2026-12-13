@@ -448,17 +448,27 @@ def reference_status(result, collected, due):
 
 
 def protected_files(entries):
-    return {k: v for k, v in entries.items() if k.startswith(
-        (AUTHORITY.name + "/", LAB.name + "/runs/", LAB.name + "/recovery/",
-         LAB.name + "/history/references/", LAB.name + "/history/objects/", LAB.name + "/history/macro/",
-         LAB.name + "/history/releases/", LAB.name + "/history/registrations/",
-         LAB.name + "/history/market-studies/", LAB.name + "/history/action-reviews/",
-         LAB.name + "/portfolio-studies/"))
-        and not k.endswith(("/.DS_Store", "/.lock"))}
+    history = LAB.name + "/history/"
+    prefixes = (AUTHORITY.name + "/", LAB.name + "/runs/", LAB.name + "/recovery/",
+                LAB.name + "/portfolio-studies/") + tuple(history + name + "/" for name in (
+                    "references", "objects", "macro", "releases", "registrations", "market-studies",
+                    "action-reviews", "snapshots", "inventories"))
+    # Only final names are immutable. Staging files and temporary delivery directories
+    # can survive an interrupted write and must not become permanent requirements.
+    batch = re.compile(re.escape(LAB.name) + r"/providers/eodhd/historical/[^/]+/"
+                       r"(?:plan\.json|[^/]+\.json\.part|delivery/[^/]+\.json)")
+    # Seal completed backfill and direction reviews, leaving working notes editable.
+    sealed = {path.removesuffix("SHA256SUMS") for path in entries
+              if path.startswith((history + "inception-", history + "direction-review-"))
+              and path.endswith("/SHA256SUMS")}
+    return {k: v for k, v in entries.items() if not k.endswith(("/.DS_Store", "/.lock"))
+            and (k.startswith(prefixes) or batch.fullmatch(k) or k.rpartition("/")[0] + "/" in sealed)}
 
 
 def research_checksum(result):
-    fields = ("snapshot", "digest", "authority", "files", "restored")
+    # Changing the protected set invalidates old cached inventories, even when
+    # the live digest has not changed. A changed digest first restores the prior ID.
+    fields = ("snapshot", "digest", "authority", "files", "restored", "protection_version")
     if "reference_release" in result:
         fields += ("reference_release", "reference_audit")
     return fingerprint({key: result.get(key) for key in fields})
@@ -478,17 +488,18 @@ def research(previous, force, tmp):
     authority = protected_files(entries)
     digest = fingerprint(entries)
     rows = inventory("research", previous)
-    damaged = bool(previous and previous.get("research_checksum") != research_checksum(previous))
+    rebuild = bool(previous and (previous.get("protection_version") != 2
+                                  or previous.get("research_checksum") != research_checksum(previous)))
     version = reference_release()
     replay_due = version is not None and (
         previous.get("reference_release") != version
         or not reference_inventory_matches(previous.get("reference_audit"), previous.get("authority")))
-    if not needs_restore(previous, digest, force or damaged or replay_due):
+    if not needs_restore(previous, digest, force or rebuild or replay_due):
         return previous
     required = sum((HOME / path).stat().st_size for path in entries)
     require(shutil.disk_usage(tmp).free > required + GIB, "low space for research restore")
     prior = previous.get("authority", {})
-    if damaged and previous["digest"] != digest:
+    if rebuild and previous["digest"] != digest:
         # A truncated local map could otherwise let a missing run look like a normal
         # source change. Recover the prior inventory independently before uploading.
         with tempfile.TemporaryDirectory(dir=tmp) as folder:
@@ -507,7 +518,7 @@ def research(previous, force, tmp):
         save(BASE / "research.pending", {"rejected": head})
         raise Failure("restored research hash mismatch")
     require(manifest(HOME, ROOTS) == entries, "source changed during backup")
-    result = dict(snapshot=head, digest=digest, files=len(entries), authority=authority,
+    result = dict(snapshot=head, digest=digest, files=len(entries), authority=authority, protection_version=2,
                   restored=stamp())
     if version is not None:
         result["reference_release"] = version

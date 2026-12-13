@@ -61,6 +61,9 @@ def _remote(request):
     if info.get("status") == "http" and type(info.get("code")) is int:
         raise ValueError(f"EODHD HTTP {info['code']}. Check the plan and quota before resuming")
     if info.get("status") == "budget" and not body:
+        if (info.keys() != {"status", "remaining", "protected", "available", "utc_day", "next_allowed_at"}
+                or not isinstance(info["next_allowed_at"], str)):
+            raise ValueError("Invalid Pi budget response")
         remaining, protected, available = (info[k] for k in ("remaining", "protected", "available"))
         limit = 27 if info["utc_day"] == "2026-12-13" else 18
         if (not all(type(n) is int and 0 <= n <= limit for n in (remaining, protected, available))
@@ -85,17 +88,21 @@ def _backup_status(home, clock):
     for name in ("collector", "research"):
         job = status[name]
         checkpoint = _json(_read(base / f"{name}.json"))
+        pending = base / f"{name}.pending"
         if (job.get("ok") is not True or job.get("pending") or job.get("overdue")
-                or (base / f"{name}.pending").exists()
+                or pending.exists() or pending.is_symlink()
                 or not re.fullmatch("[0-9a-f]{64}", job["snapshot"])
+                or not isinstance(checkpoint.get("verified_ids"), list)
+                or job["snapshot"] not in checkpoint["verified_ids"]
                 or any(job[key] != checkpoint[key] for key in ("snapshot", "restored", "checked_all"))):
             raise ValueError(f"Check {name} backup and restore status")
+        checked = datetime.fromisoformat(job["checked"])
         for key, age in (("checked", timedelta(hours=3)), ("restored", timedelta(days=8)),
                          ("checked_all", timedelta(days=8))):
             when = datetime.fromisoformat(job[key])
-            if when.utcoffset() != timedelta(0) or not timedelta(0) <= clock - when <= age:
+            if when.utcoffset() != timedelta(0) or not timedelta(0) <= clock - when <= age or when > checked:
                 raise ValueError(f"Check {name} backup timestamp for {key}")
-        verified[name] = {key: job[key] for key in ("checked", "restored", "checked_all")}
+        verified[name] = {key: job[key] for key in ("snapshot", "checked", "restored", "checked_all")}
     return verified
 
 
@@ -230,7 +237,7 @@ def _finish(folder, spec, files, metadata, warnings, completed, publish, capture
                 warnings=warnings, normalized_sha256=manifest["normalized_sha256"])
 
 
-def _batch(folder, spec, capture_id, max_calls, probe):
+def _batch(folder, spec, capture_id, max_calls, probe, home):
     publish = max_calls is not None
     files, metadata, warnings, seen = {}, {}, {}, set()
     previous = datetime.fromisoformat(spec["close_utc"])
@@ -266,6 +273,10 @@ def _batch(folder, spec, capture_id, max_calls, probe):
             else:
                 if calls + recovered >= max_calls:
                     return dict(progress(), status="INCOMPLETE", next_file=name, budget=None, warnings=warnings)
+                # A resumed batch may be much older than its initial preflight.
+                # Keep local replay available during a backup outage.
+                if not (calls or recovered) and home == Path.home() / ".quantlab":
+                    _backup_status(home, now())
                 info, raw = _remote(request)
                 if raw is None:
                     return dict(progress(), status="INCOMPLETE", next_file=name, budget=info, warnings=warnings)
@@ -319,14 +330,15 @@ def process(home, batch, spec=None, max_calls=None, *, probe=False):
         raise ValueError("Set --max-calls between 1 and 30")
     if not publish and max_calls is not None:
         raise ValueError("Cannot spend calls during verification")
-    if publish:
-        home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if publish and home == Path.home() / ".quantlab" and not target.exists():
+        # A failed backup check must not leave an empty batch at a fresh name.
+        _backup_status(home, now())
     folder = home
-    for name in target.relative_to(home).parts:
+    for name in ("", *target.relative_to(home).parts):
         folder = folder / name
         if publish:
-            folder.mkdir(mode=0o700, exist_ok=True)
-        if folder.is_symlink() or not folder.is_dir():
+            folder.mkdir(mode=0o700, parents=folder == home, exist_ok=True)
+        if folder.is_symlink() or not folder.is_dir() or (publish and folder.stat().st_mode & 0o077):
             raise ValueError("Expected a private batch directory")
     lock = folder / ".lock"
     if lock.is_symlink():
@@ -346,7 +358,7 @@ def process(home, batch, spec=None, max_calls=None, *, probe=False):
         expected = plan(date.fromisoformat(original["first"]), date.fromisoformat(original["through"]), original["symbols"])
         if saved != json_bytes(dict(plan=expected, capture_id=capture_id)) or publish and spec != expected:
             raise ValueError("Batch plan changed. Use a fresh batch name")
-        return _batch(folder, expected, capture_id, max_calls, probe)
+        return _batch(folder, expected, capture_id, max_calls, probe, home)
 
 
 def arguments(commands):
