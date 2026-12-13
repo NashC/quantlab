@@ -11,8 +11,15 @@ runtime="$base/ReferenceTools/$version"
 test -f "$base/Backup/research.json"
 test -x "$base/MarketTools/venv/bin/python"
 test -x "$python"
+if test -e "$base/Backup/references.paused"; then
+    echo "Reference collection is paused. Restore references.enabled before upgrading." >&2
+    exit 1
+fi
 mkdir -p "$base/ReferenceTools"
-UV_PROJECT_ENVIRONMENT="$runtime" uv sync --locked --offline --no-editable --reinstall-package quantlab --python "$python"
+# Never rebuild the running release in place during a repeated installation.
+if ! test -f "$base/Backup/references.enabled" || test "$(cat "$base/Backup/references.enabled")" != "$version"; then
+    UV_PROJECT_ENVIRONMENT="$runtime" uv sync --locked --offline --no-editable --reinstall-package quantlab --python "$python"
+fi
 "$runtime/bin/python" -I -B -c 'from quantlab import reference_monitor as r
 import sys
 from pathlib import Path

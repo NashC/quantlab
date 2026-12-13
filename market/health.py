@@ -19,7 +19,13 @@ b, c = w.b, w.c
 def read(path):
     try:
         value = c.read(path)
-        return value if isinstance(value, dict) else {}
+        if not isinstance(value, dict):
+            return {}
+        job = value.get("research")
+        if (isinstance(job, dict) and ("references" in job or b.reference_release() is not None)
+                and not alerts.reference_matches(job)):
+            job["references"] = {"ok": False}
+        return value
     except (OSError, ValueError):
         return {}
 
@@ -317,6 +323,10 @@ def reference_panel(job, now):
                 notes.append(f'{item["changed"]} changed')
             if item.get("removed"):
                 notes.append(f'{item["removed"]} removed')
+            if item.get("inserted"):
+                notes.append(f'{item["inserted"]} inserted')
+            if item.get("first_revision"):
+                notes.append(f'First change {item["first_revision"]}')
             state = item.get("state", "Missing")
             if key in ("curve", "bills") and datetime.fromisoformat(ref["due"]) < b.reference_due(
                     now - timedelta(minutes=35)):
@@ -324,7 +334,8 @@ def reference_panel(job, now):
             rows.append((names.get(key, key), state, item.get("last", "—"), item.get("rows", "—"),
                          local(item.get("observed")), " · ".join(notes) or "—", item.get("receipt", "")[:12]))
         body = (f'<p>{int(ref["captures"])} snapshots · Restored {local(job["restored"])} · '
-                'Treasury runs on weekdays. Other imports show the last saved file.</p>' +
+                f'Treasury target {local(ref["due"])}. Holidays or publication delays can leave quotes '
+                'behind target. Other imports show the last saved file.</p>' +
                 table(("Series", "Status", "Through", "Rows", "Observed", "Checks", "Receipt"),
                       rows, "Reference data"))
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError):

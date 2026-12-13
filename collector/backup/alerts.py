@@ -228,7 +228,8 @@ def reference_level(job, now):
         due = datetime.fromisoformat(ref["due"])
         if (job["ok"] is not True or ref["ok"] is not True or
                 ref["snapshot"] != job["snapshot"] or age(now, job["checked"]) > timedelta(minutes=100)
-                or due != backup.reference_due(checked) or due < backup.reference_due(now - timedelta(minutes=35))):
+                or due != backup.reference_due(due) or due > backup.reference_due(checked)
+                or due < backup.reference_due(now - timedelta(minutes=35))):
             return "Attention"
         rows = ref["series"]
         if not {"curve", "bills"} <= rows.keys() or ref["captures"] < len(rows):
@@ -238,31 +239,43 @@ def reference_level(job, now):
             if (row["state"] not in ("Verified", "Review") or row["series"] != key
                     or len(row["receipt"]) != 64 or row["rows"] < 1):
                 return "Attention"
-            if key in ("curve", "bills") and (datetime.fromisoformat(row["observed"]) < due
-                    or (due.date() - date.fromisoformat(row["last"])).days > 4):
+            observed = datetime.fromisoformat(row["observed"])
+            if observed.tzinfo is None or observed > checked + timedelta(seconds=1):
                 return "Attention"
+            if key in ("curve", "bills"):
+                lag = (due.date() - date.fromisoformat(row["last"])).days
+                if observed < due or lag > 4 or (lag > 0 and row["state"] == "Verified"):
+                    return "Attention"
             review |= bool(row["flags"]) or row["state"] == "Review"
         return "Review" if review else "Clear"
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
         return "Attention"
 
 
+def reference_matches(job):
+    """Use the same restore evidence for alert delivery and both dashboard pages."""
+    try:
+        point = json.loads((backup.BASE / "research.json").read_bytes())
+        report = job["references"]
+        due = datetime.fromisoformat(report["due"])
+        failed = [k for k, row in report["series"].items() if row["state"] == "Failed"]
+        return (due == backup.reference_due(due)
+                and point["research_checksum"] == backup.research_checksum(point)
+                and point["reference_release"] == backup.reference_release()
+                and point["snapshot"] == job["snapshot"] and point["restored"] == job["restored"]
+                and backup.reference_inventory_matches(point["reference_audit"], point["authority"])
+                and backup.reference_status(point, {"failed": failed}, due) == report)
+    except (KeyError, OSError, ValueError, TypeError, AttributeError, OverflowError):
+        return False
+
+
 def reference_issues(job, now):
     if "references" not in job and backup.reference_release() is None:
         return set()
     level = reference_level(job, now)
-    if level == "Attention":
+    if level == "Attention" or not reference_matches(job):
         return {"references"}
-    try:
-        point = json.loads((BASE / "research.json").read_bytes())
-        due = datetime.fromisoformat(job["references"]["due"])
-        if (point["research_checksum"] != backup.research_checksum(point)
-                or point["reference_release"] != backup.reference_release()
-                or backup.reference_status(point, {"failed": []}, due) != job["references"]):
-            return {"references"}
-        return {"reference_review"} if level == "Review" else set()
-    except (KeyError, OSError, ValueError, TypeError, AttributeError):
-        return {"references"}
+    return {"reference_review"} if level == "Review" else set()
 
 
 def market_issues(now):

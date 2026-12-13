@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
@@ -51,6 +52,20 @@ class DailyCoverageTests(unittest.TestCase):
 
     def panel(self):
         return h.panel(self.manifest, self.status, self.now, "OK")
+
+    def test_status_read_suppresses_unconfirmed_references(self):
+        reference_example(self.status, self.now)
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        path = root / "status.json"
+        path.write_text(json.dumps(self.status))
+        with patch.object(h.b, "BASE", root):
+            for checkpoint in (None, "{}"):
+                if checkpoint is not None:
+                    (root / "research.json").write_text(checkpoint)
+                self.status = h.read(path)
+                self.assertIn("restore replay unavailable", self.panel())
+                self.assertNotIn("Treasury bills", self.panel())
+                self.assertIn("Daily ETF coverage", self.panel())
 
     def test_restored_references_have_separate_status_and_fail_closed(self):
         reference_example(self.status, self.now)

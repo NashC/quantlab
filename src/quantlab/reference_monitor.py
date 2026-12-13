@@ -4,7 +4,7 @@ import argparse
 import json
 import os
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from quantlab import reference
@@ -34,14 +34,18 @@ def collect(home, due):
     failed = []
     for series in ("curve", "bills"):
         try:
-            candidates = [(m["observed_at_utc"], key) for m, key in existing
+            candidates = [(datetime.fromisoformat(m["observed_at_utc"]), key) for m, key in existing
                           if m["kind"] == "treasury" and m["series"] == series
                           and m["requested_year"] == due.year and m["acquisition"] == "https"]
             if candidates:
                 stamp, key = max(candidates)
-                if datetime.fromisoformat(stamp) >= due:
-                    reference.replay(home, key)
-                    continue
+                if stamp >= due:
+                    latest, _ = reference.replay(home, key)
+                    # A successful HTTP response may still contain yesterday's file.
+                    # Allow one later successful read, even after a delayed wake.
+                    retry_at = due + timedelta(hours=2)
+                    if latest["last"] >= due.date().isoformat() or not stamp < retry_at <= reference.now():
+                        continue
             reference.capture(home, "treasury", series, None, year=due.year)
         except Exception:
             # A failure on one endpoint must not suppress the other or expose response text.
@@ -60,23 +64,28 @@ def _series(m):
 
 
 def _summary(home, group):
-    # Use retrieval order. Sorting by last observation would hide a truncated update.
+    # A backfill of an older year must not displace today's feed. Within a
+    # year, use retrieval order so a shortened file remains visible.
     group.sort(reverse=True)
-    _, key = group[0]
+    year, _, key = group[0]
     m, rows = reference.replay(home, key)
     current = {row["date"]: row for row in rows}
     prior = {}
-    if len(group) > 1:
-        before, previous = reference.replay(home, group[1][1])
-        if m.get("requested_year") == before.get("requested_year"):
-            prior = {r["date"]: r for r in previous}
-    changed = sum(current[d] != prior[d] for d in current.keys() & prior.keys())
-    removed = len(prior.keys() - current.keys())
+    if len(group) > 1 and group[1][0] == year:
+        _, previous = reference.replay(home, group[1][2])
+        prior = {r["date"]: r for r in previous}
+    changed = sorted(d for d in current.keys() & prior.keys() if current[d] != prior[d])
+    removed = sorted(prior.keys() - current.keys())
+    # A newly appended day is expected. Inserting a date in history is a revision.
+    through = max(prior, default="")
+    inserted = sorted(d for d in current.keys() - prior.keys() if d <= through)
     flags = []
     if removed:
         flags.append("Dates removed")
     if changed:
         flags.append("Revised")
+    if inserted:
+        flags.append("Backfilled")
     if m["kind"] == "flows":
         excluded = sum(r["flow_status"] not in ("estimated", "first_session", "non_session") for r in rows)
         if excluded:
@@ -85,8 +94,9 @@ def _summary(home, group):
         if any(r.get("review_52w") or (r["date"] < "2008-06-01" and r.get("coupon_52w_pct") is not None)
                for r in rows):
             flags.append("Check 52-week quotes")
-        if any(value is None and any(r.get(k) is not None for r in rows[:-1])
-               for k, value in rows[-1].items() if k.endswith("_pct")):
+        # Detect an interior hole even if the latest row is complete again.
+        fields = [k for k in rows[0] if k.endswith("_pct")]
+        if any(a[k] is not None and b[k] is None for a, b in zip(rows, rows[1:]) for k in fields):
             flags.append("Tenor dropped")
         dates = [date.fromisoformat(d) for d in current]
         if (dates[0] - date(dates[0].year, 1, 1)).days > 4 or any(
@@ -101,7 +111,9 @@ def _summary(home, group):
             if missing:
                 flags.append(f"{missing} XNYS gaps")
     return dict(series=_series(m), receipt=key, observed=m["observed_at_utc"], last=m["last"],
-                rows=m["observations"], flags=flags, changed=changed, removed=removed), current.keys()
+                rows=m["observations"], flags=flags, changed=len(changed), removed=len(removed),
+                inserted=len(inserted), first_revision=min(changed + removed + inserted, default=None),
+                previous_receipt=group[1][2] if prior else None), current.keys()
 
 
 def audit(home):
@@ -116,7 +128,7 @@ def audit(home):
             if sha not in seen:
                 _blob(objects, sha)
                 seen.add(sha)
-        groups[_series(m)].append((datetime.fromisoformat(m["observed_at_utc"]), key))
+        groups[_series(m)].append((m.get("requested_year", 0), datetime.fromisoformat(m["observed_at_utc"]), key))
     summary, dates = {}, {}
     for name, group in sorted(groups.items()):
         summary[name], dates[name] = _summary(home, group)

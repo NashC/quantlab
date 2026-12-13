@@ -28,6 +28,9 @@ def pages(output, demo_html):
             ("stale-", manifest, earlier, tomorrow),
         ):
             reference_example(check, now)
+            if prefix == "missing-":
+                check["research"]["references"]["series"]["curve"].update(
+                    state="Review", flags=["Backfilled"], inserted=1, first_revision="2026-12-07")
             health.update(root, source, check, clock, "OK")
             for name in ("health.html", "dashboard.html"):
                 (root / name).rename(output / (prefix + name))

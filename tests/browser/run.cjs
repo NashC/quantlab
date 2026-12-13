@@ -454,7 +454,13 @@ async function health(page, activate, embedded, state) {
   }
   const refs = page.getByRole("region", {name: "Reference data"});
   assert.deepEqual(await refs.locator("tbody tr td:first-child").allInnerTexts(), ["Treasury curve", "Treasury bills"]);
-  assert.equal(await refs.locator(state === "Stale" ? ".mh-Stale" : ".mh-Verified").count(), 2);
+  if (state === "Unavailable") {
+    assert.equal(await refs.locator(".mh-Review").count(), 1);
+    assert.equal(await refs.locator(".mh-Verified").count(), 1);
+    assert.match(await refs.innerText(), /1 inserted · First change 2026-12-07/);
+  } else {
+    assert.equal(await refs.locator(state === "Stale" ? ".mh-Stale" : ".mh-Verified").count(), 2);
+  }
   // The last columns must remain accessible when they are off screen.
   const region = page.getByRole("region", {name:"Daily ETF coverage"});
   if (await region.evaluate(el => el.scrollWidth > el.clientWidth)) {

@@ -336,9 +336,16 @@ def reference_due(when):
 def reference_release():
     marker = BASE / "references.enabled"
     try:
+        if marker.is_symlink():
+            return "invalid"
         version = marker.read_text().strip()
     except FileNotFoundError:
-        return None
+        # Missing configuration on an installed system must not silently turn
+        # off collection. Pausing requires an explicit marker.
+        pause = BASE / "references.paused"
+        if pause.is_file() and not pause.is_symlink():
+            return None
+        return "invalid" if (BASE.parent / "ReferenceTools").is_dir() else None
     except (OSError, ValueError):
         return "invalid"
     return version if re.fullmatch("[0-9a-f]{40}", version) else "invalid"
@@ -359,6 +366,36 @@ def reference_job(version, home, due=None):
         return None
 
 
+def reference_inventory_matches(audit, authority):
+    """Bind each reported receipt to a file actually present in the verified restore."""
+    try:
+        prefix = LAB.name + "/history/references/"
+        keys = {path.removeprefix(prefix): sha for path, sha in authority.items()
+                if path.startswith(prefix) and path != prefix + ".DS_Store"}
+        if (audit["captures"] != len(keys) or bool(keys) != bool(audit["series"])
+                or any(k != v or not re.fullmatch("[0-9a-f]{64}", k) for k, v in keys.items())):
+            return False
+        seen = set()
+        for name, row in audit["series"].items():
+            if (row["series"] != name or row["receipt"] not in keys or row["receipt"] in seen
+                    or not isinstance(row["flags"], list) or not all(isinstance(f, str) for f in row["flags"])
+                    or type(row["rows"]) is not int or row["rows"] < 1):
+                return False
+            seen.add(row["receipt"])
+            previous = row.get("previous_receipt")
+            if previous is not None:
+                if previous not in keys or previous in seen:
+                    return False
+                seen.add(previous)
+            observed = datetime.fromisoformat(row["observed"])
+            if observed.tzinfo is None or date.fromisoformat(row["last"]) > observed.astimezone(
+                    ZoneInfo("America/New_York")).date():
+                return False
+        return True
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        return False
+
+
 def reference_status(result, collected, due):
     """Bind the independent data-quality verdict to a successful encrypted restore."""
     try:
@@ -372,14 +409,19 @@ def reference_status(result, collected, due):
             if row is None:
                 output[name] = dict(state="Missing")
                 continue
-            state = "Review" if row["flags"] else "Verified"
+            flags = list(row["flags"])
+            state = "Review" if flags else "Verified"
             if name in ("curve", "bills"):
                 observed = datetime.fromisoformat(row["observed"])
+                lag = (due.date() - date.fromisoformat(row["last"])).days
                 if name in failed:
                     state = "Failed"
-                elif observed < due or (due.date() - date.fromisoformat(row["last"])).days > 4:
+                elif observed < due or lag > 4:
                     state = "Stale"
-            output[name] = dict(row, state=state)
+                elif lag > 0:
+                    state = "Review"
+                    flags.append("Behind target")
+            output[name] = dict(row, flags=flags, state=state)
         return dict(ok=True, snapshot=result["snapshot"], due=due.isoformat(),
                     captures=audit["captures"], series=output)
     except (KeyError, TypeError, ValueError, Failure, AttributeError):
@@ -417,7 +459,8 @@ def research(previous, force, tmp):
     damaged = bool(previous and previous.get("research_checksum") != research_checksum(previous))
     version = reference_release()
     replay_due = version is not None and (
-        previous.get("reference_release") != version or not previous.get("reference_audit"))
+        previous.get("reference_release") != version
+        or not reference_inventory_matches(previous.get("reference_audit"), previous.get("authority")))
     if not needs_restore(previous, digest, force or damaged or replay_due):
         return previous
     required = sum((HOME / path).stat().st_size for path in entries)
@@ -446,7 +489,8 @@ def research(previous, force, tmp):
                   restored=stamp())
     if version is not None:
         result["reference_release"] = version
-        result["reference_audit"] = reference_job(version, tmp / LAB.relative_to("/"))
+        audit = reference_job(version, tmp / LAB.relative_to("/"))
+        result["reference_audit"] = audit if reference_inventory_matches(audit, authority) else None
     result["research_checksum"] = research_checksum(result)
     return result
 
