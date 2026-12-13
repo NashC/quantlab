@@ -15,6 +15,14 @@ async function stress(page, activate, audit, mobile) {
   const benchmark = loc("#episodes tbody tr").last();
   assert.equal(await benchmark.locator("td").nth(3).innerText(), "-27.18%");
   assert.match(await text("keys"), /80\/20 SPY\/BIL\s+-27.18%/);
+  assert.ok(await loc("#confidence").isHidden());
+  await activate("#attribution summary");
+  const spy = loc("#contributions tbody tr").first().locator("td");
+  const final = await loc("#stress-data").evaluate(node=>{
+    const phases = JSON.parse(node.textContent).scenarios.equity_crash.phases;
+    return 80000*(phases.reduce((v,p)=>v*(1+Number(p.targets.SPY)),1)-1);
+  });
+  assert.ok(Math.abs(Number((await spy.nth(4).innerText()).replace(/[$,]/g,""))-final)<.005001);
   await select("speed","_fast");
   await loc("#inspect").press("Home");
   await loc("#inspect").press("ArrowRight");
@@ -50,6 +58,17 @@ async function stress(page, activate, audit, mobile) {
   assert.equal(await loc("#study-table tbody tr").count(), 8);
   assert.equal(await loc("#study-table tbody tr").nth(1).locator("td").nth(3).innerText(), "2023-04-11");
   assert.match(await text("allocation"), /Minimum variance/);
+  assert.equal(await loc("#windows button").count(),8);
+  assert.match(await text("estimates"), /Minimum variance/);
+  await activate("#windows button:nth-child(2)");
+  assert.equal(await loc("#window").inputValue(),"1");
+  assert.match(await text("basis"),/Period 2/i);
+  assert.match(await text("attribution-note"),/2023-04-11/);
+  await select("window","7");
+  assert.match(await text("attribution-note"),/2024-12-31/);
+  assert.equal(await loc("#windows button").last().getAttribute("aria-pressed"),"true");
+  await activate("#confidence summary");
+  assert.match(await text("assumptions"), /499 paired daily returns/);
   await select("lookback","126");
   assert.equal(await loc("#grid tbody tr").count(), 9);
   assert.equal(await loc("#grid .current").count(), 0);
@@ -66,6 +85,8 @@ async function stress(page, activate, audit, mobile) {
   }
   await activate("#equity_crash");
   assert.equal(await loc("#step").inputValue(),"21");
+  assert.ok(await loc("#confidence").isHidden());
+  assert.match(await text("attribution-note"), /Full path/);
   assert.equal(await loc("#speed").inputValue(),"_fast");
   await audit(page);
   if (!mobile && await page.evaluate(()=>document.documentElement.classList.contains("dark"))) {
@@ -85,6 +106,14 @@ async function stress(page, activate, audit, mobile) {
           get(id).value=value;
         get(scenario.replace("_fast","")).click();
         const rows = get("episodes").querySelectorAll("tbody tr");
+        const gap = get("contributions").querySelector("tbody tr:last-child td:last-child");
+        if (Math.abs(Number(gap.textContent.replace(/[$,]/g,"")) -
+            (p.wealth.at(-1)-paths[control].wealth.at(-1))) > .005001) throw Error("Wrong attribution "+key);
+        if (scenario==="walk") {
+          const trial = JSON.parse(get("stress-data").textContent).confidence[[benchmark,cost,delay].join("/")].trials[method];
+          const daily = get("estimates").querySelector("tbody tr").cells[1].textContent;
+          if (daily!==(1e4*trial.mean_daily_excess).toFixed(2)) throw Error("Wrong estimate "+key);
+        }
         for (const [index,record] of [p,paths[control]].entries()) {
           const cells = rows[index].cells;
           const number = i=>Number(cells[i].textContent.replace(/[$,%]/g,""));

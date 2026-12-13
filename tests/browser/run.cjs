@@ -538,6 +538,16 @@ async function study(page, activate) {
   assert.deepEqual((await spread.locator("td").allInnerTexts()).slice(2,4), relative);
   const capture = loc('table[aria-label="Daily capture and recovery"]');
   assert.equal(await capture.locator("tbody td").nth(1).innerText(), robust[1]);
+  const replay = loc('#replay tbody tr');
+  assert.equal(await replay.count(),4);
+  const eventReturns = await loc("#paths").evaluate(node => JSON.parse(node.textContent).paths.map(
+    p => 100*(p.wealth[63]/p.wealth[0]-1)));
+  for (const [index,gain] of eventReturns.entries()) {
+    const cells = await replay.nth(index).locator("td").allInnerTexts();
+    assert.ok(Math.abs(parseFloat(cells[0]) - gain) < .005001);
+    const pieces = cells.slice(1,4).reduce((v,s)=>v+(s==="—"?0:parseFloat(s)),0);
+    assert.ok(Math.abs(pieces - gain) < .015001);
+  }
   const stress = loc("table[aria-label='Common stress returns']");
   assert.equal(await stress.getByText("Unavailable").count(), 12);
   await audit(page);

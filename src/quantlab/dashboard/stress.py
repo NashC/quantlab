@@ -4,10 +4,12 @@ from decimal import Decimal as D
 from math import fsum, isclose
 from pathlib import Path
 
+from quantlab.attribution import contributions
 from quantlab.codec import json_bytes
 from quantlab.crisis import crisis_scenarios
 from quantlab.dashboard.builder import synthetic_dataset
 from quantlab.execution import execute, holding_periods
+from quantlab.walk_confidence import walk_confidence
 from quantlab.walk_forward import walk_forward
 
 CASH = D(100000)
@@ -121,6 +123,7 @@ def stress_data():
     mandates = dict(parity=plan.targets, minimum=plan.minimum_targets, equal=plan.equal_targets,
                     passive=dict.fromkeys(plan.targets, PASSIVE))
     paths = {}
+    walks = {}
     marks = 0
     largest_error = 0.
 
@@ -132,7 +135,12 @@ def stress_data():
                 error = _verify(returns, targets, delay, costs, result)
                 marks += len(result.ledger)
                 largest_error = max(largest_error, error)
-                paths[f"{key}/{profile}/{delay}"] = _summary(result)
+                walk = key.startswith("walk/")
+                if walk:
+                    walks.setdefault(f"{profile}/{delay}", {})[key.split("/")[-1]] = result
+                paths[f"{key}/{profile}/{delay}"] = dict(
+                    _summary(result), attribution=contributions(returns, result, periods=walk),
+                )
 
     scenarios = {}
     for case in (*crisis_scenarios(), *crisis_scenarios(front_loaded=True)):
@@ -145,9 +153,14 @@ def stress_data():
                 run(f"{key}/{step}/{method}", case.returns, dict.fromkeys(indices, final))
     for method, schedule in mandates.items():
         run(f"walk/63/{method}", plan.returns, schedule)
+    confidence = {}
+    for settings, group in walks.items():
+        variants = {m: group[m] for m in ("parity", "minimum")}
+        for control in ("equal", "passive"):
+            confidence[f"{control}/{settings}"] = walk_confidence(plan.sessions, group[control], variants)
     return dict(
         synthetic=True, snapshot=data.manifest.snapshot_sha256, cash=CASH, paths=paths,
-        scenarios=scenarios, costs=COSTS, dates=plan.sessions, folds=plan.folds,
+        scenarios=scenarios, costs=COSTS, dates=plan.sessions, folds=plan.folds, confidence=confidence,
         stability=dict(parity=plan.stability, minimum=plan.minimum_stability),
         weights={k: [schedule[f.start] for f in plan.folds] for k, schedule in mandates.items()},
         checks=dict(paths=len(paths), marks=marks, max_wealth_error_usd=largest_error),

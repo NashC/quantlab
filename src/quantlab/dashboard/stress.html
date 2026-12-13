@@ -53,6 +53,33 @@
       <div class="scroll" id="episodes"></div>
       <p class="lab-note" id="duration-note">Time underwater runs from the prior peak to recovery or the final close. An open loss has no known recovery time.</p>
     </article>
+    <article id="attribution">
+      <div class="inset">
+        <div class="row"><h2>What drove the return gap?</h2>
+          <label id="window-label">Attribution period <select id="window"></select></label>
+        </div>
+        <p id="attribution-note" class="lab-note"></p>
+        <div id="drivers"></div>
+        <details class="lab-info">
+          <summary>Gains, fees and contributions by ETF</summary>
+          <div class="scroll" id="contributions"></div>
+          <p>Each position earns the next close’s return before trading. The gap subtracts the benchmark’s net gain from the portfolio’s net gain. Contributions use original starting cash, so periods add up. Dollar values are rounded separately.</p>
+        </details>
+      </div>
+    </article>
+    <article class="inset" id="confidence" hidden>
+      <p class="lab-kicker">Walk-forward evidence</p>
+      <h2>How consistent was the difference?</h2>
+      <p id="persistence" class="lab-note"></p>
+      <div id="windows" role="group" aria-label="Inspect attribution by holding period"></div>
+      <div class="scroll" id="estimates"></div>
+      <p id="inference" class="lab-note"></p>
+      <details class="lab-info">
+        <summary>How to read the estimates</summary>
+        <p id="assumptions"></p>
+        <p>These estimates condition on the fitted paths. They exclude uncertainty from fitting new portfolios. The adjustment covers both methods for this benchmark, cost and delay only. Switching settings creates other comparisons.</p>
+      </details>
+    </article>
     <div class="lab-pair">
       <article class="inset"><p class="lab-kicker" id="basis"></p><h2>Target allocation</h2><div id="allocation"></div><p id="fit" class="lab-note"></p></article>
       <article class="inset"><p class="lab-kicker">Trading friction</p><h2>Cost and timing effects</h2><div id="charges"></div><details class="lab-info"><summary>Cost assumptions and breakdown</summary><div id="breakdown"></div></details></article>

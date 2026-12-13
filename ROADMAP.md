@@ -235,6 +235,18 @@ Keep the research lab independent of historical qualification. A future historic
 
 Before using market observations, qualify the input period, document execution assumptions and register the comparison. The simulation leaves archived and reserved evaluations untouched.
 
+### P7 · Portfolio evidence
+
+| Track | Implemented | Remaining evidence |
+|---|---|---|
+| P7.1 · [Historical qualification](P7_QUALIFICATION.md) | Group conflicts by fund and session, then compare action terms on the same adjacent closes. | Repeat on the timestamped three-fund delivery. A small numerical difference cannot establish correct source terms. |
+| P7.2 · [Performance attribution](P7_ATTRIBUTION.md) | Reconcile net gains to ETF moves, costs and benchmark differences on each execution path. | Dollar effects describe actual holdings. No inference about investment skill. |
+| P7.3 · [Walk-forward confidence](P7_CONFIDENCE.md) | Count period wins, omit individual periods and resample paired daily gaps for both methods. | Inference conditions on the realized fits and each selected benchmark, cost and delay. |
+| P7.4 · [Crisis replay](MARKET_STUDY.md#crisis-replay) | Preserve drift and trace contributions, local drawdowns and subsequent recovery over the three fixed study windows. | Historical replay requires the registered study. The demo uses invented positions. |
+| P7.5 · [Portfolio dashboard](STRESS.md) | Compare allocations, shocks, contributions and uncertainty with the same selected assumptions. | Synthetic only. Historical receipts stay separate from exploratory comparisons. |
+
+The December 13 review reproduced the earlier batch and grouped 30 fund-date incidents. There were 25 dividend conflicts and five additional SPY return dates. No incident had both adjacent prices and two usable action records. Obtain the missing IEF prices and dated SPY and BIL receipts, verify split history and investigate the unresolved amounts before seeking approval. Keep all original records.
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

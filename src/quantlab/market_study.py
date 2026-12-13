@@ -11,6 +11,7 @@ from quantlab.codec import digest, json_bytes
 from quantlab.contracts import (
     SCHEMA_VERSION, DataKind, SessionBar, SnapshotManifest, SourceRow, ValidatedDataset,
 )
+from quantlab.crisis_replay import crisis_replay
 from quantlab.dashboard.builder import synthetic_dataset
 from quantlab.history import _blob, _directory, _publish
 from quantlab.history_coverage import STARTS
@@ -184,7 +185,7 @@ def _build(home, registration_id, evidence, *, archived=None):
                 closing_weights={s.symbol: s.weight_after_close for s in result.ledger[-1].sleeves},
             )
         results[fee] = dict(portfolios=summaries, diagnostics=diagnostics(portfolios),
-                            robustness=robustness(portfolios))
+                            robustness=robustness(portfolios), crisis_replay=crisis_replay(portfolios))
     if _provenance() != revision:
         raise ValueError("Study environment changed during calculation")
     receipt = dict(

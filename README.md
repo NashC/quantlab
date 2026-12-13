@@ -30,7 +30,7 @@ uv run --locked --offline python -m quantlab dashboard --lab
 
 [Open the research lab](RESEARCH_LAB.md) to adjust allocation constraints, compare simulated losses with equal weight, trace macro revisions and inspect a fixed family of statistical tests. The standalone page uses invented inputs throughout.
 
-Run the [portfolio stress tests](STRESS.md) to compare crisis losses, recovery times and execution costs. Inspect eight walk-forward windows and see how assumptions affect risk parity weights.
+Run the [portfolio stress tests](STRESS.md) to compare crisis losses, recovery times and execution costs. Inspect the [ETF contributions](P7_ATTRIBUTION.md) and [statistical uncertainty](P7_CONFIDENCE.md) across eight walk-forward windows. For market inputs, [review discrepancies](P7_QUALIFICATION.md) before registration. The [historical crisis replay](MARKET_STUDY.md#crisis-replay) belongs to the registered study.
 
 ```sh
 uv run --locked --offline python -m quantlab dashboard --stress

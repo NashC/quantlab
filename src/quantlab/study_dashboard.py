@@ -8,6 +8,7 @@ from pathlib import Path
 from quantlab.calendar import xnys
 from quantlab.codec import json_bytes
 from quantlab.contracts import DataKind
+from quantlab.crisis_replay import crisis_replay
 from quantlab.diagnostics import drawdown_detail
 from quantlab.portfolio import PortfolioResult, Rebalance
 from quantlab.robustness import HORIZONS, robustness
@@ -175,6 +176,37 @@ def _stress(details):
         cells = ["Unavailable"] * len(_NAMES) if values is None else [f"{values[key]:+.2%}" for key in _NAMES]
         rows.append([f"{label}<small>{window}</small>", *cells])
     return _table("Common stress returns", ["Period", *_NAMES.values()], rows)
+
+
+def _replay(windows):
+    sections = []
+    for name, event in windows.items():
+        if event is None:
+            sections.append(f'<p class="sub short">{name} · Unavailable</p>')
+            continue
+        rows = []
+        for key, label in _NAMES.items():
+            result = event["portfolios"][key]
+            draw = result["drawdown"]
+            contributions = result["contributions"]
+            rows.append([
+                label, f'{result["gain"]:+.2%}',
+                *(f'{contributions[s] * 100:+.2f} pp' if s in contributions else "—"
+                  for s in ("SPY", "IEF", "BIL")),
+                f'{draw["loss"]:.2%}' if draw else "No decline",
+                draw["peak"] if draw else "—", draw["trough"] if draw else "—",
+                (draw["recovery"] or "Open") if draw else "—",
+                draw["sessions_from_trough"] if draw else "—",
+            ])
+        table = _table(name + " replay", ["Portfolio", "Return", "SPY", "IEF", "BIL", "Max loss",
+                                         "Peak", "Trough", "Recovery", "Sessions from low"], rows)
+        sections.append(f'<details open><summary>{name} · {event["start"]} → {event["end"]} · '
+                        f'{event["intervals"]} returns</summary>{table}</details>')
+    return f"""<article id="replay"><h2 class="bar">Crisis replay · 5 bp</h2>
+        <p class="sub short">Each ETF contributes percentage points of opening wealth over the selected dates.
+        Positions carry over from entry. Maximum loss uses only peaks and troughs inside the window.
+        Recovery follows that peak through the study cutoff. Open losses show elapsed sessions through cutoff.</p>
+        {''.join(sections)}</article>"""
 
 
 def _robustness(stats):
@@ -358,6 +390,7 @@ def _render(registration, release, scenarios):
       {_stress(details)}
       <p class="sub">Net wealth change over identical dates for every portfolio. A partial window is unavailable.</p>
     </article>
+    {_replay(crisis_replay(primary))}
     <article><details id="evidence"><summary>Decision inputs and sources</summary>
       <p class="sub">Subtract the candidate from the passive portfolio for each measure. A negative growth cost means the candidate grew faster. The tests use full-precision fractions before display in percentage points (pp).</p>
       <dl>

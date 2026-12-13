@@ -75,6 +75,38 @@ class StressTests(unittest.TestCase):
             self.assertAlmostEqual(p["loss"], min(losses), places=12)
             self.assertEqual((p["trough"], p["recovery"]), (trough, recovered), key)
 
+    def test_aggregate_contributions_and_walk_estimates_on_all_paths(self):
+        paths = self.data["paths"]
+        for key, path in paths.items():
+            attribution = path["attribution"]
+            assets = attribution["assets"]
+            self.assertAlmostEqual(sum(r["net"] for r in assets.values()), path["wealth"][-1]-100000)
+            self.assertAlmostEqual(sum(r["fees"] for r in assets.values()), path["paid"])
+            if key.startswith("walk/"):
+                for symbol, summary in assets.items():
+                    for metric in ("net", "gross", "fees", "contribution"):
+                        self.assertAlmostEqual(sum(p["assets"][symbol][metric] for p in attribution["periods"]),
+                                               summary[metric])
+            else:
+                self.assertNotIn("periods", attribution)
+        self.assertEqual(len(self.data["confidence"]), 12)
+        for key, report in self.data["confidence"].items():
+            control, cost, delay = key.split("/")
+            base = paths["walk/63/" + key]
+            self.assertEqual(report["family_size"], 2)
+            for method, trial in report["trials"].items():
+                path = paths[f"walk/63/{method}/{cost}/{delay}"]
+                gaps = [a["gain"]-b["gain"] for a,b in zip(path["periods"],base["periods"],strict=True)]
+                self.assertEqual(sum(g > 0 for g in gaps), trial["wins"])
+                for p, gap in zip(trial["periods"],gaps,strict=True):
+                    self.assertAlmostEqual(gap, p["excess"])
+                def daily(record):
+                    values = record["wealth"].copy()
+                    for r in record["periods"]:
+                        values[r["filled"]] += r["fees"]
+                    return [b/a-1 for a,b in zip(values,values[1:])]
+                self.assertAlmostEqual((sum(daily(path))-sum(daily(base)))/499, trial["mean_daily_excess"])
+
     def test_hold_uses_final_fit_and_exact_phase_multiples(self):
         for case, spec in self.data["scenarios"].items():
             for method, targets in self.data["weights"].items():

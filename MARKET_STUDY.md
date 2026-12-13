@@ -36,6 +36,14 @@ uv run --locked --offline python -m quantlab market-study verify-registration "$
 
 Use the full printed `registration_sha256` for `REGISTRATION_SHA256`. Verification rebuilds the registration, rechecks the archived approval, original snapshot and evidence, and confirms that the exact study dates and required funds are covered. The archived trend experiment has its own registration and decision process.
 
+## Crisis replay
+
+The [crisis replay](src/quantlab/crisis_replay.py) follows the four portfolios through the financial crisis, COVID-19 selloff and calendar 2022 using the exact dates in the registered protocol. It carries forward the positions held at the opening close. Each ETF contributes its change in value divided by portfolio wealth at that close. The contributions sum to the window return. Entry fees have already reduced invested wealth.
+
+The worst decline starts and bottoms inside the window. Recovery is the first subsequent close back at that peak, possibly after the event ends. A later loss cannot move the event trough. An open recovery measures elapsed time through the study cutoff. Missing endpoints make a window unavailable. Interior missing sessions invalidate the study.
+
+The study receipt contains `crisis_replay` under both fee settings. The dashboard shows the primary 5 bp results. This descriptive view leaves the decision criteria unchanged. The synthetic demo uses up to the first 63 invented returns and never labels them as historical crises.
+
 ## Execute and verify
 
 ```sh

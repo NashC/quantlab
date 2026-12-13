@@ -143,6 +143,10 @@ class MarketStudyTests(unittest.TestCase):
         self.assertEqual(receipt["release"], self.release)
         self.assertEqual(receipt["dataset"]["data_kind"], "market")
         self.assertEqual(set(receipt["results"]), {"5", "15"})
+        for scenario in receipt["results"].values():
+            events = scenario["crisis_replay"]
+            self.assertEqual(set(events), set(study_registration.STRESS_WINDOWS))
+            self.assertTrue(all(value is None for value in events.values()))
         html = self._cli("replay", study, "--dashboard")
         self.assertEqual(digest(html.encode()), receipt["dashboard_sha256"])
         self.assertNotIn("Fixture only", html)

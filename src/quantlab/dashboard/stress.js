@@ -118,16 +118,18 @@
 
   function allocation(methods) {
     const walk = current==="walk";
-    el("basis").textContent = walk ? "Final scheduled refit" : "Held at entry";
+    const selected = walk && val("window") !== "";
+    const index = selected ? +val("window") : -1;
+    el("basis").textContent = !walk ? "Held at entry" : selected ? "Period "+(index+1)+" targets" : "Final scheduled refit";
     el("allocation").innerHTML = methods.map(method=>{
-      const w = data.weights[method].at(-1);
+      const w = data.weights[method].at(index);
       return `<b>${names[method]}</b><div class="stack">${symbols.map((s,i)=>
         `<i style="width:${pct(w[s],6)};background:var(--${colors[i]})"></i>`).join("")}</div>
         <div class="row">${symbols.map((s,i)=>`<span><i class="dot" style="--c:var(--${colors[i]})"></i>${s} ${pct(w[s],1)}</span>`).join("")}</div>`;
     }).join("");
-    el("fit").textContent = "Fit through "+data.folds.at(-1).decision+
+    el("fit").textContent = "Fit through "+data.folds.at(index).decision+
       " on 252 synthetic returns with a 60% cap and 50% covariance shrinkage. "+
-      (walk?"Earlier targets appear below.":"Each shock begins with the last walk-forward targets.");
+      (walk?"All targets appear below.":"Each shock begins with the last walk-forward targets.");
   }
 
   function study(method, control, a, b) {
@@ -170,6 +172,71 @@
       sample.map(s=>[...setup(s),...symbols.map(k=>pct(s.low[k],1)+" – "+pct(s.high[k],1))]));
   }
 
+  function attribution() {
+    const method = val("method"), control = val("control"), index = val("window");
+    const sample = m => {
+      const full = path(m).attribution;
+      return index === "" ? full : full.periods[+index];
+    };
+    const a = sample(method), b = sample(control);
+    allocation([method,control]);
+    const gap = s => a.assets[s].contribution - b.assets[s].contribution;
+    const limit = Math.max(...symbols.map(s=>Math.abs(gap(s)))) || 1;
+    const scope = index === "" ? "Full path" : date(a.start)+" to "+date(a.through);
+    el("attribution-note").textContent = scope+" · "+names[method]+" minus "+names[control]+
+      " · "+pp(a.total.contribution-b.total.contribution)+" of starting cash after costs.";
+    el("drivers").innerHTML = symbols.map(s=>{
+      const x = gap(s), w = 50*Math.abs(x)/limit;
+      return `<div><b>${s}</b><div class="track"><i style="width:${w}%;left:${x<0?50-w:50}%;background:var(--${x<0?"amber":"accent"})"></i></div><span>${pp(x)}</span></div>`;
+    }).join("");
+    const rows = [...symbols.map(s=>[s,a.assets[s],b.assets[s]]),["Total",a.total,b.total]];
+    el("contributions").innerHTML = table("Gain attribution in USD",
+      ["ETF","Gross gain","Fees","Net gain","Benchmark gross","Benchmark fees","Benchmark net","Net gap"],
+      rows.map(([s,u,v])=>[s,usd(u.gross),usd(u.fees),usd(u.net),usd(v.gross),usd(v.fees),usd(v.net),usd(u.net-v.net)]));
+    el("windows").querySelectorAll("button").forEach((btn,i)=>btn.setAttribute("aria-pressed",String(index===String(i))));
+  }
+
+  function evidence(method, control) {
+    const walk = current==="walk", select = el("window");
+    el("confidence").hidden = el("window-label").hidden = !walk;
+    select.replaceChildren(new Option("Full path",""));
+    if (walk) {
+      const stats = data.confidence[[control,val("cost"),val("delay")].join("/")];
+      const trial = stats.trials[method], n = trial.periods.length;
+      const bp = x => (x*1e4).toFixed(2);
+      const range = pair => pair ? pair.map(bp).join(" to ") : "Unavailable";
+      el("persistence").textContent = names[method]+" beat "+names[control]+" in "+trial.wins+" of "+n+
+        " periods ("+trial.ties+" tied). Select a period to see its ETF contributions above.";
+      el("windows").replaceChildren(...trial.periods.map((p,i)=>{
+        const label = date(p.filled)+" to "+date(p.through);
+        select.add(new Option(label,String(i)));
+        const button = document.createElement("button");
+        button.innerHTML = `<span>Period ${i+1}</span><b>${pp(p.excess)}</b>`;
+        button.setAttribute("aria-label",label+", net return difference "+pp(p.excess));
+        button.onclick = () => {
+          select.value = select.value===String(i) ? "" : String(i);
+          attribution();
+          el("attribution").scrollIntoView({block:"nearest"});
+        };
+        return button;
+      }));
+      const methods = [method,method==="parity"?"minimum":"parity"];
+      el("estimates").innerHTML = table("Paired daily excess in basis points",
+        ["Portfolio","Mean gap (bp/day)","Joint 95% interval","Omit one period","Holm p-value"],
+        methods.map(key=>{
+          const t = stats.trials[key];
+          return [names[key],bp(t.mean_daily_excess),range(t.simultaneous_ci),range(t.leave_one_out_range),
+            t.p_holm===null ? "Unavailable" : t.p_holm.toFixed(4)];
+        }));
+      el("inference").textContent = "The buttons show compounded return gaps. The table shows daily averages. "+
+        "Omitting each period in turn gives a range of daily averages, in basis points.";
+      el("assumptions").textContent = stats.sessions+" paired daily returns, resampled together in "+
+        stats.block+"-session circular blocks across "+stats.draws.toLocaleString("en-US")+
+        " draws. Each trading charge enters the first return after its fill. The one-sided Holm test asks whether the mean gap exceeds zero. Joint intervals are two-sided.";
+    }
+    attribution();
+  }
+
   function render() {
     const method = val("method"), control = val("control"), a = path(method), b = path(control);
     const scenario = scenarios[current];
@@ -200,13 +267,14 @@
           p.recovery===null?recovery(p):date(p.recovery),p.trough===null?"—":elapsed+" sessions"+(p.recovery===null?" · open":""),
           pct(underwater(p).at(-1)),usd(p.paid)];
       }));
-    allocation([method,control]);
     friction(a,b);
     study(method,control,a,b);
+    evidence(method,control);
   }
 
   el("theme").onclick = () => document.documentElement.classList.toggle("dark");
   el("settings").onchange = render;
+  el("window").onchange = attribution;
   el("metric").onchange = plot;
   el("lookback").onchange = stability;
   el("inspect").oninput = inspect;
