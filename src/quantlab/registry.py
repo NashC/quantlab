@@ -19,7 +19,10 @@ def _utc(value):
 
 def _check_start(run, receipt):
     started = read_json(run / "01-started.json")
-    if any(started[key] != receipt[key] for key in ("run_id", "operation", "family", "stage", "data_kind")):
+    keys = ("run_id", "operation", "family", "stage", "data_kind", "started_at_utc",
+            "registration", "preparation", "freeze", "parent", "candidate", "requested_snapshot_sha256")
+    if (started["run_id"] != run.name or any(started.get(k) != receipt.get(k) for k in keys)
+            or _utc(started["recorded_at_utc"]) > _utc(receipt["recorded_at_utc"])):
         raise ValueError("Historical receipt contradicts the start event")
 
 
@@ -42,6 +45,8 @@ def review(home: Path, receipt: dict, files: dict, replay: dict | None) -> dict 
     if replay and receipt["operation"] == "evaluate":
         # Check the historical seal against the archived freeze, even on a
         # restored, read-only copy. No live authority or market inputs needed.
+        freeze = run_path(home, receipt["freeze"])
+        _check_start(freeze, _completed_receipt(freeze))
         plan, _ = frozen(home, receipt["freeze"], replay=True)
         claim = verified_claim(plan, run, receipt, files)
         if claim["family"] != FAMILY:
@@ -65,8 +70,37 @@ def review(home: Path, receipt: dict, files: dict, replay: dict | None) -> dict 
     )}
 
 
+def _check_journal(home: Path) -> None:
+    # list_runs discovers attempts by start file. A partial restore must not make
+    # completed experiments disappear or silently drop a recorded owner decision.
+    folder = home / "runs"
+    if not folder.is_dir() or folder.is_symlink():
+        raise ValueError("Expected a private archive with a runs directory")
+    for run in folder.iterdir():
+        if run.is_symlink():
+            raise ValueError("Unexpected link in the research journal")
+        if not run.is_dir():
+            continue
+        start = run / "01-started.json"
+        done = run / "02-completed.json"
+        decision = run / "03-decision.json"
+        if any(f.is_symlink() for f in (start, done, decision, run / "02-failed.json", run / "sealed.json")):
+            raise ValueError("Unexpected linked research event")
+        if decision.exists() and not done.is_file():
+            raise ValueError("Owner decision without a completed run")
+        if not start.is_file():
+            if any((run / name).exists() for name in ("02-completed.json", "02-failed.json", "sealed.json", "artifacts")):
+                raise ValueError("Missing start event in the research journal")
+            continue  # A new attempt may still be creating its start record.
+        if run_path(home, read_json(start)["run_id"]) != run:
+            raise ValueError("Mismatched run directory")
+        if done.exists():
+            _check_start(run, _completed_receipt(run))
+
+
 def history(home: Path) -> tuple[Counter, list[dict]]:
     """Count attempts separately from outcomes. Omit fixtures and paper activity."""
+    _check_journal(home)
     events = list(list_runs(home))
     counts = Counter()
     runs = []
@@ -98,5 +132,16 @@ def history(home: Path) -> tuple[Counter, list[dict]]:
                 counts["pending"] += 1
                 continue
             _check_replay(home, replay, receipt)
+            # The seal gives a lower bound even if a whole attempt directory
+            # was lost in a restore. Later attempts cannot replace earlier ones.
+            claim = read_json(run / "sealed.json")
+            if "attempts" in claim:
+                cutoff = _utc(claim["claimed_at_utc"])
+                for op in stages:
+                    recorded = claim["attempts"][op]
+                    available = sum(e["operation"] == op and _utc(e["started_at_utc"]) <= cutoff
+                                    for e in events)
+                    if type(recorded) is not int or recorded < 0 or recorded > available:
+                        raise ValueError("Fewer journal attempts than the frozen claim records")
         runs.append(receipt)
     return counts, sorted(runs, key=lambda r: (_utc(r["recorded_at_utc"]), r["run_id"]), reverse=True)

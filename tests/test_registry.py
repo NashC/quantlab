@@ -80,6 +80,35 @@ class RegistryTest(unittest.TestCase):
             self.cli("--pages", str(self.directory / "broken"))
         self.assertFalse((self.directory / "broken").exists())
 
+    def test_incomplete_restore_and_mismatched_replay_origin_fail_closed(self):
+        run = make_archive(self.home, self.demo)
+        decision = read_json(run / "03-decision.json")
+        cited = run_path(self.home, decision["replay_run_id"])
+        start = cited / "01-started.json"
+        old = start.read_bytes()
+        for field in ("parent", "requested_snapshot_sha256"):
+            start.write_bytes(json_bytes({**json.loads(old), field: "wrong"}))
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "start event"):
+                render_registry(self.home)
+        start.write_bytes(old)
+        for name in ("01-started.json", "02-completed.json"):
+            path = run / name
+            saved = path.read_bytes()
+            path.unlink()
+            with self.subTest(file=name), self.assertRaises(ValueError):
+                render_registry(self.home)
+            path.write_bytes(saved)
+        with self.assertRaisesRegex(ValueError, "runs directory"):
+            render_registry(self.directory / "wrong-archive")
+
+    def test_lost_attempt_cannot_be_replaced_by_later_development(self):
+        make_archive(self.home, self.demo, developments=1)
+        with self.assertRaises(RuntimeError):
+            with attempt(self.home, "develop", DataKind.MARKET, Stage.EXPLORATORY):
+                raise RuntimeError("Invented later attempt")
+        with self.assertRaisesRegex(ValueError, "Fewer journal attempts"):
+            render_registry(self.home)
+
     def test_pending_or_failed_releases_do_not_open_outcome_files(self):
         identity = (DataKind.MARKET, Stage.FROZEN_HISTORICAL)
         with attempt(self.home, "evaluate", *identity) as (run, started):
@@ -91,6 +120,9 @@ class RegistryTest(unittest.TestCase):
         with attempt(self.home, "fixture", DataKind.SYNTHETIC, Stage.EXPLORATORY) as (fixture, start):
             complete(fixture, start)
         page = render_registry(self.home)
+        with patch("quantlab.dashboard._verified_files", side_effect=AssertionError("Opened pending files")):
+            with self.assertRaisesRegex(ValueError, "Frozen replay changed"):
+                archived(self.home, run.name, registry=True)
         self.assertIn("Frozen attempts · 2", page)
         self.assertIn("awaiting replay · 1", page)
         for text in (run.name, "Private failure", fixture.name, "<article"):
@@ -136,6 +168,13 @@ class RegistryTest(unittest.TestCase):
         self.assertIn("Finish", page)
         self.assertNotIn("Owner-only text", page)
         self.assertEqual(before, archived(self.home, run.name))
+        with attempt(self.home, "develop", **identity) as (second, started):
+            complete(second, started, artifacts=publish(second, files), provenance=dict(commit="def"),
+                     snapshot_sha256=snapshot)
+        repeated = render_registry(self.home)
+        self.assertEqual(repeated.count("Same snapshot as 1 other run"), 2)
+        self.assertIn("Distinct input snapshots · 1", repeated)
+        self.assertIn("Revision def", repeated)
 
     def test_mismatched_decision_or_seal_stops_publication(self):
         run = make_archive(self.home, self.demo)

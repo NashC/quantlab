@@ -32,6 +32,14 @@ def archived(home: Path, run_id: str, *, registry=False) -> dict:
     }
     if expected.get(receipt["operation"]) != (receipt["data_kind"], receipt["stage"]):
         raise ValueError("Choose a completed development, evaluation or fixture run")
+    try:
+        replay = matching_replay(home, receipt)
+    except ValueError as exc:
+        if "Complete a matching replay" not in str(exc):
+            raise
+        replay = None
+    if registry and receipt["operation"] == "evaluate" and not replay:
+        raise ValueError("Frozen replay changed during registry generation")
     files = _verified_files(run, receipt)
     view = payload(files)
     if any(view["metrics"][key] != receipt[key] for key in ("stage", "data_kind", "snapshot_sha256")):
@@ -55,14 +63,6 @@ def archived(home: Path, run_id: str, *, registry=False) -> dict:
         or view["diagnostics"]["screen"] != receipt["disposition"]
     ):
         raise ValueError("Frozen disposition differs from the receipt")
-    try:
-        replay = matching_replay(home, receipt)
-    except ValueError as exc:
-        if "Complete a matching replay" not in str(exc):
-            raise
-        replay = None
-    if registry and receipt["operation"] == "evaluate" and not replay:
-        raise ValueError("Frozen replay changed during registry generation")
     if registry or receipt["operation"] == "evaluate":
         decision = review(home, receipt, files, replay)
         if decision:
@@ -315,7 +315,7 @@ def render_registry(home: Path, *, pages: Path | None = None) -> str:
                 _private_page(pages / (view["run"] + ".html"), render(dict(view, linkedRegistry=True)))
             yield receipt, view
 
-    return catalog(counts, views(), linked=pages is not None)
+    return catalog(counts, receipts, views(), linked=pages is not None)
 
 
 def export_registry(home: Path, destination: Path) -> Path:

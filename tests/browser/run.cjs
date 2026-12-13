@@ -510,6 +510,7 @@ async function check(browser, folder, mobile, light) {
     await page.emulateMedia({colorScheme: light ? "light" : "dark"});
     await open("registry/index", false);
     assert.equal(await page.locator("h1").innerText(), "Research registry");
+    assert.match(await page.locator("header").innerText(), /Distinct input snapshots · 1/);
     const archived = page.locator("article[data-stage='frozen_historical']");
     assert.match(await archived.locator(".tag").innerText(), /Archived/i);
     assert.equal(await archived.locator("tbody tr").count(), 3);

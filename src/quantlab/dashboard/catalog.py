@@ -1,5 +1,6 @@
 """An offline HTML index. Render selected fields only, without a hidden payload."""
 
+from collections import Counter
 from datetime import UTC, datetime
 from decimal import Decimal
 from html import escape
@@ -12,7 +13,7 @@ SCREENS = {"archive": "Archive", "inconclusive": "Inconclusive", "invalid": "Inv
            "extend_paper": "Extend paper"}
 
 
-def _card(receipt, view, linked):
+def _card(receipt, view, linked, repeats):
     owner = view.get("ownerDecision")
     frozen = receipt["stage"] == Stage.FROZEN_HISTORICAL
     stage = "Frozen historical" if frozen else "Development"
@@ -39,9 +40,13 @@ def _card(receipt, view, linked):
         for row in view["metrics"]["portfolios"]
     )
     link = f'<a href="{escape(view["run"])}.html">Open dashboard →</a>' if linked else ""
+    repetition = ""
+    if repeats > 1:
+        repetition = f" · Same snapshot as {repeats - 1} other run" + ("s" if repeats > 2 else "")
     return f"""<article data-stage="{receipt['stage']}">
       <div class="title"><h2>{escape(receipt['family'])} · {stage}</h2><span class="tag">{status}</span></div>
       <p class="dates">{escape(view['dates'][0])} – {escape(view['dates'][-1])}</p>
+      <p class="dates">Run {escape(view['run'][:8])} · Revision {escape(view['commit'][:7])}{repetition}</p>
       <div class="outcome">
         <div><p><b>{'Frozen' if frozen else 'Exploratory'} screen</b> · {screen}</p>
         <p>{reasons}</p><p><b>Owner decision</b> · {decision}</p></div>
@@ -56,9 +61,10 @@ def _card(receipt, view, linked):
     </article>"""
 
 
-def catalog(counts, views, *, linked=False):
+def catalog(counts, receipts, views, *, linked=False):
     styles = Path(__file__).with_name("catalog.css").read_text()
-    cards = "".join(_card(receipt, view, linked) for receipt, view in views)
+    uses = Counter(r["snapshot_sha256"] for r in receipts)
+    cards = "".join(_card(receipt, view, linked, uses[receipt["snapshot_sha256"]]) for receipt, view in views)
     if not cards:
         cards = "<p>No eligible market results in this archive.</p>"
     pending = ""
@@ -73,7 +79,8 @@ def catalog(counts, views, *, linked=False):
 <header><p>QuantLab · Private archive · {generated}</p>
 <h1>Research registry</h1>
 <p>Development attempts · {counts['develop']} &nbsp; Frozen attempts · {counts['evaluate']}</p>
-<p>Counts include failed and unfinished attempts. Replays and stress tests add no independent evidence.</p>
+<p>Displayed runs · {len(receipts)} &nbsp; Distinct input snapshots · {len(uses)}</p>
+<p>Attempt counts include failed and unfinished attempts. Replays and stress tests add no independent evidence.</p>
 {pending}</header>
 {cards}
 <footer>Each result covers its own scoring window. Maximum drawdown is the loss from peak wealth.

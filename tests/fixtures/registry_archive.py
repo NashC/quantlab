@@ -15,7 +15,7 @@ def replay(home, run, snapshot, hashes):
     return path
 
 
-def make_archive(home, demo):
+def make_archive(home, demo, *, developments=0):
     identity = dict(data_kind=DataKind.MARKET, stage=Stage.FROZEN_HISTORICAL)
     metrics = dict(json.loads(demo["metrics.json"]), **identity)
     snapshot = metrics["snapshot_sha256"]
@@ -30,7 +30,8 @@ def make_archive(home, demo):
     plan, _ = frozen(home, freeze.name, replay=True)
     with attempt(home, "evaluate", **identity, freeze=freeze.name) as (run, started):
         claim = dict(freeze=freeze.name, run_id=run.name, family=FAMILY, snapshot_sha256=snapshot,
-                     freeze_hash=digest(json_bytes(plan)))
+                     freeze_hash=digest(json_bytes(plan)), claimed_at_utc=now(),
+                     attempts=dict(develop=developments, evaluate=1))
         record(run / "sealed.json", claim)
         files = {
             "metrics.json": json_bytes(metrics),
