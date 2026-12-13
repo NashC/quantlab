@@ -244,6 +244,14 @@ def arguments(commands):
     batch.add_argument("--through", type=date.fromisoformat, help="Required cutoff for new files")
     batch.add_argument("--events", type=Path, help="Independent issuer evidence or EODHD receipt folder")
     batch.add_argument("--format", choices=("json", "markdown"), default="json")
+    release = actions.add_parser("release", help="Record explicit approval of an exact passing qualification")
+    release.add_argument("snapshot")
+    release.add_argument("--events", type=Path, required=True, help="Independent action evidence folder")
+    release.add_argument("--qualification", required=True, help="SHA-256 of the reviewed history qualify JSON")
+    release.add_argument("--approval-reference", required=True, help="Reference to the owner's explicit approval")
+    released = actions.add_parser("verify-release", help="Replay an approved dataset and its original qualification")
+    released.add_argument("release")
+    released.add_argument("--events", type=Path, required=True, help="Independent action evidence folder")
     check = actions.add_parser("verify", help="Recompute a complete capture")
     check.add_argument("snapshot")
     mode = check.add_mutually_exclusive_group()
@@ -253,6 +261,16 @@ def arguments(commands):
 
 
 def run(args, home):
+    if args.action in ("release", "verify-release"):
+        from quantlab.history_release import publish_release, verify_release
+
+        if args.action == "release":
+            report = publish_release(home, args.snapshot, evidence=args.events, qualification_sha256=args.qualification,
+                                     approval_reference=args.approval_reference)
+        else:
+            report = verify_release(home, args.release, evidence=args.events)
+        print(json_bytes(report).decode(), end="")
+        return
     if args.action == "reconcile":
         from quantlab.history_reconcile import markdown, reconcile
 

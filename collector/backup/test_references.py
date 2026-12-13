@@ -115,7 +115,10 @@ class ReferenceTests(unittest.TestCase):
         self.assertEqual(alerts.reference_issues(self.job, later), {"references"})
 
     def test_protected_reference_files_and_isolated_commands(self):
-        paths = {".quantlab/history/" + item: "hash" for item in ("objects/original", "references/snapshot")}
+        paths = {".quantlab/" + item: "hash" for item in (
+            "history/objects/original", "history/references/snapshot",
+            "history/releases/receipt", "portfolio-studies/receipt.json",
+        )}
         self.assertEqual(b.protected_files(paths), paths)
         with self.assertRaises(b.Failure):
             b.protect_history(b.protected_files(paths), {})

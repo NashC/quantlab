@@ -17,6 +17,7 @@ from quantlab.diversification import analyze_diversification
 
 # Invented factor loadings on two shared shocks and an independent shock.
 # Symbols are labels for editing exercises. No parameters are fitted to ETFs.
+SYNTHETIC_SEED = 4571
 LOADINGS = {
     "BIL": (0, 0, .03), "EEM": (.90, .05, .76), "EFA": (.79, .09, .51),
     "GLD": (-.11, .33, .81), "IEF": (-.09, .55, .16), "IWM": (1.1, 0, .53),
@@ -29,7 +30,7 @@ def synthetic_dataset() -> ValidatedDataset:
     """Build a repeatable three-year scenario with a selloff and recovery."""
     start, end = date(2022, 1, 3), date(2024, 12, 31)
     calendar = xnys(start, end)
-    rng = Random(4571)
+    rng = Random(SYNTHETIC_SEED)
     levels = dict.fromkeys(LOADINGS, 100.0)
     rows = []
     for i, session in enumerate(calendar.sessions_in_range(start, end)):

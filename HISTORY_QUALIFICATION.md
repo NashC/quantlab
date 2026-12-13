@@ -16,6 +16,30 @@ The first command diagnoses missing evidence. Supply the [independent event reco
 | JSON `BLOCKED`, exit 2 | Inspect `blockers`, each fund’s `blockers`, `price_flags`, `volume` and `independent_events`. Missing evidence counts as a blocker. |
 | Error, no qualification report | Investigate invalid arguments, files, hashes or replay failures. Treat every nonzero exit or absent report as a stop. |
 
+## Approve and replay a dataset release
+
+Generate the qualification report from the exact snapshot and independent evidence directory the owner intends to review. Save it in a private location with the evidence files and the checkout revision and lockfile.
+
+```sh
+umask 077
+export QL_HOME="$HOME/.quantlab"
+uv run --locked --offline python -m quantlab history qualify "$SNAPSHOT_SHA256" \
+  --events "$EVENTS_DIR" > "$PRIVATE_DIR/qualification.json"
+```
+
+A blocking exit or any status other than PASS stops the approval. After the owner records a dated data approval for that report, pass their decision reference and the SHA-256 of the reviewed JSON. Keep the approval record in the private archive.
+
+```sh
+QUALIFICATION_SHA256=$(shasum -a 256 "$PRIVATE_DIR/qualification.json" | cut -d ' ' -f 1)
+uv run --locked --offline python -m quantlab history release "$SNAPSHOT_SHA256" \
+  --events "$EVENTS_DIR" --qualification "$QUALIFICATION_SHA256" \
+  --approval-reference "$OWNER_APPROVAL_REFERENCE"
+uv run --locked --offline python -m quantlab history verify-release "$RELEASE_SHA256" \
+  --events "$EVENTS_DIR"
+```
+
+Use the returned full release ID. Approval pins one snapshot, its normalized history, the reviewed report, the evidence manifest and the qualified dates and symbols. Verification replays qualification using the original evidence directory and the same published data. Changed input, qualification or approval records require review of the corresponding receipt. The referenced owner decision and the [study registration](PORTFOLIO_STUDY.md) must be available when deciding whether to run a market study. The existing portfolio engine remains synthetic-only.
+
 ## What must pass
 
 1. **Identity and timing.** Replay every source, normalized object and manifest under the [snapshot checks](HISTORY.md#capture-and-replay). Reassess older captures under current checks. Require a known retrieval time, one confirmed New York retrieval day across groups and no unresolved receipt flags. Record the actual UTC retrieval time as a TOML datetime, such as `retrieved_at_utc = 2026-12-11T22:00:00Z`, above `[settings]`. Never invent a missing timestamp.

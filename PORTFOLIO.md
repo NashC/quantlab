@@ -13,6 +13,52 @@ Run `uv run --locked --offline python -m quantlab dashboard --portfolio`. Option
 
 All 753 closes from January 2022 through December 2024 follow an invented scenario on the XNYS calendar. A seeded generator combines two shared shocks with individual variation and a period of decline and recovery. ETF labels identify the inputs. The values carry no evidence about those funds. The page uses JavaScript floating-point arithmetic and solves the post-fee balance by bisection. The [checks](tests/dashboard-portfolio.test.cjs) compare every close under each schedule to the Decimal engine and recalculate correlations and risk contributions directly from returns. [Browser tests](tests/browser/README.md) independently reconstruct exported paths for buy-and-hold, single-asset and monthly two-asset cases.
 
+## Save and replay a synthetic comparison
+
+Use the content-addressed runner to compare fixed-weight allocations and keep the exact settings. The built-in scenario is the same 753-close invented panel used by the dashboard. The dataset command prints the full snapshot hash, calendar, dates and fixed seed. It needs no archive.
+
+```sh
+uv run --locked --offline python -m quantlab portfolio-study dataset
+```
+
+Copy the printed snapshot hash into a local TOML file. Use actual TOML dates and numeric values. Each portfolio can choose its own schedule. The evaluation dates, initial capital and fee rate apply to every portfolio.
+
+```toml
+schema_version = 1
+study = "passive-comparison"
+dataset = "synthetic-portfolio-v1"
+snapshot_sha256 = "REPLACE_WITH_THE_FULL_SNAPSHOT_SHA256"
+first_session = 2022-01-03
+last_session = 2024-12-31
+starting_cash_usd = 10000
+fee_basis_points_per_leg = 5
+
+[portfolios.diversified]
+label = "60% SPY / 20% IEF / 20% BIL"
+rebalance = "buy_and_hold"
+weights = {SPY = 0.6, IEF = 0.2, BIL = 0.2}
+
+[portfolios.spy]
+label = "SPY"
+rebalance = "buy_and_hold"
+weights = {SPY = 1}
+
+[portfolios.passive]
+label = "80% SPY / 20% BIL"
+rebalance = "buy_and_hold"
+weights = {SPY = 0.8, BIL = 0.2}
+```
+
+```sh
+export QL_HOME="$HOME/.quantlab"
+uv run --locked --offline python -m quantlab portfolio-study run "$SPEC_TOML"
+uv run --locked --offline python -m quantlab portfolio-study replay "$STUDY_SHA256"
+```
+
+Set `SPEC_TOML` to the file path and use the full `study_sha256` printed by run for `STUDY_SHA256`. The receipt lives at `$QL_HOME/portfolio-studies/<study_sha256>.json`. It contains the exact TOML and hash, source and snapshot hashes, assumptions, code and lockfile hashes, summary results and a ledger hash for each portfolio. Both commands print the same identity and summary. A repeat run reuses the identical receipt, and replay recalculates every session and checks the exact saved bytes. The receipt stores the ledger hash. Replay rebuilds the ledger in memory. Keep the original checkout and locked environment for replay after changes to code or dependencies.
+
+The runner accepts only its built-in invented scenario. A market-data study requires a registered protocol and a future entry point that verifies an approved historical dataset release and its exact coverage before passing those prices to the engine.
+
 ## Try the accounting case
 
 Run from the repository root in the locked research environment.

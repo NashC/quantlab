@@ -151,6 +151,15 @@ This software track runs independently of the S4 day-42 review. It grants no new
 
 Keep P4.10g blocked until a consistent snapshot and independent action records meet the qualification requirements.
 
+### P4.12 · First portfolio study readiness
+
+| Workstream | Build or evidence | Handoff |
+|---|---|---|
+| P4.12a · Dataset release | Create and replay an approval receipt for a passing historical qualification report. Pin the capture, coverage, original evidence and reviewed report hash. | A full release ID can be checked against its exact snapshot and evidence. The release authorizes the dataset for consideration within its approved window. |
+| P4.12b · Historical evidence | Confirm the remaining VNQ ex-dates and search for complete split intervals; reconcile each new paired delivery against the pinned snapshot. | The evidence report identifies positive events, supported date spans and unresolved gaps. Update qualification using a new consistent capture once the required files and issuer evidence are complete. |
+| P4.12c · Portfolio runner | Save and replay a deterministic portfolio experiment on the synthetic fixture with fixed mandate, dates and costs. | Match the ledger hashes and summary metrics. A separate market adapter will need to verify the release and registered mandate before loading prices. |
+| P4.12d · [Study protocol](PORTFOLIO_STUDY.md) | Compare one fixed allocation with SPY and an 80/20 SPY/BIL mix. Set dates, accounting and decision thresholds before scoring. | The owner records the protocol and prior exposure. Run the market comparison after the approved dataset and the market adapter are available. |
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |
