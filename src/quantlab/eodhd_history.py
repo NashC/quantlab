@@ -1,0 +1,312 @@
+"""Resumable historical ETF acquisition. Only the Pi holds the token and charges the ledger."""
+
+import fcntl
+import os
+import re
+import secrets
+import subprocess
+from collections import defaultdict
+from datetime import date, datetime, timedelta
+from decimal import Decimal, DecimalException
+from importlib.metadata import version
+from pathlib import Path
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+
+from quantlab.calendar import NEW_YORK, xnys
+from quantlab.codec import digest, json_bytes
+from quantlab.history import _build
+from quantlab.history_coverage import STARTS, panel_symbols
+from quantlab.history_events import _CASH_GAPS, _KNOWN_SPLITS, _check_action_window, _factor_drift
+from quantlab.history_sources import _json, _read, normalize
+from quantlab.history_validation import _series, validate_history
+from quantlab.records import _sync, now, record
+
+_PILOT = ("SPY", "IEF", "BIL")
+_KINDS = ("eod", "div", "splits")
+_SSH = ("/usr/bin/ssh", "-F", "/dev/null", "-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes",
+        "-oUpdateHostKeys=no", "-oConnectTimeout=10", "-oClearAllForwardings=yes", "-oForwardAgent=no",
+        "nash@pi5.local", "sudo", "-n", "/opt/quantlab-collector/run-history-request.sh")
+
+
+def plan(start, through, symbols):
+    selected = panel_symbols(symbols)
+    if not (max(STARTS[s] for s in selected) <= start < through <= now().astimezone(NEW_YORK).date()
+            and through >= max(STARTS.values())):
+        raise ValueError("Use ordered dates inside the selected ETF histories and a supported capture cutoff")
+    calendar = xnys(start, through)
+    if not calendar.is_session(start) or not calendar.is_session(through) or calendar.session_close(through) > now():
+        raise ValueError("Use two completed XNYS sessions")
+    dates = [s.date().isoformat() for s in calendar.sessions_in_range(start, through)]
+    return dict(schema=2, source="EODHD", first=dates[0], through=dates[-1], symbols=list(selected),
+                close_utc=calendar.session_close(through).isoformat(),
+                calendar="XNYS", calendar_version=version("exchange-calendars"), sessions_sha256=digest(json_bytes(dates)),
+                sessions_per_symbol=len(dates), expected_price_rows=len(dates) * len(selected),
+                planned_calls=len(selected) * len(_KINDS), endpoints=list(_KINDS))
+
+
+def _remote(request):
+    try:
+        reply = subprocess.run(_SSH, input=(request + "\n").encode("ascii"), capture_output=True,
+                               check=True, timeout=270)
+    except (subprocess.SubprocessError, OSError):
+        raise ValueError("Pi request failed. Check the helper, clock and quota before resuming") from None
+    header, sep, body = reply.stdout.partition(b"\n")
+    if not sep or len(header) > 1024 or len(body) > 2_000_000:
+        raise ValueError("Invalid Pi response frame")
+    info = _json(header)
+    if not isinstance(info, dict):
+        raise ValueError("Invalid Pi response header")
+    if info.get("status") == "http" and type(info.get("code")) is int:
+        raise ValueError(f"EODHD HTTP {info['code']}. Check the plan and quota before resuming")
+    if info.get("status") == "budget" and not body:
+        return {k: info[k] for k in ("utc_day", "remaining", "protected", "available", "next_allowed_at")}, None
+    if request == "budget" or info.get("status") != "ok":
+        raise ValueError("Unexpected Pi reply")
+    return info, body
+
+
+def _check(info, raw, request, previous):
+    if (not isinstance(info, dict) or info.keys() != {"status", "request", "reserved", "received", "sha256"}
+            or info["status"] != "ok"
+            or info["request"] != request or digest(raw) != info["sha256"]):
+        raise ValueError("Response identity or hash mismatch")
+    reserved, received = (datetime.fromisoformat(info[k]) for k in ("reserved", "received"))
+    if (any(t.utcoffset() != timedelta(0) for t in (reserved, received))
+            or not previous < reserved <= received <= now() or reserved.date() != received.date()):
+        raise ValueError("Invalid response chronology")
+    return received
+
+
+def _warnings(symbol, kind, panel, spec):
+    first, last = spec["first"], spec["through"]
+    if kind == "splits":
+        ratios = {row["date"]: Decimal(row["ratio"]) for row in panel["splits"]}
+        return [f"Check known split on {day}" for day, ratio in _KNOWN_SPLITS.get(symbol, {}).items()
+                if first <= day <= last and ratios.get(day) != ratio]
+    if kind == "div":
+        days = [row["date"] for row in panel["dividends"]]
+        issues = []
+        if symbol in ("IEF", "TLT") and first <= "2007-09-04" <= last and "2007-09-04" not in days:
+            issues.append("Check September 4, 2007 distribution")
+        if not days and symbol != "GLD" and spec["sessions_per_symbol"] >= 252:
+            issues.append("No distributions in a full year or longer")
+        if symbol in _CASH_GAPS:
+            gaps = [(date.fromisoformat(b) - date.fromisoformat(a)).days
+                    for a, b in zip([first, *days], [*days, last])]
+            if max(gaps) > _CASH_GAPS[symbol]:
+                issues.append(f"Longest gap between distributions or window edges is {max(gaps)} days")
+        return issues
+    return []
+
+
+def _consistency(panel):
+    """Only assess adjacent returns once prices and both action endpoints are present."""
+    bars = panel["bars"]
+    flags = validate_history(bars, panel["dividends"], panel["splits"])["flags"]
+    events = {row["date"] for kind in ("dividends", "splits") for row in panel[kind]}
+    flags.extend(_factor_drift(bars, [row["date"] for row in bars], events))
+    by_reason = defaultdict(set)
+    for flag in flags:
+        by_reason[flag["reason"]].add(flag["date"])
+    return [f"{reason} on {min(days)}" if len(days) == 1 else
+            f"{reason} on {len(days)} sessions, first {min(days)}" for reason, days in sorted(by_reason.items())]
+
+
+def _validate(symbol, kind, group, spec, received, seen):
+    """Replay each partial group through the import reader before spending the next call."""
+    files = {name: pair[0] for name, pair in group.items()}
+    receipt = dict(source="EODHD", status="collected", files={name: pair[1] for name, pair in group.items()})
+    files["receipt.json"] = json_bytes(receipt)
+    panels = normalize("EODHD", files, received)[0]
+    panel = panels[symbol]
+    if kind == "eod":
+        _check_action_window(symbol, panel, receipt)
+        rows = _series(panel["bars"], "open", "high", "low", "close", "adjusted_close", "volume")
+        identity = tuple((day, *values[:4], values[-1]) for day, values in rows)
+        if identity in seen:
+            raise ValueError("Repeated price and volume history across symbols")
+        seen.add(identity)
+    else:
+        dates = {row["date"] for row in panel["bars"]}
+        actions, field = ("dividends", "amount") if kind == "div" else ("splits", "ratio")
+        for day, (value,) in _series(panel[actions], field):
+            if day.isoformat() not in dates or kind == "splits" and value == 1:
+                raise ValueError("Unusable action date or split")
+    return _warnings(symbol, kind, panel, spec), _consistency(panel) if kind == "splits" else []
+
+
+def _write_part(path, frame):
+    with NamedTemporaryFile(dir=path.parent) as tmp:
+        tmp.write(frame)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+        os.link(tmp.name, path)
+    _sync(path.parent)
+
+
+def _finish(folder, spec, files, metadata, warnings, completed, publish, capture_id):
+    days = sorted({datetime.fromisoformat(m["received"]).astimezone(NEW_YORK).date().isoformat()
+                   for m in metadata.values()})
+    review = bool(warnings) or len(days) > 1
+    receipt = dict(source="EODHD", capture_id=capture_id, status="review" if review else "collected", files=metadata,
+                   completed=completed.isoformat(), flags=sorted(warnings), warnings=warnings,
+                   plan=spec, retrieval_days=days)
+    files["receipt.json"] = json_bytes(receipt)
+    # Fail before publication if the historical importer would reject this delivery.
+    manifest, _ = _build("EODHD", [files], date.fromisoformat(spec["through"]), completed)
+    target = folder / "delivery"
+    if publish and not target.exists() and not target.is_symlink():
+        with TemporaryDirectory(dir=folder) as tmp:
+            for name, data in files.items():
+                with (Path(tmp) / name).open("xb") as stream:
+                    os.fchmod(stream.fileno(), 0o600)
+                    stream.write(data)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            _sync(Path(tmp))
+            os.rename(tmp, target)
+        _sync(folder)
+    if (target.is_symlink() or not target.is_dir() or {p.name for p in target.iterdir()} != files.keys()
+            or any(_read(target / name) != data for name, data in files.items())):
+        raise ValueError("Historical delivery differs from the saved responses")
+    return dict(status=receipt["status"].upper(), delivery=str(target),
+                receipt_sha256=digest(files["receipt.json"]), retrieval_days=days,
+                warnings=warnings, normalized_sha256=manifest["normalized_sha256"])
+
+
+def _batch(folder, spec, capture_id, max_calls):
+    publish = max_calls is not None
+    files, metadata, warnings, seen = {}, {}, {}, set()
+    previous = datetime.fromisoformat(spec["close_utc"])
+    predecessor = "-"
+    calls = recovered = 0
+    delivery = folder / "delivery"
+    finished = delivery.exists() or delivery.is_symlink()
+    order = [f"{s}-{k}.json.part" for s in spec["symbols"] for k in _KINDS]
+    present = {p.name for p in folder.iterdir() if p.name.endswith(".part")}
+    if present != set(order[:len(present)]) or finished and len(present) != len(order):
+        raise ValueError("Missing or unexpected response checkpoint")
+    if finished or not publish:
+        max_calls = 0
+
+    def progress():
+        return dict(plan=spec, completed_calls=len(metadata), remaining_endpoints=len(order) - len(metadata),
+                    calls_this_run=calls, recovered_responses=recovered, research_authorized=False)
+
+    for symbol in spec["symbols"]:
+        group = {}
+        for kind in _KINDS:
+            name = f"{symbol}-{kind}.json"
+            request = f"{capture_id} {predecessor} {symbol} {kind} {spec['first']} {spec['through']}"
+            part = folder / (name + ".part")
+            saved = part.name in present
+            if saved:
+                frame = _read(part)
+                header, _, raw = frame.partition(b"\n")
+                info = _json(header)
+            else:
+                if calls + recovered >= max_calls:
+                    return dict(progress(), status="INCOMPLETE", next_file=name, budget=None, warnings=warnings)
+                info, raw = _remote(request)
+                if raw is None:
+                    return dict(progress(), status="INCOMPLETE", next_file=name, budget=info, warnings=warnings)
+                if info.pop("replayed", False) is True:
+                    recovered += 1
+                else:
+                    calls += 1
+            previous = _check(info, raw, request, previous)
+            canonical = json_bytes(info) + raw
+            if saved and frame != canonical:
+                raise ValueError("Invalid response checkpoint")
+            predecessor = digest(canonical)
+            if not saved:
+                _write_part(part, canonical)
+            try:
+                rows = _json(raw)
+                if not isinstance(rows, list):
+                    raise ValueError("Expected an array")
+                meta = dict(first=spec["first"], through=spec["through"], rows=len(rows),
+                            sha256=info["sha256"], reserved=info["reserved"], received=info["received"],
+                            checkpoint_sha256=predecessor)
+                group[name] = raw, meta
+                issues, consistency = _validate(symbol, kind, group, spec, previous, seen)
+            except (ValueError, DecimalException, KeyError, TypeError, OverflowError, RecursionError):
+                raise ValueError(f"Rejected {name}. Check response format, session coverage and entitlement. "
+                                 "Checkpoint retained for review") from None
+            if issues:
+                warnings[name] = issues
+            if consistency:
+                warnings[f"{symbol}-eod.json"] = consistency
+            files[name], metadata[name] = raw, meta
+    if not finished and not publish:
+        return dict(progress(), status="INCOMPLETE", next_file="receipt.json", warnings=warnings)
+    details = _finish(folder, spec, files, metadata, warnings, previous, publish, capture_id)
+    return dict(progress(), **details)
+
+
+def process(home, batch, spec=None, max_calls=None):
+    """Omit both spec and max_calls for an entirely offline, read-only replay."""
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}", batch):
+        raise ValueError("Use a short batch name with letters, numbers, dashes or underscores")
+    publish = spec is not None
+    if publish and (type(max_calls) is not int or not 1 <= max_calls <= 30):
+        raise ValueError("Set --max-calls between 1 and 30")
+    if not publish and max_calls is not None:
+        raise ValueError("Cannot spend calls during verification")
+    if publish:
+        home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    folder = home
+    for name in ("providers", "eodhd", "historical", batch):
+        folder = folder / name
+        if publish:
+            folder.mkdir(mode=0o700, exist_ok=True)
+        if folder.is_symlink() or not folder.is_dir():
+            raise ValueError("Expected a private batch directory")
+    lock = folder / ".lock"
+    if lock.is_symlink():
+        raise ValueError("Unexpected lock link")
+    with lock.open("a" if publish else "rb") as locked:
+        fcntl.flock(locked, fcntl.LOCK_EX if publish else fcntl.LOCK_SH)
+        path = folder / "plan.json"
+        if publish and not path.exists():
+            if any(p.name != ".lock" for p in folder.iterdir()):
+                raise ValueError("Missing original plan")
+            record(path, dict(plan=spec, capture_id=secrets.token_hex(16)))
+        saved = _read(path)
+        state = _json(saved)
+        original, capture_id = state["plan"], state["capture_id"]
+        if not re.fullmatch("[0-9a-f]{32}", capture_id):
+            raise ValueError("Invalid batch identity")
+        expected = plan(date.fromisoformat(original["first"]), date.fromisoformat(original["through"]), original["symbols"])
+        if saved != json_bytes(dict(plan=expected, capture_id=capture_id)) or publish and spec != expected:
+            raise ValueError("Batch plan changed. Use a fresh batch name")
+        return _batch(folder, expected, capture_id, max_calls)
+
+
+def arguments(commands):
+    modes = commands.add_parser("eodhd-history", help="Plan, download or replay historical ETF receipts")
+    actions = modes.add_subparsers(dest="operation", required=True)
+    actions.add_parser("budget", help="Read the shared Pi budget without contacting the provider")
+    actions.add_parser("verify", help="Replay saved responses offline").add_argument("batch")
+    for name in ("plan", "download"):
+        parser = actions.add_parser(name, allow_abbrev=False)
+        parser.add_argument("--start", type=date.fromisoformat, default=max(STARTS.values()))
+        parser.add_argument("--through", type=date.fromisoformat, required=True)
+        parser.add_argument("--symbols", nargs="+", choices=sorted(STARTS), default=_PILOT)
+        if name == "download":
+            parser.add_argument("batch", help="Private batch name, reused to resume")
+            parser.add_argument("--max-calls", type=int, required=True, help="Hard limit for this invocation")
+
+
+def run(args, home):
+    if args.operation == "budget":
+        report, _ = _remote("budget")
+    elif args.operation == "verify":
+        report = process(home, args.batch)
+    else:
+        report = plan(args.start, args.through, args.symbols)
+        if args.operation == "download":
+            report = process(home, args.batch, report, args.max_calls)
+    print(json_bytes(report).decode(), end="")
+    if report.get("status") in ("INCOMPLETE", "REVIEW"):
+        raise SystemExit(2)

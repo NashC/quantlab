@@ -159,7 +159,7 @@ The optional `--issuer` folder supports the existing State Street SPY/BIL eviden
 
 The issuer cadence check retains zero-cash rows when counting observations. A gap longer than 55 calendar days for BIL or 120 for SPY, including either edge of the price window, triggers review. These are conservative screening choices for monthly and quarterly records. They cannot prove that every distribution was supplied.
 
-**EODHD** takes one completed local receipt folder using the [collector format](collector/README.md). Keep credentials and request URLs with tokens out of all inputs.
+**EODHD** takes one completed local receipt folder using the [collector format](collector/README.md). Use the [historical downloader](EODHD_HISTORY.md) to plan, collect and replay a bounded ETF backfill. Keep credentials and request URLs with tokens out of all inputs.
 
 ```sh
 uv run --locked --offline python -m quantlab history import \

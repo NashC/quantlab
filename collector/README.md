@@ -144,6 +144,8 @@ credential is bound to the Pi host key.
 
 ## Shared EODHD quota
 
+For manual historical ETF downloads, use the [Mac downloader and Pi request helper](../EODHD_HISTORY.md). They share this ledger, protect scheduled capacity and store the original responses in the Mac research archive.
+
 All cooperating jobs for this account must use the same private Pi state directory and
 the collector's file access identity. They serialize on `.lock`, which also coordinates
 with the backup exporter. Keep the Mac comparison tool manual. A separate machine, a

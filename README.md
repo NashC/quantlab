@@ -18,6 +18,8 @@ For SPY, IEF and BIL, review [split history](SPLIT_HISTORY.md), [independent ret
 
 ## Audit historical ETF data
 
+[Plan and resume historical EODHD downloads](EODHD_HISTORY.md) using the shared Pi budget. The offline plan needs no credential.
+
 [Import and replay private historical snapshots](HISTORY.md) to check all ten funds for [missing sessions](HISTORY_COVERAGE.md), distributions, splits and adjusted-return differences. [Compare a new delivery with a second provider or earlier capture](HISTORY.md#compare-two-price-snapshots). Review [provider prices and retention rights](HISTORICAL_PROVIDERS.md) before acquiring additional history. [Stage partial downloads](HISTORY.md#incomplete-deliveries), check [independent actions](HISTORY_EVENTS.md), run [dataset qualification](HISTORY_QUALIFICATION.md) and inspect the [private data-quality dashboard](HISTORY_DASHBOARD.md).
 
 ## Compare two portfolios offline
