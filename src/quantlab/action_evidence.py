@@ -112,6 +112,7 @@ def _audit(symbol, kind, sessions, sources):
             unique.add(known[day])
         if len(unique) > 1:
             conflicts.append(dict(date=day, values=values, known_ratio=known.get(day)))
+            complete.difference_update(values)
         elif len({sources[key][0] for key in values if not reports[key]["warnings"]}) > 1:
             corroborated += 1
     # Report the union of clean, uncontested observations separately. This

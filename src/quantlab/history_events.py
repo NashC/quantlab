@@ -206,6 +206,30 @@ def _issuer_documents(record):
         yield document
 
 
+def _response_sessions(meta):
+    first, last = (date.fromisoformat(meta[name]) for name in ("first", "through"))
+    return [day.date().isoformat() for day in xnys(first, last).sessions_in_range(first, last)]
+
+
+def _check_action_window(symbol, panel, receipt):
+    """Require a corresponding observed market session before relying on a silent endpoint."""
+    files = receipt["files"]
+    price_days = _response_sessions(files[f"{symbol}-eod.json"])
+    if not price_days or [bar["date"] for bar in panel["bars"]] != price_days:
+        raise ValueError(f"Incomplete EODHD price calendar for {symbol} action evidence")
+    for bar in panel["bars"]:
+        op, high, low, close = (Decimal(bar[k]) for k in ("open", "high", "low", "close"))
+        if not low <= min(op, close) <= max(op, close) <= high:
+            raise ValueError(f"Inconsistent EODHD price bar for {symbol} action evidence")
+    for kind in ("div", "splits"):
+        meta = files.get(f"{symbol}-{kind}.json")
+        if meta:
+            days = _response_sessions(meta)
+            # A Saturday split request can legitimately end after Friday's final bar.
+            if not days or days[0] < price_days[0] or days[-1] > price_days[-1]:
+                raise ValueError(f"EODHD {symbol} {kind} window lacks matching price sessions")
+
+
 def _read_evidence(folder, manifest):
     if folder is None:
         return None, None, {}
@@ -245,6 +269,8 @@ def _read_evidence(folder, manifest):
     receipt = _json(files["receipt.json"])
     ledgers = {}
     for symbol, panel in panels.items():
+        if any(f"{symbol}-{endpoint}.json" in receipt["files"] for endpoint in ("div", "splits")):
+            _check_action_window(symbol, panel, receipt)
         info = diagnostics[symbol]
         review = bool(info["flagged_responses"] or info["receipt_review"])
         ledgers[symbol] = {}

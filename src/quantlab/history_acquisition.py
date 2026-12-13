@@ -14,7 +14,7 @@ from quantlab.codec import digest, json_bytes
 from quantlab.history import _build as _snapshot, _directory
 from quantlab.history_coverage import STARTS, panel_symbols
 from quantlab.history_inventory import _build
-from quantlab.history_qualification import _price_flags
+from quantlab.history_qualification import _block_repeated_series, _price_flags
 from quantlab.history_sources import _json, _label, _members, _read
 from quantlab.ingest import EXPORT_SETTINGS, _export_rows, _retrieval_time
 from quantlab.records import _sync, now, record
@@ -112,6 +112,10 @@ def scan(folder, symbols, through, chrome_history=None):
         else:
             pairs.append(dict(symbols=list(members), start=start, **group))
     raw, adj = prices["raw"], prices["adj"]
+    starts = {symbol: max(STARTS[symbol], date.fromisoformat(pair["start"]))
+              for pair in pairs for symbol in pair["symbols"]}
+    calendar = xnys(min(STARTS.values()), through)
+    histories = {}
     for symbol in selected:
         fund = manifest["funds"][symbol]
         if not fund["raw"] and not fund["adj"]:
@@ -126,16 +130,24 @@ def scan(folder, symbols, through, chrome_history=None):
             continue
         coverage[symbol] = dict(first=days[0], last=days[-1], paired=len(days),
                                 missing_since_fund_start=fund["raw"]["missing_sessions"])
+        if symbol in starts:
+            expected = calendar.date_to_session(starts[symbol], direction="next").date().isoformat()
+            if days[0] != expected:
+                issues.append(f"{symbol} missing requested opening session {expected}")
         shared_gaps = [g for g in fund["raw"]["gaps"] if g["kind"] == "internal"]
         if shared_gaps:
             gap = shared_gaps[0]
             issues.append(f"{symbol} missing paired sessions from {gap['first']} through {gap['last']}")
         if days[-1] != through.isoformat():
             issues.append(f"Missing terminal session for {symbol}")
-        bars = [dict(date=day, **raw[symbol, day]) for day in days]
+        bars = [dict(date=day, **raw[symbol, day], adjusted_close=adj[symbol, day]["close"]) for day in days]
+        histories[symbol] = bars
         flags = _price_flags(symbol, bars, adj, through.isoformat())
         if flags:
             issues.append(f"{symbol} {flags[0]['reason']} on {flags[0]['date']}")
+    checks = {symbol: {"blockers": []} for symbol in histories}
+    _block_repeated_series(histories, checks)
+    issues.extend(sorted({reason for check in checks.values() for reason in check["blockers"]}))
     times = _chrome_times(chrome_history, folder, files, through) if chrome_history else {}
     receipt = dict(schema=1, purpose="price_acquisition_only", through=through.isoformat(),
                    symbols=list(selected), pairs=pairs, coverage=coverage, issues=issues,

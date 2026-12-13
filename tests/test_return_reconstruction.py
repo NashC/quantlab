@@ -92,6 +92,36 @@ class ReturnReconstructionTests(unittest.TestCase):
         self.assertTrue(result["cumulative"]["relative_gap_over_one_bp"])
         self.assertEqual(result["status"], "REVIEW")
 
+    def test_constant_scale_error_cannot_pass_by_cancelling_in_every_return(self):
+        self.evidence()
+        result = self.scan(self.snapshot([100] * 3, [50] * 3))
+        self.assertEqual(result["cumulative"]["relative_gap_bp"], "0")
+        self.assertEqual(result["status"], "REVIEW")
+        self.assertIn("terminal_anchor_mismatch", [f["reason"] for f in result["source_flags"]])
+
+    def test_transient_error_survives_recovery_without_compounding_over_gaps(self):
+        days = [*SESSIONS, "2007-06-04", "2007-06-05"]
+        ledger = _Ledger(FIRST, days[-1], "a" * 64, {})
+        actions = dict(dividends=ledger, splits=ledger)
+        raw = dict.fromkeys(days, "100")
+        adjusted = dict(zip(days, ("100", "100.006", "100.012", "100.006", "100")))
+        result = _chain("IEF", days, raw, adjusted, actions, {})
+        self.assertEqual(result["daily_gaps_over_one_bp"], [])
+        self.assertEqual(result["cumulative"]["relative_gap_bp"], "0")
+        self.assertEqual(result["peak_relative_gap"], dict(date=END, signed_bp="1.2", over_one_bp=True))
+        del adjusted[EX]
+        result = _chain("IEF", days, raw, adjusted, actions, {})
+        self.assertIsNone(result["peak_relative_gap"])
+        self.assertIsNone(result["cumulative"]["adjusted_bp"])
+
+    def test_suspicious_cash_silence_blocks_full_compounding(self):
+        days = [FIRST, EX, END, "2007-08-01"]
+        ledger = _Ledger(FIRST, days[-1], "a" * 64, {})
+        raw = dict.fromkeys(days, "100")
+        result = _chain("IEF", days, raw, raw, dict(dividends=ledger, splits=ledger), {})
+        self.assertIsNone(result["cumulative"])
+        self.assertEqual(result["missing_intervals"], {"cash_schedule_gap": 3})
+
     def test_exact_boundary_and_tiny_excess_remain_distinct_in_status_and_display(self):
         raw = dict.fromkeys([FIRST, EX], "100")
         ledger = _Ledger(FIRST, EX, "a" * 64, {})

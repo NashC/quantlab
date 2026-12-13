@@ -200,6 +200,34 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(result["funds"]["QQQ"]["splits"]["split_events"], [])
         self.assertEqual(result["funds"]["QQQ"]["splits"]["no_split_ranges"], [])
 
+    def test_empty_split_response_needs_actual_prices_for_its_whole_window(self):
+        feed = self.base / "secondary"
+        feed.mkdir()
+        eodhd(feed)
+        path = feed / "receipt.json"
+        receipt = json.loads(path.read_text())
+        split = receipt["files"]["QQQ-splits.json"]
+        split.update(sha256=digest(b"[]"), rows=0)
+        (feed / "QQQ-splits.json").write_bytes(b"[]")
+        path.write_bytes(json_bytes(receipt))
+        params = dict(symbols=["QQQ"], start=START, through=date.fromisoformat(EX))
+        result = audit_evidence([feed], **params)
+        self.assertEqual(result["funds"]["QQQ"]["splits"]["no_split_ranges"][0]["sessions"], 1)
+        split.update(through=LAST, received=LAST + "T22:00:00Z")
+        path.write_bytes(json_bytes(receipt))
+        with self.assertRaisesRegex(ValueError, "matching price sessions"):
+            audit_evidence([feed], **params)
+        split["through"] = EX
+        bars = feed / "QQQ-eod.json"
+        original = json.loads(bars.read_bytes())
+        for values in ([], original[:1], original * 2, [dict(original[0], high=1), original[1]]):
+            raw = json_bytes(values)
+            bars.write_bytes(raw)
+            receipt["files"][bars.name].update(sha256=digest(raw), rows=len(values))
+            path.write_bytes(json_bytes(receipt))
+            with self.subTest(values=values), self.assertRaisesRegex(ValueError, "EODHD price"):
+                audit_evidence([feed], **params)
+
     def test_spacing_review_applies_even_with_one_contiguous_record(self):
         self.funds["IEF"]["dividends"]["first"] = "2023-01-03"
         result = self.audit(start=date(2023, 1, 3))
@@ -230,5 +258,6 @@ class EvidenceTests(unittest.TestCase):
         (source / "evidence.json").write_bytes(json_bytes(dict(schema=1, funds={"IEF": dict(dividends=other)})))
         report = self.audit(source)["funds"]["IEF"]["dividends"]
         self.assertEqual(report["status"], "REVIEW")
+        self.assertEqual(report["complete_records"], [])
         self.assertEqual(report["uncovered"], [])
         self.assertEqual(report["unverified"], [dict(kind="leading", first=EX, last=EX, sessions=1)])

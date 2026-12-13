@@ -22,7 +22,7 @@ def compare_pi(expected):
               "Pi export differs from the checkpoint, check the next backup")
 
 
-def compare_rows(db, cadence, stamp, rows):
+def compare_rows(db, cadence, stamp, rows, *, partitions=None):
     """Check full rows in both directions, including empty and withdrawn payments."""
     for table, schema in w.SCHEMA.items():
         db.execute(f"CREATE OR REPLACE TEMP TABLE expected AS SELECT unnest(?::STRUCT({schema})[], "
@@ -32,9 +32,17 @@ def compare_rows(db, cadence, stamp, rows):
                 (FROM actual EXCEPT ALL FROM expected) UNION ALL
                 (FROM expected EXCEPT ALL FROM actual))""", [cadence, stamp]).fetchone()[0]
         b.require(not delta, f"{cadence} {table} cutoff replay mismatch")
+        if partitions is not None:
+            # An extra row bearing an unknown receipt never appears in *_at.
+            # Check the exact partition too, including its receipt association.
+            delta = db.execute("""WITH actual AS (FROM read_parquet(?))
+                SELECT count(*) FROM (
+                    (FROM actual EXCEPT ALL FROM expected) UNION ALL
+                    (FROM expected EXCEPT ALL FROM actual))""", [str(partitions[table])]).fetchone()[0]
+            b.require(not delta, f"{cadence} {table} partition mismatch")
 
 
-def replay(db, folder, batches, cadence, now):
+def replay(db, root, folder, batches, cadence, now):
     prefix = "days/" if cadence == "daily" else "weeks/"
     previous = {table: [] for table in w.SCHEMA}
     last = None
@@ -52,7 +60,8 @@ def replay(db, folder, batches, cadence, now):
         b.require(all(batch["tables"][k]["rows"] == len(v) for k, v in rows.items()),
                   "manifest row count differs from receipt")
         compare_rows(db, cadence, stamp - timedelta(microseconds=1), previous)
-        compare_rows(db, cadence, stamp, rows)
+        paths = {name: root / (part["sha256"] + ".parquet") for name, part in batch["tables"].items()}
+        compare_rows(db, cadence, stamp, rows, partitions=paths)
         previous, last = rows, stamp
         item = dict(vintage=path.parent.name, receipt=batch["receipt"], completed=meta["completed"],
                     rows={name: len(values) for name, values in rows.items()})
@@ -96,28 +105,42 @@ def verify(root=w.ROOT, *, live=False, now=None):
         batches = manifest["batches"]
         b.require(receipts == {k: v["receipt"] for k, v in batches.items()}, "receipt inventory mismatch")
         with w.connect(root, version) as db:
-            weekly = replay(db, folder, batches, "weekly", now)
-            daily = replay(db, folder, batches, "daily", now)
+            weekly = replay(db, root, folder, batches, "weekly", now)
+            daily = replay(db, root, folder, batches, "daily", now)
     status = health.daily_quality.status(restored, now)
     b.require(status.get("ok") is True, "invalid daily status")
     b.require((root / "CURRENT").read_text().strip() == version and w.checkpoint() == point,
               "checkpoint changed during replay")
+    first = next((day for day in c.CALENDAR.read_text().splitlines() if day >= status["start"]), None)
     return dict(as_of=now.isoformat(), snapshot=point["snapshot"], manifest=version,
                 pi_export_matched=True if live else None, weekly=weekly, daily=daily,
-                status=status, first_delivery_verified=bool(daily),
-                revisions_verified=len(daily) >= 2 and daily[1]["compared"] == len(w.universe.PLAN))
+                status=status, first_scheduled_session=first,
+                first_delivery_verified=bool(daily) and daily[0]["vintage"] == first,
+                revisions_verified=len(daily) >= 2 and all(
+                    item["compared"] == len(w.universe.PLAN) for item in daily[1:]))
 
 
 def published(report, root=w.ROOT):
     job = c.read(b.BASE / "status.json")["collector"]
     now = datetime.fromisoformat(report["as_of"])
-    b.require(job["snapshot"] == report["snapshot"] and job["daily"] == report["status"]
+    b.require(job.get("ok") is True and not job.get("pending")
+              and job["snapshot"] == report["snapshot"] and job["daily"] == report["status"]
               and health.fresh(job, now, 100), "backup status stale or inconsistent")
     state, block = health.daily_coverage(w.load(root, report["manifest"]), job, job["daily"]["status"],
                                         "Verified", now)
-    report["pages_match"] = all(block in (root / name).read_text() for name in ("health.html", "dashboard.html"))
+    def matches(path):
+        page = path.read_text()
+        return (page.count('id="mh-daily"') == 1 and block in page
+                and f'Collector snapshot <code>{report["snapshot"][:12]}</code>' in page)
+
+    report["pages_match"] = all(matches(root / name) for name in ("health.html", "dashboard.html"))
     report["coverage"] = state
-    report["monitor_ok"] = health.alerts.report(now) == "OK"
+    monitor = c.read(b.BASE / "alerts.json")
+    report["monitor_ok"] = (health.alerts.report(now) == "OK" and monitor.get("daily_active") is True
+                            and (not report["daily"] or datetime.fromisoformat(monitor["checked"]) >=
+                                 datetime.fromisoformat(job["checked"])))
+    b.require((root / "CURRENT").read_text().strip() == report["manifest"]
+              and c.read(b.BASE / "status.json")["collector"] == job, "publication changed during replay")
 
 
 def main():
@@ -132,7 +155,7 @@ def main():
     if (not report["pages_match"] or not report["monitor_ok"] or report["coverage"] == "Attention"
             or any(status[k] for k in ("failed", "missed", "incomplete"))):
         return 1
-    return 0 if report["revisions_verified"] else 2
+    return 0 if report["first_delivery_verified"] and report["revisions_verified"] else 2
 
 
 if __name__ == "__main__":

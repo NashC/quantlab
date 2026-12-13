@@ -29,7 +29,7 @@ Both boundaries must be completed XNYS closes within the capture. The opening cl
 
 The independent path starts with one share. At each subsequent close, apply the split as new shares per old share and reinvest all ex-date cash per new share at that raw close. For example, a reverse split from two shares to one, a $2 distribution per new share and a $198 raw close produce $100 of closing value per old share. Carry the fractional shares into the next session. This diagnostic models immediate ex-date reinvestment without tax or costs. It makes no claim about executable reinvestment on the payment date.
 
-The calculation uses exact fractions until display. A missing or rejected raw close, unsupported or provisional action interval, or contradiction of a known split prevents full compounding. Valid individual intervals still count in `reconstructed`. With complete raw prices and independent actions, `cumulative.economic_bp` can be measured even without adjusted prices. Adjusted comparisons require valid paired closes from the same delivery. Never add cash to adjusted growth.
+The calculation uses exact fractions until display. A missing or rejected raw close, unsupported or provisional action interval, suspicious gap in the cash schedule or contradiction of a known split prevents full compounding. Valid individual intervals still count in `reconstructed`. With complete raw prices and independent actions, `cumulative.economic_bp` can be measured even without adjusted prices. Adjusted comparisons require valid paired closes from the same delivery. The original Marilux OHLC bars and the terminal anchor are checked separately because a constant scaling error cancels from returns. Never add cash to adjusted growth.
 
 | Field | Interpretation |
 |---|---|
@@ -39,8 +39,11 @@ The calculation uses exact fractions until display. A missing or rejected raw cl
 | `daily_gaps_over_one_bp` | Dates with an absolute adjusted minus economic return difference above 1 bp. Check the event assumption on each date. The maximum daily gap field excludes conditional comparisons. |
 | `cumulative.adjusted_minus_economic_bp` | Difference between the two cumulative returns in basis points |
 | `cumulative.relative_gap_bp` | Adjusted gross growth divided by reconstructed gross growth, minus one, in basis points. An absolute value above 1 bp triggers diagnostic review even if individual days fit. |
+| `peak_relative_gap` | Largest absolute cumulative relative gap, with its sign and earliest date. Only the uninterrupted path from the opening close counts. A breach above 1 bp remains a finding even if the series subsequently converge. |
 
 ## Outstanding investigations on December 13, 2026
+
+Across the 250-session comparison the largest cumulative relative gaps were +0.2648 bp for SPY on January 27, 2026 and +0.0804 bp for BIL on December 1, 2026. No adjusted IEF path is available for this comparison.
 
 The shorter December 12, 2025 to December 11, 2026 check used Marilux prices and the separate EODHD weekly action receipt. Both funds have 250 comparable intervals. The largest absolute daily difference was 0.3895 bp for SPY and 0.0145 bp for BIL. Relative cumulative differences were +0.1641 bp and +0.0804 bp respectively. Both reports retain `REVIEW` because the original price retrieval times are unknown. [Cash precision differences](SPLIT_HISTORY.md) remain open. These figures measure agreement between inputs and exclude portfolio performance.
 

@@ -212,3 +212,28 @@ class AcquisitionTests(unittest.TestCase):
                            "2007-05-30,10,10,10,10,100\n2007-06-01,11,11,11,11,100\n")
         result, _ = scan(self.folder, ["SPY"], END)
         self.assertIn("missing paired sessions from 2007-05-31", str(result["issues"]))
+
+    def test_truncated_opening_cannot_be_confirmed_even_when_both_sides_match(self):
+        self.raw.unlink()
+        self.adj.unlink()
+        for mode in ("raw", "adj"):
+            self.export(mode, first="2007-05-30")
+        draft, _ = scan(self.folder, ["SPY", "BIL"], END)
+        self.assertIn("SPY missing requested opening session 2007-05-30", draft["issues"])
+        self.assertIn("BIL missing requested opening session 2007-05-30", draft["issues"])
+        draft.update(issues=[], confirmed_originals_times_and_settings=True, terms_reviewed_on="2007-06-01")
+        for entry in draft["files"].values():
+            entry["retrieved_at_utc"] = "2007-06-01T20:05:00Z"
+        with self.assertRaisesRegex(ValueError, "differs"):
+            self.write(draft)
+        self.assertFalse(self.out.exists())
+
+    def test_repeated_fund_histories_are_flagged_during_scan(self):
+        for mode, path in (("raw", self.raw), ("adj", self.adj)):
+            with ZipFile(path, "w") as archive:
+                for symbol in ("SPY", "BIL"):
+                    archive.writestr(f"{symbol}_day_{mode}_2007-05-31_2007-06-01.csv",
+                                     "date,open,high,low,close,volume\n"
+                                     "2007-05-31,10,10,10,10,100\n2007-06-01,11,11,11,11,100\n")
+        draft, _ = scan(self.folder, ["SPY", "BIL"], END)
+        self.assertIn("Repeated price and volume history across BIL, SPY", draft["issues"])

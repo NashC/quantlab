@@ -12,8 +12,8 @@ from quantlab.action_review import _inputs, _observations
 from quantlab.calendar import xnys
 from quantlab.codec import json_bytes
 from quantlab.history_coverage import STARTS
-from quantlab.history_events import _KNOWN_SPLITS, _check
-from quantlab.history_qualification import _retrieval_issue
+from quantlab.history_events import _CASH_GAPS, _KNOWN_SPLITS, _check
+from quantlab.history_qualification import _adjusted_export, _price_flags, _retrieval_issue
 from quantlab.history_reconcile import _return_bp
 
 
@@ -41,6 +41,19 @@ def _missing_terms(ledgers, day):
     return missing
 
 
+def _suspect_cash_days(symbol, sessions, ledger):
+    """Do not silently reinvest zero through suspiciously long gaps in a cash schedule."""
+    if ledger is None or symbol not in _CASH_GAPS:
+        return set()
+    left, right = max(sessions[1], ledger.first), min(sessions[-1], ledger.through)
+    observed = [day for day in ledger.rows if left <= day <= right]
+    days = set()
+    for start, end in pairwise([left, *observed, right]):
+        if (date.fromisoformat(end) - date.fromisoformat(start)).days > _CASH_GAPS[symbol]:
+            days.update(day for day in sessions[1:] if start <= day <= end and day not in ledger.rows)
+    return days
+
+
 def _chain(symbol, sessions, raw, adjusted, ledgers, observations):
     """Start with one old share. Only an unbroken primary path can compound."""
     shares = Fraction(1)
@@ -48,11 +61,15 @@ def _chain(symbol, sessions, raw, adjusted, ledgers, observations):
     first_gap, events, breaches = {}, {}, []
     paired, checked, conditional, conditional_pairs = 0, 0, 0, 0
     max_gap = None
+    peak_gap = peak_date = None
+    suspect = _suspect_cash_days(symbol, sessions, ledgers.get("dividends"))
     dividends = ledgers["dividends"].rows if "dividends" in ledgers else {}
     splits = ledgers["splits"].rows if "splits" in ledgers else {}
     for prior, day in pairwise(sessions):
         row = observations.get(day)
         missing = _missing_terms(ledgers, day)
+        if day in suspect:
+            missing.append("cash_schedule_gap")
         cash, split = dividends.get(day), splits.get(day)
         known = _KNOWN_SPLITS.get(symbol, {}).get(day)
         if known is not None and "splits" not in missing and Fraction(split or "1") != known:
@@ -116,6 +133,13 @@ def _chain(symbol, sessions, raw, adjusted, ledgers, observations):
         else:
             paired += 1
             max_gap = max(abs(gap), max_gap or 0)
+            # A path can diverge then converge by the final close. Only compare
+            # through the unbroken prefix, never restart after a missing interval.
+            if shares is not None and "adjusted_pair" not in coverage:
+                relative = (Fraction(adjusted[day]) * Fraction(raw[sessions[0]]) /
+                            (Fraction(adjusted[sessions[0]]) * shares * close) - 1)
+                if peak_gap is None or abs(relative) > abs(peak_gap):
+                    peak_gap, peak_date = relative, day
 
     cumulative = None
     if shares is not None:
@@ -133,6 +157,9 @@ def _chain(symbol, sessions, raw, adjusted, ledgers, observations):
                 conditional_cash_intervals=conditional, conditional_compared=conditional_pairs,
                 missing_intervals=dict(coverage),
                 first_missing=first_gap, cumulative=cumulative, events=events,
+                peak_relative_gap=(dict(date=peak_date, signed_bp=_bp(peak_gap),
+                                        over_one_bp=abs(peak_gap) * 10000 > 1)
+                                   if peak_gap is not None else None),
                 max_abs_daily_gap_bp=_bp(max_gap) if max_gap is not None else None,
                 daily_gaps_over_one_bp=breaches)
 
@@ -167,6 +194,14 @@ def reconstruct(home, *, kind, key, symbol, evidence, start=None, through=None):
                                  if manifest["provider"] == "Marilux" else None)
         if issue:
             warnings.append(issue)
+        if manifest["provider"] == "Marilux":
+            export = _adjusted_export(home / "history" / "objects", [receipt])
+            anchor = cutoff.isoformat() if issue is None else None
+            if anchor and anchor not in raw:
+                warnings.append("Missing terminal price anchor at capture cutoff")
+            bars = [row for row in panel["bars"]
+                    if sessions[0] <= row["date"] <= sessions[-1] or row["date"] == anchor]
+            flags.extend(_price_flags(symbol, bars, export, anchor))
     ledgers = funds[symbol]
     checks = _check(symbol, panel, ledgers, sessions, manifest["provider"])
     observations = _observations(symbol, panel, sessions, ledgers, checks, flags, {}, warnings)
@@ -176,7 +211,7 @@ def reconstruct(home, *, kind, key, symbol, evidence, start=None, through=None):
     if analysis["missing_intervals"]:
         status = "INCOMPLETE"
     elif (warnings or flags or checks["status"] != "PASS" or analysis["daily_gaps_over_one_bp"]
-          or analysis["cumulative"]["relative_gap_over_one_bp"]):
+          or analysis["peak_relative_gap"]["over_one_bp"]):
         status = "REVIEW"
     return dict(schema=1, purpose="return_reconstruction_only", research_authorized=False,
                 symbol=symbol, start=sessions[0], through=sessions[-1], status=status,

@@ -185,6 +185,62 @@ class StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(b.Failure, "cutoff replay mismatch"):
             verify_delivery.verify(self.root)
 
+    def test_delivery_rejects_extra_rows_hidden_from_every_cutoff(self):
+        manifest = w.load(self.root, w.refresh(self.root))
+        part = manifest["batches"]["weeks/2026-01-03/receipt.json"]["tables"]["bars"]
+        with w.engine() as db:
+            source = str(self.root / (part["sha256"] + ".parquet"))
+            table = db.execute("FROM read_parquet(?)", [source])
+            columns = [field[0] for field in table.description]
+            rows = [dict(zip(columns, row)) for row in table.fetchall()]
+            rows.append(dict(rows[0], receipt="0" * 64))
+            part["sha256"] = w.partition(db, self.root, "bars", rows)["sha256"]
+        data = json.dumps(manifest).encode()
+        version = c.sha(data)
+        w.publish(self.root / (version + ".json"), data)
+        (self.root / "CURRENT").write_text(version)
+        with self.assertRaisesRegex(b.Failure, "bars partition mismatch"):
+            verify_delivery.verify(self.root)
+
+    def test_first_success_after_a_missed_launch_is_not_the_scheduled_first(self):
+        self.pi.clock = datetime(2026, 1, 6, 23, 15, tzinfo=UTC)
+        fixture.daily.run(self.pi.root)
+        self.stage()
+        w.refresh(self.root)
+        report = verify_delivery.verify(self.root)
+        self.assertEqual(report["first_scheduled_session"], "2026-01-05")
+        self.assertFalse(report["first_delivery_verified"])
+        self.assertEqual(report["daily"][0]["vintage"], "2026-01-06")
+
+    def test_publication_needs_current_pages_and_post_backup_monitor(self):
+        fixture.daily.run(self.pi.root)
+        self.stage()
+        version = w.refresh(self.root)
+        manifest = w.load(self.root, version)
+        now = self.pi.clock.replace(minute=45)
+        point = w.checkpoint()
+        point["daily"]["missed"] = []
+        daily = b.daily_status(point, now)
+        job = dict(ok=True, checked=now.replace(minute=37).isoformat(),
+                   export_at=now.replace(minute=35).isoformat(), through=point["through"],
+                   snapshot=point["snapshot"], daily=daily)
+        report = dict(as_of=now.isoformat(), daily=[{}], manifest=version, snapshot=point["snapshot"],
+                      status=daily)
+        b.save(b.BASE / "status.json", dict(collector=job))
+        page = health.panel(manifest, {"collector": job}, now, "OK")
+        for name in ("dashboard.html", "health.html"):
+            (self.root / name).write_text(page)
+        with patch.object(health.alerts, "BASE", b.BASE):
+            for minute, expected in [(10, False), (40, True)]:
+                b.save(b.BASE / "alerts.json", dict(checked=now.replace(minute=minute).isoformat(),
+                                                    daily_active=True, issues=[], sent={}))
+                verify_delivery.published(report, self.root)
+                self.assertTrue(report["pages_match"])
+                self.assertEqual(report["monitor_ok"], expected)
+            (self.root / "dashboard.html").write_text(page.replace(point["snapshot"][:12], "old"))
+            verify_delivery.published(report, self.root)
+            self.assertFalse(report["pages_match"])
+
     def test_real_replay_point_in_time_no_stitching(self):
         first = w.refresh(self.root)
         self.assertEqual(first, w.refresh(self.root))

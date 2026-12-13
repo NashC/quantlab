@@ -2,6 +2,8 @@
 
 Run a private, read-only comparison of [reviewed issuer records or completed EODHD receipts](HISTORY_EVENTS.md). One folder is enough to find unsupported sessions. Repeat `--events` to check where accounts disagree. The command makes no network requests and needs no price snapshot.
 
+For EODHD action evidence the receipt must contain exactly one valid price bar per requested XNYS session for that fund. Both action windows must fall within the observed price sessions. A Saturday endpoint is acceptable when Friday was the final session. A missing, repeated or inconsistent bar invalidates the evidence check. This guards against treating an empty action response as proof of history beyond a short entitlement. Confirm the actual entitlement separately.
+
 ```sh
 umask 077
 uv run --locked --offline python -m quantlab action-evidence \
@@ -14,7 +16,7 @@ The defaults assume SPY, IEF and BIL, with Marilux as the intended price provide
 
 - **INCOMPLETE** (exit 2) indicates that no single record covers the requested panel. Each fund has separate dividend and split reports. Inspect `uncovered` for ranges missing from all supplied reports. The separate `unverified` list also includes disputed sessions and sessions supported only by records with warnings. Even if their union has no holes, separate submissions cannot qualify as a single record.
 - **REVIEW** (exit 2) takes precedence over incomplete coverage. Check source warnings, known split terms and exact decimal disagreements. A null amount or ratio in a conflict means a source covered the date and reported no event. Sources silent outside their declared span make no assertion. `complete_records` describes coverage only. Resolve conflicts before using any file.
-- **COVERED** (exit 0) means a single record spans the whole panel with no warnings or conflicts detected. `corroborated_events` counts positive event dates matching between issuer and EODHD records. Multiple reports from one publisher count as one source. The result cannot establish publisher independence upstream, authenticate a manual transcription or prove an event was absent.
+- **COVERED** (exit 0) means a single record spans the whole panel with no warnings or conflicts detected. `complete_records` excludes records involved in a disagreement. `corroborated_events` counts positive event dates matching between issuer and EODHD records. Multiple reports from one publisher count as one source. The result cannot establish publisher independence upstream, authenticate a manual transcription or prove an event was absent.
 - Invalid evidence stops the comparison with an error. Keep the original records. Never combine the output or its hashes into a replacement dataset. Run [qualification](HISTORY_QUALIFICATION.md) with the chosen evidence folder and actual snapshot to check provider-file reuse, share units, returns and price coverage. Qualification and study registration remain separate.
 
 ## Build a reviewed ledger from consecutive documents

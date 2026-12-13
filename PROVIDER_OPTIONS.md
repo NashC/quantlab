@@ -25,6 +25,19 @@ These were manual checks of published observations. The [secondary site's terms]
 
 If a free Alpha Vantage account is available, a six-request screen would query `SPLITS` and `DIVIDENDS` for each fund. Reject response envelopes containing only an informational message. This occurred when the published demo links were opened through a web reader. Check symbol identity and require a real data array before comparing individual events. A successful screen would still need coverage and storage confirmation before building a new adapter.
 
+## Acceptance checks for another provider
+
+The short EODHD pilot supplies a baseline for comparing a longer delivery. Its two receipts are from one publisher. Deciding whether the feed is independent of Marilux still requires evidence of its upstream sources. The following tests apply to the proposed three-fund study.
+
+| Check | Evidence to retain | When to stop |
+|---|---|---|
+| Historical entitlement | Explicit coverage by ticker for daily bars, cash and splits, including periods with no reported events. Verify 4,917 study closes and 4,916 subsequent action sessions per fund, then account for any later capture dates. | A plan's advertised maximum history alone leaves the decision open. An [empty response](https://eodhd.com/financial-apis/api-splits-dividends) can also signal an invalid date. |
+| Positive controls | The [IEF September 4, 2007 distribution](https://dividendcalc.com/ief) and [BIL November 30, 2017 share change](SPLIT_HISTORY.md). Compare issuer amounts at full precision and check the legal event type for each split factor. | Missing control, wrong ex-date, inverted ratio or unresolved corporate reorganization. |
+| Pilot repeatability | Compare the new delivery to the 250 overlapping sessions per fund. Retain raw differences in prices and share volume and all 28 recent ex-dates. Record every cash precision change separately. | A coverage loss or changed observation needs investigation, even if the longer delivery passes internal validation. |
+| Units and retention | Use [historical cash per share](https://eodhd.com/financial-apis/api-splits-dividends) from `unadjustedValue`. Preserve the [post-split volume basis](https://eodhd.com/help/methodology), entitlement and [retention terms](https://eodhd.com/help/storage) with the originals. | Do not treat a split-adjusted volume series as as-traded volume or assume continued access after a downgrade. |
+
+**Decision today.** The free pilot establishes the recent coverage only. A longer EODHD capture remains conditional on scope, independence and owner approval. Check for event types other than ordinary splits because the provider also encodes spin-offs and reorganizations as factors. The [independent evidence checker](EVIDENCE.md) rejects missing price sessions and overextended action bounds. It cannot determine the legal nature of an event or the upstream source.
+
 ## Conditions for a useful historical capture
 
 1. **Before spending**, confirm that each ETF has uninterrupted split and dividend coverage from May 30, 2007 through December 11, 2026, extending split coverage through the price capture cutoff if later. Ask what a successful empty split response means, how identifier changes are handled and which upstream sources supply the actions. The [published sources](https://eodhd.com/financial-apis/our-data-sources-and-data-partners) do not establish independent lineage for each action. Confirm that the feed includes IEF's September 2007 payment and [BIL's November 30, 2017 reverse split](https://www.ssga.com/library-content/products/fund-docs/etfs/us/tax-documents/SPDR-Bloomberg-Barclays-1-3-Month-T-Bill-ETF-2017-Form-8937.pdf).
