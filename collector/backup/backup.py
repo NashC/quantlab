@@ -38,10 +38,13 @@ MAX_EXPORT = 512 << 20
 DAILY_MODULES = ("collect.py", "daily.py", "daily_audit.py", "revisions.py", "universe.py")
 DAILY_DEPLOYMENT = {*DAILY_MODULES, ".quota.json", "daily-start.txt",
                     "quantlab-eodhd-daily.service", "quantlab-eodhd-daily.timer"}
+ACTION_DEPLOYMENT = {"actions.py", "quantlab-eodhd-actions.timer", "quantlab-eodhd-actions.service"}
 DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 MEMBER = re.compile(
     rf"calls/{DATE}-[0-9]{{2}}|weeks/{DATE}/"
     r"(?:started|receipt|failure|missed|(?:SPY|BIL)-(?:eod|div|splits))\.json"
+    rf"|actions/start\.txt|actions/{DATE}/"
+    r"(?:started|receipt|(?:QQQ|IWM|EFA|EEM|TLT|IEF|GLD|VNQ)-(?:eod|div|splits))\.json"
     rf"|daily-index/{DATE}\.json|days/{DATE}/"
     r"(?:started|receipt|failure|(?:SPY|BIL)-(?:eod|div|splits)|"
     r"(?:QQQ|IWM|EFA|EEM|TLT|IEF|GLD|VNQ)-eod)\.json"
@@ -154,7 +157,7 @@ def inspect_export(data, folder, *, daily=None):
         for member in archive:
             name = member.name
             if member.isdir():
-                require(re.fullmatch(rf"calls|versions|daily-index|(?:weeks|days)(?:/{DATE})?", name)
+                require(re.fullmatch(rf"calls|versions|daily-index|(?:weeks|days|actions)(?:/{DATE})?", name)
                         and name not in directories and member.size == 0, "unexpected export directory")
                 directories.add(name)
                 (folder / name).mkdir(parents=True, exist_ok=True)
@@ -162,7 +165,7 @@ def inspect_export(data, folder, *, daily=None):
             # A broad correction can create thousands of per-field revision entries.
             limit = 8 << 20 if name.startswith("days/") and name.endswith("/receipt.json") else 2_000_000
             require(member.isreg() and member.sparse is None and name not in seen
-                    and (name in DAILY_DEPLOYMENT or MEMBER.fullmatch(name))
+                    and (name in DAILY_DEPLOYMENT or name in ACTION_DEPLOYMENT or MEMBER.fullmatch(name))
                     and 0 <= member.size <= limit, "unexpected export member")
             path = folder / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -199,7 +202,7 @@ def inspect_export(data, folder, *, daily=None):
     run([sys.executable, "-I", "-B", str(TOOLS / "collect.py"), "--verify", str(folder)],
         label="offline collector verification")
     history = {k: v for k, v in seen.items()
-               if k.startswith(("calls/", "weeks/", "versions/", "days/", "daily-index/"))
+               if k.startswith(("calls/", "weeks/", "versions/", "days/", "daily-index/", "actions/"))
                or k == "daily-start.txt"}
     if ((DAILY_DEPLOYMENT - {"collect.py"}) & seen.keys()
             or (folder / "days").exists() or (folder / "daily-index").exists()):
@@ -209,6 +212,17 @@ def inspect_export(data, folder, *, daily=None):
         # Also retain empty attempt directories left by an interrupted writer.
         for day in (folder / "days").iterdir():
             history[f"days/{day.name}/"] = sha(b"")
+    if ACTION_DEPLOYMENT & seen.keys() or (folder / "actions").exists():
+        require(ACTION_DEPLOYMENT <= seen.keys() and "actions/start.txt" in seen
+                and DAILY_DEPLOYMENT <= seen.keys() and f"versions/{seen['actions.py']}.py" in seen,
+                "missing supplemental deployment evidence")
+        raw = run([sys.executable, "-I", "-B", str(TOOLS / "actions.py"), "--verify", str(folder)],
+                  label="offline supplemental verification")
+        if daily is not None:
+            daily["actions"] = json.loads(raw)
+        for day in (folder / "actions").iterdir():
+            if day.is_dir():
+                history[f"actions/{day.name}/"] = sha(b"")
     return history, receipts[-1].parent.name
 
 
@@ -431,7 +445,7 @@ def reference_status(result, collected, due):
 def protected_files(entries):
     return {k: v for k, v in entries.items() if k.startswith(
         (AUTHORITY.name + "/", LAB.name + "/runs/", LAB.name + "/recovery/",
-         LAB.name + "/history/references/", LAB.name + "/history/objects/",
+         LAB.name + "/history/references/", LAB.name + "/history/objects/", LAB.name + "/history/macro/",
          LAB.name + "/history/releases/", LAB.name + "/history/registrations/",
          LAB.name + "/history/market-studies/", LAB.name + "/history/action-reviews/",
          LAB.name + "/portfolio-studies/"))

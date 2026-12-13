@@ -295,3 +295,18 @@ and a new data contract as described in [the data plan](../DATA.md).
 See the [encrypted backup and recovery guide](backup/README.md) for the hourly Mac job,
 private Pi export, [Mac failure notifications](backup/README.md#failure-notifications),
 key recovery and isolated restore procedures.
+
+## Rotating action supplement
+
+P4.16b adds a separate weekday timer at 18:20 New York time. The original 14-request daily receipt remains independently replayable. After verifying that receipt and the quota ledger, the supplement requests dividends and splits for one more ETF over the same trailing window. It reuses the price response with its original receipt time. The normal budget is 16 of 18 local slots. The weekly pair keeps its existing schedule.
+
+```sh
+python3 -I -B collector/actions.py --plan
+python3 -I -B collector/actions.py --verify "$RESTORED_STATE"
+```
+
+IEF comes first, followed by QQQ, IWM, EFA, EEM, TLT, GLD and VNQ. The rotation advances only on publication. Insufficient quota, a holiday or a missing primary batch spends no supplemental calls. A started attempt cannot be repeated that day. Compare overlapping sessions against the previous completed **same-fund** receipt. Empty dividends and observed splits warrant review. Empty split lists only speak to the verified price window. Use each restored `actions/YYYY-MM-DD` folder as a distinct [evidence input](../EVIDENCE_BATCH.md). These supplemental observations remain outside the daily warehouse partitions.
+
+For an existing deployment, stage the updated Mac backup and market verifiers before accepting the expanded Pi export. Preserve the previous installation files. Between sessions, pause both daily timers if installed and wait for all collectors to finish. Run `sudo sh collector/install-pi.sh` from the reviewed release. The installer preserves source versions and prepares the private start marker. Verify a fresh encrypted Mac restore including the action deployment files, then enable the daily and action timers with `sudo systemctl enable --now quantlab-eodhd-daily.timer quantlab-eodhd-actions.timer`. Check both next triggers and monitor status. If action checks fail, pause the supplemental timer and retain the extended exporter and verifier for existing records. Never delete the activation marker to clear a gap.
+
+The Mac reports missing supplemental receipts for completed primary days from 18:50 local, plus incomplete attempts and changed action reports. A sleeping Mac checks on wake. Failed or missing primary days remain on the separate daily monitor.

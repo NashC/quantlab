@@ -18,6 +18,9 @@ MESSAGES = {
     "pi_space": "Pi storage below 5 GiB. Check space for collection and research backups.",
     "deployment": "Pi deployment differs from the Mac release. Check collector files and systemd units.",
     "export": "Pi backup export socket disabled or unhealthy.",
+    "actions_gap": "Rotating action batch missing or interrupted. Check actions in status.json and the Pi journal.",
+    "actions_timer": "Pi rotating action timer disabled or unhealthy.",
+    "actions_service": "Pi rotating action service failed.",
     "daily_quality": "Daily check unavailable. Inspect status.json and the pinned calendar.",
     "daily_timer": "Pi daily timer disabled or unhealthy. Check quantlab-eodhd-daily.timer.",
     "daily_service": "Pi daily service failed. Check the quantlab-eodhd-daily journal.",
@@ -83,7 +86,7 @@ def timer_armed(timer):
         timer.get("NextElapseUSecRealtime") not in (None, "", "n/a", "infinity", "0"))
 
 
-def release_hashes():
+def release_hashes(actions=False):
     # Only fixed non-secret filenames are compared. The Mac's installed release
     # supplies the expected bytes, independently of the Pi's exported versions.
     here = Path(__file__).resolve().parent
@@ -91,6 +94,9 @@ def release_hashes():
     scripts = (*backup.DAILY_MODULES, "xnys.txt")
     units = ("quantlab-eodhd.timer", "quantlab-eodhd.service",
              "quantlab-eodhd-daily.timer", "quantlab-eodhd-daily.service")
+    if actions:
+        scripts += ("actions.py",)
+        units += ("quantlab-eodhd-actions.timer", "quantlab-eodhd-actions.service")
     files = {"/opt/quantlab-collector/" + f: app / f for f in scripts}
     files.update({"/etc/systemd/system/" + f: app / f for f in units})
     files.update({"/etc/systemd/system/" + f: here / f
@@ -98,11 +104,13 @@ def release_hashes():
     return {f: backup.sha(p.read_bytes()) for f, p in files.items()}
 
 
-def pi_issues(daily=False):
+def pi_issues(daily=False, actions=False):
     try:
         probe = PROBE
         if daily:
-            expected = release_hashes()
+            expected = release_hashes(actions)
+            if actions:
+                probe += " quantlab-eodhd-actions.timer quantlab-eodhd-actions.service"
             probe += " quantlab-eodhd-daily.timer quantlab-eodhd-daily.service quantlab-export.socket"
             probe += " " + EXPORT_INSTANCE
             probe += " && printf '\\n--quantlab-release--\\n' && /usr/bin/sha256sum " + " ".join(expected)
@@ -125,6 +133,8 @@ def pi_issues(daily=False):
             else:
                 issues.add("deployment")
             services.append(("quantlab-eodhd-daily", "daily_"))
+            if actions:
+                services.append(("quantlab-eodhd-actions", "actions_"))
             socket = units.get("quantlab-export.socket", {})
             if (socket.get("LoadState") != "loaded" or socket.get("ActiveState") != "active"
                     or socket.get("UnitFileState") != "enabled" or socket.get("Result") != "success"):
@@ -187,7 +197,16 @@ def daily_issues(daily, metadata):
         if daily["ok"] is not True or state not in {*DAILY_FAILURES, "CLEAR", "WAITING", "REVIEW"}:
             return {"daily_quality"}
         issues = set()
-        reviews = daily["review"]
+        if not isinstance(daily["review"], dict):
+            return {"daily_quality"}
+        reviews = daily["review"].copy()
+        if "actions" in daily:
+            metadata["actions_active"] = True
+            extra = daily["actions"]
+            reviews.update(extra["review"])
+            if extra["failed"] or extra["missed"]:
+                metadata["actions_gap"] = date.fromisoformat(max(extra["failed"] + extra["missed"])).isoformat()
+                issues.add("actions_gap")
         gaps = daily["missed"] + daily["failed"] + daily["incomplete"]
         if not isinstance(reviews, dict) or not isinstance(gaps, list):
             return {"daily_quality"}
@@ -365,10 +384,10 @@ def notify(subtitle, message):
     backup.run(["/usr/bin/osascript", "-", message, subtitle], data=SCRIPT, timeout=15)
 
 
-def observe(now, daily_active):
-    metadata = {"daily_active": daily_active}
+def observe(now, daily_active, actions_active=False):
+    metadata = {"daily_active": daily_active, "actions_active": actions_active}
     issues = backup_issues(now, metadata) | market_issues(now)
-    return issues | pi_issues(metadata["daily_active"]), metadata
+    return issues | pi_issues(metadata["daily_active"], metadata.get("actions_active", False)), metadata
 
 
 def check(now, *, retry=False):
@@ -388,12 +407,12 @@ def check(now, *, retry=False):
             daily_active = "daily" in point or "daily-start.txt" in point.get("history", {})
         except (OSError, ValueError, TypeError, AttributeError):
             pass
-    issues, metadata = observe(now, daily_active)
+    issues, metadata = observe(now, daily_active, previous.get("actions_active") is True)
     # At login or wake, launchd can start both jobs before Wi-Fi is up.
     if retry and issues.intersection({"pi", "pi_clock", "agent", "market", "status", "collector_late", "research_late"}):
         time.sleep(30)
         now = datetime.now(UTC)
-        issues, metadata = observe(now, metadata["daily_active"])
+        issues, metadata = observe(now, metadata["daily_active"], metadata.get("actions_active", False))
     # A job in progress has no new outcome. Preserve outstanding failures and
     # their reminder timestamps until we have an actual result.
     pending = metadata.get("pending", set())
@@ -420,13 +439,13 @@ def check(now, *, retry=False):
         seen = {}
     if (unknown or "daily_quality" in issues) and "daily_gap" in seen:
         metadata["daily_gap"] = seen["daily_gap"]
-    for key in ("daily_review", "daily_gap"):
+    for key in ("daily_review", "daily_gap", "actions_gap"):
         # A late same-day receipt can leave an older gap as the last recorded one.
         if key in issues and isinstance(seen.get(key), str) and metadata[key] <= seen[key]:
             issues.discard(key)
     sent = {}
     # Previously seen routine daily findings were removed above.
-    for key in issues - {"daily_review", "daily_gap"}:
+    for key in issues - {"daily_review", "daily_gap", "actions_gap"}:
         try:
             stamp = previous["sent"][key]
             if age(now, stamp) < timedelta(days=1) or key in {"review", "reference_review"}:
@@ -452,13 +471,16 @@ def check(now, *, retry=False):
             pass  # The next run retries. The independent check can see unsent issues.
         else:
             sent.update(dict.fromkeys(due, stamp))
+    if "actions_gap" in sent:
+        seen["actions_gap"] = metadata["actions_gap"]
     if "daily_review" in sent:
         seen["daily_review"] = metadata["daily_review"]
     if "daily_gap" in metadata and ("daily_gap" in sent or set(sent).intersection(DAILY_FAILURES.values())):
         seen["daily_gap"] = metadata["daily_gap"]
     backup.save(path, dict(checked=stamp, issues=sorted(issues), sent=sent, incident=incident,
                            ref_incident=metadata.get("ref_incident"),
-                           daily_seen=seen, daily_active=metadata["daily_active"]))
+                           daily_seen=seen, daily_active=metadata["daily_active"],
+                           actions_active=metadata.get("actions_active", False)))
     return int(set(sent) != issues)
 
 

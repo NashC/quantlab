@@ -17,13 +17,15 @@ cmp backup/quantlab-export.socket "$units/quantlab-export.socket"
 systemctl is-active --quiet quantlab-export.socket
 systemctl is-active --quiet quantlab-eodhd.timer
 test "$(systemctl show -p ActiveState --value quantlab-eodhd.service)" = inactive
-if systemctl is-active --quiet quantlab-eodhd-daily.timer ||
+if systemctl is-active --quiet quantlab-eodhd-actions.timer ||
+   systemctl is-active --quiet quantlab-eodhd-actions.service ||
+   systemctl is-active --quiet quantlab-eodhd-daily.timer ||
    systemctl is-active --quiet quantlab-eodhd-daily.service; then
-    echo "Pause the daily timer and wait for any collection to finish before upgrading." >&2
+    echo "Pause the action and daily timers and wait for any collection to finish before upgrading." >&2
     exit 1
 fi
 systemd-analyze verify --man=no ./quantlab-eodhd-daily.service ./quantlab-eodhd-daily.timer \
-    ./backup/quantlab-export.socket ./backup/quantlab-export@.service
+    ./quantlab-eodhd-actions.service ./quantlab-eodhd-actions.timer ./backup/quantlab-export.socket ./backup/quantlab-export@.service
 
 # Never truncate a hard-linked historical source when replacing the executable.
 publish() {
@@ -58,7 +60,7 @@ daily.check_activation(root, collect.now().astimezone(collect.NY).date())
 daily_audit.verify(root, versions=Path(sys.argv[2]) / "versions")
 PY
     fi
-    modules="collect.py daily.py daily_audit.py revisions.py universe.py"
+    modules="collect.py actions.py daily.py daily_audit.py revisions.py universe.py"
     for source in $modules; do
         if [ -f "$app/$source" ]; then preserve "$app/$source"; fi
         preserve "$source"
@@ -67,7 +69,7 @@ PY
         publish "$source" "$app/$source"
     done
     publish activate_daily.py "$app/activate_daily.py"
-    for unit in quantlab-eodhd-daily.service quantlab-eodhd-daily.timer; do
+    for unit in quantlab-eodhd-actions.service quantlab-eodhd-actions.timer quantlab-eodhd-daily.service quantlab-eodhd-daily.timer; do
         publish "$unit" "$units/$unit"
     done
 ) 9<"$state/.lock"
@@ -80,7 +82,13 @@ systemd-run --quiet --wait --pipe --collect --property=DynamicUser=yes \
     --property=NoNewPrivileges=yes --property=ProtectSystem=strict \
     --property=ProtectHome=yes --property=RuntimeMaxSec=2min \
     /usr/bin/python3 -I -B "$app/activate_daily.py"
+systemd-run --quiet --wait --pipe --collect --property=DynamicUser=yes \
+    --property=User=quantlab-eodhd --property=StateDirectory=quantlab-eodhd \
+    --property=StateDirectoryMode=0700 --property=PrivateNetwork=yes \
+    --property=NoNewPrivileges=yes --property=ProtectSystem=strict \
+    --property=ProtectHome=yes --property=RuntimeMaxSec=5min \
+    /usr/bin/python3 -I -B "$app/actions.py" --prepare
 publish backup/quantlab-export@.service "$units/quantlab-export@.service"
 systemctl daemon-reload
 systemctl is-active quantlab-eodhd.timer quantlab-export.socket
-echo "Verify a fresh encrypted Mac restore before enabling quantlab-eodhd-daily.timer."
+echo "Verify a fresh encrypted Mac restore before enabling quantlab-eodhd-daily.timer and quantlab-eodhd-actions.timer."

@@ -1,0 +1,28 @@
+[Unit]
+Description=QuantLab rotating ETF dividends and splits
+Wants=network-online.target time-sync.target
+After=quantlab-eodhd-daily.service
+After=network-online.target time-sync.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+User=quantlab-eodhd
+StateDirectory=quantlab-eodhd
+StateDirectoryMode=0700
+LoadCredentialEncrypted=eodhd_token:/etc/credstore.encrypted/quantlab-eodhd.cred
+ExecStart=/usr/bin/python3 -I -B /opt/quantlab-collector/actions.py --collect
+TimeoutStartSec=10min
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=192M

@@ -194,6 +194,19 @@ The separate ten-fund acquisition and operations checks continue. The [study](PO
 
 Keep all reports private. None of the five tracks authorizes portfolio scoring.
 
+### P4.16 and P5 · Evidence and portfolio research
+
+| Track | Available implementation | Next evidence |
+|---|---|---|
+| P4.16a · [Multi-source reconciliation](EVIDENCE_BATCH.md) | Check one price snapshot against each independent record and report unresolved intervals, conflicts, prices and return drift. | Repeat on the fresh three-fund delivery. Full history remains incomplete. |
+| P4.16b · [Action rotation](collector/README.md#rotating-action-supplement) | Separate two-call supplement, shared quota, versioned receipts, restored replay and alerts. | Confirm installation and verify the first IEF receipt, the full rotation and the following same-fund revision comparison. |
+| P5.1 · [Allocation](ALLOCATION.md) | Constrained minimum variance, risk parity and equal-weight control. | Test sensitivity to bounds and estimation dates before proposing a study. |
+| P5.2 · [Risk simulation](RISK_SIMULATION.md) | Joint block bootstrap and Gaussian log returns with separate recovery and unresolved-loss summaries. | Compare model sensitivity to horizons and calibration windows. |
+| P5.3 · [Macro vintages](MACRO.md) | Import ALFRED period files and reconstruct inflation, unemployment and commercial paper spreads. | Acquire authorized files and validate vintage coverage before connecting any signals. |
+| P5.4 · [Statistical checks](STATISTICAL_VALIDATION.md) | Paired block intervals, one-sided tests, Holm adjustment and parameter sensitivity. | Specify each family, benchmark and sample before evaluation. |
+
+The [integrated walk-forward example](RESEARCH_DEMO.md) uses only invented prices. These tracks leave trend-v1 archived and the proposed four-portfolio comparison unscored.
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

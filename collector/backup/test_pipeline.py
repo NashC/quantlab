@@ -24,7 +24,10 @@ class ExportUnitTests(unittest.TestCase):
         data = fixture.DailyBackupTests()
         self.addCleanup(data.doCleanups)
         data.setUp()
+        data.activate_actions()
         fixture.daily.run(data.root)
+        data.advance(240)
+        fixture.actions.run(data.root)
         unit = Path(__file__).with_name("quantlab-export@.service").read_text()
         command = next(line.removeprefix("ExecStart=") for line in unit.splitlines()
                        if line.startswith("ExecStart="))
@@ -38,6 +41,7 @@ class ExportUnitTests(unittest.TestCase):
         replay = {}
         history, _ = b.inspect_export(raw, data.work / "verified", daily=replay)
         self.assertEqual(replay["verified"], 1)
+        self.assertEqual(replay["actions"]["completed"], {"2026-01-05": "IEF"})
         self.assertEqual(replay["latest"], "2026-01-05")
         summary = daily_quality.status(dict(daily=replay, history=history))
         self.assertTrue(summary["ok"])

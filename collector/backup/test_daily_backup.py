@@ -18,6 +18,7 @@ sys.path.insert(0, str(SOURCE))
 import collect as c
 import daily
 import daily_audit
+import actions
 from test_daily import DailyFixture
 
 
@@ -60,6 +61,28 @@ class DailyBackupTests(DailyFixture):
             history, week = b.inspect_export(self.export(), Path(tmp) / "restore", daily=summary)
         self.assertEqual(week, "2026-01-03")
         return history, summary
+
+    def activate_actions(self):
+        for name in b.ACTION_DEPLOYMENT:
+            shutil.copyfile(SOURCE / name, self.root / name)
+        sha = b.sha((SOURCE / "actions.py").read_bytes())
+        shutil.copyfile(SOURCE / "actions.py", self.root / "versions" / f"{sha}.py")
+        self.clock = self.clock.replace(hour=21)
+        self.assertEqual(actions.prepare(self.root)["next_symbol"], "IEF")
+        self.clock = self.clock.replace(hour=23)
+
+    def test_supplemental_restore_checks_and_history(self):
+        self.activate_actions()
+        daily.run(self.root)
+        self.advance(240)
+        actions.run(self.root)
+        history, summary = self.inspect()
+        self.assertEqual(summary["actions"]["completed"], {"2026-01-05": "IEF"})
+        name = "actions/2026-01-05/IEF-div.json"
+        self.assertIn(name, history)
+        (self.root / name).write_bytes(b"[]")
+        with self.assertRaises(b.Failure):
+            self.inspect()
 
     def test_first_session_and_interrupted_attempts(self):
         prior, summary = self.inspect()
@@ -145,7 +168,10 @@ class DailyBackupTests(DailyFixture):
 
     @unittest.skipUnless(shutil.which("restic"), "optional local Restic binary")
     def test_encrypted_round_trip_and_review(self):
+        self.activate_actions()
         daily.run(self.root)
+        self.advance(240)
+        actions.run(self.root)
         self.clock += c.DAY
 
         def revised(symbol, *args):
@@ -180,6 +206,7 @@ class DailyBackupTests(DailyFixture):
             result = b.collector({}, False, self.work)
         self.assertEqual(result["digest"], b.sha(export))
         self.assertEqual(result["daily"]["verified"], 2)
+        self.assertEqual(result["daily"]["actions"]["completed"], {"2026-01-05": "IEF"})
         self.assertEqual(result["daily"]["review"], {"2026-01-06": ["GLD-eod.json"]})
         self.assertEqual(result["daily"]["latest"], "2026-01-06")
         # A damaged local cache cannot silently remove a verified review.

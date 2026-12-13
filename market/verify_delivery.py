@@ -101,7 +101,7 @@ def verify(root=w.ROOT, *, live=False, now=None):
         b.require(all(restored["daily"][k] == point["daily"][k] for k in
                       ("verified", "latest", "failed", "incomplete", "review", "start")),
                   "daily summary differs from restore")
-        receipts = {key: value for key, value in restored["history"].items() if key.endswith("/receipt.json")}
+        receipts = {key: value for key, value in restored["history"].items() if key.startswith(("days/", "weeks/")) and key.endswith("/receipt.json")}
         batches = manifest["batches"]
         b.require(receipts == {k: v["receipt"] for k, v in batches.items()}, "receipt inventory mismatch")
         with w.connect(root, version) as db:

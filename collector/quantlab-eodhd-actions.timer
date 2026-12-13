@@ -1,0 +1,10 @@
+[Unit]
+Description=Collect QuantLab rotating ETF actions after US market close
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 18:20:00 America/New_York
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

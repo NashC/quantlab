@@ -37,6 +37,18 @@ def checkpoint(*completed, start="2026-12-12", review=None, failed=(), incomplet
 
 
 class DailyTests(unittest.TestCase):
+    def test_action_gap_is_separate_from_primary(self):
+        point = checkpoint(MON)
+        extra = point["daily"]["actions"] = dict(start=MON, completed={}, failed=[], review={})
+        at = datetime.fromisoformat(MON + "T23:50:00+00:00")
+        self.assertEqual(quality.status(point, at - timedelta(seconds=1))["actions"]["missed"], [])
+        result = quality.status(point, at)
+        self.assertEqual(result["status"], "CLEAR")
+        self.assertEqual(alerts.daily_issues(result, {}), {"actions_gap"})
+        extra["completed"][MON] = "IEF"
+        extra["review"][MON] = ["IEF-div.json"]
+        self.assertEqual(alerts.daily_issues(quality.status(point, at), {}), {"daily_review"})
+
     def test_activation_weekend_deadline_dst_and_non_sessions(self):
         for start, deadline in [
                 ("2026-12-12", "2026-12-14T23:35:00+00:00"),  # Weekend

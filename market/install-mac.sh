@@ -14,7 +14,7 @@ test -f "$HOME/.quantlab/providers/eodhd/reference.sha256"
 test -x "$python"
 install -d -m 700 "$app" "$app/market" "$app/collector" "$app/collector/backup"
 install -m 600 warehouse.py investigate.py health.py health.css refresh.py pyproject.toml uv.lock "$app/market/"
-install -m 600 ../collector/collect.py ../collector/daily.py ../collector/daily_audit.py \
+install -m 600 ../collector/collect.py ../collector/actions.py ../collector/daily.py ../collector/daily_audit.py \
   ../collector/universe.py ../collector/revisions.py ../collector/xnys.txt "$app/collector/"
 install -m 600 ../collector/backup/backup.py ../collector/backup/alerts.py \
   ../collector/backup/quality.py ../collector/backup/daily_quality.py "$app/collector/backup/"

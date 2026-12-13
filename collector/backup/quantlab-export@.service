@@ -5,7 +5,7 @@ Description=Stream the locked QuantLab archive to its owner
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
-ExecStart=/usr/bin/flock --shared --nonblock /var/lib/quantlab-eodhd/.lock /usr/bin/tar --create --file=- --format=ustar --hard-dereference --sort=name --directory=/var/lib/quantlab-eodhd calls weeks .quota.json daily-start.txt days daily-index --directory=/opt/quantlab-collector collect.py daily.py daily_audit.py universe.py revisions.py versions xnys.txt --directory=/etc/systemd/system quantlab-eodhd.service quantlab-eodhd.timer quantlab-eodhd-daily.service quantlab-eodhd-daily.timer
+ExecStart=/usr/bin/flock --shared --nonblock /var/lib/quantlab-eodhd/.lock /usr/bin/tar --create --file=- --format=ustar --hard-dereference --sort=name --directory=/var/lib/quantlab-eodhd calls weeks .quota.json daily-start.txt days daily-index actions --directory=/opt/quantlab-collector collect.py daily.py actions.py daily_audit.py universe.py revisions.py versions xnys.txt --directory=/etc/systemd/system quantlab-eodhd.service quantlab-eodhd.timer quantlab-eodhd-daily.service quantlab-eodhd-daily.timer quantlab-eodhd-actions.service quantlab-eodhd-actions.timer
 RuntimeMaxSec=2min
 UMask=0077
 NoNewPrivileges=yes
