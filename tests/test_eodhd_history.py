@@ -86,7 +86,8 @@ class HistoricalAcquisitionTests(unittest.TestCase):
         base = self.home / "Library/Application Support/QuantLab/Backup"
         base.mkdir(parents=True)
         stamp = self.clock.isoformat()
-        job = dict(ok=True, checked=stamp, restored=stamp, checked_all=stamp, snapshot="a" * 64)
+        job = dict(ok=True, checked=stamp, restored=stamp, checked_all=stamp, snapshot="a" * 64,
+                   verified_ids=["a" * 64])
         for name in ("collector", "research"):
             (base / f"{name}.json").write_bytes(json_bytes(job))
         (base / "status.json").write_bytes(json_bytes(dict(collector=job, research=job)))
@@ -143,6 +144,91 @@ class HistoricalAcquisitionTests(unittest.TestCase):
             else:
                 with self.assertRaisesRegex(ValueError, "budget"):
                     h._remote("budget")
+
+    def test_incomplete_or_unverified_backup_cannot_spend_on_resume(self):
+        archive, base = self._backup_fixture()
+        h.process(archive, "pilot", self.spec, 1, probe=True)
+        checkpoint = base / "research.json"
+        saved = checkpoint.read_bytes()
+        checkpoint.write_bytes(json_bytes(dict(json.loads(saved), verified_ids=[])))
+        with self.assertRaisesRegex(ValueError, "research backup"):
+            h.process(archive, "pilot", self.spec, 2)
+        with self.assertRaisesRegex(ValueError, "research backup"):
+            h.process(archive, "fresh", self.spec, 1, probe=True)
+        self.assertFalse((archive / "providers/eodhd/historical/fresh").exists())
+        checkpoint.write_bytes(saved)
+        pending = base / "collector.pending"
+        pending.symlink_to("missing")
+        with self.assertRaisesRegex(ValueError, "collector backup"):
+            h.process(archive, "pilot", self.spec, 2)
+        pending.unlink()
+        self.clock += timedelta(hours=4)
+        with self.assertRaisesRegex(ValueError, "timestamp"):
+            h.process(archive, "pilot", self.spec, 2)
+        self.assertEqual(h.process(archive, "pilot")["completed_calls"], 1)
+        self.assertEqual(h.process(archive, "pilot", self.spec, 1, probe=True)["calls_this_run"], 0)
+        self.ssh.assert_called_once()
+
+    def test_download_checks_private_path_even_without_preflight(self):
+        folder = self.home / "providers"
+        folder.mkdir()
+        folder.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "private batch"):
+            self.download()
+        self.assertFalse(self.batch.exists())
+        self.ssh.assert_not_called()
+
+    def _audit_module(self):
+        source = Path(__file__).resolve().parents[1] / "collector"
+        self.enterContext(patch.dict(sys.modules))
+        self.enterContext(patch.object(sys, "path", [str(source / "backup"), str(source), *sys.path]))
+        import audit_history
+        return audit_history
+
+    def test_offline_backup_audit_requires_both_vaults_and_distinct_reservations(self):
+        audit = self._audit_module()
+        from history_request import INCEPTION
+
+        self.assertEqual(INCEPTION, {s: str(d) for s, d in STARTS.items() if s != "BIL"})
+        lab = self.home / ".quantlab"
+        lab.mkdir(mode=0o700)
+        with patch.object(audit.b, "LAB", lab):
+            result = h.process(lab, "pilot", self.spec, 3)
+            delivery = Path(result["delivery"])
+            key, _ = capture(lab, "EODHD", [delivery], END)
+            self.ssh.reset_mock()
+            entries = audit.b.manifest(self.home, [lab])
+            research = dict(authority=audit.b.protected_files(entries))
+            receipt = json.loads((delivery / "receipt.json").read_bytes())
+            ledger = {}
+            for i, row in enumerate(sorted(receipt["files"].values(), key=lambda r: r["reserved"])):
+                raw = json.dumps(dict(reserved=row["reserved"]), indent=2).encode()
+                ledger[f"calls/2024-01-04-{i:02}"] = digest(raw)
+            collector = dict(history=ledger)
+            report = audit.reconcile(lab, collector, research)
+            self.assertEqual(report["reservations_matched"], 3)
+            self.assertEqual(report["batches"]["pilot"]["snapshots"], [key])
+            self.assertFalse(report["research_authorized"])
+            ledger.popitem()
+            with self.assertRaisesRegex(audit.b.Failure, "reservation"):
+                audit.reconcile(lab, collector, research)
+            research["authority"].pop(".quantlab/history/snapshots/" + key)
+            with self.assertRaisesRegex(audit.b.Failure, "research backup"):
+                audit.reconcile(lab, collector, research)
+            self.ssh.assert_not_called()
+
+    def test_reservation_cannot_be_reused_or_shifted_between_allowances(self):
+        audit = self._audit_module()
+        stamp = "2026-12-13T12:00:00+00:00"
+        sha = digest(json.dumps(dict(reserved=stamp, purpose="historian_inception"), indent=2).encode())
+        calls = {sha: ("2026-12-13", 33)}
+        for symbol, first, index in (("BIL", "2007-05-30", 33), ("SPY", "1993-01-29", 32),
+                                     ("SPY", "1993-01-29", 60)):
+            with self.assertRaisesRegex(audit.b.Failure, "reservation"):
+                audit.match_attempt({sha: ("2026-12-13", index)}, stamp, symbol, first, "2026-12-11")
+        audit.match_attempt(calls, stamp, "SPY", "1993-01-29", "2026-12-11")
+        with self.assertRaisesRegex(audit.b.Failure, "reservation"):
+            audit.match_attempt(calls, stamp, "SPY", "1993-01-29", "2026-12-11")
 
     def test_expired_sudo_gives_safe_recovery_instructions(self):
         self.ssh.side_effect = subprocess.CalledProcessError(1, h._SSH,

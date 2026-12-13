@@ -77,6 +77,16 @@ not reset a vault to work around missing history. If the Mac is lost, follow the
 manual recovery procedure below and reconcile the authority records before
 re-establishing backups.
 
+Research protection version 2 includes history snapshot and inventory manifests,
+EODHD batch plans, response checkpoints and published delivery JSON. Completed
+`history/inception-*` and `history/direction-review-*` folders with a
+`SHA256SUMS` file also protect their direct files. Save revisions separately.
+Locks, Finder metadata and temporary delivery paths stay outside this protection.
+On upgrade the job verifies the previous snapshot before accepting new files if
+the source digest changed. An unchanged archive gets a fresh restore of its
+recorded ID. Use the [historical audit](../../EODHD_HISTORY.md#reconcile-completed-batches-with-the-backups)
+after backup to reconcile the two verified inventories with the live receipts.
+
 The job writes private status with UTC timestamps. Each checkpoint contains the
 latest verified snapshot and last full read. On the Mac run the following.
 

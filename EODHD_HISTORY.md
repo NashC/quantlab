@@ -33,7 +33,7 @@ Each symbol gets a [daily price](https://eodhd.com/financial-apis/api-for-histor
 
 ## Prepare the Pi once
 
-The schema 2 Pi helper from `63654b3` is compatible with the Mac preflight and probe. Skip installation on an already verified Pi. The downloader records the cutoff close in UTC and stores the plan and a random `capture_id` in `plan.json`. It cannot resume draft schema 1 batches. Preserve any such batch with its original code and use a fresh name for a new capture.
+Use a collector and schema 2 helper that understand both [dated Historian allowances](collector/README.md#shared-eodhd-quota) when replaying the December 13 ledger. Keep the Mac backup and market verifiers in sync. Older versions reject the extra reservations even after the allowance expires. Skip installation on an already verified Pi. The downloader records the cutoff close in UTC and stores the plan and a random `capture_id` in `plan.json`. It cannot resume draft schema 1 batches. Preserve any such batch with its original code and use a fresh name for a new capture.
 
 From a trusted copy of this revision on the Pi, install only the two files below. The helper depends on the installed `collect.py`, `daily.py` and their siblings. No changes to the weekly, daily, action or backup services are required.
 
@@ -59,6 +59,8 @@ The [provider limits](https://eodhd.com/help/limits) and local cap are separate.
 ## After activation
 
 Once historical access is active and the first request is approved, test only the first price endpoint. Keep the full pilot scope so the saved prices count toward the final delivery.
+
+For the standard Mac archive, both `probe` and `download` recheck the backup status before the first remote request of each invocation, including a resume. Both checkpoint IDs must appear in the verified inventories and agree with the status file. If a backup is pending or stale, local checkpoint replay still works. Keep the archive and its batch directories private to the owner.
 
 ```sh
 uv run --locked --offline python -m quantlab eodhd-history probe "$BATCH" --through "$CUTOFF"
@@ -108,3 +110,13 @@ uv run --locked --offline python -m quantlab eodhd-history plan --through "$CUTO
 ```
 
 For separate dated receipts, collect smaller groups using unique batch names. A single ten-fund batch necessarily spans several UTC budgets under this ledger. Keep distinct receipts separate.
+
+## Reconcile completed batches with the backups
+
+After importing the snapshots and completing a [verified backup](collector/backup/README.md#operation), run the offline audit from the checkout on the Mac.
+
+```sh
+"$HOME/Library/Application Support/QuantLab/HistoryTools/bin/python" -I -B collector/backup/audit_history.py
+```
+
+The audit reads the latest local verification checkpoints and the standard private archive. It checks protected file hashes, replays each batch and its imported snapshots, and matches every response to a distinct Pi reservation by UTC time and applicable purpose. It makes no SSH or provider calls. Incomplete batches, missing imports, changed files and unmatched responses stop the audit. Other jobs and failed attempts can leave extra reservations. A backup integrity pass preserves the separate data-quality warnings and grants no research approval.
