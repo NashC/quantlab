@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from quantlab.codec import digest, json_bytes
-from quantlab.evidence_batch import reconcile
+from quantlab.evidence_batch import _action_tasks, _conflict, _overlap, reconcile
 from quantlab.history import capture
 from test_history_qualification import DAYS, END, RETRIEVED, independent, paired
 
@@ -20,6 +20,36 @@ class EvidenceBatchTests(unittest.TestCase):
 
     def check(self, *folders):
         return reconcile(self.home, self.key, folders, start=date.fromisoformat(DAYS[0]), through=END)
+
+    def test_rounding_is_a_diagnostic_and_never_a_coverage_gap(self):
+        sources = {"a": "issuer", "b": "EODHD"}
+        event = dict(date=DAYS[-1], values={"a": "1.234565", "b": "1.23457"})
+        ledger = dict(uncovered=[], conflicts=[event], expected_sessions=1,
+                      sources={key: dict(sessions=1, warnings=[]) for key in sources})
+        task, = _action_tasks("IEF", "dividends", ledger, sources)
+        self.assertEqual(task["action"], "resolve_conflict")
+        self.assertEqual(task["compatible_rounding"], ["ROUND_HALF_UP"])
+        self.assertEqual(task["spread_usd_per_share"], "0.000005")
+        for amount, reason in [("1.23456", "consistent_with_5dp_rounding"),
+                               ("1.23458", "cash_amount"), (None, "missing_event")]:
+            event["values"]["b"] = amount
+            self.assertEqual(_conflict("dividends", event, sources)["reason"], reason)
+        event["values"]["b"] = "1.23457"
+        self.assertEqual(_conflict("splits", event, sources)["reason"], "share_ratio")
+        self.assertEqual(_conflict("dividends", event, dict.fromkeys(sources, "issuer"))["reason"], "cash_amount")
+
+    def test_identical_raw_closes_do_not_hide_adjustment_drift(self):
+        days = [*DAYS, "2007-06-01", "2007-06-04"]
+        left = [dict(date=d, close="100", adjusted_close="100") for d in days]
+        right = [dict(row, adjusted_close=v) for row, v in zip(left, ("50", "50.004", "50.008", "50.008"))]
+        raw, adjusted = _overlap(left, right, days)
+        self.assertEqual(raw["differences"], [])
+        self.assertEqual(adjusted["differences"], 0)
+        self.assertEqual(adjusted["drift_count"], 2)
+        raw, partial = _overlap(left, [right[0], *right[2:]], days)
+        self.assertEqual(partial["compared"], 1)
+        self.assertEqual(partial["drift_count"], 0)
+        self.assertEqual(partial["status"], "INCOMPLETE")
 
     def test_complete_replay_and_duplicate_refusal(self):
         result = self.check(self.issuer)

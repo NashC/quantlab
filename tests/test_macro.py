@@ -92,6 +92,8 @@ class MacroTests(unittest.TestCase):
         self.assertEqual(report["indicators"][name], {
             "2024-02-02": "25.00", "2024-02-05": None, "2024-02-06": None})
         self.assertIsNone(report["summary"][name]["value"])
+        self.assertEqual(report["summary"][name]["last_available_date"], "2024-02-02")
+        self.assertEqual(report["summary"][name]["observation_age_days"], 38)
         self.assertEqual(macro.as_of(self.home, [low], AT)["summary"], {})
 
     def test_cpi_requires_same_month_and_same_vintage_denominator(self):
@@ -103,6 +105,22 @@ class MacroTests(unittest.TestCase):
         self.assertIsNone(rows["2024-02-01"])
         earlier = macro.as_of(self.home, [key], datetime(2024, 3, 11, 12, tzinfo=UTC))
         self.assertGreater(Decimal(earlier["summary"]["cpi_yoy_percent"]["value"]), 3)
+
+    def test_changes_recompute_indicator_denominators_and_match_dates(self):
+        key = self.save("CPIAUCSL", "2023-01-01 100 2023-02-10 2024-03-10",
+                        "2023-01-01 101 2024-03-11 .", "2024-01-01 101 2024-02-12 .")
+        low = self.save(macro.A2, "2024-03-06 5.2 2024-03-07 .", "2024-03-07 5.1 2024-03-08 .")
+        high = self.save(macro.AA, "2024-03-06 5.0 2024-03-07 2024-03-10", "2024-03-07 4.9 2024-03-11 .")
+        report = macro.as_of(self.home, [key, low, high], AT, since=AT.replace(day=11))
+        self.assertNotIn("history", report)
+        changes = report["changes"]["indicators"]
+        revision, = changes["cpi_yoy_percent"]
+        self.assertEqual(revision["date"], "2024-01-01")
+        self.assertEqual(Decimal(revision["change"]), -1)
+        lost, restored = changes["nonfinancial_cp_90d_a2p2_minus_aa_bp"]
+        self.assertEqual((lost["kind"], restored["kind"]), ("unavailable", "restored"))
+        self.assertIsNone(lost["change"])
+        self.assertEqual(Decimal(restored["current"]), 20)
 
     def test_horizon_receipt_and_time_guards(self):
         with patch.object(macro, "now", return_value=AT):

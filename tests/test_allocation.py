@@ -71,10 +71,25 @@ class AllocationTests(unittest.TestCase):
         self.assertEqual(diagonal.covariance[0][1], 0)
         self.check_weights(diagonal.minimum_variance, dict(A=4.25 / 5.25))
 
+    def test_shrinkage_does_not_replace_unshrunk_risk(self):
+        doubled = self.panel(dict(RETURNS, B=RETURNS["A"]))
+        hedge = self.panel(dict(RETURNS, B=tuple(-v for v in RETURNS["A"])))
+        for panel, sigma in [(doubled, sqrt(.04 / 3)), (hedge, 0)]:
+            fit = self.fit(panel, ("A", "B"), shrinkage=D(1))
+            self.assertAlmostEqual(fit.fitted_condition_number, 1)
+            for mandate in (fit.equal_weight, fit.minimum_variance, fit.risk_parity):
+                self.assertAlmostEqual(mandate.daily_volatility, sqrt(.02 / 3))
+                self.assertAlmostEqual(mandate.sample_daily_volatility, sigma)
+                self.assertAlmostEqual(mandate.effective_holdings, 2)
+                self.assertEqual(mandate.at_floor, ())
+                self.assertEqual(mandate.at_cap, ())
+
     def test_binding_constraints_and_parity_diagnostic(self):
         fit = self.fit(bounds={"A": (D(0), D(".4")), "C": (D(".18"), D(".7"))})
         self.check_weights(fit.minimum_variance, dict(A=.4, B=.42, C=.18))
         self.assertEqual(fit.risk_parity.weights["A"], D(".4"))
+        self.assertEqual(fit.minimum_variance.at_cap, ("A",))
+        self.assertEqual(fit.minimum_variance.at_floor, ("C",))
         self.assertGreater(fit.risk_parity.max_share_deviation, .1)
         self.assertLess(fit.risk_parity.optimality_gap, 1e-8)
         # Independently check the parity ratio on a feasible triangular grid.

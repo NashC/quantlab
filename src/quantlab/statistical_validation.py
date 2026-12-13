@@ -2,6 +2,7 @@
 import argparse
 from datetime import date, timedelta
 from numbers import Real
+from decimal import Decimal
 
 import numpy as np
 
@@ -58,8 +59,8 @@ def validate_grid(sessions, benchmark, variants, *, block=21, draws=4999, seed=5
     def series(values):
         if not isinstance(values, dict) or values.keys() != set(dates):
             raise ValueError("Each series must match the entire session grid")
-        if any(not isinstance(v, Real) or isinstance(v, bool) or not np.isfinite(float(v))
-               or not -1 <= v <= 100 for v in values.values()):
+        if any(not isinstance(v, (Real, Decimal)) or isinstance(v, bool)
+               or (isinstance(v, Decimal) and not v.is_finite()) or not -1 <= v <= 100 for v in values.values()):
             raise ValueError("Expected daily simple return fractions in [-1,100]")
         return np.array([values[d] for d in dates], dtype=float)
 
@@ -68,8 +69,11 @@ def validate_grid(sessions, benchmark, variants, *, block=21, draws=4999, seed=5
     identity = digest(json_bytes([dates, base.tolist(), grid, panel.tolist()]))
     x = panel - base[:, None]
     estimates = x.mean(axis=0)
-    samples = _means(x, draws, block, seed)
-    errors = samples - estimates
+    # Center before forming prefix sums. Large common offsets otherwise
+    # manufacture a small spread even for perfectly constant excess returns.
+    centered = x - x[0]
+    centered -= centered.mean(axis=0)
+    errors = _means(centered, draws, block, seed)
     # Recenter each column on the boundary of H0: mean excess <= 0.
     # Include ties, tolerating summation noise at machine precision.
     tol = 64 * np.finfo(float).eps * np.maximum(1, np.max(abs(x), axis=0))
@@ -78,7 +82,13 @@ def validate_grid(sessions, benchmark, variants, *, block=21, draws=4999, seed=5
     low, high = np.quantile(errors, [alpha / 2, 1 - alpha / 2], axis=0)
     # Constant series and periodic data can have zero bootstrap variation.
     # Keep the trial in the family and withhold inference for that column.
-    degenerate = np.ptp(samples, axis=0) <= tol
+    degenerate = np.ptp(errors, axis=0) <= tol
+    # Every column uses the same sampled dates. A common absolute error
+    # radius gives simultaneous bands in daily return units for the grid.
+    radius = None
+    if not degenerate.all():
+        largest = np.max(np.abs(errors[:, ~degenerate]), axis=1)
+        radius = float(np.quantile(largest, 1 - alpha, method="higher"))
     p[degenerate] = 1
     adjusted = holm(p)
     rows = []
@@ -90,12 +100,15 @@ def validate_grid(sessions, benchmark, variants, *, block=21, draws=4999, seed=5
                          sign_reversal=None if i == 0 else mean * previous < 0,
                          status="NO_VARIATION" if degenerate[i] else "ESTIMATED",
                          basic_ci=None if degenerate[i] else [float(mean - high[i]), float(mean - low[i])],
+                         simultaneous_ci=None if degenerate[i] else [mean - radius, mean + radius],
                          p_one_sided=None if degenerate[i] else float(p[i]),
                          p_holm=None if degenerate[i] else adjusted[i],
                          reject_nonpositive=bool(not degenerate[i] and adjusted[i] <= alpha)))
-    return dict(schema=1, purpose="exploratory_inference", research_authorized=False,
+    return dict(schema=2, purpose="exploratory_inference", research_authorized=False,
                 input_sha256=identity, first=dates[0], through=dates[-1], sessions=len(dates),
                 settings=dict(seed=seed, draws=draws, block=block, alpha=alpha, family_size=len(grid)),
+                simultaneous_radius=radius, estimated_trials=int((~degenerate).sum()),
+                holm_resolution_sufficient=len(grid) / (draws + 1) <= alpha,
                 min_adjusted_first_p=min(1., len(grid) / (draws + 1)), trials=rows)
 
 

@@ -83,6 +83,31 @@ def replay(db, root, folder, batches, cadence, now):
     return captures
 
 
+def _supplements(folder, daily, actions):
+    """Account for new action calls once. The copied price uses the primary reservation."""
+    if actions is None:
+        return []
+    results = []
+    for batch in daily:
+        stamp = batch["vintage"]
+        symbol = actions["completed"].get(stamp)
+        if symbol is None:
+            continue
+        meta = c.read(folder / "actions" / stamp / "receipt.json")
+        files = [meta["files"][f"{symbol}-{k}.json"] for k in ("div", "splits")]
+        attempts = sum(len(row["attempts"]) for row in files)
+        total = batch["attempts"] + attempts
+        charged = batch["utc_day_charged"]
+        b.require(2 <= attempts and total <= charged <= c.DAILY_LIMIT, "supplemental ledger mismatch")
+        results.append(dict(vintage=stamp, symbol=symbol, attempts=attempts, retries=attempts - 2,
+                            primary_and_supplement_attempts=total, other_utc_day_charges=charged - total,
+                            previous=meta["previous"], flags=meta["flags"],
+                            compared=sum(row["revision"]["status"] == "compared" for row in files),
+                            changed_fields=sum(len(row["revision"]["changes"]) for row in files)))
+    b.require(len(results) == len(actions["completed"]), "missing supplemental batch")
+    return results
+
+
 def verify(root=w.ROOT, *, live=False, now=None):
     now = now or datetime.now(UTC)
     point = w.checkpoint()
@@ -101,19 +126,23 @@ def verify(root=w.ROOT, *, live=False, now=None):
         b.require(all(restored["daily"][k] == point["daily"][k] for k in
                       ("verified", "latest", "failed", "incomplete", "review", "start")),
                   "daily summary differs from restore")
-        receipts = {key: value for key, value in restored["history"].items() if key.startswith(("days/", "weeks/")) and key.endswith("/receipt.json")}
+        actions = restored["daily"].get("actions")
+        b.require(actions == point["daily"].get("actions"), "supplemental summary differs from restore")
+        receipts = {key: value for key, value in restored["history"].items()
+                    if key.startswith(("days/", "weeks/")) and key.endswith("/receipt.json")}
         batches = manifest["batches"]
         b.require(receipts == {k: v["receipt"] for k, v in batches.items()}, "receipt inventory mismatch")
         with w.connect(root, version) as db:
             weekly = replay(db, root, folder, batches, "weekly", now)
             daily = replay(db, root, folder, batches, "daily", now)
+        supplements = _supplements(folder, daily, actions)
     status = health.daily_quality.status(restored, now)
     b.require(status.get("ok") is True, "invalid daily status")
     b.require((root / "CURRENT").read_text().strip() == version and w.checkpoint() == point,
               "checkpoint changed during replay")
     first = next((day for day in c.CALENDAR.read_text().splitlines() if day >= status["start"]), None)
     return dict(as_of=now.isoformat(), snapshot=point["snapshot"], manifest=version,
-                pi_export_matched=True if live else None, weekly=weekly, daily=daily,
+                pi_export_matched=True if live else None, weekly=weekly, daily=daily, supplements=supplements,
                 status=status, first_scheduled_session=first,
                 first_delivery_verified=bool(daily) and daily[0]["vintage"] == first,
                 revisions_verified=len(daily) >= 2 and all(
@@ -137,6 +166,7 @@ def published(report, root=w.ROOT):
     report["coverage"] = state
     monitor = c.read(b.BASE / "alerts.json")
     report["monitor_ok"] = (health.alerts.report(now) == "OK" and monitor.get("daily_active") is True
+                            and ("actions" not in report["status"] or monitor.get("actions_active") is True)
                             and (not report["daily"] or datetime.fromisoformat(monitor["checked"]) >=
                                  datetime.fromisoformat(job["checked"])))
     b.require((root / "CURRENT").read_text().strip() == report["manifest"]
@@ -153,6 +183,7 @@ def main():
     print(json.dumps(report, indent=2, sort_keys=True))
     status = report["status"]
     if (not report["pages_match"] or not report["monitor_ok"] or report["coverage"] == "Attention"
+            or any(status.get("actions", {}).get(k) for k in ("failed", "missed"))
             or any(status[k] for k in ("failed", "missed", "incomplete"))):
         return 1
     return 0 if report["first_delivery_verified"] and report["revisions_verified"] else 2

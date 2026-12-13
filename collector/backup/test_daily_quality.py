@@ -39,15 +39,24 @@ def checkpoint(*completed, start="2026-12-12", review=None, failed=(), incomplet
 class DailyTests(unittest.TestCase):
     def test_action_gap_is_separate_from_primary(self):
         point = checkpoint(MON)
-        extra = point["daily"]["actions"] = dict(start=MON, completed={}, failed=[], review={})
+        point["history"]["actions/start.txt"] = "verified"
+        extra = point["daily"]["actions"] = dict(start=MON, completed={}, failed=[], review={}, next_symbol="IEF")
         at = datetime.fromisoformat(MON + "T23:50:00+00:00")
         self.assertEqual(quality.status(point, at - timedelta(seconds=1))["actions"]["missed"], [])
         result = quality.status(point, at)
         self.assertEqual(result["status"], "CLEAR")
         self.assertEqual(alerts.daily_issues(result, {}), {"actions_gap"})
         extra["completed"][MON] = "IEF"
+        self.assertFalse(quality.status(point, at)["ok"])
+        point["history"][f"actions/{MON}/receipt.json"] = "verified"
+        self.assertFalse(quality.status(point, at)["ok"])
+        extra["next_symbol"] = "QQQ"
         extra["review"][MON] = ["IEF-div.json"]
-        self.assertEqual(alerts.daily_issues(quality.status(point, at), {}), {"daily_review"})
+        self.assertEqual(alerts.daily_issues(quality.status(point, at), {}), {"actions_review"})
+        extra["review"][MON] = ["BIL-eod.json"]
+        self.assertFalse(quality.status(point, at)["ok"])
+        del point["daily"]["actions"]
+        self.assertFalse(quality.status(point, at)["ok"])
 
     def test_activation_weekend_deadline_dst_and_non_sessions(self):
         for start, deadline in [
@@ -127,6 +136,18 @@ class DailyNotificationTests(unittest.TestCase):
         (self.root / "status.json").write_text(json.dumps(status))
         self.assertEqual(alerts.check(now), expected)
         return alerts.report(now)
+
+    def test_supplemental_review_is_not_suppressed_by_primary_on_same_day(self):
+        point = checkpoint(MON, review={MON: ["SPY-div.json"]})
+        with patch.object(alerts, "pi_issues", return_value=set()):
+            self.assertEqual(self.check(14, point), "OK")
+            point["history"].update({"actions/start.txt": "verified", f"actions/{MON}/receipt.json": "verified"})
+            point["daily"]["actions"] = dict(start=MON, completed={MON: "IEF"}, next_symbol="QQQ",
+                                               failed=[], review={MON: ["IEF-div.json"]})
+            self.assertEqual(self.check(14, point, 45), "OK")
+            self.assertEqual(self.send.call_args.args[1], alerts.MESSAGES["actions_review"])
+            self.assertEqual(self.check(14, point, 50), "OK")
+            self.assertEqual(self.send.call_count, 2)
 
     def test_probe_activated_pair_and_detect_lost_monitor(self):
         self.assertEqual(self.check(12, None), "OK")

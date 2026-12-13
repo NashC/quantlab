@@ -18,6 +18,7 @@ MESSAGES = {
     "pi_space": "Pi storage below 5 GiB. Check space for collection and research backups.",
     "deployment": "Pi deployment differs from the Mac release. Check collector files and systemd units.",
     "export": "Pi backup export socket disabled or unhealthy.",
+    "actions_review": "Rotating ETF dividends or splits need review. See actions in status.json.",
     "actions_gap": "Rotating action batch missing or interrupted. Check actions in status.json and the Pi journal.",
     "actions_timer": "Pi rotating action timer disabled or unhealthy.",
     "actions_service": "Pi rotating action service failed.",
@@ -46,7 +47,7 @@ MESSAGES = {
     "collector_late": "Pi archive backup stalled or stale.",
     "research_late": "Research backup stalled or stale.",
 }
-ROUTINE = {"review", "daily_review", "daily_gap", "reference_review"}
+ROUTINE = {"actions_review", "review", "daily_review", "daily_gap", "reference_review"}
 DAILY_FAILURES = {"FAILED": "daily_failed", "INCOMPLETE": "daily_incomplete",
                   "MISSED": "daily_missed"}
 PROBE = ("/usr/bin/systemctl show --no-pager "
@@ -203,7 +204,9 @@ def daily_issues(daily, metadata):
         if "actions" in daily:
             metadata["actions_active"] = True
             extra = daily["actions"]
-            reviews.update(extra["review"])
+            if extra["review"]:
+                metadata["actions_review"] = date.fromisoformat(max(extra["review"])).isoformat()
+                issues.add("actions_review")
             if extra["failed"] or extra["missed"]:
                 metadata["actions_gap"] = date.fromisoformat(max(extra["failed"] + extra["missed"])).isoformat()
                 issues.add("actions_gap")
@@ -401,13 +404,15 @@ def check(now, *, retry=False):
     # A missing notification cache during a backup outage must not disable
     # deployment checks for an already activated daily archive.
     daily_active = previous.get("daily_active") is True
-    if not daily_active:
+    actions_active = previous.get("actions_active") is True
+    if not daily_active or not actions_active:
         try:
             point = json.loads((BASE / "collector.json").read_bytes())
-            daily_active = "daily" in point or "daily-start.txt" in point.get("history", {})
+            daily_active |= "daily" in point or "daily-start.txt" in point.get("history", {})
+            actions_active |= "actions/start.txt" in point.get("history", {})
         except (OSError, ValueError, TypeError, AttributeError):
             pass
-    issues, metadata = observe(now, daily_active, previous.get("actions_active") is True)
+    issues, metadata = observe(now, daily_active, actions_active)
     # At login or wake, launchd can start both jobs before Wi-Fi is up.
     if retry and issues.intersection({"pi", "pi_clock", "agent", "market", "status", "collector_late", "research_late"}):
         time.sleep(30)
@@ -439,13 +444,14 @@ def check(now, *, retry=False):
         seen = {}
     if (unknown or "daily_quality" in issues) and "daily_gap" in seen:
         metadata["daily_gap"] = seen["daily_gap"]
-    for key in ("daily_review", "daily_gap", "actions_gap"):
+    dated = {"daily_review", "daily_gap", "actions_gap", "actions_review"}
+    for key in dated:
         # A late same-day receipt can leave an older gap as the last recorded one.
         if key in issues and isinstance(seen.get(key), str) and metadata[key] <= seen[key]:
             issues.discard(key)
     sent = {}
     # Previously seen routine daily findings were removed above.
-    for key in issues - {"daily_review", "daily_gap", "actions_gap"}:
+    for key in issues - dated:
         try:
             stamp = previous["sent"][key]
             if age(now, stamp) < timedelta(days=1) or key in {"review", "reference_review"}:
@@ -471,11 +477,9 @@ def check(now, *, retry=False):
             pass  # The next run retries. The independent check can see unsent issues.
         else:
             sent.update(dict.fromkeys(due, stamp))
-    if "actions_gap" in sent:
-        seen["actions_gap"] = metadata["actions_gap"]
-    if "daily_review" in sent:
-        seen["daily_review"] = metadata["daily_review"]
-    if "daily_gap" in metadata and ("daily_gap" in sent or set(sent).intersection(DAILY_FAILURES.values())):
+    for key in dated & sent.keys():
+        seen[key] = metadata[key]
+    if "daily_gap" in metadata and set(sent).intersection(DAILY_FAILURES.values()):
         seen["daily_gap"] = metadata["daily_gap"]
     backup.save(path, dict(checked=stamp, issues=sorted(issues), sent=sent, incident=incident,
                            ref_incident=metadata.get("ref_incident"),

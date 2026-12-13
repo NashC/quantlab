@@ -229,3 +229,5 @@ export UV_PROJECT_ENVIRONMENT="$(mktemp -d)/venv"
 uv sync --locked --no-build
 "$UV_PROJECT_ENVIRONMENT/bin/python" -B -m unittest -v
 ```
+
+The delivery verifier lists successful rotating receipts under `supplements`. It counts only the two action requests and their retries as new calls. `primary_and_supplement_attempts` includes the matched primary batch once. `other_utc_day_charges` covers the remaining ledger charges, which may include independent requests. Compare these values with the daily charged total and local limit. The monitor must recognize the activated supplement. A missing or failed supplemental day now causes exit 1 while the report preserves the primary result.

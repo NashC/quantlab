@@ -328,3 +328,5 @@ program="$HOME/Library/Application Support/QuantLab/Backup/bin/backup.py"
 /opt/homebrew/bin/python3.13 -I -B "$program" --verify
 sh install-mac.sh
 ```
+
+The monitor tracks primary and rotating-action review dates separately. A later action flag on the same day gets its own notification even if the primary receipt has already generated one. The action summary must match the restored receipt inventory, activation marker, expected symbol rotation, next symbol and allowed per-symbol flags. Missing evidence produces an unavailable quality check. Historical exports predating activation remain readable.

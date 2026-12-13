@@ -1,4 +1,5 @@
 import unittest
+from decimal import Decimal
 from datetime import date, timedelta
 
 import numpy as np
@@ -54,6 +55,30 @@ class ValidationTests(unittest.TestCase):
             self.assertIsNone(trial["basic_ci"])
             self.assertIsNone(trial["p_holm"])
             self.assertFalse(trial["reject_nonpositive"])
+
+    def test_simultaneous_radius_matches_direct_paired_block_draws(self):
+        report = self.run_grid(seed=91)
+        rng = np.random.default_rng(91)
+        levels = np.array([list(path.values()) for path in self.grid.values()]).T
+        starts = rng.integers(103, size=(999, 21))
+        index = ((starts[:, :, None] + np.arange(5)) % 103).reshape(999, -1)[:, :103]
+        direct = (levels[index].mean(axis=1) - levels.mean(axis=0))
+        expected = sorted(np.abs(direct).max(axis=1))[949]
+        self.assertAlmostEqual(report["simultaneous_radius"], expected)
+        for row in report["trials"]:
+            lo, hi = row["simultaneous_ci"]
+            self.assertAlmostEqual((hi - lo) / 2, expected)
+            self.assertAlmostEqual((hi + lo) / 2, row["mean_daily_excess"])
+
+    def test_decimal_ledgers_constant_grid_and_insufficient_resolution(self):
+        self.grid = {i: dict.fromkeys(self.days, Decimal("0.01")) for i in range(60)}
+        report = self.run_grid()
+        self.assertIsNone(report["simultaneous_radius"])
+        self.assertFalse(report["holm_resolution_sufficient"])
+        self.assertEqual(report["estimated_trials"], 0)
+        self.grid[0][self.days[-1]] = Decimal("sNaN")
+        with self.assertRaises(ValueError):
+            self.run_grid()
 
     def test_invalid_returns_dates_and_config(self):
         for value in (float("nan"), -1.1, True, "0"):

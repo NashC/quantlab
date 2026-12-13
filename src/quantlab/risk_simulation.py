@@ -55,7 +55,13 @@ def _measure(wealth):
     after = reaches & (steps > trough[:, None])
     recovered = (maximum > 0) & after.any(axis=1)
     end = np.where(recovered, after.argmax(axis=1), steps[-1])
+    # Evaluate every episode separately from the deepest one. A recovered
+    # crisis can be followed by an ongoing loss at the end of the path.
+    last_high = np.maximum.accumulate(np.where(losses <= _TOL, steps, 0), axis=1)
+    ages = steps - last_high
     return dict(terminal=wealth[:, -1], loss=maximum, recovered=recovered,
+                longest_underwater=ages.max(axis=1), current_age=ages[:, -1],
+                current_loss=np.where(ages[:, -1] > 0, losses[:, -1], 0.),
                 peak_to_end=end - peak, trough_to_end=end - trough)
 
 
@@ -72,7 +78,14 @@ def _summarize(parts):
     recovered = data["recovered"]
     loss = data["loss"]
     censored = (loss > 0) & ~recovered
+    underwater = data["current_age"] > 0
     return dict(
+        underwater_at_horizon=dict(
+            paths=int(underwater.sum()), frequency=float(underwater.mean()),
+            drawdown=_quantiles(data["current_loss"][underwater]),
+            age_sessions=_quantiles(data["current_age"][underwater]),
+        ),
+        longest_underwater_sessions=_quantiles(data["longest_underwater"]),
         terminal_wealth_multiple=_quantiles(data["terminal"]),
         terminal_loss_frequency=float(np.mean(data["terminal"] < 1 - _TOL)),
         maximum_drawdown=_quantiles(loss),
@@ -145,7 +158,7 @@ def simulate_risk(
         first_session=panel[0][0].session, last_session=panel[-1][0].session,
         calibration_intervals=len(sample), weights=dict(zip(symbols, target, strict=True)),
         policy="buy_and_hold_zero_fees", paths_per_model=paths, horizon_sessions=horizon,
-        block_sessions=block, seed=seed, rng="PCG64", numpy=np.__version__, models=models,
+        block_sessions=block, effective_block_sessions=min(block, horizon), seed=seed, rng="PCG64", numpy=np.__version__, models=models,
     )
 
 

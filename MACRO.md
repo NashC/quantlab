@@ -51,3 +51,9 @@ uv run --locked --offline python -m quantlab.macro as-of CPI_ID UNRATE_ID A2_ID 
 - Values are decimal strings or JSON null. The lab performs no interpolation. Coverage gaps, changes in historical series definitions and vintage selection still require review. None of these outputs qualify ETF history or enter a registered backtest.
 
 The Python entry point is `quantlab.macro.as_of(home, keys, at, history=True, since=earlier)`. Tests use synthetic tab-delimited files and temporary archives. No live ALFRED data were imported during development.
+
+## Trace changes in derived indicators
+
+`--since` now includes `changes.indicators` alongside the source-level changes. Both dates recompute the indicators from the vintages visible then. A revision of the prior year's index can move inflation even if this year's index stays fixed. The change is in percentage points for CPI growth and unemployment, or basis points for the commercial paper spread. Missing inputs leave the change null. A missing leg that becomes available is marked restored.
+
+For each indicator the summary reports the latest visible row even when its value is null. `last_available_date` and `observation_age_days` describe the last nonmissing observation, measured from its period label to the selected vintage date. Monthly labels use the first of the month. This is distinct from elapsed time since publication. Old values are never substituted into a missing latest row.

@@ -26,6 +26,10 @@ class Allocation:
     max_share_deviation: float
     iterations: int
     optimality_gap: float | None
+    sample_daily_volatility: float
+    effective_holdings: float
+    at_floor: tuple[str, ...]
+    at_cap: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +43,7 @@ class AllocationReport:
     bounds: dict[str, tuple[Decimal, Decimal]]
     shrinkage: Decimal
     covariance: tuple[tuple[float, ...], ...]
+    fitted_condition_number: float
     equal_weight: Allocation
     minimum_variance: Allocation
     risk_parity: Allocation
@@ -138,7 +143,7 @@ def _fit(cov, start, low, high, parity):
     raise ArithmeticError("Allocation failed to converge")
 
 
-def _describe(weights, cov, low, high, iterations, parity):
+def _describe(weights, cov, low, high, iterations, parity, sample_cov):
     """Recheck stationarity on the actual Decimal mandate after rounding."""
     w = np.asarray(tuple(weights.values()), dtype=float)
     marginal = cov @ w
@@ -159,8 +164,16 @@ def _describe(weights, cov, low, high, iterations, parity):
         gap = float(max(0., g @ (w - best)))
         if gap > 1e-8:
             raise ArithmeticError("Allocation lost optimality after rounding")
+    # Compare every fitted mandate on the same unshrunk sample. An exactly
+    # hedged portfolio may have zero sample variance after shrinkage enabled a fit.
+    sample_variance = float(w @ sample_cov @ w)
+    if sample_variance < -1e-12 * np.max(sample_cov.diagonal()):
+        raise ArithmeticError("Negative sample variance")
     return Allocation(weights, float(np.sqrt(variance)), dict(zip(weights, shares.tolist(), strict=True)),
-                      float(np.max(abs(shares - 1 / len(w)))), iterations, gap)
+                      float(np.max(abs(shares - 1 / len(w)))), iterations, gap,
+                      float(np.sqrt(max(0., sample_variance))), float(1 / (w @ w)),
+                      tuple(s for i, s in enumerate(weights) if w[i] == low[i]),
+                      tuple(s for i, s in enumerate(weights) if w[i] == high[i]))
 
 
 def construct_allocations(
@@ -192,7 +205,8 @@ def construct_allocations(
         ).full
         if sample.observations <= len(names):
             raise ValueError("Training needs more return observations than assets")
-        cov = np.array(sample.covariance)
+        sample_cov = np.array(sample.covariance)
+        cov = sample_cov.copy()
         off_diagonal = ~np.eye(len(names), dtype=bool)
         cov[off_diagonal] *= 1 - float(shrinkage)
         values = np.linalg.eigvalsh(cov)
@@ -202,12 +216,13 @@ def construct_allocations(
 
         def solve(parity):
             weights, steps = _fit(cov / values[-1], start, low, high, parity)
-            return _describe(_mandate(weights, limits), cov, low, high, steps, parity)
+            return _describe(_mandate(weights, limits), cov, low, high, steps, parity, sample_cov)
 
         return AllocationReport(
             dataset.manifest.snapshot_sha256, dataset.manifest.data_kind, names, first_session,
             last_session, sample.observations, limits, shrinkage, tuple(map(tuple, cov.tolist())),
-            _describe(control, cov, low, high, 0, None), solve(False), solve(True),
+            float(values[-1] / values[0]),
+            _describe(control, cov, low, high, 0, None, sample_cov), solve(False), solve(True),
         )
 
 

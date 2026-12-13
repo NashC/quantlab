@@ -12,3 +12,9 @@ The estimate is the arithmetic mean of daily differences from the benchmark. Eac
 - The approximations assume sufficiently stable short-range dependence. Major structural breaks, tail events and small samples can defeat them. Document sensitivity to block length. Record every attempted variant and stop rules in advance. Omitting failed trials invalidates the family correction. Do not use a positive result as independent confirmation after tuning on the same returns.
 
 The report includes a hash over normalized inputs and the simulation settings for replay. It does not authorize scoring or replace any frozen drawdown or growth criterion.
+
+## Simultaneous inference
+
+Schema 2 reports both the pointwise `basic_ci` and an approximate family-wide `simultaneous_ci`. For each paired resample, take the largest absolute centered mean error over all estimable variants. The upper empirical quantile at one minus alpha, rounded up to an observed order statistic, supplies the common radius around each estimate. Using the same block indices across variants preserves their dependence. This unscaled band can be wide when one strategy is much more volatile than the others. It concerns two-sided estimation across this grid. The Holm tests address one-sided hypotheses separately.
+
+`holm_resolution_sufficient` is false when even the smallest possible simulated probability would miss the first Holm threshold. Increasing the number of draws improves resolution but cannot increase the number of historical observations. Columns without variation get no band. Decimal return inputs are accepted and converted to double precision for simulation.

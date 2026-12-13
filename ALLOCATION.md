@@ -52,3 +52,9 @@ The solver transfers weight between the most favorable and least favorable eligi
 At least two assets and more return observations than assets are required. A constant asset or fitted minimum eigenvalue at most `1e-12` times the maximum fails the fit. A short window may pass these checks and still yield unstable weights. Check sensitivity to window length, bounds and shrinkage before drawing conclusions.
 
 Run `python -m unittest discover -s tests -p test_allocation.py -v` in the locked environment for hand calculations, an independent constrained grid comparison, invalid inputs and a cutoff-to-ledger replay.
+
+## Check the fitted risk estimate
+
+Compare `daily_volatility` under the fitted covariance model to `sample_daily_volatility` at the same target weights under the unshrunk training covariance. Both describe the training sample. A regularized model can assign positive risk to a perfectly hedged training sample or understate the sample risk of two identical exposures. `fitted_condition_number` is the largest fitted eigenvalue divided by the smallest.
+
+Inspect `at_floor` and `at_cap` for binding limits after rounding. Fixed positions appear in both lists. `effective_holdings` is the reciprocal of the sum of squared weights. This measures capital concentration and ignores correlation. Two identical assets at equal weights still count as two holdings.

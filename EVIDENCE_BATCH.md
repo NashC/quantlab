@@ -15,3 +15,11 @@ The report identifies missing paired prices, unknown retrieval times, conflictin
 The report reruns [coverage](EVIDENCE.md), [qualification](HISTORY_QUALIFICATION.md) and [economic reconstruction](RETURN_RECONSTRUCTION.md) against the pinned originals. Compare the raw close counts to the expected count. Zero overlaps convey no agreement. A partial receipt may corroborate an overlap without covering the whole study. Two receipts from one provider still represent one provider. Do not supply EODHD actions as independent validation for EODHD prices.
 
 Exit 2 means unresolved tasks. A normal exit requires one complete clean record passing all three screens and no open tasks. A malformed file or changed hash stops the program. Even a clean result requires separate owner review and registration. No report changes prices, combines vintages or scores a portfolio.
+
+## Reading the schema 2 report
+
+A `verify_interval` task indicates no supplied record covers that interval. A `resolve_conflict` task identifies conflicting values or a payment reported by only one source within shared coverage. A `review_record` task identifies a warning on the underlying record. The coverage section still counts disputed sessions as unverified. The same dispute no longer creates an additional missing-history task. A complete but disputed ledger needs review before it can pass.
+
+Cash conflicts report the exact USD spread per share. The five-decimal diagnostic checks half-even and half-up rounding only when the issuer and EODHD each have one distinct amount. It never adjusts a payment or clears a conflict. Share ratios have no cash-rounding exception.
+
+EODHD overlaps also use the [series comparison](HISTORY.md#compare-two-price-snapshots) to check adjusted growth independently of raw close equality. Check daily errors and cumulative drift above one basis point. Each new uninterrupted run has its own anchor. A partial overlap cannot validate the rest of the history. The independent cash reconstruction uses a separate calculation and can flag different dates.

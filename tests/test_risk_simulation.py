@@ -76,6 +76,19 @@ class RiskSimulationTest(unittest.TestCase):
         self.assertEqual(episode["censored_peak_age_sessions"], dict(p05=3, p50=3, p95=5))
         self.assertEqual(episode["censored_trough_age_sessions"], dict(p05=0, p50=0, p95=2))
 
+    def test_longest_spell_and_open_loss_can_differ_from_deepest_episode(self):
+        wealth = np.array([[1., .5, 1., 2., 1.8, 1.7, 1.9], [1., 1., 1., 1., 1., 1., 1.]])
+        result = _summarize([_measure(wealth)])
+        self.assertEqual(result["terminal_loss_frequency"], 0)
+        self.assertEqual(result["worst_episode"]["censored_paths"], 0)
+        self.assertEqual(result["longest_underwater_sessions"]["p95"], 3)
+        end = result["underwater_at_horizon"]
+        self.assertEqual(end["frequency"], .5)
+        self.assertEqual(end["age_sessions"]["p05"], 3)
+        self.assertAlmostEqual(end["drawdown"]["p95"], .05)
+        flat = _summarize([_measure(wealth[1:])])
+        self.assertIsNone(flat["underwater_at_horizon"]["age_sessions"])
+
     def test_flat_and_constant_loss_panels_match_accounting(self):
         sessions = sorted({b.session for b in _panel().bars})[:3]
         for prices, drawdown in (((100, 100, 100), 0), ((100, 90, 81), .19)):

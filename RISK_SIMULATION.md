@@ -47,3 +47,9 @@ print(report["models"]["circular_block"]["worst_episode"])
 Use a complete validated synthetic XNYS panel. Optional `first_session` and `last_session` dates select an inclusive calibration window. Weights must be nonnegative Decimals summing to exactly one. At least two calibration returns are required. The block cannot exceed the number of returns. Limits are 100,000 paths per model, 10,000 sessions, 100 million simulated asset returns per model and an integer seed from zero through 2⁶³ − 1.
 
 The report includes the snapshot hash, selected dates, weights, configuration, NumPy version and generator. PCG64 uses separate seeded streams for the two models. Changing only the block size leaves Gaussian draws unchanged. Reproduce with the same checkout, locked dependencies and numerical environment. Different linear algebra libraries can choose different singular vectors.
+
+## Losses still open at the horizon
+
+`underwater_at_horizon` counts paths ending below their running peak. Its frequency uses all paths. Its depth and age quantiles use only paths with an open loss and are null if none qualify. A path can finish above its starting wealth and below a later peak, even after its deepest drawdown has fully recovered.
+
+`longest_underwater_sessions` counts the longest consecutive run of closes below a running peak on each path, including unfinished runs. A recovered close ends the run and is excluded. The statistic is zero for a path with no loss. It differs from peak-to-recovery time for the deepest episode. `effective_block_sessions` reports the block length actually used when the horizon is shorter than the requested block.

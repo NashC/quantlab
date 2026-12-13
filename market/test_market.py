@@ -185,10 +185,21 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(report["daily"][-1]["rows"]["sources"], 14)
             extra = report["status"]["actions"]
             self.assertEqual(extra["completed"][str(self.pi.clock.date())], symbol)
+            supplement = report["supplements"][-1]
+            self.assertEqual(supplement["symbol"], symbol)
+            self.assertEqual(supplement["attempts"], 2)
+            self.assertEqual(supplement["primary_and_supplement_attempts"], 16)
+            self.assertEqual(supplement["other_utc_day_charges"], 0)
             self.assertEqual(extra["missed"], [])
             self.assertTrue(report["first_delivery_verified"])
             self.assertEqual(report["revisions_verified"], day == 6)
         self.assertEqual(report["daily"][-1]["compared"], 14)
+        point = w.checkpoint()
+        point["daily"]["actions"]["next_symbol"] = "IEF"
+        point["replay_checksum"] = b.replay_checksum(point)
+        b.save(b.BASE / "collector.json", point)
+        with self.assertRaisesRegex(b.Failure, "supplemental summary"):
+            verify_delivery.verify(self.root)
 
     def test_delivery_rejects_rehashed_but_incorrect_warehouse(self):
         fixture.daily.run(self.pi.root)

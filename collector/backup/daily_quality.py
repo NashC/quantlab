@@ -5,6 +5,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE if (HERE / "collect.py").is_file() else HERE.parent))
+import actions as action_plan
 import collect as c
 import universe
 
@@ -83,13 +84,35 @@ def status(checkpoint, now=None):
                      for name in checkpoint["history"] if name.startswith("daily-index/")}
         at = now or datetime.now(UTC)
         result = evaluate(checkpoint["daily"], completed, at)
+        if ("actions" in checkpoint["daily"]) != ("actions/start.txt" in checkpoint["history"]):
+            raise ValueError("supplemental state missing")
         if "actions" in checkpoint["daily"]:
             actions = checkpoint["daily"]["actions"]
             active = {d for d in completed if d >= actions["start"]}
-            done, failed = set(actions["completed"]), set(actions["failed"])
+            local = at.astimezone(c.NY)
+            if (not result["start"] <= actions["start"] <= str(local.date())
+                    or str(date.fromisoformat(actions["start"])) != actions["start"]):
+                raise ValueError("invalid activation date")
+            done, failed = set(actions["completed"]), _dates(actions["failed"])
+            receipts = {k.split("/")[1] for k in checkpoint["history"]
+                        if k.startswith("actions/") and k.endswith("/receipt.json")}
+            if receipts != done or not actions["review"].keys() <= done:
+                raise ValueError("supplemental receipt inventory differs")
+            rotation = action_plan.ROTATION
+            for i, day in enumerate(sorted(done)):
+                symbol = actions["completed"][day]
+                if symbol != rotation[i % len(rotation)]:
+                    raise ValueError("invalid rotation")
+                if day in actions["review"]:
+                    flags = actions["review"][day]
+                    allowed = {f"{symbol}-{kind}.json" for kind in c.ENDPOINTS}
+                    if (not flags or not isinstance(flags, list)
+                            or flags != sorted(set(flags)) or not set(flags) <= allowed):
+                        raise ValueError("invalid supplemental review")
+            if actions["next_symbol"] != rotation[len(done) % len(rotation)]:
+                raise ValueError("incorrect next symbol")
             if not (done | failed) <= active or done & failed:
                 raise ValueError("invalid supplemental dates")
-            local = at.astimezone(c.NY)
             due = {d for d in active if d < str(local.date()) or (local.hour, local.minute) >= (18, 50)}
             result["actions"] = dict(actions, missed=sorted(due - done - failed))
         return result

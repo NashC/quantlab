@@ -170,7 +170,10 @@ def _panel(captures, at, *, local_only, history):
     summary = {}
     for name, values in indicators.items():
         label = max(values, default=None)
+        latest = max((d for d, value in values.items() if value is not None), default=None)
+        age = (_date(vintage) - _date(latest)).days if latest else None
         summary[name] = dict(date=label, value=values.get(label), rows=len(values),
+                             last_available_date=latest, observation_age_days=age,
                              unavailable=sum(v is None for v in values.values()))
     result = dict(at_utc=at.astimezone(UTC).isoformat(), vintage=vintage,
                   basis="local_capture" if local_only else "historical_reconstruction",
@@ -198,7 +201,29 @@ def _changes(before, after):
                 continue
             changes.append(dict(date=day, kind=kind, previous=old, current=new))
         result[name] = changes
-    return dict(since_utc=before["at_utc"], since_vintage=before["vintage"], series=result)
+    # Recompute both indicator panels before differencing. Revising last
+    # year's CPI can move this year's inflation even if its CPI is unchanged.
+    indicators = {}
+    for name, current in after["indicators"].items():
+        previous = before["indicators"][name]
+        rows = []
+        for day, value in current.items():
+            old = previous.get(day)
+            if day not in previous:
+                kind = "added" if value is not None else "unavailable"
+            elif old is None and value is not None:
+                kind = "restored"
+            elif old is not None and value is None:
+                kind = "unavailable"
+            elif old is not None and Decimal(old) != Decimal(value):
+                kind = "revised"
+            else:
+                continue
+            with localcontext(Context(prec=50)):
+                delta = None if old is None or value is None else str(Decimal(value) - Decimal(old))
+            rows.append(dict(date=day, kind=kind, previous=old, current=value, change=delta))
+        indicators[name] = rows
+    return dict(since_utc=before["at_utc"], since_vintage=before["vintage"], series=result, indicators=indicators)
 
 
 def as_of(home, keys, at, *, local_only=False, history=False, since=None):
