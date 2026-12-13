@@ -60,11 +60,15 @@ def _scenario(symbol, day, ledgers, reports, key, before, after):
         return dict(unavailable=missing), None
     cash = ledgers["dividends"].rows.get(day, "0")
     split = ledgers["splits"].rows.get(day, "1")
-    ratio = Fraction(split)
     known = _KNOWN_SPLITS.get(symbol, {}).get(day)
-    if known is not None and ratio != known:
+    if known is not None and Fraction(split) != known:
         return dict(unavailable=["known_split_conflict"]), None
 
+    return _price_terms(before, after, cash, split)
+
+
+def _price_terms(before, after, cash, split):
+    ratio = Fraction(split)
     prior, close = Fraction(before["close"]), Fraction(after["close"])
     adjusted = Fraction(after["adjusted_close"]) / Fraction(before["adjusted_close"])
     economic = ratio * (close + Fraction(cash)) / prior
@@ -85,16 +89,36 @@ def _diagnose(symbol, day, previous, bars, reports, sources):
     if day not in bars or prior not in bars:
         return dict(unavailable="missing_adjacent_close", previous=prior)
     before, after = bars[prior], bars[day]
-    values, growth = {}, []
-    for key, (_, funds) in sources.items():
-        values[key], factor = _scenario(symbol, day, funds.get(symbol, {}), reports, key, before, after)
+    values, growth, providers = {}, [], set()
+    # Keep this counterfactual separate from every observed share ledger. In
+    # particular, do not borrow another record's no-split assertion.
+    conditional, cash = {}, []
+    splits = (funds.get(symbol, {}).get("splits") for _, funds in sources.values())
+    split_reported = day in _KNOWN_SPLITS.get(symbol, {}) or any(
+        day in ledger.rows for ledger in splits if ledger
+    )
+    for key, (provider, funds) in sources.items():
+        ledgers = funds.get(symbol, {})
+        values[key], factor = _scenario(symbol, day, ledgers, reports, key, before, after)
         if factor is not None:
             growth.append(factor)
+            providers.add(provider)
+        missing = values[key]["unavailable"]
+        if not split_reported and missing in ([], ["splits"]):
+            # Only compare explicit amounts, never impute an unreported dividend.
+            amount = ledgers["dividends"].rows.get(day)
+            if amount is not None:
+                cash.append(Fraction(amount))
+                if missing:
+                    conditional[key], _ = _price_terms(before, after, amount, "1")
+    sensitivity = (max(cash) - min(cash)) / Fraction(before["close"]) if len(cash) >= 2 else None
     # Use the exact factors, independently of the rounded display values.
     spread = max(growth) - min(growth) if len(growth) >= 2 else None
     return dict(unavailable=None, previous=prior, raw_closes=[before["close"], after["close"]],
                 adjusted_closes=[before["adjusted_close"], after["adjusted_close"]],
-                scenarios=values, comparable_records=len(growth),
+                scenarios=values, comparable_records=len(growth), comparable_sources=sorted(providers),
+                conditional_no_split=conditional,
+                cash_range_bp_if_no_split=_bp(sensitivity) if sensitivity is not None else None,
                 economic_range_bp=_bp(spread) if spread is not None else None,
                 range_over_one_bp=spread * 10000 > 1 if spread is not None else None)
 
@@ -105,6 +129,16 @@ def _fund(batch, symbol, panel, previous, sources):
     incidents = []
     for day, rows in sorted(_findings(batch, symbol).items()):
         diagnosis = _diagnose(symbol, day, previous, bars, reports, sources)
+        for finding in rows:
+            if finding["issue"] == "economic_daily":
+                key = finding["record"]
+                scenario = diagnosis.get("scenarios", {}).get(key)
+                if key in diagnosis.get("conditional_no_split", {}):
+                    finding["basis"] = "conditional_no_split"
+                elif scenario and not scenario["unavailable"]:
+                    finding["basis"] = "covered_actions"
+                else:
+                    finding["basis"] = "unverified_actions"
         incidents.append(dict(date=day, findings=sorted(rows, key=json_bytes), diagnosis=diagnosis))
     return dict(
         missing_price_sessions=sum(t["sessions"] for t in batch["tasks"]
@@ -112,6 +146,9 @@ def _fund(batch, symbol, panel, previous, sources):
         unverified_sessions={kind: sum(g["sessions"] for g in report["unverified"])
                              for kind, report in reports.items()},
         incident_dates=len(incidents),
+        conditional_dates=[i["date"] for i in incidents if i["diagnosis"].get("conditional_no_split")],
+        cross_source_dates=[i["date"] for i in incidents
+                            if len(i["diagnosis"].get("comparable_sources", [])) >= 2],
         range_over_one_bp_dates=[i["date"] for i in incidents if i["diagnosis"].get("range_over_one_bp")],
         incidents=incidents,
     )
@@ -131,7 +168,7 @@ def review(home, snapshot, folders, *, start, through):
     days = [day.date().isoformat() for day in xnys(start, through).sessions_in_range(start, through)]
     previous = {day: prior for prior, day in pairwise(days)}
     funds = {s: _fund(batch, s, panels.get(s, {}), previous, sources) for s in _FUNDS}
-    return dict(schema=1, purpose="qualification_review", status=batch["status"], research_authorized=False,
+    return dict(schema=2, purpose="qualification_review", status=batch["status"], research_authorized=False,
                 batch_sha256=digest(json_bytes(batch)), batch=batch, funds=funds)
 
 

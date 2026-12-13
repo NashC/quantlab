@@ -9,7 +9,7 @@
   const val = id => el(id).value;
   const pct = (x, digits=2) => (100*x).toFixed(digits).replace(/^-0\.00$/, "0.00")+"%";
   const usd = x => x.toLocaleString("en-US", {style:"currency", currency:"USD"});
-  const pp = x => (x > 0 ? "+" : "")+(x*100).toFixed(2)+" pp";
+  const pp = x => Math.abs(x*100)<.005 ? "0.00 pp" : (x > 0 ? "+" : "")+(x*100).toFixed(2)+" pp";
   const row = (label, value) => `<div class="row"><span>${label}</span><b>${value}</b></div>`;
   const table = (title, headers, rows) => `<table aria-label="${title}"><thead><tr>${headers.map(h =>
     `<th scope="col">${h}</th>`).join("")}</tr></thead><tbody>${rows.map(cells =>
@@ -180,11 +180,21 @@
     };
     const a = sample(method), b = sample(control);
     allocation([method,control]);
-    const gap = s => a.assets[s].contribution - b.assets[s].contribution;
+    const period = index !== "";
+    const measure = period ? "period_contribution" : "contribution";
+    const gap = s => a.assets[s][measure] - b.assets[s][measure];
     const limit = Math.max(...symbols.map(s=>Math.abs(gap(s)))) || 1;
     const scope = index === "" ? "Full path" : date(a.start)+" to "+date(a.through);
     el("attribution-note").textContent = scope+" · "+names[method]+" minus "+names[control]+
-      " · "+pp(a.total.contribution-b.total.contribution)+" of starting cash after costs.";
+      " · "+pp(a.total[measure]-b.total[measure])+" net return gap.";
+    el("period-note").hidden = !period;
+    if (period) {
+      el("period-note").textContent = "Net dollar gap "+usd(a.total.net-b.total.net)+
+        " · "+pp(a.total.contribution-b.total.contribution)+" of original cash. Only this figure adds across periods.";
+    }
+    for (const id of ["study-table","fills"]) {
+      el(id).querySelectorAll("tbody tr").forEach((tr,i)=>tr.classList.toggle("current",period && i===+index));
+    }
     el("drivers").innerHTML = symbols.map(s=>{
       const x = gap(s), w = 50*Math.abs(x)/limit;
       return `<div><b>${s}</b><div class="track"><i style="width:${w}%;left:${x<0?50-w:50}%;background:var(--${x<0?"amber":"accent"})"></i></div><span>${pp(x)}</span></div>`;
@@ -228,10 +238,18 @@
           return [names[key],bp(t.mean_daily_excess),range(t.simultaneous_ci),range(t.leave_one_out_range),
             t.p_holm===null ? "Unavailable" : t.p_holm.toFixed(4)];
         }));
-      el("inference").textContent = "The buttons show compounded return gaps. The table shows daily averages. "+
-        "Omitting each period in turn gives a range of daily averages, in basis points.";
+      el("inference").textContent = "The buttons show compounded return gaps. The table uses "+stats.block+
+        "-session blocks. Omit one period shows how the daily mean changes when each period is removed in turn.";
+      const samples = Object.entries({...trial.sensitivity,[stats.block]:trial});
+      const direction = ci => !ci ? "Unavailable" : ci[0]>0 ? "Above zero" : ci[1]<0 ? "Below zero" : "Includes zero";
+      el("dependence").innerHTML = table("Block sensitivity in basis points",
+        [names[method]+" · block length","Joint 95% interval (bp/day)","Position","Holm p-value"],
+        samples.map(([n,t])=>[n+" sessions"+(+n===stats.block?" · primary":""),
+          range(t.simultaneous_ci),direction(t.simultaneous_ci),t.p_holm===null?"Unavailable":t.p_holm.toFixed(4)]));
+      el("block-note").textContent = "Longer blocks keep more neighboring days together. "+
+        "The 5- and 42-session checks use the same trades. Each interval covers both methods at one block length only.";
       el("assumptions").textContent = stats.sessions+" paired daily returns, resampled together in "+
-        stats.block+"-session circular blocks across "+stats.draws.toLocaleString("en-US")+
+        stats.block+"-session circular blocks for the primary comparison across "+stats.draws.toLocaleString("en-US")+
         " draws. Each trading charge enters the first return after its fill. The one-sided Holm test asks whether the mean gap exceeds zero. Joint intervals are two-sided.";
     }
     attribution();

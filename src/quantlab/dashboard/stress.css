@@ -37,6 +37,8 @@
 #window-label {font-size:13px; color:var(--muted); max-width:100%}
 #window {max-width:100%; font-size:13px}
 #drivers {margin:17px 0}
+#dependence {margin-top:16px; border-top:1px solid var(--line)}
+#dependence tbody tr:nth-child(2) {font-weight:600; background:var(--tint)}
 #drivers>div {display:grid; grid-template-columns:34px 1fr 86px; align-items:center; gap:12px; font-size:13px}
 #drivers span {text-align:right}
 #drivers .track {height:27px; background:linear-gradient(to right,transparent 49.9%,var(--muted) 49.9% 50.1%,transparent 50.1%); position:relative}

@@ -64,6 +64,13 @@ async function stress(page, activate, audit, mobile) {
   assert.equal(await loc("#window").inputValue(),"1");
   assert.match(await text("basis"),/Period 2/i);
   assert.match(await text("attribution-note"),/2023-04-11/);
+  const gap = await loc("#windows button:nth-child(2) b").innerText();
+  assert.ok((await text("attribution-note")).includes(gap+" net return gap"));
+  assert.equal(await loc("#study-table tbody tr.current").count(),1);
+  assert.equal(await loc("#fills tbody tr.current").count(),1);
+  assert.match(await text("period-note"),/original cash/);
+  assert.equal(await loc("#dependence tbody tr").count(),3);
+  assert.match(await text("dependence"),/42 sessions/);
   await select("window","7");
   assert.match(await text("attribution-note"),/2024-12-31/);
   assert.equal(await loc("#windows button").last().getAttribute("aria-pressed"),"true");
@@ -87,6 +94,7 @@ async function stress(page, activate, audit, mobile) {
   assert.equal(await loc("#step").inputValue(),"21");
   assert.ok(await loc("#confidence").isHidden());
   assert.match(await text("attribution-note"), /Full path/);
+  assert.ok(await loc("#period-note").isHidden());
   assert.equal(await loc("#speed").inputValue(),"_fast");
   await audit(page);
   if (!mobile && await page.evaluate(()=>document.documentElement.classList.contains("dark"))) {

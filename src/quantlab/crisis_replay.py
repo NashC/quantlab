@@ -10,30 +10,55 @@ from quantlab.portfolio import PortfolioResult, Rebalance
 from quantlab.study_registration import STRESS_WINDOWS, WEIGHTS
 
 
+def _check_sleeves(portfolio):
+    """Check every mark, including recovery observations after a stress window."""
+    weights = dict(portfolio.target_weights)
+    with localcontext(Context(prec=65)):
+        invested = portfolio.starting_cash_usd / (1 + portfolio.fee_basis_points_per_leg / 10000)
+        entry = {s.symbol: s.adjusted_close for s in portfolio.ledger[0].sleeves}
+        for mark in portfolio.ledger:
+            sleeves = {s.symbol: s for s in mark.sleeves}
+            if (sleeves.keys() != weights.keys() or len(sleeves) != len(mark.sleeves)
+                    or any(not s.adjusted_close.is_finite() or s.adjusted_close <= 0
+                           or not s.after_usd.is_finite() or s.after_usd < 0 for s in mark.sleeves)):
+                raise ValueError("Invalid crisis holdings or prices")
+            tolerance = mark.wealth_after_fees_usd * Decimal("1e-43")
+            for symbol, s in sleeves.items():
+                expected = invested * weights[symbol] * s.adjusted_close / entry[symbol]
+                if abs(expected - s.after_usd) > tolerance:
+                    raise ValueError("Crisis holdings differ from buy-and-hold positions")
+            if abs(sum(s.after_usd for s in mark.sleeves) - mark.wealth_after_fees_usd) > tolerance:
+                raise ValueError("Crisis contributions differ from portfolio wealth")
+
+
+def _moves(ledger, first, last):
+    start, end = ledger[first], ledger[last]
+    amounts = {s.symbol: s.after_usd for s in start.sleeves}
+    pieces = {s.symbol: (s.after_usd - amounts[s.symbol]) / start.wealth_after_fees_usd
+              for s in end.sleeves}
+    gain = end.wealth_after_fees_usd / start.wealth_after_fees_usd - 1
+    if abs(sum(pieces.values()) - gain) > Decimal("1e-43") * max(1, abs(gain)):
+        raise ValueError("Crisis contributions differ from portfolio wealth")
+    return gain, pieces
+
+
 def _interval(ledger, dates, first, last):
     # Measure drawdown only within the event, then follow that same peak to cutoff.
     values = [m.wealth_after_fees_usd for m in ledger]
     window = slice(first, last + 1)
     detail = drawdown_detail(dates[window], values[window])
     if detail:
-        high = values[dates.index(detail["peak"])]
+        peak = dates.index(detail["peak"])
+        high = values[peak]
         trough = dates.index(detail["trough"])
+        _, detail["contributions"] = _moves(ledger, peak, trough)
         recovered = next((i for i in range(trough + 1, len(values)) if values[i] >= high), None)
         until = recovered if recovered is not None else len(values) - 1
         detail.update(recovery=dates[recovered] if recovered is not None else None,
                       days_from_trough=(dates[until] - dates[trough]).days,
                       sessions_from_trough=until - trough)
     # Holdings drift from study entry. Reinitializing at the start would change the experiment.
-    def holdings(i):
-        return {s.symbol: s.after_usd for s in ledger[i].sleeves}
-
-    start, end = holdings(first), holdings(last)
-    if start.keys() != end.keys():
-        raise ValueError("Different holdings across the crisis interval")
-    contributions = {s: (end[s] - start[s]) / values[first] for s in start}
-    gain = values[last] / values[first] - 1
-    if abs(sum(contributions.values()) - gain) > Decimal("1e-43") * max(1, abs(gain)):
-        raise ValueError("Crisis contributions differ from portfolio wealth")
+    gain, contributions = _moves(ledger, first, last)
     return dict(gain=gain, contributions=contributions, drawdown=detail)
 
 
@@ -57,6 +82,7 @@ def crisis_replay(portfolios: dict[str, PortfolioResult]) -> dict:
                 or any(not m.wealth_after_fees_usd.is_finite() or m.wealth_after_fees_usd <= 0
                        or m.action != ("entry" if i == 0 else "hold") for i, m in enumerate(p.ledger))):
             raise ValueError("Crisis replay requires aligned buy-and-hold study paths")
+        _check_sleeves(p)
     windows = {name: (date.fromisoformat(a), date.fromisoformat(b))
                for name, (a, b) in STRESS_WINDOWS.items()}
     if base.data_kind is DataKind.SYNTHETIC:

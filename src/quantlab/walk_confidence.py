@@ -6,6 +6,7 @@ from decimal import Context, Decimal, localcontext
 from itertools import pairwise
 from math import isfinite
 
+from quantlab.attribution import verify_accounting
 from quantlab.codec import digest, json_bytes
 from quantlab.execution import ExecutionResult, holding_periods
 from quantlab.statistical_validation import validate_grid
@@ -26,22 +27,12 @@ def _daily(path, dates, benchmark, factors):
 
     # Ledgers are indexed, not dated. Check the implied price moves wherever
     # an asset was held, including when only the non-benchmark variants held it.
-    symbols = benchmark.half_spread_bps.keys()
+    verify_accounting(path)
     bases = []
     for i, mark in enumerate(ledger):
-        if (mark.index != i or mark.decision != benchmark.ledger[i].decision
-                or mark.holdings.keys() != symbols or mark.marked.keys() != symbols):
-            raise ValueError("Mismatched walk-forward indices, fills or symbols")
-        if (any(not x.is_finite() or x < 0 for x in (*mark.marked.values(), *mark.holdings.values()))
-                or (not i and any(mark.marked.values()))):
-            raise ValueError("Invalid positions in execution ledger")
-        base = sum(mark.marked.values()) if i else path.starting_cash
-        if (not base.is_finite() or base <= 0 or not mark.wealth.is_finite()
-                or mark.wealth <= 0 or not mark.fees.is_finite() or mark.fees < 0
-                or abs(base - mark.wealth - mark.fees) > _TOL * base
-                or abs(sum(mark.holdings.values()) - mark.wealth) > _TOL * base):
-            raise ValueError("Invalid wealth or fees in execution ledger")
-        bases.append(base)
+        if mark.decision != benchmark.ledger[i].decision:
+            raise ValueError("Mismatched walk-forward fills")
+        bases.append(sum(mark.marked.values()) if i else path.starting_cash)
         if i:
             for symbol, previous in ledger[i - 1].holdings.items():
                 if not previous and mark.marked[symbol]:
@@ -80,6 +71,7 @@ def _persistence(path, benchmark_periods, gaps):
 def walk_confidence(
     sessions: Sequence[date], benchmark: ExecutionResult, variants: Mapping[str, ExecutionResult],
     *, block: int = 21, draws: int = 4999, seed: int = 54, alpha: float = .05,
+    sensitivity_blocks: Sequence[int] = (),
 ) -> dict:
     """Compare one predeclared family on one P6 schedule and cost profile.
 
@@ -93,6 +85,9 @@ def walk_confidence(
     if (not isinstance(variants, Mapping) or not 2 <= len(variants) <= 100
             or any(not isinstance(k, str) or not k or k.strip() != k for k in variants)):
         raise ValueError("Provide 2–100 distinct named variants")
+    if (any(type(n) is not int for n in sensitivity_blocks)
+            or len(set(sensitivity_blocks)) != len(sensitivity_blocks) or block in sensitivity_blocks):
+        raise ValueError("Use distinct additional block lengths")
     dates = [d.isoformat() for d in sessions]
     names = sorted(variants)
     factors = {}
@@ -112,6 +107,14 @@ def walk_confidence(
                 **{k: row[k] for k in fields},
                 **_persistence(variants[names[i]], windows, gaps),
             )
+        # Reuse the exact daily comparison and family. Vary only the run length.
+        for length in sorted(sensitivity_blocks):
+            alternate = validate_grid(dates[1:], base, grid, block=length, draws=draws, seed=seed, alpha=alpha)
+            for row in alternate["trials"]:
+                name = names[row["parameter"]]
+                trials[name].setdefault("sensitivity", {})[str(length)] = {
+                    k: row[k] for k in ("simultaneous_ci", "p_holm", "status")
+                }
     identity = digest(json_bytes([dates[0], names, stats["input_sha256"],
                                   [(w.scheduled, w.filled) for w in windows]]))
     return dict(schema=1, purpose="conditional_walk_diagnostic", research_authorized=False,

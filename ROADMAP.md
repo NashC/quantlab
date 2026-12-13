@@ -247,6 +247,8 @@ Before using market observations, qualify the input period, document execution a
 
 The December 13 review reproduced the earlier batch and grouped 30 fund-date incidents. There were 25 dividend conflicts and five additional SPY return dates. No incident had both adjacent prices and two usable action records. Obtain the missing IEF prices and dated SPY and BIL receipts, verify split history and investigate the unresolved amounts before seeking approval. Keep all original records.
 
+On review, the 14 SPY and BIL cash discrepancies each changed daily returns by less than 0.001 bp under an explicit no-split assumption. The five older SPY gaps were within 0.007 bp of the backward adjustment under the same assumption. The other 11 cash comparisons lacked paired IEF prices. These are conditional diagnostics only. The study remains blocked.
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

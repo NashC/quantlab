@@ -21,9 +21,9 @@ Choose risk parity or minimum variance and compare it with equal weights or 80% 
 
 The [ETF breakdown](P7_ATTRIBUTION.md) compares gains after trading costs. Bars to the right of center favor the portfolio. Bars to the left favor the benchmark. Each chart scales to the largest absolute contribution in the current selection. Expand the dollar table to see both sides.
 
-In **Walk-forward**, select any of the eight period buttons to inspect its contribution and the targets that actually filled. Select it again for the full path. The buttons compare compounded period returns from each portfolio’s own opening balance. The breakdown uses contributions to full-path gains on the original $100,000. Those measures can differ even in sign when the two portfolios enter a period with different balances. Changing scenarios or execution assumptions resets attribution to the full path.
+In **Walk-forward**, select any of the eight period buttons to inspect its ETF return contributions and the targets that actually filled. Select it again for the full path. The buttons and bars use each portfolio’s own pre-trade opening balance for that period. The selected row is highlighted in the fill and window tables. A separate dollar comparison gives the contribution to the full-path gap on the original $100,000. Those measures can differ even in sign when the two portfolios enter a period with different balances. Changing scenarios or execution assumptions resets attribution to the full path.
 
-The [confidence table](P7_CONFIDENCE.md) compares both allocation methods to the selected control. Its daily mean gap, joint interval and range after dropping each period are expressed in basis points per day. Statistical comparisons are limited to walk-forward observations. Deterministic shocks do not provide independent samples.
+The [confidence table](P7_CONFIDENCE.md) compares both allocation methods to the selected control. Its daily mean gap, joint interval and range after dropping each period are expressed in basis points per day. Check the selected method over 5-, 21- and 42-session blocks to see whether its interval crosses zero as the dependence assumption changes. The primary block stays at 21 sessions. Statistical comparisons are limited to walk-forward observations. Deterministic shocks do not provide independent samples.
 
 ## What the models assume
 

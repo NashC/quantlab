@@ -184,10 +184,15 @@ def _replay(windows):
         if event is None:
             sections.append(f'<p class="sub short">{name} · Unavailable</p>')
             continue
-        rows = []
+        rows, declines = [], []
         for key, label in _NAMES.items():
             result = event["portfolios"][key]
             draw = result["drawdown"]
+            if draw:
+                pieces = draw["contributions"]
+                declines.append([label, f'{draw["peak"]} → {draw["trough"]}',
+                                 *(f'{pieces[s] * 100:+.2f} pp' if s in pieces else "—"
+                                   for s in ("SPY", "IEF", "BIL")), f'{-draw["loss"]:.2%}'])
             contributions = result["contributions"]
             rows.append([
                 label, f'{result["gain"]:+.2%}',
@@ -200,6 +205,10 @@ def _replay(windows):
             ])
         table = _table(name + " replay", ["Portfolio", "Return", "SPY", "IEF", "BIL", "Max loss",
                                          "Peak", "Trough", "Recovery", "Sessions from low"], rows)
+        if declines:
+            table += '<p class="sub">Peak to trough · Each row uses its own peak wealth. Positive contributions cushioned the loss. Portfolios with no decline are omitted.</p>'
+            table += _table(name + " peak to trough", ["Portfolio", "Peak → trough", "SPY", "IEF", "BIL",
+                                                        "Net change"], declines)
         sections.append(f'<details open><summary>{name} · {event["start"]} → {event["end"]} · '
                         f'{event["intervals"]} returns</summary>{table}</details>')
     return f"""<article id="replay"><h2 class="bar">Crisis replay · 5 bp</h2>

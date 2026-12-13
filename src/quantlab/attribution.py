@@ -31,10 +31,15 @@ def _sum(rows):
 def _path(returns, result, symbols, starts):
     """Book returns before changing periods, then charge the new period's trades."""
     rates = result.half_spread_bps
-    if set(rates) != symbols or len(result.ledger) != len(returns) + 1:
+    if (not symbols or not result.ledger or set(rates) != symbols
+            or returns is not None and len(result.ledger) != len(returns) + 1):
         raise ValueError("Attribution requires identical symbols and horizons")
     if type(result.delay) is not int or result.delay < 0:
         raise ValueError("Invalid execution delay")
+    last = len(result.ledger) - 1
+    if (any(type(i) is not int or not 0 < i <= last or i + result.delay <= last for i in result.unfilled)
+            or tuple(sorted(set(result.unfilled))) != result.unfilled):
+        raise ValueError("Invalid outstanding execution schedule")
     for spread in rates.values():
         bps = (result.commission_bps, result.slippage_bps, spread)
         if any(not isinstance(v, Decimal) or not v.is_finite() or v < ZERO for v in bps) or sum(bps) >= 10000:
@@ -48,6 +53,8 @@ def _path(returns, result, symbols, starts):
     for i, mark in enumerate(result.ledger):
         if mark.index != i or any(set(row) != symbols for row in (mark.marked, mark.trades, mark.holdings)):
             raise ValueError("Incompatible execution ledger")
+        if any(not v.is_finite() or v < ZERO for v in mark.marked.values()):
+            raise ValueError("Invalid marked holdings")
         if mark.decision is not None and (
             type(mark.decision) is not int
             or i and (mark.decision <= 0 or mark.decision + result.delay != i)
@@ -55,10 +62,9 @@ def _path(returns, result, symbols, starts):
             raise ValueError("Execution timing differs from the fill schedule")
         if i:
             for s in symbols:
-                expected = previous[s] * (ONE + returns[i - 1][s])
-                if mark.marked[s] != expected:
+                if returns is not None and mark.marked[s] != previous[s] * (ONE + returns[i - 1][s]):
                     raise ValueError("Positions did not earn the shared returns")
-                gross[s] += expected - previous[s]
+                gross[s] += mark.marked[s] - previous[s]
         elif any(mark.marked.values()) or mark.decision != 0:
             raise ValueError("Invalid entry mark")
         if i and i in starts:
@@ -75,7 +81,7 @@ def _path(returns, result, symbols, starts):
         wealth = sum(previous.values())
         before = sum(mark.marked.values()) if i else result.starting_cash
         volume = sum(map(abs, mark.trades.values()))
-        if wealth <= ZERO or (volume and mark.decision is None):
+        if before <= ZERO or wealth <= ZERO or (volume and mark.decision is None):
             raise ValueError("Invalid wealth or unscheduled trade")
         _check(mark.wealth, wealth, before)
         _check(mark.traded, volume, before)
@@ -96,6 +102,14 @@ def _path(returns, result, symbols, starts):
     return assets, windows
 
 
+def verify_accounting(result: ExecutionResult) -> None:
+    """Verify trades, timing, fees and balances when only marked holdings are available."""
+    with localcontext(Context(prec=50)):
+        if not result.starting_cash.is_finite() or result.starting_cash <= ZERO:
+            raise ValueError("Invalid starting cash")
+        _path(None, result, result.half_spread_bps.keys(), {0})
+
+
 def _numbers(metrics):
     values = {key: float(v) for key, v in metrics.items()}
     if not all(map(isfinite, values.values())):
@@ -114,6 +128,15 @@ def _summary(left, right=None):
 
     return dict(assets={s: pair(left[s], right[s]) for s in left},
                 total=pair(_sum(list(left.values())), _sum(list(right.values()))))
+
+
+def _period_metrics(result, rows, start, stop, final):
+    # The denominator for a holding-period return differs from original cash.
+    # Use the same candidate boundaries even if a benchmark trades between them.
+    opening = sum(result.ledger[start].marked.values()) if start else result.starting_cash
+    closing = result.ending_wealth if final else sum(result.ledger[stop].marked.values())
+    _check(sum(row["net"] for row in rows.values()), closing - opening, max(opening, closing))
+    return {s: dict(row, period_contribution=row["net"] / opening) for s, row in rows.items()}
 
 
 def _report(returns, candidate, benchmark, periods):
@@ -139,10 +162,13 @@ def _report(returns, candidate, benchmark, periods):
         summary = _summary(left, right)
         if periods:
             ends = [m.index for m in fills[1:]] + [len(returns)]
-            summary["periods"] = [
-                dict(start=m.index, through=end, scheduled=m.decision, **_summary(a, b))
-                for m, end, a, b in zip(fills, ends, left_windows, right_windows, strict=True)
-            ]
+            summary["periods"] = []
+            for m, end, a, b in zip(fills, ends, left_windows, right_windows, strict=True):
+                final = m is fills[-1]
+                a = _period_metrics(candidate, a, m.index, end, final)
+                if benchmark is not None:
+                    b = _period_metrics(benchmark, b, m.index, end, final)
+                summary["periods"].append(dict(start=m.index, through=end, scheduled=m.decision, **_summary(a, b)))
         return summary
 
 

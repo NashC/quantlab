@@ -538,7 +538,7 @@ async function study(page, activate) {
   assert.deepEqual((await spread.locator("td").allInnerTexts()).slice(2,4), relative);
   const capture = loc('table[aria-label="Daily capture and recovery"]');
   assert.equal(await capture.locator("tbody td").nth(1).innerText(), robust[1]);
-  const replay = loc('#replay tbody tr');
+  const replay = loc('#replay table[aria-label="Synthetic example replay"] tbody tr');
   assert.equal(await replay.count(),4);
   const eventReturns = await loc("#paths").evaluate(node => JSON.parse(node.textContent).paths.map(
     p => 100*(p.wealth[63]/p.wealth[0]-1)));
@@ -547,6 +547,22 @@ async function study(page, activate) {
     assert.ok(Math.abs(parseFloat(cells[0]) - gain) < .005001);
     const pieces = cells.slice(1,4).reduce((v,s)=>v+(s==="—"?0:parseFloat(s)),0);
     assert.ok(Math.abs(pieces - gain) < .015001);
+  }
+  const declines = loc('#replay table[aria-label="Synthetic example peak to trough"] tbody tr');
+  const worst = await loc("#paths").evaluate(node => JSON.parse(node.textContent).paths.map(p=>{
+    let peak = p.wealth[0], low = 0;
+    for (const value of p.wealth.slice(0,64)) {
+      peak = Math.max(value,peak);
+      low = Math.min(low,100*(value/peak-1));
+    }
+    return low;
+  }).filter(x=>x<0));
+  assert.ok(worst.length > 0);
+  assert.equal(await declines.count(),worst.length);
+  for (const [i,loss] of worst.entries()) {
+    const cells = await declines.nth(i).locator("td").allInnerTexts();
+    assert.ok(Math.abs(parseFloat(cells[4])-loss)<.005001);
+    assert.ok(Math.abs(cells.slice(1,4).reduce((sum,s)=>sum+(s==="—"?0:parseFloat(s)),0)-loss)<.015001);
   }
   const stress = loc("table[aria-label='Common stress returns']");
   assert.equal(await stress.getByText("Unavailable").count(), 12);

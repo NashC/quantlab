@@ -65,6 +65,10 @@ class QualificationReviewTests(unittest.TestCase):
         # 0.5 * (100 + 1.50) / 100 = 0.5075 gross under the alternative terms.
         diagnosis = row["diagnosis"]
         self.assertEqual(diagnosis["economic_range_bp"], "4925")
+        self.assertEqual(diagnosis["conditional_no_split"], {})
+        self.assertIsNone(diagnosis["cash_range_bp_if_no_split"])
+        self.assertEqual(diagnosis["comparable_sources"], ["issuer"])
+        self.assertEqual(spy["cross_source_dates"], [])
         self.assertEqual(diagnosis["scenarios"][key]["economic_bp"], "-4925")
         self.assertFalse(diagnosis["scenarios"][key]["economic_within_one_bp"])
 
@@ -83,6 +87,27 @@ class QualificationReviewTests(unittest.TestCase):
         self.assertEqual(diagnosis["economic_range_bp"], "1")
         self.assertFalse(diagnosis["range_over_one_bp"])
         self.assertEqual(diagnosis["comparable_records"], 2)
+
+    def test_conditional_cash_effect_never_supplies_missing_split_coverage(self):
+        other = independent(self.root / "other")
+        key = self.adjust(other, cash="1.000004", omit="splits")
+        self.adjust(self.issuer, cash="1")
+        result = self.check(self.issuer, other)
+        spy = result["funds"]["SPY"]
+        incident, = spy["incidents"]
+        diagnosis = incident["diagnosis"]
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertEqual(spy["conditional_dates"], [DAYS[1]])
+        self.assertEqual(diagnosis["scenarios"][key], {"unavailable": ["splits"]})
+        self.assertEqual(diagnosis["conditional_no_split"][key]["economic_bp"], "100.0004")
+        self.assertEqual(diagnosis["cash_range_bp_if_no_split"], "0.0004")
+        self.assertEqual(diagnosis["comparable_records"], 1)
+        self.assertIsNone(diagnosis["economic_range_bp"])
+        # A reported split in any record invalidates the no-split sensitivity.
+        self.adjust(self.issuer, ratio="2")
+        new = self.check(self.issuer, other)["funds"]["SPY"]["incidents"][0]["diagnosis"]
+        self.assertFalse(new["conditional_no_split"])
+        self.assertIsNone(new["cash_range_bp_if_no_split"])
 
     def test_provider_and_issuer_findings_are_cross_referenced(self):
         folder = self.root / "eod"
@@ -105,6 +130,8 @@ class QualificationReviewTests(unittest.TestCase):
         self.assertTrue({"dividends_conflict", "raw_close", "adjusted_daily", "adjusted_drift"}
                         <= {row["issue"] for row in last["findings"]})
         self.assertEqual(last["diagnosis"]["economic_range_bp"], "100")
+        self.assertEqual(result["funds"]["SPY"]["cross_source_dates"], [DAYS[1]])
+        self.assertIsNone(last["diagnosis"]["cash_range_bp_if_no_split"])
         self.assertEqual(result["status"], "BLOCKED")
 
     def test_no_bridging_or_scoring_after_window(self):

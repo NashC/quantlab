@@ -108,6 +108,32 @@ class WalkConfidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.report()
 
+    def test_block_sensitivity_keeps_fixed_daily_gaps_and_primary_inference(self):
+        def run(block, extra=()):
+            return walk_confidence(self.dates, self.base, self.paths, block=block, draws=999, seed=32,
+                                   sensitivity_blocks=extra)
+        expanded = run(4, (1, 3))
+        for n in (1, 3):
+            alternative = run(n)
+            self.assertEqual(expanded["input_sha256"], alternative["input_sha256"])
+            for name, row in expanded["trials"].items():
+                for field, value in row["sensitivity"][str(n)].items():
+                    self.assertEqual(value, alternative["trials"][name][field])
+        for row in expanded["trials"].values():
+            del row["sensitivity"]
+        self.assertEqual(expanded, self.report())
+        for invalid in ((4,), (1, 1), (10,), (True,)):
+            with self.assertRaises(ValueError):
+                run(4, invalid)
+
+    def test_matching_forged_schedules_and_fee_components_are_rejected(self):
+        for edit in (dict(decision=4), dict(commission=D(0)), dict(trades={"A": D(0), "B": D(0)})):
+            marks = list(self.switch.ledger)
+            marks[17] = replace(marks[17], **edit)
+            path = replace(self.switch, ledger=tuple(marks))
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                walk_confidence(self.dates, path, dict(one=path, two=path), block=4)
+
     def test_invalid_windows_or_dates(self):
         for schedule in ({0: A}, {0: A, 39: B}, {0: A, 40: B}):
             path = execute(self.moves, schedule, **self.options)

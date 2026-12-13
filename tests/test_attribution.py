@@ -43,7 +43,9 @@ class AttributionTest(unittest.TestCase):
         self.assertEqual(b["spread"], .75)
         self.assertEqual(b["net"], -1)
         self.assertEqual(report["total"]["net"], -1.5)
-        self.assertEqual(report["periods"][0]["total"], report["total"])
+        total = report["periods"][0]["total"].copy()
+        self.assertEqual(total.pop("period_contribution"), total["contribution"])
+        self.assertEqual(total, report["total"])
 
     def test_delayed_switch_final_charge_and_pending_order(self):
         rows = (A, A, B)
@@ -78,6 +80,17 @@ class AttributionTest(unittest.TestCase):
         self.assertEqual(late["total"]["active"]["net"], 200)
         self.assertEqual(report["total"]["active"]["contribution"], 4)
 
+    def test_return_gap_and_dollar_gap_can_have_opposite_signs(self):
+        # 200 earns 6%, 100 earns 10%. Candidate earns $2 more but lags by 4 pp.
+        rows = (A, dict(A=D(".06"), B=D(".10")))
+        left = execute(rows, {0: A, 1: A}, starting_cash=D(100))
+        right = execute(rows, {0: B}, starting_cash=D(100))
+        period = attribution(rows, left, right, periods=True)["periods"][1]
+        self.assertEqual(period["total"]["active"]["contribution"], .02)
+        self.assertEqual(period["total"]["active"]["period_contribution"], -.04)
+        self.assertEqual(period["assets"]["A"]["active"]["period_contribution"], .06)
+        self.assertEqual(period["assets"]["B"]["active"]["period_contribution"], -.10)
+
     def test_closed_round_trip_gains_exclude_capital_transfers(self):
         rows = (B, A)
         result = execute(rows, {0: A, 1: B, 2: A}, starting_cash=D(10))
@@ -95,6 +108,7 @@ class AttributionTest(unittest.TestCase):
             execute(({"X": D(0)},), {0: {"X": D(1)}}),
             execute((B,), {0: HALF}),
             replace(candidate, fees=D(1)),
+            replace(candidate, unfilled=(1,)),
             replace(candidate, ending_wealth=D("NaN")),
             replace(candidate, ledger=(entry, replace(end, index=2))),
             replace(candidate, ledger=(entry, replace(end, decision=2))),

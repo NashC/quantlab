@@ -83,6 +83,10 @@ class StressTests(unittest.TestCase):
             self.assertAlmostEqual(sum(r["net"] for r in assets.values()), path["wealth"][-1]-100000)
             self.assertAlmostEqual(sum(r["fees"] for r in assets.values()), path["paid"])
             if key.startswith("walk/"):
+                for period, outcome in zip(attribution["periods"], path["periods"], strict=True):
+                    self.assertAlmostEqual(period["total"]["period_contribution"], outcome["gain"])
+                    self.assertAlmostEqual(sum(m["period_contribution"] for m in period["assets"].values()),
+                                           outcome["gain"])
                 for symbol, summary in assets.items():
                     for metric in ("net", "gross", "fees", "contribution"):
                         self.assertAlmostEqual(sum(p["assets"][symbol][metric] for p in attribution["periods"]),
@@ -95,6 +99,7 @@ class StressTests(unittest.TestCase):
             base = paths["walk/63/" + key]
             self.assertEqual(report["family_size"], 2)
             for method, trial in report["trials"].items():
+                self.assertEqual(set(trial["sensitivity"]), {"5", "42"})
                 path = paths[f"walk/63/{method}/{cost}/{delay}"]
                 gaps = [a["gain"]-b["gain"] for a,b in zip(path["periods"],base["periods"],strict=True)]
                 self.assertEqual(sum(g > 0 for g in gaps), trial["wins"])

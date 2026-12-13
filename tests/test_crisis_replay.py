@@ -42,6 +42,8 @@ class CrisisReplayTests(unittest.TestCase):
         self.assertEqual(candidate["contributions"]["BIL"], 0)
         draw = candidate["drawdown"]
         self.assertAlmostEqual(draw["loss"], D(".375"))
+        self.assertAlmostEqual(draw["contributions"]["SPY"], D("-.375"))
+        self.assertAlmostEqual(sum(draw["contributions"].values()), -draw["loss"])
         self.assertEqual([draw[k] for k in ("peak", "trough", "recovery")],
                          [self.days[i] for i in (2, 3, 7)])
         self.assertEqual(draw["sessions_from_trough"], 4)
@@ -56,6 +58,22 @@ class CrisisReplayTests(unittest.TestCase):
         demo = crisis_replay(self.paths)["Synthetic example"]["portfolios"]["equity"]
         self.assertEqual(demo["drawdown"]["trough"], self.days[6])
         self.assertEqual(demo["drawdown"]["recovery"], self.days[7])
+
+    def test_no_loss_and_corruption_outside_endpoints(self):
+        rising = {k: replace(p, ledger=p.ledger[:3]) for k, p in self.paths.items()}
+        self.assertIsNone(crisis_replay(rising)["Synthetic example"]["portfolios"]["equity"]["drawdown"])
+        p = self.paths["candidate"]
+        marks = list(p.ledger)
+        a, b, c = marks[3].sleeves
+        # A fabricated transfer leaves the aggregate drawdown unchanged.
+        marks[3] = replace(marks[3], sleeves=(replace(a, after_usd=a.after_usd+D(1)),
+                                               replace(b, after_usd=b.after_usd-D(1)), c))
+        with self.assertRaisesRegex(ValueError, "buy-and-hold positions"):
+            self.replay(dict(self.paths, candidate=replace(p, ledger=tuple(marks))))
+        equity = self.paths["equity"]
+        with self.assertRaisesRegex(ValueError, "contributions"):
+            self.replay(dict(self.paths, equity=replace(equity, ledger=(
+                *equity.ledger[:-1], replace(equity.ledger[-1], wealth_after_fees_usd=D(1))))))
 
     def test_reject_missing_intermediate_close_and_wrong_amount(self):
         with self.assertRaisesRegex(ValueError, "complete XNYS"):

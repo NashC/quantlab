@@ -52,6 +52,7 @@ def ledger(targets):
 report = walk_confidence(
     plan.sessions, ledger(plan.equal_targets),
     {"parity": ledger(plan.targets), "minimum": ledger(plan.minimum_targets)},
+    sensitivity_blocks=(5, 42),
 )
 ```
 
@@ -66,5 +67,9 @@ fill. Delays change these boundaries without discarding any observations.
 
 The report includes a digest of the normalized statistical inputs, variant
 names, entry date and fill schedule. The seed, draws, block length and alpha
-are listed separately. To explore dependence assumptions, repeat with
-`block=5` and `block=42` and retain all three results.
+are listed separately. The dashboard computes the 5- and 42-session alternatives
+on the same daily gaps. Each trial’s `sensitivity` object reports the alternate
+joint bands and adjusted p-values. The primary comparison remains fixed at
+21 sessions. The correction does not cover selection across block lengths.
+The ledger checks reject inconsistent charges, trade amounts and fill timing
+even when all portfolio paths contain the same mistake.

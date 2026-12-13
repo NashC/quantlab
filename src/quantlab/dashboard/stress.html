@@ -58,12 +58,13 @@
         <div class="row"><h2>What drove the return gap?</h2>
           <label id="window-label">Attribution period <select id="window"></select></label>
         </div>
-        <p id="attribution-note" class="lab-note"></p>
+        <p id="attribution-note" class="lab-note" aria-live="polite"></p>
+        <p id="period-note" class="lab-note" hidden></p>
         <div id="drivers"></div>
         <details class="lab-info">
           <summary>Gains, fees and contributions by ETF</summary>
           <div class="scroll" id="contributions"></div>
-          <p>Each position earns the next close’s return before trading. The gap subtracts the benchmark’s net gain from the portfolio’s net gain. Contributions use original starting cash, so periods add up. Dollar values are rounded separately.</p>
+          <p>The bars show each ETF’s share of the return difference. Each portfolio uses its own balance just before the selected period’s opening trade. The table compares dollar gains. A larger starting balance can produce a larger dollar gain even with a lower return.</p>
         </details>
       </div>
     </article>
@@ -74,6 +75,8 @@
       <div id="windows" role="group" aria-label="Inspect attribution by holding period"></div>
       <div class="scroll" id="estimates"></div>
       <p id="inference" class="lab-note"></p>
+      <div id="dependence" class="scroll"></div>
+      <p id="block-note" class="lab-note"></p>
       <details class="lab-info">
         <summary>How to read the estimates</summary>
         <p id="assumptions"></p>

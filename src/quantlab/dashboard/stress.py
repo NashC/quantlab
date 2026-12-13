@@ -157,7 +157,9 @@ def stress_data():
     for settings, group in walks.items():
         variants = {m: group[m] for m in ("parity", "minimum")}
         for control in ("equal", "passive"):
-            confidence[f"{control}/{settings}"] = walk_confidence(plan.sessions, group[control], variants)
+            confidence[f"{control}/{settings}"] = walk_confidence(
+                plan.sessions, group[control], variants, sensitivity_blocks=(5, 42),
+            )
     return dict(
         synthetic=True, snapshot=data.manifest.snapshot_sha256, cash=CASH, paths=paths,
         scenarios=scenarios, costs=COSTS, dates=plan.sessions, folds=plan.folds, confidence=confidence,
