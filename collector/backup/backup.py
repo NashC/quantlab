@@ -23,6 +23,11 @@ LAB = HOME / ".quantlab"
 AUTHORITY = HOME / "..quantlab-trend-v1-2016-2025"
 ROOTS = (LAB, AUTHORITY)
 TOOLS = Path(__file__).resolve().parent
+# Use the bundled verifier on the Mac and the adjacent collector in a checkout.
+# Never import code under the restored export directory.
+sys.path.insert(0, str(TOOLS if (TOOLS / "collect.py").is_file() else TOOLS.parent))
+import collect
+
 RESTIC = "/opt/homebrew/bin/restic"
 HOST = "nash@pi5.local"
 SSH = ["/usr/bin/ssh", "-F", "/dev/null", "-T", "-oBatchMode=yes",
@@ -41,7 +46,7 @@ DAILY_DEPLOYMENT = {*DAILY_MODULES, ".quota.json", "daily-start.txt",
 ACTION_DEPLOYMENT = {"actions.py", "quantlab-eodhd-actions.timer", "quantlab-eodhd-actions.service"}
 DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 MEMBER = re.compile(
-    rf"calls/{DATE}-[0-9]{{2}}|weeks/{DATE}/"
+    rf"calls/{DATE}-(?:[0-9]{{2}}|1[0-9]{{2}})|weeks/{DATE}/"
     r"(?:started|receipt|failure|missed|(?:SPY|BIL)-(?:eod|div|splits))\.json"
     rf"|actions/start\.txt|actions/{DATE}/"
     r"(?:started|receipt|(?:QQQ|IWM|EFA|EEM|TLT|IEF|GLD|VNQ)-(?:eod|div|splits))\.json"
@@ -146,7 +151,7 @@ def verify_daily(folder, seen):
     return dict(start=(folder / "daily-start.txt").read_text().strip(), **json.loads(raw))
 
 
-def inspect_export(data, folder, *, daily=None):
+def inspect_export(data, folder, *, daily=None, subscriptions=None):
     # Only decode explicitly allowed regular files. Never execute the Pi's copy of the code.
     require(0 < len(data) <= MAX_EXPORT and data.endswith(bytes(1024)), "incomplete export")
     require(not folder.exists(), "restore destination already exists")
@@ -183,19 +188,21 @@ def inspect_export(data, folder, *, daily=None):
     receipts = sorted(folder.glob("weeks/*/receipt.json"))
     reservations = []
     counts = {}
-    for call in sorted(folder.glob("calls/*")):
-        day, index = call.name.rsplit("-", 1)
-        record = json.loads(call.read_bytes())
-        at = datetime.fromisoformat(record["reserved"])
-        # Mirror the one-day Historian allowance before the offline collector replay.
-        extra = day == "2026-12-13" and (
-            18 <= int(index) < 33 and record.get("purpose") == "historian_backfill"
-            or 33 <= int(index) < 60 and record.get("purpose") == "historian_inception")
-        require(at.utcoffset() == timedelta(0) and at.date().isoformat() == day
-                and int(index) == counts.get(day, 0) and ((int(index) < 18 and "purpose" not in record) or extra)
-                and (not reservations or at > reservations[-1]), "invalid call history")
-        counts[day] = int(index) + 1
-        reservations.append(at)
+    try:
+        for call in sorted(folder.glob("calls/*"), key=collect.call_order):
+            day, index = collect.call_order(call)
+            record = json.loads(call.read_bytes())
+            at = collect.validate_reservation(record, date.fromisoformat(day), index)
+            require(index == counts.get(day, 0) and (not reservations or at > reservations[-1]),
+                    "invalid call history")
+            counts[day] = index + 1
+            reservations.append(at)
+            if subscriptions is not None and "subscription" in record:
+                policies = subscriptions.setdefault(day, [])
+                if record["subscription"] not in policies:
+                    policies.append(record["subscription"])
+    except (collect.Reject, KeyError, ValueError, TypeError):
+        raise Failure("invalid call history") from None
     require(receipts, "missing receipt history")
     for receipt in receipts:
         info = json.loads(receipt.read_bytes())
@@ -284,6 +291,8 @@ def protect_history(prior, current):
 def replay_checksum(result):
     # Detect accidental damage to the local replay cache between full restores.
     keys = ("snapshot", "digest", "history", "through", "daily", "quota", "restored")
+    if "subscriptions" in result:
+        keys += ("subscriptions",)
     return fingerprint({k: result.get(k) for k in keys})
 
 
@@ -291,8 +300,11 @@ def restored_evidence(head, digest, folder):
     restored = restic("collector", "dump", head, "/collector.tar")
     require(sha(restored) == digest, "restored collector hash mismatch")
     daily = {}
-    history, through = inspect_export(restored, folder, daily=daily)
+    subscriptions = {}
+    history, through = inspect_export(restored, folder, daily=daily, subscriptions=subscriptions)
     result = dict(snapshot=head, digest=digest, history=history, through=through, restored=stamp())
+    if subscriptions:
+        result["subscriptions"] = subscriptions
     if daily:
         result["daily"] = daily
         result["quota"] = json.loads((folder / ".quota.json").read_bytes())

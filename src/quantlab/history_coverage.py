@@ -22,6 +22,22 @@ STARTS = {
     "VNQ": date(2004, 9, 29),
 }
 
+# Historical collection and diagnostics only. Changing STARTS would change
+# existing panel membership and the hashes of previously captured manifests.
+SECTOR_STARTS = {
+    **dict.fromkeys(("XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY"), date(1998, 12, 22)),
+    "XLRE": date(2015, 10, 8),
+    "XLC": date(2018, 6, 19),
+}
+INDUSTRY_STARTS = {
+    **dict.fromkeys(("KBE", "KIE", "KCE"), date(2005, 11, 15)),
+    **dict.fromkeys(("XBI", "XHB", "XSD"), date(2006, 2, 6)),
+    **dict.fromkeys(("KRE", "XPH", "XME", "XOP", "XRT"), date(2006, 6, 22)),
+    **dict.fromkeys(("XTN", "XHE", "XTL"), date(2011, 1, 27)),
+    **dict.fromkeys(("XAR", "XHS", "XSW"), date(2011, 9, 29)),
+}
+ARCHIVE_STARTS = STARTS | SECTOR_STARTS | INDUSTRY_STARTS
+
 
 @lru_cache(maxsize=2)
 def _calendar(through: date):
@@ -64,9 +80,9 @@ def _gaps(expected, present_dates):
 
 def coverage(symbol: str, dates: Iterable[date], *, through: date) -> dict:
     """Count distinct XNYS sessions through an inclusive cutoff, irrespective of row order."""
-    if symbol not in STARTS:
+    if symbol not in ARCHIVE_STARTS:
         raise ValueError(f"Unknown historical ETF {symbol}")
-    start = STARTS[symbol]
+    start = ARCHIVE_STARTS[symbol]
     if type(through) is not date or through < start:
         raise ValueError(f"Expected a cutoff date on or after {start} for {symbol}")
     rows = _counts(dates)
@@ -89,14 +105,34 @@ def coverage(symbol: str, dates: Iterable[date], *, through: date) -> dict:
     }
 
 
-def panel_symbols(symbols: Iterable[str] | None) -> tuple[str, ...]:
+def archive_symbols(symbols: Iterable[str] | None) -> tuple[str, ...]:
     if symbols is None:
         return tuple(STARTS)
     requested = tuple(symbols)
-    if (not requested or any(not isinstance(s, str) or s not in STARTS for s in requested)
+    if (not requested or any(not isinstance(s, str) or s not in ARCHIVE_STARTS for s in requested)
             or len(set(requested)) != len(requested)):
         raise ValueError("Expected distinct supported ETF symbols")
+    if not STARTS.keys().isdisjoint(requested) and set(requested) - STARTS.keys():
+        raise ValueError("Keep sector and industry histories separate from the study panel")
     return tuple(sorted(requested))
+
+
+def panel_symbols(symbols: Iterable[str] | None) -> tuple[str, ...]:
+    selected = archive_symbols(symbols)
+    if set(selected) - STARTS.keys():
+        raise ValueError("Expected distinct supported ETF symbols from the study panel")
+    return selected
+
+
+def archive_overlap(dates_by_symbol: Mapping[str, Iterable[date]], *, through: date) -> dict:
+    """Measure overlap for exactly the sector and industry funds in a receipt."""
+    selected = archive_symbols(dates_by_symbol)
+    if not STARTS.keys().isdisjoint(selected):
+        raise ValueError("Expected sector or industry ETFs")
+    start = max(ARCHIVE_STARTS[s] for s in selected)
+    if type(through) is not date or through < start:
+        raise ValueError(f"Expected a panel cutoff on or after {start}")
+    return _overlap(dates_by_symbol, selected, start, through)
 
 
 def panel_coverage(dates_by_symbol: Mapping[str, Iterable[date]], *, through: date,
@@ -111,7 +147,10 @@ def panel_coverage(dates_by_symbol: Mapping[str, Iterable[date]], *, through: da
         raise ValueError(f"Expected a panel cutoff on or after {start}")
     if not isinstance(dates_by_symbol, Mapping) or dates_by_symbol.keys() - STARTS.keys():
         raise ValueError("Expected dates keyed by supported ETF symbols")
+    return _overlap(dates_by_symbol, selected, start, through)
 
+
+def _overlap(dates_by_symbol, selected, start, through):
     calendar = _calendar(through)
     if not calendar.is_session(start):
         raise ValueError("Expected a regular opening session")

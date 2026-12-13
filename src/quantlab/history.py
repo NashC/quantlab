@@ -15,7 +15,7 @@ from tempfile import NamedTemporaryFile
 
 from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest, json_bytes
-from quantlab.history_coverage import STARTS, coverage, panel_coverage
+from quantlab.history_coverage import ARCHIVE_STARTS, STARTS, archive_overlap, coverage, panel_coverage
 from quantlab.history_sources import normalize, read_sources
 from quantlab.history_validation import validate_history
 from quantlab.records import _sync, now, record
@@ -80,8 +80,8 @@ def _diagnostics(panel, checks):
     return result
 
 
-def _build(provider, groups, through, observed, *, schema=2):
-    if type(schema) is not int or schema not in (1, 2):
+def _build(provider, groups, through, observed, *, schema=None):
+    if schema is not None and (type(schema) is not int or schema not in (1, 2, 3)):
         raise ValueError("Unknown historical snapshot format")
     if observed.tzinfo is None or observed > now():
         raise ValueError("Invalid capture time")
@@ -120,7 +120,7 @@ def _build(provider, groups, through, observed, *, schema=2):
         panels.update(series)
         sources.append(dict(symbols=sorted(series), volume_basis=volume, retrieval_upper_bound_utc=retrieved.isoformat(),
                             files={name: digest(data) for name, data in files.items()}))
-        if schema == 2:
+        if schema != 1:
             sources[-1]["retrieval_basis"] = basis
             evidence.update(diagnostics)
         if provider == "EODHD":
@@ -129,6 +129,11 @@ def _build(provider, groups, through, observed, *, schema=2):
                 issues.append("EODHD receipt requires review")
     if not panels:
         raise ValueError("No historical inputs")
+    extended = bool(panels.keys() - STARTS.keys())
+    if schema is None:
+        schema = 3 if extended else 2
+    if (schema == 3) != extended or extended and (provider != "EODHD" or len(sources) != 1):
+        raise ValueError("Sector and industry ETFs require a separate schema 3 EODHD receipt")
     if schema == 2 and len(sources) > 1:
         retrieval_days = {datetime.fromisoformat(source["retrieval_upper_bound_utc"]).astimezone(NEW_YORK).date()
                           for source in sources}
@@ -137,7 +142,7 @@ def _build(provider, groups, through, observed, *, schema=2):
 
     funds = {}
     panel_dates = {}
-    for symbol in STARTS:
+    for symbol in (sorted(panels) if extended else STARTS):
         panel = panels.get(symbol)
         bars = panel["bars"] if panel else []
         dates = [date.fromisoformat(row["date"]) for row in bars]
@@ -155,10 +160,10 @@ def _build(provider, groups, through, observed, *, schema=2):
         status = "PASS" if passed else "REVIEW"
         funds[symbol] = dict(status=status, coverage=span, validation=checks,
                              actions=panel["actions"] if panel else None)
-        if schema == 2 and panel:
+        if schema != 1 and panel:
             funds[symbol]["evidence"] = details
             funds[symbol]["cash_diagnostics"] = _diagnostics(panel, checks)
-    overlap = panel_coverage(panel_dates, through=through)
+    overlap = (archive_overlap if extended else panel_coverage)(panel_dates, through=through)
     status = "REVIEW" if issues or any(v["status"] != "PASS" for v in funds.values()) else "PASS"
     manifest = dict(schema=schema, purpose="historical_quality_only", provider=provider,
                     funds_present=len(panels), funds_passing=sum(f["status"] == "PASS" for f in funds.values()),
@@ -168,8 +173,10 @@ def _build(provider, groups, through, observed, *, schema=2):
                     common_last=overlap["common_last"],
                     sources=sources, issues=issues, status=status, funds=funds,
                     normalized_sha256=digest(json_bytes(panels)))
-    if schema == 2:
+    if schema != 1:
         manifest["panel"] = overlap
+    if extended:
+        manifest["research_authorized"] = False
     return manifest, panels
 
 
@@ -286,7 +293,7 @@ def arguments(commands):
     diagnose.add_argument("--gld-sha256", help="Require this exact SHA-256 before reading the GLD workbook")
     diagnose.add_argument("--schema", type=int, choices=(1, 2), default=2, help="Use 1 to replay earlier reports")
     for command in (compare, diagnose):
-        command.add_argument("--symbols", nargs="+", choices=sorted(STARTS), required=True)
+        command.add_argument("--symbols", nargs="+", choices=sorted(ARCHIVE_STARTS), required=True)
         command.add_argument("--start", type=date.fromisoformat, required=True)
         command.add_argument("--through", type=date.fromisoformat, required=True)
         command.add_argument("--all-differences", action="store_true", help="Include all examples and missing dates")

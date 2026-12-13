@@ -13,7 +13,7 @@ from zipfile import ZipFile
 
 from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest
-from quantlab.history_coverage import STARTS
+from quantlab.history_coverage import ARCHIVE_STARTS, STARTS, archive_symbols
 from quantlab.ingest import PRICE_FIELDS, _check_settings, _export_names, _export_rows, _retrieval_time
 
 _LIMIT = 32 * 1024 * 1024
@@ -41,10 +41,15 @@ def _read(path):
 def _responses(receipt):
     if not isinstance(receipt, dict) or not isinstance(receipt.get("files"), dict):
         raise ValueError("Expected a receipt with a files mapping")
+    symbols = set()
     for name, meta in receipt["files"].items():
-        if (not re.fullmatch(r"[A-Z]{3}-(eod|div|splits)\.json", name) or name[:3] not in STARTS
+        symbol, _, endpoint = name.partition("-")
+        if (symbol not in ARCHIVE_STARTS or endpoint not in ("eod.json", "div.json", "splits.json")
                 or not isinstance(meta, dict)):
             raise ValueError("Unexpected response in EODHD receipt")
+        symbols.add(symbol)
+    if symbols:
+        archive_symbols(symbols)
     return receipt["files"]
 
 
@@ -177,7 +182,7 @@ def _issuer_cash(files):
     return state_street_cash(files["distributions.xlsx"])
 
 
-def state_street_cash(data, *, payment_dates=None):
+def state_street_cash(data, *, symbols=("SPY", "BIL"), payment_dates=None, components=None):
     """Parse the first sheet of the State Street US ETF distribution workbook."""
     with ZipFile(BytesIO(data)) as workbook:
         def xml(name):
@@ -191,7 +196,7 @@ def state_street_cash(data, *, payment_dates=None):
             raise ValueError("Malformed issuer XML") from exc
     expected = ["FUND NAME", "TICKER", "CUSIP", "EX-DATE", "RECORD DATE", "PAYABLE DATE",
                 "DIVIDEND ($)", "SHORT TERM CAPITAL GAIN ($)", "LONG TERM CAPITAL GAIN ($)", "FREQUENCY"]
-    result = {"SPY": {}, "BIL": {}}
+    result = {symbol: {} for symbol in symbols}
     if rows is None or not len(rows):
         raise ValueError("Missing issuer records")
     for i, row in enumerate(rows):
@@ -200,7 +205,8 @@ def state_street_cash(data, *, payment_dates=None):
             col = re.sub(r"[0-9]+$", "", c.get("r", ""))
             if col in cells:
                 raise ValueError("Duplicate issuer column")
-            if payment_dates is not None and col in ("B", "D", "F") and c.find("{*}f") is not None:
+            if ((payment_dates is not None and col in ("B", "D", "F")
+                 or components is not None and col in ("B", "D", "G", "H", "I")) and c.find("{*}f") is not None):
                 raise ValueError("Expected original State Street payment fields without formulas")
             value = c.findtext("{*}v")
             if c.get("t") == "s":
@@ -221,6 +227,8 @@ def state_street_cash(data, *, payment_dates=None):
             ):
                 raise ValueError("Invalid issuer distribution")
             result[symbol][day] = sum(values)
+            if components is not None:
+                components.setdefault(symbol, {})[day] = dict(zip(("dividend", "short_term", "long_term"), values))
             if payment_dates is not None:
                 # Keep the workbook text, including missing or suspect payment dates.
                 payment_dates.setdefault(symbol, {})[day] = cells.get("F")
@@ -292,7 +300,7 @@ def _eodhd(files, received):
             or receipt.get("status") not in ("review", "collected")):
         raise ValueError("Expected a completed EODHD receipt")
     sources = _responses(receipt)
-    if any(name[:3] + "-eod.json" not in sources for name in sources):
+    if any(name.partition("-")[0] + "-eod.json" not in sources for name in sources):
         raise ValueError("Action response has no price history")
     if set(files) != {"receipt.json", *sources}:
         raise ValueError("Unexpected EODHD source set")
@@ -303,10 +311,11 @@ def _eodhd(files, received):
     if completed.utcoffset() != timedelta(0) or completed > received:
         raise ValueError("Invalid receipt completion time")
     series = {}
+    zero_volume = {}
     latest = None
     for name, meta in sources.items():
         symbol, kind = name.removesuffix(".json").split("-")
-        if symbol not in STARTS or digest(files[name]) != meta["sha256"]:
+        if digest(files[name]) != meta["sha256"]:
             raise ValueError("Unexpected EODHD symbol or response digest")
         when = datetime.fromisoformat(meta["received"])
         if when.utcoffset() != timedelta(0) or when > completed:
@@ -324,6 +333,7 @@ def _eodhd(files, received):
                 or not all(isinstance(row, dict) and isinstance(row.get("date"), str) for row in rows)):
             raise ValueError("Unexpected EODHD response count")
         panel = series.setdefault(symbol, dict(bars=[], dividends=[], splits=[], actions="missing"))
+        seen = set()
         for row in sorted(rows, key=lambda item: item["date"]):
             day = row["date"]
             if row.get("symbol", symbol) not in (symbol, symbol + ".US"):
@@ -331,6 +341,19 @@ def _eodhd(files, received):
             if not first <= date.fromisoformat(day) <= last:
                 raise ValueError("Response outside receipt window")
             if kind == "eod":
+                if symbol not in STARTS:
+                    if day in seen or date.fromisoformat(day).isoformat() != day:
+                        raise ValueError("Duplicate or noncanonical EODHD session")
+                    seen.add(day)
+                    if type(row["volume"]) in (int, Decimal) and row["volume"] == 0:
+                        # A flat, zero-volume quote is preserved in the receipt only.
+                        # Never allow returns to bridge it or hide a second price row.
+                        prices = {Decimal(_number(row[k])) for k in ("open", "high", "low", "close")}
+                        _number(row["adjusted_close"])
+                        if len(prices) != 1 or not calendar.is_session(date.fromisoformat(day)):
+                            raise ValueError("Invalid zero-volume EODHD quote")
+                        zero_volume.setdefault(symbol, []).append(day)
+                        continue
                 volume = Decimal(_number(row["volume"]))
                 if volume != volume.to_integral_value():
                     raise ValueError("Expected whole EODHD share volume")
@@ -364,6 +387,8 @@ def _eodhd(files, received):
                 flagged.append(name)
         evidence[symbol] = dict(flagged_responses=sorted(flagged),
                                 receipt_review=receipt["status"] == "review" and not flags)
+        if symbol in zero_volume:
+            evidence[symbol]["excluded_zero_volume"] = zero_volume[symbol]
     return series, latest, "provider_post_split_shares", "last_response", evidence
 
 

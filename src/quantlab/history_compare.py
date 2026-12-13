@@ -8,7 +8,7 @@ from quantlab.calendar import xnys
 from quantlab.codec import digest
 from quantlab.data_verification import combined_status, verify_series
 from quantlab.history import _blob, verify
-from quantlab.history_coverage import STARTS, panel_symbols
+from quantlab.history_coverage import ARCHIVE_STARTS, archive_symbols
 from quantlab.history_sources import _members
 
 
@@ -60,8 +60,9 @@ def _possible_reimport(left, right, symbol):
 
 
 def _window(symbols, start, through, cutoff):
-    selected = panel_symbols(symbols)
-    if type(start) is not date or type(through) is not date or not max(STARTS[s] for s in selected) <= start < through:
+    selected = archive_symbols(symbols)
+    if (type(start) is not date or type(through) is not date
+            or not max(ARCHIVE_STARTS[s] for s in selected) <= start < through):
         raise ValueError("Use two ordered closes within the selected funds' histories")
     if through.isoformat() > cutoff:
         raise ValueError("Use a window within the capture cutoffs")

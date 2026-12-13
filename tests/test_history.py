@@ -10,7 +10,11 @@ from zipfile import ZipFile
 
 from quantlab.codec import digest, json_bytes
 from quantlab.history import capture, verify
-from quantlab.history_coverage import STARTS
+from quantlab.history_compare import diagnose_snapshot
+from quantlab.history_coverage import ARCHIVE_STARTS, INDUSTRY_STARTS, SECTOR_STARTS, STARTS, coverage, panel_symbols
+from quantlab.history_events import _read_evidence
+from quantlab.history_qualification import qualify
+from quantlab.history_sources import state_street_cash
 from quantlab.ingest import EXPORT_SETTINGS
 
 END = date(2024, 1, 3)
@@ -32,11 +36,11 @@ def marilux(folder, symbols):
     return folder
 
 
-def issuer(folder):
+def issuer(folder, symbol="BIL"):
     folder.mkdir()
     headers = ["FUND NAME", "TICKER", "CUSIP", "EX-DATE", "RECORD DATE", "PAYABLE DATE",
                "DIVIDEND ($)", "SHORT TERM CAPITAL GAIN ($)", "LONG TERM CAPITAL GAIN ($)", "FREQUENCY"]
-    strings = headers + ["BIL", "01/03/2024"]
+    strings = headers + [symbol, "01/03/2024"]
     with ZipFile(folder / "distributions.xlsx", "w") as archive:
         archive.writestr("xl/sharedStrings.xml", "<sst>" + "".join(
             f"<si><t>{value}</t></si>" for value in strings) + "</sst>")
@@ -50,7 +54,7 @@ def issuer(folder):
     return folder
 
 
-def eodhd(folder, actions=True):
+def eodhd(folder, actions=True, *, symbol="QQQ"):
     bars = [dict(date=day, open=p, high=p, low=p, close=p, volume=5, adjusted_close=99)
             for day, p in zip(DAYS, (200, 99))]
     responses = {"eod": bars[::-1]}
@@ -60,7 +64,7 @@ def eodhd(folder, actions=True):
     receipt = dict(source="EODHD", status="collected", files={})
     for kind, rows in responses.items():
         data = json_bytes(rows)
-        name = f"QQQ-{kind}.json"
+        name = f"{symbol}-{kind}.json"
         (folder / name).write_bytes(data)
         receipt["files"][name] = dict(sha256=digest(data), rows=len(rows), first=DAYS[0],
                                        through=DAYS[1], received="2024-01-03T22:10:00Z")
@@ -104,6 +108,16 @@ class SnapshotTests(unittest.TestCase):
             capture(self.home, "Marilux", [source], END, evidence)
         self.assertEqual(verify(self.home, key), m)
 
+    def test_archive_issuer_check_leaves_study_selection_unchanged(self):
+        data = (issuer(self.base / "issuer", "XLRE") / "distributions.xlsx").read_bytes()
+        self.assertEqual(state_street_cash(data), {"SPY": {}, "BIL": {}})
+        parts = {}
+        cash = state_street_cash(data, symbols=SECTOR_STARTS, components=parts)
+        self.assertEqual(parts["XLRE"]["2024-01-03"], dict(dividend=0.5, short_term=0, long_term=0.25))
+        self.assertEqual(set(cash), set(SECTOR_STARTS))
+        self.assertEqual(str(cash["XLRE"]["2024-01-03"]), "0.75")
+        self.assertFalse(cash["XLB"])
+
     def test_eodhd_split_dividend_and_revisions_do_not_change_prior_snapshot(self):
         folder = eodhd(self.base)
         key, m = capture(self.home, "EODHD", [folder], END)
@@ -117,6 +131,52 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(changed["funds"]["QQQ"]["validation"]["status"], "UNVERIFIED")
         self.assertEqual(verify(self.home, key), m)
         self.assertEqual(verify(self.home, new), changed)
+
+    def test_archive_targets_are_sessions_and_leave_study_unchanged(self):
+        self.assertEqual(len(ARCHIVE_STARTS), 38)
+        self.assertEqual(panel_symbols(None), tuple(STARTS))
+        for symbol in ("KBE", "KIE", "KCE"):
+            self.assertEqual(INDUSTRY_STARTS[symbol], date(2005, 11, 15))
+        for symbol in ("KRE", "XPH", "XME", "XOP", "XRT"):
+            self.assertEqual(INDUSTRY_STARTS[symbol], date(2006, 6, 22))
+        for starts, expected in ((SECTOR_STARTS, 68268), (INDUSTRY_STARTS, 80844)):
+            total = 0
+            for symbol, start in starts.items():
+                span = coverage(symbol, [], through=date(2026, 12, 11))
+                self.assertEqual(span["expected_first"], str(start))
+                total += span["expected_sessions"]
+                with self.assertRaises(ValueError):
+                    panel_symbols([symbol])
+            self.assertEqual(total, expected)
+
+    def test_sector_and_industry_replay_diagnostics_and_qualification_boundary(self):
+        for symbol in ("XLRE", "XBI"):
+            folder = eodhd(self.base, symbol=symbol)
+            key, m = capture(self.home, "EODHD", [folder], END)
+            self.assertEqual(m["schema"], 3)
+            self.assertFalse(m["research_authorized"])
+            self.assertEqual(set(m["funds"]), {symbol})
+            self.assertEqual(m["panel"]["expected_first"], str(ARCHIVE_STARTS[symbol]))
+            self.assertEqual(m["panel"]["common_returns"], 1)
+            self.assertEqual(m["status"], "REVIEW")
+            self.assertEqual(m["funds"][symbol]["validation"]["status"], "PASS")
+            self.assertEqual(verify(self.home, key, current=True), m)
+            result = diagnose_snapshot(self.home, key, symbols=[symbol], start=date(2024, 1, 2), through=END)
+            self.assertEqual(set(result["funds"]), {symbol})
+            with self.assertRaisesRegex(ValueError, "diagnostics only"):
+                qualify(self.home, key)
+            with self.assertRaisesRegex(ValueError, "study evidence"):
+                _read_evidence(folder, {"provider": "Marilux"})
+
+    def test_archive_rejects_mixed_receipts_and_partial_ticker_matches(self):
+        for symbol in ("XLRE", "XLREX", "XLR", "XLB/../XLB"):
+            folder = eodhd(self.base)
+            receipt = json.loads((folder / "receipt.json").read_bytes())
+            receipt["files"][f"{symbol}-eod.json"] = receipt["files"]["QQQ-eod.json"]
+            (folder / "receipt.json").write_bytes(json_bytes(receipt))
+            with self.assertRaisesRegex(ValueError, "separate|Unexpected response"):
+                capture(self.home, "EODHD", [folder], END)
+        self.assertFalse(self.root.exists())
 
     def test_verify_detects_tampering_and_refuses_path_traversal(self):
         key, m = capture(self.home, "EODHD", [eodhd(self.base)], END)

@@ -3,18 +3,21 @@ import fcntl
 import json
 import multiprocessing
 import os
+import stat
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from datetime import UTC, datetime, timedelta
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import collect as c
 
 
 NOON = datetime(2026, 12, 19, 12, tzinfo=UTC)
+POLICY = dict(tier="historian", starts="2026-12-19", expires="2026-12-20", local_limit=200)
 
 
 def compete(root, ready, results):
@@ -33,6 +36,8 @@ class QuotaTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
+        self.config = self.root / "subscription.json"
+        self.enterContext(patch.object(c, "SUBSCRIPTION", self.config))
         self.calls = self.root / "calls"
         self.clock = NOON
         self.enterContext(patch.object(c, "now", side_effect=lambda: self.clock))
@@ -47,6 +52,113 @@ class QuotaTests(unittest.TestCase):
             stamp = self.clock - timedelta(seconds=(count - i) * interval)
             path = self.calls / f"{stamp.date()}-{i:02}"
             path.write_text(json.dumps({"reserved": stamp.isoformat().replace("+00:00", "Z")}))
+
+    def test_only_trusted_configuration_can_raise_the_limit(self):
+        self.assertIsNone(c.load_subscription())
+        self.config.write_text(json.dumps(POLICY))
+        info = SimpleNamespace(st_uid=0, st_mode=stat.S_IFREG | 0o644, st_size=self.config.stat().st_size)
+        with patch.object(c.os, "fstat", return_value=info):
+            self.assertEqual(c.load_subscription(), POLICY)
+            info.st_uid = 501
+            with self.assertRaisesRegex(c.Reject, "Unsafe"):
+                c.reserve(self.root)
+            info.st_uid = 0
+            info.st_mode |= 0o020
+            with self.assertRaisesRegex(c.Reject, "Unsafe"):
+                c.reserve(self.root)
+            info.st_mode &= ~0o020
+            for data in ("{", "null", '{"tier":"free", "tier":"historian"}',
+                         json.dumps(dict(POLICY, starts="20261219")), json.dumps(dict(POLICY, extra=1))):
+                self.config.write_text(data)
+                with self.assertRaises(c.Reject):
+                    c.reserve(self.root)
+        self.config.rename(self.root / "other")
+        self.config.symlink_to(self.root / "other")
+        with self.assertRaises(c.Reject):
+            c.reserve(self.root)
+        self.assertFalse(self.calls.exists())
+
+    def test_shared_paid_limit_counts_prior_reservations_and_replays_after_removal(self):
+        self.seed(18)
+        with patch.object(c, "load_subscription", return_value=POLICY):
+            with c.account(self.root, backfill="budget") as quota:
+                status = quota.status()
+                self.assertEqual(status["subscription"], POLICY)
+                self.assertEqual((status["local_limit"], status["remaining"]), (200, 182))
+                self.assertEqual(status["provider_limit"], 100_000)
+                with self.assertRaisesRegex(c.Reject, "exhausted"):
+                    quota.reserve()
+            with c.account(self.root) as quota:
+                for _ in range(181):
+                    quota.reserve()
+            last = c.reserve(self.root)
+            self.assertEqual((last["reserved"], last["remaining"]), (200, 0))
+            with self.assertRaisesRegex(c.Reject, "exhausted"):
+                c.reserve(self.root)
+        self.assertEqual(len(c.Quota(self.root, None).times), 200)
+        self.assertEqual((self.calls / "2026-12-19-199").read_bytes(),
+                         c.reservation_bytes(last["reserved_at"], dict(reversed(POLICY.items()))))
+        with c.account(self.root) as quota:
+            self.assertEqual(quota.status()["remaining"], 0)
+            with self.assertRaisesRegex(c.Reject, "exhausted"):
+                quota.reserve()
+        self.advance(86400)
+        self.assertEqual(c.reserve(self.root)["remaining"], 17)
+
+    def test_paid_limit_starts_and_expires_at_utc_midnight_during_pacing(self):
+        self.clock = NOON.replace(day=18, hour=23, minute=59, second=58)
+        with patch.object(c, "load_subscription", return_value=POLICY), c.account(self.root) as quota:
+            self.assertIsNone(quota.status()["subscription"])
+            quota.reserve()
+            quota.reserve()
+            self.assertEqual(quota.status()["remaining"], 199)
+            self.clock = NOON.replace(hour=23, minute=59, second=58)
+            quota.reserve()
+            quota.reserve()
+            status = quota.status()
+            self.assertEqual((status["provider_limit"], status["remaining"]), (20, 17))
+            self.assertIsNone(status["subscription"])
+        self.assertEqual(len(c.Quota(self.root, None).times), 4)
+        self.assertNotIn("subscription", c.read(self.calls / "2026-12-20-00"))
+
+    def test_upgrade_does_not_reset_either_dated_allowance(self):
+        self.clock = NOON.replace(day=13)
+        self.seed(18)
+        for first, end, purpose in c.BACKFILLS:
+            with c.account(self.root, backfill=purpose) as quota:
+                for _ in range(first, end):
+                    quota.reserve()
+        policy = dict(POLICY, starts="2026-12-13", local_limit=61)
+        with patch.object(c, "load_subscription", return_value=policy):
+            with c.account(self.root) as quota:
+                self.assertEqual(quota.status()["remaining"], 1)
+                quota.reserve()
+            with self.assertRaisesRegex(c.Reject, "exhausted"):
+                c.reserve(self.root)
+        self.assertEqual(len(c.Quota(self.root, None).times), 61)
+        self.assertEqual(c.read(self.calls / "2026-12-13-60")["subscription"], policy)
+        with self.assertRaisesRegex(c.Reject, "exhausted"):
+            c.reserve(self.root)
+
+    def test_replay_rejects_invalid_paid_terms_without_reading_live_configuration(self):
+        self.seed(19)
+        last = self.calls / "2026-12-19-18"
+        stamp = c.read(last)["reserved"]
+        for update in ({"tier": "unknown"}, {"local_limit": True}, {"local_limit": 18},
+                       {"local_limit": 201}, {"local_limit": 19.5}, {"starts": "2026-12-20"},
+                       {"expires": "2026-12-19"}, {"starts": "2026-12-20", "expires": "2026-12-21"},
+                       {"starts": "2026-12-17", "expires": "2026-12-18"}):
+            with self.subTest(update=update):
+                last.write_bytes(c.reservation_bytes(stamp, dict(POLICY, **update)))
+                with self.assertRaises(c.Reject):
+                    c.Quota(self.root, None)
+        last.write_bytes(c.reservation_bytes(stamp, dict(POLICY, local_limit=19)))
+        self.config.write_text("broken")
+        self.assertEqual(len(c.Quota(self.root, None).times), 19)
+        (self.calls / "2026-12-19-19").write_bytes(
+            c.reservation_bytes(NOON.isoformat(), dict(POLICY, local_limit=19)))
+        with self.assertRaisesRegex(c.Reject, "Invalid quota history"):
+            c.Quota(self.root, None)
 
     def test_two_processes_share_the_last_call(self):
         self.seed(17)

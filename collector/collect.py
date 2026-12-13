@@ -27,6 +27,8 @@ LIMIT = 2_000_000
 DAY = timedelta(days=1)
 CALENDAR_SHA256 = "2a3ff34a92159bedf3a3d6bad18be024017866f83c48f21981a86b55aab75300"
 DAILY_LIMIT = 18
+MAX_PAID_LIMIT = 200
+SUBSCRIPTION = Path(__file__).with_name("subscription.json")
 MINUTE_LIMIT = 10
 SPACING = timedelta(seconds=6.1)
 # Six calls from the Mac qualification shared the first UTC day's allowance.
@@ -49,6 +51,88 @@ def backfill_window(day, index):
 
 class Reject(Exception):
     """Only fixed messages and non-sensitive metadata may be logged."""
+
+
+def _unique_keys(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise Reject("Duplicate quota field")
+    return result
+
+
+def validate_subscription(policy):
+    """Only the configured Historian term can raise the free local ceiling."""
+    try:
+        starts = date.fromisoformat(policy["starts"])
+        expires = date.fromisoformat(policy["expires"])
+        limit = policy["local_limit"]
+        if (set(policy) == {"tier", "starts", "expires", "local_limit"}
+                and policy["tier"] == "historian" and type(limit) is int
+                and DAILY_LIMIT < limit <= MAX_PAID_LIMIT and starts < expires
+                and str(starts) == policy["starts"] and str(expires) == policy["expires"]):
+            return policy
+    except (KeyError, TypeError, ValueError):
+        pass
+    raise Reject("Invalid quota subscription")
+
+
+def load_subscription():
+    """Read the optional root-installed policy, never one from the writable ledger."""
+    try:
+        fd = os.open(SUBSCRIPTION, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as source:
+            meta = os.fstat(fd)
+            if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != 0
+                    or meta.st_mode & 0o022 or meta.st_size > 1024):
+                raise Reject("Unsafe quota subscription")
+            return validate_subscription(json.loads(source.read(), object_pairs_hook=_unique_keys))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        raise Reject("Unreadable quota subscription") from None
+
+
+def _active(policy, day):
+    return policy is not None and policy["starts"] <= str(day) < policy["expires"]
+
+
+def call_order(path):
+    """Keep the original two-digit names and order slot 100 after slot 99."""
+    try:
+        day, slot = path.name.rsplit("-", 1)
+        index = int(slot)
+        if 0 <= index < MAX_PAID_LIMIT and slot == f"{index:02}":
+            return day, index
+    except ValueError:
+        pass
+    raise Reject("Invalid quota filename")
+
+
+def reservation_bytes(stamp, subscription):
+    return json.dumps(dict(reserved=stamp, subscription=subscription), indent=2, sort_keys=True).encode()
+
+
+def validate_reservation(record, day, index):
+    """Replay using the terms recorded at reservation time, even after downgrade."""
+    try:
+        stamp = datetime.fromisoformat(record["reserved"])
+    except (ValueError, KeyError, TypeError):
+        raise Reject("Unreadable quota reservation") from None
+    if stamp.utcoffset() != timedelta(0) or stamp.date() != day or index < 0:
+        raise Reject("Invalid quota history")
+    used = index + PRIOR_USAGE.get(day, 0)
+    if "subscription" in record:
+        policy = validate_subscription(record["subscription"])
+        if (set(record) != {"reserved", "subscription"} or not _active(policy, day)
+                or used >= policy["local_limit"]):
+            raise Reject("Invalid quota history")
+    elif used >= DAILY_LIMIT:
+        _, purpose = backfill_window(day, index)
+        if not purpose or record != {"reserved": record["reserved"], "purpose": purpose}:
+            raise Reject("Invalid quota history")
+    elif set(record) != {"reserved"}:
+        raise Reject("Invalid quota history")
+    return stamp
 
 
 def now():
@@ -134,6 +218,7 @@ class Quota:
     def __init__(self, root, lock, *, backfill=None):
         self.lock = lock
         self.backfill = backfill
+        self.subscription = load_subscription() if lock is not None else None
         self.calls = root / "calls"
         self.checkpoint = root / ".quota.json"
         self.counts = {}
@@ -142,7 +227,7 @@ class Quota:
         self.retry_at = None
         if self.calls.is_symlink() or (self.calls.exists() and not self.calls.is_dir()):
             raise Reject("Invalid quota directory")
-        paths = sorted(self.calls.iterdir()) if self.calls.exists() else []
+        paths = sorted(self.calls.iterdir(), key=call_order) if self.calls.exists() else []
         # The marker covers a prefix. A crash after publishing a call can leave
         # extra charged slots, but a previously confirmed slot must never vanish.
         marker = {}
@@ -199,17 +284,13 @@ class Quota:
             if not stat.S_ISREG(path.lstat().st_mode):
                 raise Reject("Invalid quota file")
             data = path.read_bytes()
-            record = json.loads(data)
-            at = datetime.fromisoformat(record["reserved"])
-        except (OSError, ValueError, KeyError, TypeError):
+            record = json.loads(data, object_pairs_hook=_unique_keys)
+            day, index = call_order(path)
+            day = date.fromisoformat(day)
+        except (OSError, ValueError):
             raise Reject("Unreadable quota reservation") from None
-        day = at.date()
-        index = self.counts.get(day, 0)
-        extra = index + PRIOR_USAGE.get(day, 0) >= DAILY_LIMIT
-        _, purpose = backfill_window(day, index)
-        if (at.utcoffset() != timedelta(0) or path.name != f"{day}-{index:02}"
-                or (extra and (purpose is None or record.get("purpose") != purpose))
-                or (not extra and "purpose" in record)
+        at = validate_reservation(record, day, index)
+        if (index != self.counts.get(day, 0) or path.name != f"{day}-{index:02}"
                 or (self.times and at <= self.times[-1])):
             raise Reject("Invalid quota history")
         self._record(at, data)
@@ -232,6 +313,8 @@ class Quota:
         return earliest
 
     def _limit(self, day):
+        if _active(self.subscription, day):
+            return self.subscription["local_limit"]
         end, purpose = backfill_window(day, self.counts.get(day, 0))
         if purpose and self.backfill in (purpose, "budget"):
             return end
@@ -247,7 +330,9 @@ class Quota:
         earliest = self._earliest(clock)
         if not remaining:
             earliest = max(earliest, datetime.combine(day + DAY, datetime.min.time(), UTC))
-        return dict(utc_day=str(day), provider_limit=100_000 if day == BACKFILL_DAY else 20, local_limit=limit,
+        policy = self.subscription.copy() if _active(self.subscription, day) else None
+        return dict(utc_day=str(day), provider_limit=100_000 if policy or day == BACKFILL_DAY else 20,
+                    local_limit=limit, subscription=policy,
                     reserved=reserved, prior_usage=prior, remaining=remaining,
                     next_allowed_at=earliest.isoformat())
 
@@ -296,10 +381,13 @@ class Quota:
         day = clock.date()
         index = self._index(day)
         ensure_directory(self.calls)
-        record = {"reserved": clock.isoformat()}
-        if index >= DAILY_LIMIT:
-            record["purpose"] = self.backfill
-        body = json.dumps(record, indent=2).encode()
+        if _active(self.subscription, day):
+            body = reservation_bytes(clock.isoformat(), self.subscription)
+        else:
+            record = {"reserved": clock.isoformat()}
+            if index >= DAILY_LIMIT:
+                record["purpose"] = self.backfill
+            body = json.dumps(record, indent=2).encode()
         write(self.calls / f"{day}-{index:02}", body)
         self._record(clock, body)
         self.retry_at = None

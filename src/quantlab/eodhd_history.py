@@ -15,7 +15,7 @@ from tempfile import NamedTemporaryFile, TemporaryDirectory
 from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.history import _build
-from quantlab.history_coverage import STARTS, panel_symbols
+from quantlab.history_coverage import ARCHIVE_STARTS, STARTS, archive_symbols
 from quantlab.history_events import _CASH_GAPS, _KNOWN_SPLITS, _check_action_window, _factor_drift
 from quantlab.history_sources import _json, _read, normalize
 from quantlab.history_validation import _series, validate_history
@@ -29,19 +29,35 @@ _SSH = ("/usr/bin/ssh", "-F", "/dev/null", "-T", "-oBatchMode=yes", "-oStrictHos
 
 
 def plan(start, through, symbols):
-    selected = panel_symbols(symbols)
-    if not (max(STARTS[s] for s in selected) <= start < through <= now().astimezone(NEW_YORK).date()
+    selected = archive_symbols(symbols)
+    if not (max(ARCHIVE_STARTS[s] for s in selected) <= start < through <= now().astimezone(NEW_YORK).date()
             and through >= max(STARTS.values())):
         raise ValueError("Use ordered dates inside the selected ETF histories and a supported capture cutoff")
     calendar = xnys(start, through)
     if not calendar.is_session(start) or not calendar.is_session(through) or calendar.session_close(through) > now():
         raise ValueError("Use two completed XNYS sessions")
     dates = [s.date().isoformat() for s in calendar.sessions_in_range(start, through)]
-    return dict(schema=2, source="EODHD", first=dates[0], through=dates[-1], symbols=list(selected),
+    schema = 3 if any(s not in STARTS for s in selected) else 2
+    return dict(schema=schema, source="EODHD", first=dates[0], through=dates[-1], symbols=list(selected),
                 close_utc=calendar.session_close(through).isoformat(),
                 calendar="XNYS", calendar_version=version("exchange-calendars"), sessions_sha256=digest(json_bytes(dates)),
                 sessions_per_symbol=len(dates), expected_price_rows=len(dates) * len(selected),
                 planned_calls=len(selected) * len(_KINDS), endpoints=list(_KINDS))
+
+
+def _budget_limit(policy, day):
+    if policy is None:
+        return 27 if day == "2026-12-13" else 18
+    try:
+        if (isinstance(policy, dict) and set(policy) == {"tier", "starts", "expires", "local_limit"}
+                and policy["tier"] == "historian" and type(policy["local_limit"]) is int
+                and 18 < policy["local_limit"] <= 200
+                and all(str(date.fromisoformat(policy[k])) == policy[k] for k in ("starts", "expires"))
+                and policy["starts"] <= day < policy["expires"]):
+            return policy["local_limit"]
+    except (ValueError, TypeError):
+        pass
+    raise ValueError("Invalid or expired Pi budget policy")
 
 
 def _remote(request):
@@ -61,18 +77,18 @@ def _remote(request):
     if info.get("status") == "http" and type(info.get("code")) is int:
         raise ValueError(f"EODHD HTTP {info['code']}. Check the plan and quota before resuming")
     if info.get("status") == "budget" and not body:
-        if (info.keys() != {"status", "remaining", "protected", "available", "utc_day", "next_allowed_at"}
+        if (info.keys() - {"subscription"} != {"status", "remaining", "protected", "available", "utc_day", "next_allowed_at"}
                 or not isinstance(info["next_allowed_at"], str)):
             raise ValueError("Invalid Pi budget response")
         remaining, protected, available = (info[k] for k in ("remaining", "protected", "available"))
-        limit = 27 if info["utc_day"] == "2026-12-13" else 18
+        limit = _budget_limit(info.get("subscription"), info["utc_day"])
         if (not all(type(n) is int and 0 <= n <= limit for n in (remaining, protected, available))
                 or protected > 18
                 or available != max(0, remaining - protected)
                 or info["utc_day"] != str(now().astimezone(UTC).date())
                 or datetime.fromisoformat(info["next_allowed_at"]).utcoffset() != timedelta(0)):
             raise ValueError("Invalid or stale Pi budget. Check both clocks and the quota ledger")
-        return {k: info[k] for k in ("utc_day", "remaining", "protected", "available", "next_allowed_at")}, None
+        return {k: v for k, v in info.items() if k != "status"}, None
     if request == "budget" or info.get("status") != "ok":
         raise ValueError("Unexpected Pi reply")
     return info, body
@@ -122,7 +138,9 @@ def preflight(home, batch, spec):
     clock = now().astimezone(UTC)
     ready_at = datetime.fromisoformat(budget["next_allowed_at"])
     cutoff = datetime.combine(clock.date() + timedelta(days=1), datetime.min.time(), UTC) - timedelta(seconds=60)
-    ready = budget["available"] > 0 and ready_at <= clock < cutoff and str(clock.date()) == budget["utc_day"]
+    needs_paid = bool(set(spec["symbols"]) - STARTS.keys())
+    ready = (budget["available"] > 0 and ready_at <= clock < cutoff and str(clock.date()) == budget["utc_day"]
+             and (not needs_paid or bool(budget.get("subscription"))))
     return dict(status="READY_FOR_PROBE" if ready else "WAIT", batch=batch, plan=spec, backups=backups,
                 budget=budget, enough_slots_for_plan=budget["available"] >= spec["planned_calls"],
                 first_file=spec["symbols"][0] + "-eod.json", entitlement_checked=False, calls_this_run=0)
@@ -162,12 +180,16 @@ def _warnings(symbol, kind, panel, spec):
     return []
 
 
-def _consistency(panel):
+def _consistency(panel, *, legacy=False):
     """Only assess adjacent returns once prices and both action endpoints are present."""
     bars = panel["bars"]
     flags = validate_history(bars, panel["dividends"], panel["splits"])["flags"]
     events = {row["date"] for kind in ("dividends", "splits") for row in panel[kind]}
-    flags.extend(_factor_drift(bars, [row["date"] for row in bars], events))
+    sessions = [row["date"] for row in bars]
+    if not legacy:
+        sessions.extend(f["date"] for f in flags if f["reason"] == "missing_session")
+        sessions.sort()
+    flags.extend(_factor_drift(bars, sessions, events))
     by_reason = defaultdict(set)
     for flag in flags:
         by_reason[flag["reason"]].add(flag["date"])
@@ -180,10 +202,23 @@ def _validate(symbol, kind, group, spec, received, seen):
     files = {name: pair[0] for name, pair in group.items()}
     receipt = dict(source="EODHD", status="collected", files={name: pair[1] for name, pair in group.items()})
     files["receipt.json"] = json_bytes(receipt)
-    panels = normalize("EODHD", files, received)[0]
+    panels, _, _, _, evidence = normalize("EODHD", files, received)
     panel = panels[symbol]
+    issues = []
     if kind == "eod":
-        _check_action_window(symbol, panel, receipt)
+        bars = panel["bars"]
+        if symbol in STARTS or len(bars) == spec["sessions_per_symbol"]:
+            _check_action_window(symbol, panel, receipt)
+        else:
+            # Archive-only receipts may document interior gaps. Require both
+            # boundaries and validate every observed bar before buying actions.
+            if not bars or bars[0]["date"] != spec["first"] or bars[-1]["date"] != spec["through"]:
+                raise ValueError("Truncated historical price window")
+            checks = validate_history(bars, [], [])
+            if not checks["returns_checked"] or any(f["reason"] == "non_session" for f in checks["flags"]):
+                raise ValueError("Invalid historical calendar")
+            missing = [f["date"] for f in checks["flags"] if f["reason"] == "missing_session"]
+            issues.append(f"Missing {len(missing)} interior sessions, first {missing[0]}")
         rows = _series(panel["bars"], "open", "high", "low", "close", "adjusted_close", "volume")
         identity = tuple((day, *values[:4], values[-1]) for day, values in rows)
         if identity in seen:
@@ -191,11 +226,20 @@ def _validate(symbol, kind, group, spec, received, seen):
         seen.add(identity)
     else:
         dates = {row["date"] for row in panel["bars"]}
+        # Preserve archive-only events in verified XNYS gaps for review.
+        # Never infer a tradable price or permit non-session actions.
+        excluded = set(evidence[symbol].get("excluded_zero_volume", [])) if symbol not in STARTS else set()
         actions, field = ("dividends", "amount") if kind == "div" else ("splits", "ratio")
         for day, (value,) in _series(panel[actions], field):
-            if day.isoformat() not in dates or kind == "splits" and value == 1:
+            if kind == "splits" and value == 1:
                 raise ValueError("Unusable action date or split")
-    return _warnings(symbol, kind, panel, spec), _consistency(panel) if kind == "splits" else []
+            if day.isoformat() not in dates:
+                if (symbol in STARTS or not spec["first"] < day.isoformat() < spec["through"]
+                        or not xnys(date.fromisoformat(spec["first"]), date.fromisoformat(spec["through"])).is_session(day)):
+                    raise ValueError("Unusable action date or split")
+                reason = "excluded zero-volume date" if day.isoformat() in excluded else "missing price date"
+                issues.append(f"Action on {reason} {day}")
+    return issues + _warnings(symbol, kind, panel, spec), panel
 
 
 def _write_part(path, frame):
@@ -240,6 +284,7 @@ def _finish(folder, spec, files, metadata, warnings, completed, publish, capture
 def _batch(folder, spec, capture_id, max_calls, probe, home):
     publish = max_calls is not None
     files, metadata, warnings, seen = {}, {}, {}, set()
+    corrected = {}
     previous = datetime.fromisoformat(spec["close_utc"])
     predecessor = "-"
     calls = recovered = 0
@@ -299,7 +344,13 @@ def _batch(folder, spec, capture_id, max_calls, probe, home):
                             sha256=info["sha256"], reserved=info["reserved"], received=info["received"],
                             checkpoint_sha256=predecessor)
                 group[name] = raw, meta
-                issues, consistency = _validate(symbol, kind, group, spec, previous, seen)
+                issues, panel = _validate(symbol, kind, group, spec, previous, seen)
+                consistency = []
+                if kind == "splits":
+                    legacy = spec["schema"] == 2 and len(panel["bars"]) < spec["sessions_per_symbol"]
+                    consistency = _consistency(panel, legacy=legacy)
+                    if legacy:
+                        corrected[f"{symbol}-eod.json"] = _consistency(panel)
             except (ValueError, DecimalException, KeyError, TypeError, OverflowError, RecursionError):
                 raise ValueError(f"Rejected {name}. Check response format, session coverage and entitlement. "
                                  "Checkpoint retained for review") from None
@@ -311,6 +362,10 @@ def _batch(folder, spec, capture_id, max_calls, probe, home):
     if not finished and not publish:
         return dict(progress(), status="INCOMPLETE", next_file="receipt.json", warnings=warnings)
     details = _finish(folder, spec, files, metadata, warnings, previous, publish, capture_id)
+    # The original receipt bytes are part of its identity. Reproduce them first,
+    # then expose today's diagnostics without modifying the sealed delivery.
+    if corrected and (warnings | corrected) != warnings:
+        details.update(receipt_warnings=warnings, warnings=warnings | corrected)
     return dict(progress(), **details)
 
 
@@ -356,14 +411,20 @@ def process(home, batch, spec=None, max_calls=None, *, probe=False):
         if not re.fullmatch("[0-9a-f]{32}", capture_id):
             raise ValueError("Invalid batch identity")
         expected = plan(date.fromisoformat(original["first"]), date.fromisoformat(original["through"]), original["symbols"])
-        if saved != json_bytes(dict(plan=expected, capture_id=capture_id)) or publish and spec != expected:
+        current = expected
+        if original.get("schema") == 2:
+            expected = dict(expected, schema=2)
+        if saved != json_bytes(dict(plan=expected, capture_id=capture_id)) or publish and spec not in (expected, current):
             raise ValueError("Batch plan changed. Use a fresh batch name")
         return _batch(folder, expected, capture_id, max_calls, probe, home)
 
 
 def arguments(commands):
+    from quantlab import eodhd_queue
+
     modes = commands.add_parser("eodhd-history", help="Plan, download or replay historical ETF receipts")
     actions = modes.add_subparsers(dest="operation", required=True)
+    eodhd_queue.arguments(actions)
     actions.add_parser("budget", help="Read the shared Pi budget without contacting the provider")
     actions.add_parser("verify", help="Replay saved responses offline").add_argument("batch")
     for name, help_text in (("plan", "Count sessions and requests offline"),
@@ -373,7 +434,7 @@ def arguments(commands):
         parser = actions.add_parser(name, allow_abbrev=False, help=help_text)
         parser.add_argument("--start", type=date.fromisoformat, default=max(STARTS.values()))
         parser.add_argument("--through", type=date.fromisoformat, required=True)
-        parser.add_argument("--symbols", nargs="+", choices=sorted(STARTS), default=_PILOT)
+        parser.add_argument("--symbols", nargs="+", choices=sorted(ARCHIVE_STARTS), default=_PILOT)
         if name != "plan":
             parser.add_argument("batch", help="Private batch name, reused to resume")
         if name == "download":
@@ -381,7 +442,11 @@ def arguments(commands):
 
 
 def run(args, home):
-    if args.operation == "budget":
+    if args.operation == "queue":
+        from quantlab import eodhd_queue
+
+        report = eodhd_queue.run(args, home)
+    elif args.operation == "budget":
         report, _ = _remote("budget")
     elif args.operation == "verify":
         report = process(home, args.batch)
@@ -392,7 +457,7 @@ def run(args, home):
         elif args.operation == "probe":
             report = process(home, args.batch, report, 1, probe=True)
             if report["status"] == "INCOMPLETE" and report["completed_calls"] == 1:
-                report["status"] = "PRICE_VERIFIED"
+                report["status"] = "REVIEW" if report["warnings"] else "PRICE_VERIFIED"
         elif args.operation == "download":
             report = process(home, args.batch, report, args.max_calls)
     print(json_bytes(report).decode(), end="")

@@ -157,6 +157,36 @@ on that day only. Reservations are at least 6.1 seconds apart across processes, 
 and UTC midnight, with at most ten in a rolling minute. Every attempt, including retries,
 needs a fresh reservation. Timeouts, failed sends and interruptions consume their slots.
 
+### Paid subscription
+
+An optional root-owned `/opt/quantlab-collector/subscription.json` activates a shared Historian cap. This example sets a conservative local window. The dates represent operator limits and do not establish the actual billing or cancellation dates.
+
+```json
+{"tier":"historian","starts":"2026-12-13","expires":"2027-01-10","local_limit":150}
+```
+
+Use canonical UTC dates with the start inclusive and expiry exclusive. Pick an integer cap from 19 to 200 within the [account entitlement](https://eodhd.com/help/limits). The cap counts existing attempts for the day. Changing plans never resets the ledger. An absent, future or expired policy uses the free budget. Invalid, linked or group/world-writable configuration blocks new reservations. Keep credentials out of this file. Remove the active configuration on an early downgrade. A job already holding the lock uses the policy loaded at its start and enforces its expiry at reservation time.
+
+Before activating, install matching `collect.py` and `backup.py` in both Mac verifier installations, preserving their existing layout. Update the Pi collector and history helper between jobs. Keep every prior version. From the trusted repository root on the Pi, with the validated policy saved outside Git at `$HOME/subscription.json`, run the following.
+
+```sh
+set -eu
+dest=/opt/quantlab-collector
+for module in collect.py history_request.py; do
+    hash=$(sha256sum "collector/$module" | cut -d' ' -f1)
+    sudo install -o root -g root -m 644 "collector/$module" "$dest/versions/$hash.py"
+    sudo install -o root -g root -m 644 "$dest/versions/$hash.py" "$dest/.$module.new"
+    sudo mv "$dest/.$module.new" "$dest/$module"
+done
+sudo install -o root -g root -m 644 "$HOME/subscription.json" "$dest/.subscription.new"
+sudo mv "$dest/.subscription.new" "$dest/subscription.json"
+echo budget | sudo "$dest/run-history-request.sh"
+```
+
+Each paid reservation records its policy. Offline replay validates that term even after expiry or removal. Slot names keep their original minimum two digits and sort numerically through 199. The [historical queue](../EODHD_HISTORY.md#sector-and-industry-queue) requires an active term for fresh sector and industry requests. Recovering a cached response remains possible after expiry. The shared budget protects scheduled capacity even during a paid term.
+
+### Earlier one-time allowances
+
 On **December 13, 2026 UTC only**, the owner approved 15 additional Historian attempts
 after the 18 regular slots were used. Only the history helper exposes those slots,
 for EEM, EFA, GLD, TLT and VNQ from May 30, 2007 through December 11, 2026.
@@ -172,6 +202,8 @@ at indices 33 through 59 with purpose `historian_inception`. Only the nine
 first close qualify, each ending December 11, 2026. The common end date lets us
 compare the original observations for revisions. The earlier five-fund request
 windows cannot spend these slots. Both allowances expire at the same UTC reset.
+
+### Pacing and reservations
 
 The weekly transport records backoff on HTTP 429, HTTP 5xx and transient network failures.
 Other jobs using this ledger inherit that delay, even after the final retry, a restart or

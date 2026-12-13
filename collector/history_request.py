@@ -16,6 +16,13 @@ import collect as c
 import daily
 import universe
 
+# Historical requests only. Neither the daily schedule nor one-time exceptions expand.
+ARCHIVE_ONLY = frozenset((
+    "XLB", "XLC", "XLE", "XLF", "XLI", "XLK", "XLP", "XLRE", "XLU", "XLV", "XLY",
+    "XBI", "XHB", "XME", "XOP", "XRT", "KRE", "KBE", "XSD", "XTN", "XPH", "XAR",
+    "XHS", "XHE", "XSW", "XTL", "KIE", "KCE",
+))
+
 # Exact first-close targets for the one-time extension. BIL already has full coverage.
 INCEPTION = {
     "SPY": "1993-01-29", "QQQ": "1999-03-10", "IWM": "2000-05-26",
@@ -63,6 +70,7 @@ def budget(root, quota, clock):
     if status["utc_day"] != str(day):
         raise c.Reject("UTC day changed")
     return dict(utc_day=str(day), protected=protected, remaining=status["remaining"],
+                subscription=status.get("subscription"),
                 available=max(0, status["remaining"] - protected), next_allowed_at=status["next_allowed_at"])
 
 
@@ -110,7 +118,7 @@ def handle(root, request):
         batch, previous, symbol, kind, first, through = request.split()
         start, end = date.fromisoformat(first), date.fromisoformat(through)
         if (not re.fullmatch("[0-9a-f]{32}", batch) or not re.fullmatch("-|[0-9a-f]{64}", previous)
-                or symbol not in universe.SYMBOLS or kind not in c.ENDPOINTS
+                or (symbol not in universe.SYMBOLS and symbol not in ARCHIVE_ONLY) or kind not in c.ENDPOINTS
                 or str(start) != first or str(end) != through or not date(1993, 1, 1) <= start < end):
             raise c.Reject("Invalid request")
         backfill = None
@@ -129,7 +137,7 @@ def handle(root, request):
             if replay:
                 return replay
         info = budget(root, quota, clock)
-        if request == "budget" or not info["available"]:
+        if request == "budget" or not info["available"] or (symbol in ARCHIVE_ONLY and not info["subscription"]):
             return dict(status="budget", **info), b""
         if end > today or (end == today and clock.astimezone(c.NY).hour < 16):
             raise c.Reject("Use a completed close")
