@@ -47,6 +47,21 @@ Rows preserve the observation `date`, `symbol`, `nav_usd`, `shares_outstanding`,
 
 The 1.25 ratio is a conservative engineering screen. It can suppress genuine large flows and miss smaller unit errors. The exception list includes the June 9, 2005 splits reported for [EEM](https://www.sec.gov/Archives/edgar/data/83246/000114420410047411/v195623_424b2.htm), [EFA](https://www.sec.gov/Archives/edgar/data/83246/000114420410052612/v198359_fwp.pdf#page=12) and [IWM](https://www.sec.gov/Archives/edgar/data/83246/000114420410031974/v187461_424b2.htm), plus the [July 24, 2008 EEM split](https://www.nasdaqtrader.com/content/phlxmemos/2008/Jul/1410-08.pdf). Further corporate actions and the issuer's historical unit conventions still need independent confirmation.
 
+## Investigate withheld intervals
+
+Use the snapshot ID from the workbook import. The command verifies the archived bytes and replays the original parser offline.
+
+```sh
+python -m quantlab reference flow-review SNAPSHOT
+```
+
+- `withheld` reconciles to the dashboard count across the entire workbook. `reasons` separates initial jumps, following guards, split dates, missing inputs and gaps. Absent sessions appear in `missing_sessions` separately because they have no issuer row. The next observed session after a gap cannot use the older observation as its baseline.
+- `clusters` groups consecutive withheld XNYS sessions. A holiday or extra issuer row leaves session adjacency intact. A missing session breaks a cluster. Use `findings` to inspect each date and the prior session’s inputs. For a comparison starting with a baseline close, count interval ends strictly after the baseline through the cutoff.
+- `jump_fields` counts the fields responsible for each primary jump, counting a simultaneous move once. Each finding shows current divided by prior levels rounded to ten significant digits. The screen uses unrounded inputs. A split date can show large changes while retaining its separate split status. Missing endpoints have no ratio.
+- Review source units and effective dates against independent records. Look for large reversals in shares while NAV changes little. Smooth levels around a split cannot establish how the source restated history. Keep estimates withheld until the evidence supports a separate correction. The review never edits a receipt or issues a price qualification decision.
+
+Keep the report private with its snapshot ID. It contains issuer observations.
+
 ## Review before use
 
 The December 12, 2026 local checks found every expected XNYS date in the five workbooks from May 30, 2007 through December 11, 2026. There were 15 additional non-session observations across the funds. Large changes in IWM shares leave every interval ending June 21 through July 2, 2007 under review. Resolve those source discrepancies independently before interpreting the period.

@@ -40,3 +40,34 @@ BIL limits the potential ten-fund panel to 4,917 closing observations or 4,916 c
 - **PASS** requires every expected session exactly once and no other dates. Order is irrelevant for this check. Price quality, action completeness, point-in-time availability, rights and permission to use a dataset require separate checks.
 - **REVIEW** reports consecutive missing sessions as `leading`, `internal`, `trailing` or `entire` gaps. A trailing gap measures stale coverage relative to the cutoff. Even a provider with a deliberately shorter window will show a leading gap.
 - `observed_first`, `observed_last` and `observed_sessions` refer to unique matched sessions. `unexpected` counts all rows per date outside the calendar or window, including earlier and later rows. `duplicates` gives the full multiplicity of repeated dates. `duplicate_rows` counts copies beyond the first and can overlap `unexpected_rows`. Do not add these counts.
+
+## Audit a snapshot alongside a partial delivery
+
+Run both checks with the same [issuer evidence](HISTORY_EVENTS.md) and preserve the two JSON outputs in a new private directory outside Git. The following example assumes the archive and inventory have already been [verified](HISTORY.md). A staged delivery can also be checked before any snapshot exists.
+
+```sh
+(
+set -eu
+umask 077
+export QL_HOME="${QL_HOME:-$HOME/.quantlab}"
+audit=$(mktemp -d "$QL_HOME/history/audit-XXXXXXXX")
+uv run --locked --offline python -m quantlab history verify "$INVENTORY_SHA256" \
+  --staged --events "$EVENTS_DIR" > "$audit/staged.json"
+result=0
+uv run --locked --offline python -m quantlab history qualify "$SNAPSHOT_SHA256" \
+  --inventory "$INVENTORY_SHA256" --events "$EVENTS_DIR" > "$audit/qualification.json" || result=$?
+printf 'Qualification exit %s. Reports in %s\n' "$result" "$audit"
+exit "$result"
+)
+```
+
+Require a complete [qualification report](HISTORY_QUALIFICATION.md). Exit 2 with a valid `BLOCKED` report is an actionable finding. An absent or malformed report is a failed audit. Keep all nonzero exits blocked. Check that `inventory` in the qualification report equals the standalone staged JSON and that the evidence hashes, start and cutoff agree before comparing counts.
+
+| Question | Fields to inspect |
+|---|---|
+| Which dates block common returns? | Use `panel.gaps_by_symbol` and `panel.common_returns` from the snapshot. Never fill a gap using a staged bar. |
+| Which early dates are missing? | Check `current_assessment.funds[ETF].coverage.gaps` against the fund's own target. Report gaps preceding the common window separately. |
+| Which files still need collecting? | In the staged report inspect `funds[ETF].raw` and `.adj` separately. A null entry means the file is missing. Inspect `window_usable`, `window_invalid` and `window_missing` for each supplied file. |
+| What else blocks qualification? | Check `funds[ETF].blockers`, `funds[ETF].volume.sessions_checked` and `independent_events.funds[ETF].issues` in the qualification report. Zero flags with zero sessions checked provides no evidence of agreement. |
+
+Prioritize missing pairs and in-window discrepancies before pre-window backfills. Preserve raw, adjusted and issuer files exactly as received. For the intended ten-fund window, obtain a consistent capture with confirmed retrieval times. The [offline dashboard](HISTORY_DASHBOARD.md) can present the two deliveries side by side.

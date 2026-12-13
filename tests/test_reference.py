@@ -5,7 +5,7 @@ import json
 import os
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -77,6 +77,25 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(partial["expected_intervals"], 4)
         self.assertEqual(partial["excluded"], [{"date": "2024-01-05", "reason": "missing_session"},
                                                {"date": "2024-01-08", "reason": "session_gap"}])
+
+    def test_flow_review_replays_only_intact_issuer_snapshots(self):
+        from test_fund_flows import workbook
+
+        factors = self.invoke("factors", self.source)
+        with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            self.invoke("flow-review", factors["snapshot"])
+        self.assertIn("issuer flow", err.getvalue())
+        self.source.write_bytes(workbook(("Jan 02, 2024", "20", "100"), ("Jan 03, 2024", "20", "200")))
+        meta = self.invoke("flows", "EEM", self.source)
+        result = self.invoke("flow-review", meta["snapshot"])
+        self.assertEqual(result["snapshot"], meta["snapshot"])
+        self.assertEqual(result["purpose"], "descriptive_only")
+        self.assertEqual(result["withheld"], 1)
+        self.assertEqual(result["findings"][0]["jumps"], ["shares_outstanding"])
+        (self.home / "history" / "objects" / meta["source_sha256"]).write_bytes(b"replaced")
+        with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+            self.invoke("flow-review", meta["snapshot"])
+        self.assertIn("hash mismatch", err.getvalue())
 
     def test_volatility_filename_and_calendar_diagnostics(self):
         data = b"DATE,CLOSE\n2024-01-02,20\n2024-01-04,21\n2024-01-15,18\n"

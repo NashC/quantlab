@@ -117,6 +117,8 @@ def arguments(commands):
     flows = sub.add_parser("flows", help="Estimate net creations from a local issuer workbook")
     flows.add_argument("series", choices=fund_flows.SYMBOLS)
     flows.add_argument("file", type=Path)
+    review = sub.add_parser("flow-review", help="Explain withheld issuer flow estimates by date")
+    review.add_argument("snapshot")
     summary = sub.add_parser("flow-summary", help="Sum estimated net issuance only over complete XNYS intervals")
     summary.add_argument("snapshot")
     summary.add_argument("--start", type=date.fromisoformat, required=True)
@@ -141,15 +143,20 @@ def run(args, home):
         rows = volatility.parse(args.series, data, filename=args.file.name)
         result = dict(series=args.series, units="index_points", archived=False,
                       **_summary(rows, now()), **volatility.coverage(rows))
-    elif op in ("verify", "exposures", "flow-summary"):
+    elif op in ("verify", "exposures", "flow-summary", "flow-review"):
         m, rows = replay(home, args.snapshot)
         if op == "verify":
             result = dict(snapshot=args.snapshot, replay="matched", **m)
-        elif op == "flow-summary":
+        elif op in ("flow-review", "flow-summary"):
             if m["kind"] != "flows":
                 raise ValueError("Expected an issuer flow snapshot")
-            result = dict(snapshot=args.snapshot, symbol=m["series"], purpose="descriptive_only",
-                          **fund_flows.summarize(rows, args.start, args.end))
+            if op == "flow-review":
+                from quantlab.flow_review import review
+
+                details = review(rows)
+            else:
+                details = dict(symbol=m["series"], **fund_flows.summarize(rows, args.start, args.end))
+            result = dict(snapshot=args.snapshot, purpose="descriptive_only", **details)
         else:
             if m["kind"] != "factors":
                 raise ValueError("Expected a factor snapshot")
