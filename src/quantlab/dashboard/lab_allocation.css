@@ -1,0 +1,30 @@
+#lab-allocation .lab-controls { margin-block:16px; align-items:end }
+#lab-allocation .lab-note { margin-top:8px }
+#lab-allocation .lab-note b { color:var(--text) }
+#lab-allocation .alloc-key { display:flex; gap:6px 18px; flex-wrap:wrap; margin:13px 0 6px }
+.alloc-key span { display:inline-flex; align-items:center; gap:6px }
+.alloc-key span:before { content:""; width:10px; height:10px; border-radius:3px; background:var(--accent) }
+.alloc-key span:nth-child(2):before { background:var(--spy) }
+.alloc-key span:last-child:before { background:var(--muted); width:1px; height:14px }
+.alloc-row { display:grid; grid-template-columns:64px minmax(0,1fr); align-items:center; padding-block:15px }
+.alloc-row + .alloc-row { border-top:1px solid var(--line) }
+.alloc-row small { display:block; color:var(--amber) }
+.alloc-bar { display:grid; grid-template-columns:minmax(0,1fr) 64px; align-items:center; font-size:13px; text-align:right }
+.alloc-bar + .alloc-bar { margin-top:6px }
+.alloc-bar span { position:relative; background:var(--faint); height:11px; border-radius:3px }
+.alloc-bar span:after { content:""; position:absolute; left:33.33333%; inset-block:-3px; width:1px; background:var(--muted); box-shadow:0 0 0 1px var(--panel) }
+.alloc-bar i { display:block; height:100%; border-radius:inherit }
+.alloc-bar strong { font-weight:550 }
+#alloc-results table { margin:18px 0; table-layout:fixed }
+#alloc-results :is(td,th) { padding:13px 6px; white-space:normal; overflow-wrap:anywhere }
+#alloc-results th:first-child { width:32% }
+#alloc-results tbody th { background:none; color:inherit }
+#alloc-results tr[aria-current] { background:var(--tint); color:var(--accent) }
+@media(max-width:1000px) {
+  #alloc-results :is(td,th) { font-size:12px; padding-inline:4px }
+}
+@media(max-width:400px) {
+  #alloc-results :is(td,th) { font-size:11px; padding-inline:2px }
+  #alloc-results th:first-child { width:29% }
+  .alloc-row { grid-template-columns:50px minmax(0,1fr) }
+}

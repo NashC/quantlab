@@ -89,7 +89,7 @@ def _summarize(parts):
         terminal_wealth_multiple=_quantiles(data["terminal"]),
         terminal_loss_frequency=float(np.mean(data["terminal"] < 1 - _TOL)),
         maximum_drawdown=_quantiles(loss),
-        drawdown_at_least={f"{p}%": float(np.mean(loss >= p / 100 - _TOL)) for p in (10, 20, 30, 50)},
+        drawdown_at_least={f"{p}%": float(np.mean(loss >= p / 100 - _TOL)) for p in (1, 2, 5, 10, 20, 30, 50)},
         worst_episode=dict(
             no_drawdown_paths=int(np.sum(loss == 0)),
             recovered_paths=int(recovered.sum()),

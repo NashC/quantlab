@@ -1,0 +1,28 @@
+.macro-top,.macro-dates { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px }
+.macro-top { margin-bottom:10px }
+.macro-options,.macro-main { display:grid; gap:var(--space) }
+.macro-options { grid-template-columns:repeat(3,minmax(0,1fr)); margin-top:16px }
+.macro-options button { display:grid; justify-items:start; justify-content:stretch; gap:4px; border:1px solid var(--border); border-radius:10px; padding:14px; text-align:left; white-space:normal }
+.macro-options button[aria-pressed=true] { color:var(--accent); border-color:var(--accent); background:var(--tint) }
+.macro-options strong { font-size:clamp(24px,2.3vw,34px); line-height:1.2; letter-spacing:-.04em }
+.macro-main { grid-template-columns:minmax(0,1.8fr) minmax(280px,1fr); align-items:start }
+.macro-review p { margin-top:14px }
+.macro-review h2,#macro-description,.macro-top h2 { margin-block:4px }
+#macro-chart { margin:24px 8px 14px 51px }
+#macro-chart svg { overflow:visible; font-size:12px; fill:var(--muted) }
+.macro-dates { margin-bottom:6px }
+#macro-history { border-top:1px solid var(--line) }
+#macro-history summary { padding:14px 0 0; font-weight:550 }
+#macro-history table { margin-top:12px }
+#macro-history :is(td,th) { padding:9px }
+@media(max-width:800px) {
+  .macro-main { grid-template-columns:minmax(0,1fr) }
+  .macro-options { gap:8px }
+}
+@media(max-width:600px) {
+  .macro-top .lab-controls { width:100% }
+  .macro-options { grid-template-columns:minmax(0,1fr); margin-top:10px }
+  .macro-options button { grid-template-columns:1fr auto; padding:8px 12px; gap:0 4px; font-size:13px }
+  .macro-options strong { grid-area:1/2/3; align-self:center; font-size:21px }
+  .macro-dates { font-size:12px }
+}

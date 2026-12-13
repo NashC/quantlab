@@ -7,12 +7,13 @@ const os = require("node:os");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
+const {lab} = require("./lab.cjs");
 const {portfolio} = require("./portfolio.cjs");
 const {accounting} = require("../fixtures/dashboard-hand.cjs");
 
 async function audit(page) {
   // Check real accessible names, including icon-only controls and native form labels.
-  for (const role of ["button", "combobox", "link", "slider", "spinbutton"]) {
+  for (const role of ["button", "combobox", "link", "slider", "spinbutton", "tab"]) {
     const unnamed = page.getByRole(role, {name: "", exact: true});
     assert.deepEqual(await unnamed.evaluateAll(nodes => nodes.map(n => n.outerHTML.slice(0, 120))), []);
   }
@@ -34,7 +35,8 @@ async function audit(page) {
       if (el.matches("button:enabled,select:enabled,a[href],summary,[role=slider],input:enabled")) {
         if (!el.checkVisibility({opacityProperty:true, visibilityProperty:true}) ||
             !el.offsetWidth || !el.offsetHeight || style.pointerEvents === "none" ||
-            el.closest("[inert],[aria-hidden=true]") || (el.tabIndex < 0 && !el.hasAttribute("data-bin")))
+            el.closest("[inert],[aria-hidden=true]") || (el.tabIndex < 0 && !el.hasAttribute("data-bin") &&
+              !el.matches('[role="tab"][aria-selected="false"]')))
           problems.push("unreachable " + el.outerHTML.slice(0, 80));
       }
     }
@@ -563,6 +565,8 @@ async function check(browser, folder, mobile, light) {
     }
   };
   try {
+    await open("lab");
+    await lab(page, activate, audit, mobile);
     await open("study");
     await study(page, activate);
     if (mobile) {

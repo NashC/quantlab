@@ -12,6 +12,7 @@ from quantlab.codec import json_bytes
 from quantlab.contracts import DataKind, Stage
 from quantlab.dashboard import archived, payload, render, export_registry
 from quantlab.dashboard.builder import render_portfolio
+from quantlab.dashboard.lab import render_lab
 from quantlab.dashboard.demo import demo_files
 from quantlab.market_study import demo as study_demo
 from quantlab.records import attempt, complete, publish
@@ -47,6 +48,7 @@ def pending(demo):
 if __name__ == "__main__":
     output = Path(sys.argv[1])
     output.mkdir(mode=0o700)
+    (output / "lab.html").write_text(render_lab())
     (output / "portfolio.html").write_text(render_portfolio())
     (output / "study.html").write_text(study_demo())
     with TemporaryDirectory() as tmp:

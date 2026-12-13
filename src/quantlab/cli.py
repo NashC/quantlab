@@ -339,6 +339,7 @@ def main() -> None:
     reference.arguments(commands)
     view = commands.add_parser("dashboard", help="Write an offline research dashboard (synthetic by default)")
     source = view.add_mutually_exclusive_group()
+    source.add_argument("--lab", action="store_true", help="Explore synthetic allocations, risk, macro vintages and statistics")
     source.add_argument("--portfolio", action="store_true", help="Compare two mixes on invented ETF paths")
     source.add_argument("--run", help="Completed development, frozen historical or fixture run UUID")
     source.add_argument("--registry", action="store_true", help="Browse recorded research and owner decisions")

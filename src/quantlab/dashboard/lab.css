@@ -1,0 +1,53 @@
+body { padding-bottom:0 }
+.wrap { max-width:1220px }
+.lab-intro { margin:26px 0 18px }
+.lab-intro .lab-note { margin-top:7px }
+#lab-tabs { display:flex; border-bottom:1px solid var(--border); gap:26px; margin-bottom:var(--space) }
+#lab-tabs button { color:var(--muted); padding:11px 3px; border-bottom:3px solid transparent; font-weight:550 }
+#lab-tabs button[aria-selected=true],#lab-tabs button:hover { color:var(--accent); border-color:var(--accent) }
+.lab-card { padding:var(--pad) }
+.lab-controls { display:flex; align-items:flex-end; flex-wrap:wrap; gap:14px }
+.lab-controls label { display:grid; gap:6px; font-size:13px; color:var(--muted) }
+.lab-note,.lab-info { color:var(--muted); font-size:13px; line-height:1.55 }
+.lab-kicker { color:var(--accent); font-size:11px; font-weight:650; letter-spacing:.09em; text-transform:uppercase }
+.lab-pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space) }
+.lab-info summary { color:var(--text); font-weight:550; padding:8px 0 }
+.lab-info p { max-width:90ch; margin-top:6px; overflow-wrap:anywhere }
+.risk-settings,.risk-range-label { display:flex; justify-content:space-between; flex-wrap:wrap; gap:12px; align-items:center }
+.risk-settings h2 { margin:4px 0 }
+#risk-output { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space) }
+.risk-cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space) }
+.risk-cards strong { display:block; font-size:clamp(25px,2.2vw,34px); letter-spacing:-.04em; margin:5px 0 }
+.risk-cards span { color:var(--muted); font-size:13px }
+.risk-cards b { display:block; font-size:13px; color:var(--spy) }
+.risk-chart h2,.risk-episodes h2 { margin-bottom:6px }
+.risk-range-label { margin:20px 0 10px; font-weight:550 }
+.risk-track { height:8px; margin:0 8px; position:relative; background:var(--faint); border-radius:5px }
+.risk-track i { position:absolute; height:100%; background:var(--series); opacity:.55; border-radius:5px }
+.risk-track b { position:absolute; height:16px; width:16px; top:-4px; transform:translateX(-50%); background:var(--series); border:2px solid var(--panel); border-radius:50% }
+.risk-bounds { display:flex; justify-content:space-between; margin-top:8px; color:var(--muted); font-size:12px }
+.risk-episodes dl { display:block; margin:14px 0 0 }
+.risk-episodes dl div { display:flex; justify-content:space-between; border-top:1px solid var(--line); padding:10px 0; gap:12px }
+.risk-episodes dd { margin:0; font-weight:600; text-align:right }
+@media(max-width:900px) {
+  .risk-cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+@media(max-width:800px) {
+  .lab-pair { grid-template-columns:minmax(0,1fr) }
+  .lab-controls label,.lab-controls .btn { flex:1 1 150px }
+  .lab-controls select { width:100%; min-width:0; height:44px }
+  .lab-controls .btn { min-height:44px }
+  .lab-intro { margin:18px 0 10px }
+  #lab-tabs { justify-content:space-between; gap:4px }
+  #lab-tabs button { font-size:13px }
+  .risk-cards .lab-card { padding:12px }
+  .risk-cards span { display:block; min-height:2.9em }
+}
+@media(max-width:370px) {
+  .risk-cards span,.risk-cards b { font-size:12px }
+  .risk-cards .lab-card { padding:9px }
+}
+@media(max-width:800px) {
+  .risk-settings .lab-controls { width:100% }
+  .risk-settings .lab-controls label:first-child { flex-basis:206px }
+}

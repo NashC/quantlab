@@ -31,6 +31,9 @@ No running server, Pi connection, API token or private archive is needed.
 - Desktop at 1360 × 900 and touch emulation at 390 × 844 exercise both dashboard
   themes. The standalone health page has a single theme. Emulation does not test
   hardware, mobile Safari or a screen reader.
+- In the research lab, change constraints, carry weights into both risk models,
+  inspect missing and revised macro observations and switch statistical intervals.
+  Test keyboard tab navigation, touch controls and all four views down to 320 pixels.
 - Edit allocations and schedules in the synthetic portfolio builder. Confirm
   invalid entries hide prior results and block downloads. Inspect both paths
   by touch or mouse and keyboard. Check all four correlation samples, then

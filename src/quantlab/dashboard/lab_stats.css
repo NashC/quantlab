@@ -1,0 +1,33 @@
+.stats-head { display:flex; flex-wrap:wrap; gap:14px; justify-content:space-between; align-items:center }
+.stats-head h2 { margin:4px 0 }
+.stats-plot { margin:22px 0 8px }
+.stats-axis,.stats-row { display:grid; grid-template-columns:94px minmax(0,1fr) 110px; padding:0 14px; gap:12px; text-align:left; width:100% }
+.stats-axis span:nth-child(2) { display:flex; justify-content:space-between }
+.stats-axis>span:last-child,.stats-row>span:last-child { text-align:right }
+.stats-axis { margin-bottom:6px }
+.stats-row { height:48px; border-radius:8px }
+.stats-row:hover { background:var(--faint) }
+.stats-row[aria-pressed=true] { color:var(--accent); background:var(--tint); font-weight:650 }
+.stats-track { height:100%; position:relative; color:var(--spy); background:linear-gradient(to right,transparent calc(50% - .5px),var(--muted) calc(50% - .5px) calc(50% + .5px), transparent calc(50% + .5px)) }
+.stats-row[aria-pressed=true] .stats-track { color:var(--accent) }
+.stats-track i,.stats-track b { position:absolute; top:50%; background:currentColor }
+.stats-track i { height:6px; margin-top:-3px; opacity:.5; border-radius:8px }
+.stats-track b { height:14px; width:14px; border-radius:50%; transform:translate(-50%,-50%); border:2px solid var(--panel) }
+.stats-readout { display:grid; grid-template-columns:1fr 1.35fr 1fr; gap:14px; border-top:1px solid var(--line); margin-top:18px; padding-top:18px; color:var(--muted); font-size:13px }
+.stats-readout strong { color:var(--text); display:block; font-size:clamp(18px,1.6vw,24px); letter-spacing:-.035em; margin-top:5px }
+.stats-tests { grid-template-columns:auto 1fr; color:var(--muted); margin:16px 0 }
+.stats-tests dd { font-weight:600 }
+#lab-stats .lab-pair p.lab-note { margin-top:10px }
+#lab-stats table { margin-top:14px }
+#lab-stats th,#lab-stats td { padding:10px 6px; white-space:normal }
+#lab-stats th[scope=row] { color:var(--text); background:transparent }
+@media(max-width:760px) {
+  .stats-readout { grid-template-columns:1fr; gap:10px }
+  .stats-readout span { display:flex; justify-content:space-between; align-items:baseline; gap:6px; flex-wrap:wrap }
+  .stats-readout strong { font-size:15px; margin-top:0 }
+}
+@media(max-width:540px) {
+  .stats-head .lab-controls { width:100%; gap:8px }
+  .stats-axis,.stats-row { grid-template-columns:64px minmax(0,1fr) 80px; gap:6px; padding:0 6px; font-size:12px }
+  #lab-stats th,#lab-stats td { font-size:12px; padding:10px 4px }
+}

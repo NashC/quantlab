@@ -211,6 +211,18 @@ The Pi's action timer follows the 18:15 primary job at 18:20 New York time. The 
 
 The [integrated walk-forward example](RESEARCH_DEMO.md) uses only invented prices. These tracks leave trend-v1 archived and the proposed four-portfolio comparison unscored.
 
+### P5.5 · [Offline research lab](RESEARCH_LAB.md)
+
+| Track | Implemented | Remaining boundary |
+|---|---|---|
+| P5.5a · Optimizer | Compare 54 combinations of constraints, shrinkage and method. Inspect capital and variance shares. | One synthetic training window. |
+| P5.5b · Risk | Carry the selected weights into two scenario models. Compare drawdowns, open losses and recovery with equal weight. | One fixed horizon and calibration window. |
+| P5.5c · Macro | Replay three decision dates with revisions and missing values. | Invented releases only. |
+| P5.5d · Statistics | Inspect sensitivity, confidence intervals and Holm-adjusted tests for the fixed risk parity family. | One synthetic out-of-sample period. |
+| P5.5e · Verification | Reconstruct block paths and paired intervals independently. Test desktop and mobile Chrome offline. | Mobile coverage uses emulation. |
+
+Keep the research lab independent of historical qualification. A future historical version needs qualified inputs, a registered comparison and explicit approval for any reserved evaluation.
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>QuantLab · Research lab · Synthetic</title>
+<style>/*STYLE*/</style>
+</head>
+<body id="top">
+<header>
+  <div class="wrap top">
+    <a class="brand" href="#top" aria-label="QuantLab">
+      <svg viewBox="0 0 36 36" width="33" height="33" aria-hidden="true" fill="currentColor">
+        <path fill-rule="evenodd" d="M17 2a15 15 0 1 0 0 30 15 15 0 1 0 0-30Zm0 6a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/>
+        <path d="M15 18h8l13 16h-8Z" stroke="var(--header)" stroke-width="3" paint-order="stroke"/>
+      </svg>QuantLab
+    </a>
+    <div class="tools"><span class="local"><i></i>Offline</span>
+      <button id="theme" aria-label="Switch color theme">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="lab-intro">
+    <div class="title"><h1>Research lab</h1><span class="badge">Synthetic</span></div>
+    <p class="lab-note">Explore invented prices and releases. No market data, forecasts or trading signals.</p>
+  </div>
+  <noscript>Enable JavaScript to explore the offline research lab.</noscript>
+  <div role="tablist" aria-label="Research tools" id="lab-tabs">
+    <button role="tab" id="tab-allocation" aria-controls="lab-allocation" aria-selected="true">Optimizer</button>
+    <button role="tab" id="tab-risk" aria-controls="lab-risk" tabindex="-1" aria-selected="false">Risk</button>
+    <button role="tab" id="tab-macro" aria-controls="lab-macro" tabindex="-1" aria-selected="false">Macro</button>
+    <button role="tab" id="tab-stats" aria-controls="lab-stats" tabindex="-1" aria-selected="false">Statistics</button>
+  </div>
+  <section id="lab-allocation" role="tabpanel" aria-labelledby="tab-allocation"></section>
+  <section id="lab-risk" role="tabpanel" aria-labelledby="tab-risk" hidden>
+    <article class="lab-card risk-settings">
+      <div>
+        <p class="lab-kicker">From optimizer</p>
+        <h2 id="risk-method"></h2>
+        <p class="lab-note" id="risk-weights"></p>
+      </div>
+      <div class="lab-controls">
+        <label>Scenario model<select id="risk-model">
+          <option value="circular_block">Block bootstrap</option>
+          <option value="gaussian_log">Gaussian log returns</option>
+        </select></label>
+        <label>Drawdown threshold<select id="risk-threshold">
+          <option>1%</option><option selected>2%</option><option>5%</option><option>10%</option><option>20%</option><option>30%</option><option>50%</option>
+        </select></label>
+        <button class="btn" id="risk-edit">Edit allocation</button>
+      </div>
+    </article>
+    <div id="risk-output" aria-live="polite"></div>
+    <details class="lab-info">
+      <summary>Scenario assumptions</summary>
+      <p id="risk-spec"></p>
+      <p>Both models compound each holding separately with no rebalancing, fees or taxes. The block model resamples consecutive returns together across all assets and wraps at the sample boundary. Gaussian paths use independent draws over time with the fitted joint log-return covariance.</p>
+      <p>Shrinkage affects portfolio weights only. Within each model the selected allocation and the equal-weight control face the same simulated returns.</p>
+    </details>
+  </section>
+  <section id="lab-macro" role="tabpanel" aria-labelledby="tab-macro" hidden></section>
+  <section id="lab-stats" role="tabpanel" aria-labelledby="tab-stats" hidden></section>
+</main>
+<footer class="wrap"><details class="lab-info">
+  <summary>Data and scope</summary>
+  <p>The optimizer and risk views share your settings. Statistics always uses the original three risk parity settings. Macro uses separate invented releases. Refresh to restore defaults.</p>
+  <p>Price snapshot SHA-256 <code id="lab-id"></code></p>
+</details><a href="#top">Back to top ↑</a></footer>
+<script type="application/json" id="lab-data">/*DATA*/</script>
+<script>/*APP*/</script>
+</body>
+</html>
