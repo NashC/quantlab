@@ -14,9 +14,9 @@
 | S2 · Frozen | Candidate and schedule sealed at `3ad80b7`. This roadmap assumes no release outcome. | **H2** follows the private journal. Only a valid release, matching replay and owner decision can enable paper observation. |
 | S3 · Rehearsed | [Synthetic recovery drills](README.md#sprint-3-recovery-drills) cover missed weeks, two vintages, a quarantined revision and restored replay. | **H3–H4** follow H2 and the sealed schedule. Start the time and cost log now, even if observation never begins. |
 | Secondary data · Deployed | Weekly SPY/BIL capture verified. Daily ten-ETF collection, shared quota, revision checks and monitoring installed. Both encrypted repositories have passed restores. | **O1–O3** verify the first two live daily captures and investigate discrepancies. |
-| Dashboard · Integrated | Offline research views, versioned Parquet, DuckDB and a separately refreshed health panel work together. A synthetic test preserves the selected run across two refreshes. | **P0.5** checks the Mac installation across a scheduled refresh. **P1.1–3** trace results using the same archived inputs. |
+| Dashboard · Integrated | Offline research views, versioned Parquet, DuckDB and a separately refreshed health panel work together. A synthetic test preserves the selected run across two refreshes. | **P0.5** passed the scheduled installation check. **P1.1–3** trace results using the same archived inputs. |
 
-**P0.5 · Installed, scheduled check pending.** The Mac market tools and existing development pin were refreshed. The installed job passed a manual launch and preserved every existing research field. Presentation upgrades can now [require an unchanged payload](market/README.md#include-the-research-dashboard) and restore the prior pin on publication failure. After the next scheduled refresh, verify the pin digest, both page timestamps and the embedded research values against the private rollback copy. Synthetic results cannot close the live O1–O3 checks. The historical decision can proceed independently of dashboard work and the secondary feed.
+**P0.5 · Verified.** The scheduled December 12 refresh regenerated both pages, preserved the development pin and original research fields, and displayed matching ten-fund tables. Future presentation upgrades can [require an unchanged payload](market/README.md#include-the-research-dashboard). This check is separate from live O1–O3 collection evidence.
 
 ## Sprint map
 
@@ -110,10 +110,10 @@ This software track runs independently of the S4 day-42 review. It grants no new
 | P4.5c · Diversification | Correlation heatmap, daily risk, diversification ratios and signed variance shares | Label full, stress, ordinary and trailing counts. Separate fixed-weight risk from scheduled trades. |
 | P4.5d · [Independent checks](tests/dashboard-portfolio.test.cjs) | Hand examples, Decimal comparisons for every close, direct return calculations and offline [browser tests](tests/browser/README.md) | Reconstruct both exported paths. Exercise keyboard and touch controls in both themes. |
 | P4.6 · Integration | Verified portfolio dashboard integrated into local main at `7ee7de9` | Keep the installed research page separate. |
-| P4.7a · [Coverage](HISTORY_COVERAGE.md) | Ten per-fund XNYS targets, contiguous gap ranges and common session count | Run separately per capture. Investigate early starts and ticker changes. |
+| P4.7a · [Coverage](HISTORY_COVERAGE.md) | Ten per-fund XNYS targets, shared consecutive returns, gaps by fund and longest complete stretch | Run separately per capture. Investigate early starts and ticker changes. |
 | P4.7b · [Providers](HISTORICAL_PROVIDERS.md) | Price, licensing, retention and API budget comparison | No purchase authorized. Confirm actual entitlement and expected coverage before committing funds. |
-| P4.7c · [Action checks](HISTORY.md#reading-the-checks) | Independent cash and split reconstruction, backward-factor comparison and anomaly flags | Review each discrepancy. Missing evidence leaves action checks unverified. |
-| P4.7d · [Snapshots](HISTORY.md) | Offline grouped Marilux and EODHD receipt imports, content-addressed originals, normalized panels and exact replay | Preserve separate vintages and replay after restore. No feed substitution. |
+| P4.7c · [Action checks](HISTORY.md#reading-the-checks) | Cash and split reconstruction, separate backward-factor and price-only checks, and issuer cadence flags | Review each discrepancy. Missing evidence leaves action checks unverified. |
+| P4.7d · [Snapshots](HISTORY.md) | Offline grouped Marilux and EODHD receipt imports, content-addressed originals, normalized panels and exact replay | Preserve separate vintages and replay after restore. Use `verify --current` for a read-only reassessment. No feed substitution. |
 | P4.8 · Pending qualification | Decide on a bounded comparison using real data | First resolve action evidence, dates, volume units and return differences in the intended window. Require independent reconciliation and a separate research decision before enabling any market study. |
 
 ## Who works where

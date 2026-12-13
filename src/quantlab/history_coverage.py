@@ -1,7 +1,7 @@
 """Audit historical ETF session coverage without modifying or filling source rows."""
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import date
 from functools import lru_cache
 from itertools import groupby
@@ -26,33 +26,28 @@ STARTS = {
 @lru_cache(maxsize=2)
 def _calendar(through: date):
     # Reuse the same schedule across a complete audit of the ten funds.
-    return xnys(min(STARTS.values()), through)
+    try:
+        return xnys(min(STARTS.values()), through)
+    except OverflowError as exc:
+        raise ValueError("Unsupported historical cutoff") from exc
 
 
-def coverage(symbol: str, dates: Iterable[date], *, through: date) -> dict:
-    """Count distinct XNYS sessions through an inclusive cutoff, irrespective of row order."""
-    if symbol not in STARTS:
-        raise ValueError(f"Unknown historical ETF {symbol}")
-    start = STARTS[symbol]
-    if type(through) is not date or through < start:
-        raise ValueError(f"Expected a cutoff date on or after {start} for {symbol}")
+def _counts(dates):
     rows = Counter()
     for day in dates:
         if type(day) is not date:
             raise ValueError("Expected session dates without a time component")
         rows[day] += 1
+    return rows
 
-    expected = [day.date() for day in _calendar(through).sessions_in_range(start, through)]
-    observed = [day for day in expected if day in rows]
-    duplicates = {day.isoformat(): count for day, count in sorted(rows.items()) if count > 1}
-    unexpected = {day.isoformat(): rows[day] for day in sorted(rows.keys() - set(expected))}
 
+def _gaps(expected, present_dates):
     gaps = []
-    for present, group in groupby(expected, rows.__contains__):
+    for present, group in groupby(expected, present_dates.__contains__):
         if present:
             continue
         missing = list(group)
-        if not observed:
+        if not present_dates:
             kind = "entire"
         elif missing[0] == expected[0]:
             kind = "leading"
@@ -64,6 +59,23 @@ def coverage(symbol: str, dates: Iterable[date], *, through: date) -> dict:
             "kind": kind, "first": missing[0].isoformat(), "last": missing[-1].isoformat(),
             "sessions": len(missing),
         })
+    return gaps
+
+
+def coverage(symbol: str, dates: Iterable[date], *, through: date) -> dict:
+    """Count distinct XNYS sessions through an inclusive cutoff, irrespective of row order."""
+    if symbol not in STARTS:
+        raise ValueError(f"Unknown historical ETF {symbol}")
+    start = STARTS[symbol]
+    if type(through) is not date or through < start:
+        raise ValueError(f"Expected a cutoff date on or after {start} for {symbol}")
+    rows = _counts(dates)
+    expected = [day.date() for day in _calendar(through).sessions_in_range(start, through)]
+    observed = [day for day in expected if day in rows]
+    duplicates = {day.isoformat(): count for day, count in sorted(rows.items()) if count > 1}
+    unexpected = {day.isoformat(): rows[day] for day in sorted(rows.keys() - set(expected))}
+
+    gaps = _gaps(expected, set(observed))
     return {
         "symbol": symbol, "through": through.isoformat(),
         "status": "REVIEW" if gaps or duplicates or unexpected else "PASS",
@@ -74,4 +86,41 @@ def coverage(symbol: str, dates: Iterable[date], *, through: date) -> dict:
         "rows": rows.total(), "missing_sessions": len(expected) - len(observed), "gaps": gaps,
         "duplicate_rows": sum(count - 1 for count in duplicates.values()), "duplicates": duplicates,
         "unexpected_rows": sum(unexpected.values()), "unexpected": unexpected,
+    }
+
+
+def panel_coverage(dates_by_symbol: Mapping[str, Iterable[date]], *, through: date) -> dict:
+    """Measure ten-fund overlap. A return needs two adjacent unambiguous closes for every ETF."""
+    start = max(STARTS.values())
+    if type(through) is not date or through < start:
+        raise ValueError(f"Expected a panel cutoff on or after {start}")
+    if not isinstance(dates_by_symbol, Mapping) or dates_by_symbol.keys() - STARTS.keys():
+        raise ValueError("Expected dates keyed by supported ETF symbols")
+
+    expected = [day.date() for day in _calendar(through).sessions_in_range(start, through)]
+    common = set(expected)
+    by_symbol = {}
+    for symbol in STARTS:
+        counts = _counts(dates_by_symbol.get(symbol, ()))
+        usable = {day for day in expected if counts[day] == 1}
+        by_symbol[symbol] = _gaps(expected, usable)
+        common.intersection_update(usable)
+
+    longest = None
+    returns = 0
+    for present, group in groupby(expected, common.__contains__):
+        if present:
+            run = list(group)
+            returns += len(run) - 1
+            if longest is None or len(run) > longest["sessions"]:
+                longest = dict(first=run[0].isoformat(), last=run[-1].isoformat(), sessions=len(run))
+    gaps = _gaps(expected, common)
+    return {
+        "status": "REVIEW" if gaps else "PASS",
+        "expected_first": expected[0].isoformat(), "expected_last": expected[-1].isoformat(),
+        "expected_sessions": len(expected), "expected_returns": len(expected) - 1,
+        "common_first": min(common).isoformat() if common else None,
+        "common_last": max(common).isoformat() if common else None,
+        "common_sessions": len(common), "common_returns": returns,
+        "longest_run": longest, "gaps": gaps, "gaps_by_symbol": by_symbol,
     }

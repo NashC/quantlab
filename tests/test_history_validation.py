@@ -2,7 +2,8 @@
 
 import json
 import unittest
-from decimal import Decimal, localcontext
+from decimal import ROUND_UP, Decimal, Inexact, localcontext
+from fractions import Fraction
 
 from quantlab.history_validation import validate_history
 
@@ -60,6 +61,59 @@ class HistoryValidationTests(unittest.TestCase):
         self.assertEqual(Decimal(reverse["max_factor_gap_bp"]), 1)
         self.assertEqual(reasons(above), [(B, "return_gap")])
         self.assertEqual(above["status"], "REVIEW")
+
+    def test_replay_ignores_caller_decimal_context(self):
+        bars = (bar(A, "97", "33"), bar(B, "94", "34"))
+        cash = (dict(date=B, amount=".71"),)
+        expected = validate_history(bars, cash, ())
+        with localcontext(prec=3, rounding=ROUND_UP, Emin=-2, Emax=2) as context:
+            context.traps[Inexact] = True
+            self.assertEqual(validate_history(bars, cash, ()), expected)
+            self.assertTrue(context.traps[Inexact])
+
+    def test_report_preserves_which_side_of_one_bp(self):
+        for value, breach in (("1.00009999999999999999999999999999999", False),
+                              ("1.00010000000000000000000000000000001", True)):
+            for kind, pair in (("return", ("1", value)), ("factor", (value, "1"))):
+                with self.subTest(kind=kind, value=value):
+                    result = validate_history((bar(A, adjusted=pair[0]), bar(B, adjusted=pair[1])), (), ())
+                    maximum = Decimal(result[f"max_{kind}_gap_bp"])
+                    self.assertNotEqual(maximum, 1)
+                    self.assertEqual(maximum > 1, breach)
+                    self.assertEqual(reasons(result), [(B, f"{kind}_gap")] if breach else [])
+                    if breach:
+                        self.assertEqual(Decimal(result["flags"][0]["gap_bp"]), maximum)
+
+    def test_events_agree_with_exact_rational_cash_and_share_values(self):
+        # One old share becomes s shares. Cash is in new-share dollars.
+        for ratio, amount, price, adjusted in (
+            ("1.5", ".01", "62.57", "58.67"),
+            (".125", ".00625", "805.77", "60.004"),
+            ("2", ".125", "49.875", "60.006"),
+            ("2", ".125", "49.875", "60.006000000000000000000000000000001"),
+        ):
+            with self.subTest(ratio=ratio, adjusted=adjusted):
+                s, d, p, a = map(Fraction, (ratio, amount, price, adjusted))
+                gross = a / 60
+                cash_gap = abs(gross - s * (p + d) / 100) * 10000
+                implied = Fraction(60, 100) / (a / p)
+                factor_gap = abs(implied / (1 / s - d / 100) - 1) * 10000
+                output = validate_history(
+                    (bar(A, adjusted="60"), bar(B, price, adjusted)),
+                    (dict(date=B, amount=amount),), (dict(date=B, ratio=ratio),),
+                )
+                for kind, gap in (("return", cash_gap), ("factor", factor_gap)):
+                    self.assertEqual((B, f"{kind}_gap") in reasons(output), gap > 1)
+                    self.assertAlmostEqual(float(output[f"max_{kind}_gap_bp"]), float(gap), places=11)
+
+    def test_closed_date_action_is_unchecked_even_with_a_spurious_bar(self):
+        holiday = "2024-01-15"
+        result = validate_history((bar(A), bar(holiday), bar(B)), (dict(date=holiday, amount="1"),), ())
+        self.assertEqual(result["returns_checked"], 1)
+        self.assertEqual(reasons(result), [(holiday, "non_session"), (holiday, "action_on_non_session")])
+        for day in ("0001-01-01", "2500-01-01", "9999-12-31"):
+            with self.subTest(day=day), self.assertRaisesRegex(ValueError, "Unsupported historical date range"):
+                validate_history((bar(day),), (), ())
 
     def test_consistent_large_move_still_needs_review(self):
         for price in ("70", "130", "50"):

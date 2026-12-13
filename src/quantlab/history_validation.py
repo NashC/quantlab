@@ -2,7 +2,7 @@
 
 import re
 from datetime import date
-from decimal import Decimal, localcontext
+from decimal import Context, Decimal, localcontext
 
 from quantlab.calendar import xnys
 
@@ -36,7 +36,16 @@ def _series(rows, *fields):
 def _bp(value):
     if value is None:
         return None
-    return format(value / _BP, ".18g") if value else "0"
+    if not value:
+        return "0"
+    scaled = value / _BP
+    # Preserve the usual 18 significant digits unless rounding would display
+    # an actual breach (or near miss) as exactly the threshold.
+    text = format(scaled, ".18g")
+    if abs(Decimal(text)) == 1 and abs(scaled) != 1:
+        difference = abs(abs(scaled) - 1)
+        return format(scaled, f".{2 - difference.adjusted()}g")
+    return text
 
 
 def validate_history(bars, dividends, splits) -> dict:
@@ -62,7 +71,7 @@ def validate_history(bars, dividends, splits) -> dict:
     first, last = min(prices), max(prices)
     try:
         sessions = [s.date() for s in xnys(first, last).sessions_in_range(first, last)]
-    except OverflowError as exc:
+    except (OverflowError, ValueError) as exc:
         raise ValueError("Unsupported historical date range") from exc
 
     flags = []
@@ -70,18 +79,22 @@ def validate_history(bars, dividends, splits) -> dict:
     def flag(day, reason, **details):
         flags.append(dict(date=day.isoformat(), reason=reason, **details))
 
-    for day in sorted(prices.keys() - set(sessions)):
+    non_sessions = prices.keys() - set(sessions)
+    for day in sorted(non_sessions):
         flag(day, "non_session")
     for day in sorted(cash.keys() | ratios.keys()):
         if day not in prices:
             flag(day, "action_without_bar")
+        elif day in non_sessions:
+            flag(day, "action_on_non_session")
 
     checked = 0
     max_return = max_factor = None
     previous = None
     # Inputs have at most 38 digits. Compare cross products before division
     # to keep exact 1 bp boundaries even when input scales differ.
-    with localcontext(prec=192):
+    # Avoid inheriting caller traps, rounding or exponent limits during replay.
+    with localcontext(Context(prec=192)):
         for day in sessions:
             if day not in prices:
                 flag(day, "missing_session")

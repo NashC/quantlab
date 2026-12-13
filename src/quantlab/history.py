@@ -6,13 +6,15 @@ import os
 import re
 from datetime import date, datetime
 from decimal import Decimal
+from fractions import Fraction
 from importlib.metadata import version
+from itertools import pairwise
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest, json_bytes
-from quantlab.history_coverage import STARTS, coverage
+from quantlab.history_coverage import STARTS, coverage, panel_coverage
 from quantlab.history_sources import normalize, read_sources
 from quantlab.history_validation import validate_history
 from quantlab.records import _sync, now, record
@@ -50,7 +52,36 @@ def _put(directory, data):
     return key
 
 
-def _build(provider, groups, through, observed):
+def _diagnostics(panel, checks):
+    """Explain flagged cash dates without inferring a payment or editing any value."""
+    if panel["actions"] == "missing":
+        return {}
+    flags = {}
+    for flag in checks["flags"]:
+        flags.setdefault(flag["date"], set()).add(flag["reason"])
+    cash = {row["date"] for row in panel["dividends"]}
+    splits = {row["date"] for row in panel["splits"]}
+    result = {}
+    sessions = (bar for bar in panel["bars"] if "non_session" not in flags.get(bar["date"], ()))
+    for previous, bar in pairwise(sessions):
+        day = bar["date"]
+        reasons = flags.get(day, set())
+        if day not in cash or day in splits or "return_gap" not in reasons:
+            continue
+        if "factor_gap" not in reasons and "nonpositive_factor" not in reasons:
+            result[day] = "consistent_with_backward_adjustment"
+        elif "factor_gap" in reasons:
+            # Compare adjusted growth with price-only growth, using exact fractions.
+            adjusted = Fraction(bar["adjusted_close"]) / Fraction(previous["adjusted_close"])
+            raw = Fraction(bar["close"]) / Fraction(previous["close"])
+            if abs(adjusted - raw) * 10000 <= checks["tolerance_bp"]:
+                result[day] = "consistent_with_price_only"
+    return result
+
+
+def _build(provider, groups, through, observed, *, schema=2):
+    if type(schema) is not int or schema not in (1, 2):
+        raise ValueError("Unknown historical snapshot format")
     if observed.tzinfo is None or observed > now():
         raise ValueError("Invalid capture time")
     if not max(STARTS.values()) <= through <= observed.astimezone(NEW_YORK).date():
@@ -58,10 +89,10 @@ def _build(provider, groups, through, observed):
     calendar = xnys(date(1993, 1, 1), through)
     if not calendar.is_session(through) or calendar.session_close(through) > observed:
         raise ValueError("Use a completed XNYS session for --through")
-    panels, sources, issues = {}, [], []
+    panels, sources, issues, evidence = {}, [], [], {}
     seen = set()
     for files in groups:
-        series, retrieved, volume = normalize(provider, files, observed)
+        series, retrieved, volume, basis, diagnostics = normalize(provider, files, observed)
         if not series or series.keys() & panels.keys():
             raise ValueError("Supply nonempty groups of distinct funds from a single provider")
         for symbol, panel in series.items():
@@ -73,6 +104,9 @@ def _build(provider, groups, through, observed):
                 raise ValueError("Bar predates ETF universe")
             if calendar.is_session(last) and calendar.session_close(last) > retrieved:
                 raise ValueError(f"{symbol} retrieval predates its final close")
+            if any(date.fromisoformat(event["date"]) > through
+                   for kind in ("splits", "dividends") for event in panel[kind]):
+                raise ValueError(f"Action beyond the requested cutoff for {symbol}")
             identity = tuple((row["date"], *(Decimal(row[k]) for k in ("open", "high", "low", "close", "volume")))
                              for row in bars)
             if identity in seen:
@@ -81,20 +115,28 @@ def _build(provider, groups, through, observed):
         panels.update(series)
         sources.append(dict(symbols=sorted(series), volume_basis=volume, retrieval_upper_bound_utc=retrieved.isoformat(),
                             files={name: digest(data) for name, data in files.items()}))
+        if schema == 2:
+            sources[-1]["retrieval_basis"] = basis
+            evidence.update(diagnostics)
         if provider == "EODHD":
             receipt = json.loads(files["receipt.json"])
             if receipt.get("flags") or receipt.get("status") != "collected":
                 issues.append("EODHD receipt requires review")
     if not panels:
         raise ValueError("No historical inputs")
+    if schema == 2 and len(sources) > 1:
+        retrieval_days = {datetime.fromisoformat(source["retrieval_upper_bound_utc"]).astimezone(NEW_YORK).date()
+                          for source in sources}
+        if len(retrieval_days) > 1 or any(s["retrieval_basis"] == "import_upper_bound" for s in sources):
+            issues.append("A common retrieval day is unconfirmed across groups")
 
     funds = {}
-    common = {day.date() for day in calendar.sessions_in_range(max(STARTS.values()), through)}
+    panel_dates = {}
     for symbol in STARTS:
         panel = panels.get(symbol)
         bars = panel["bars"] if panel else []
         dates = [date.fromisoformat(row["date"]) for row in bars]
-        common.intersection_update(dates)
+        panel_dates[symbol] = dates
         span = coverage(symbol, dates, through=through)
         checks = None
         if panel:
@@ -102,18 +144,27 @@ def _build(provider, groups, through, observed):
             if panel["actions"] == "missing":
                 # Empty event tables would imply zero payouts. Do not attest to that.
                 checks = dict(status="UNVERIFIED", reason="missing action coverage")
-        status = "PASS" if span["status"] == "PASS" and checks and checks["status"] == "PASS" else "REVIEW"
+        details = evidence.get(symbol, {})
+        flagged = any(details.get(k) for k in ("gaps", "flagged_responses", "receipt_review"))
+        passed = not flagged and span["status"] == "PASS" and checks and checks["status"] == "PASS"
+        status = "PASS" if passed else "REVIEW"
         funds[symbol] = dict(status=status, coverage=span, validation=checks,
                              actions=panel["actions"] if panel else None)
+        if schema == 2 and panel:
+            funds[symbol]["evidence"] = details
+            funds[symbol]["cash_diagnostics"] = _diagnostics(panel, checks)
+    overlap = panel_coverage(panel_dates, through=through)
     status = "REVIEW" if issues or any(v["status"] != "PASS" for v in funds.values()) else "PASS"
-    manifest = dict(schema=1, purpose="historical_quality_only", provider=provider,
+    manifest = dict(schema=schema, purpose="historical_quality_only", provider=provider,
                     funds_present=len(panels), funds_passing=sum(f["status"] == "PASS" for f in funds.values()),
                     observed_at_utc=observed.isoformat(), through=through.isoformat(),
                     calendar="XNYS", calendar_version=version("exchange-calendars"),
-                    common_sessions=len(common), common_first=min(common).isoformat() if common else None,
-                    common_last=max(common).isoformat() if common else None,
+                    common_sessions=overlap["common_sessions"], common_first=overlap["common_first"],
+                    common_last=overlap["common_last"],
                     sources=sources, issues=issues, status=status, funds=funds,
                     normalized_sha256=digest(json_bytes(panels)))
+    if schema == 2:
+        manifest["panel"] = overlap
     return manifest, panels
 
 
@@ -126,6 +177,7 @@ def capture(home, provider, folders, through, issuer=None):
     root = home / "history"
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     _directory(root)
+    _sync(home)
     with os.fdopen(os.open(root / ".lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600), "r+b") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         objects, captures = root / "objects", root / "snapshots"
@@ -143,17 +195,20 @@ def capture(home, provider, folders, through, issuer=None):
     return key, manifest
 
 
-def verify(home, key):
+def verify(home, key, *, current=False):
     root = _directory(home / "history")
     raw = _blob(root / "snapshots", key)
     manifest = json.loads(raw)
     groups = [{name: _blob(root / "objects", sha) for name, sha in source["files"].items()}
               for source in manifest["sources"]]
     stored = _blob(root / "objects", manifest["normalized_sha256"])
-    rebuilt, panels = _build(manifest["provider"], groups, date.fromisoformat(manifest["through"]),
-                             datetime.fromisoformat(manifest["observed_at_utc"]))
+    args = (manifest["provider"], groups, date.fromisoformat(manifest["through"]),
+            datetime.fromisoformat(manifest["observed_at_utc"]))
+    rebuilt, panels = _build(*args, schema=manifest["schema"])
     if json_bytes(rebuilt) != raw or json_bytes(panels) != stored:
         raise ValueError("History replay differs from the original capture")
+    if current and manifest["schema"] == 1:
+        return _build(*args)[0]
     return manifest
 
 
@@ -167,7 +222,9 @@ def arguments(commands):
     add.add_argument("--issuer", type=Path, help="State Street SPY/BIL evidence folder for Marilux")
     add.add_argument("--through", required=True, type=date.fromisoformat)
     actions.add_parser("list", help="List SHA-256 verified manifests")
-    actions.add_parser("verify", help="Recompute a complete capture").add_argument("snapshot")
+    check = actions.add_parser("verify", help="Recompute a complete capture")
+    check.add_argument("snapshot")
+    check.add_argument("--current", action="store_true", help="Also assess verified data under current rules")
 
 
 def run(args, home):
@@ -187,5 +244,8 @@ def run(args, home):
         key, manifest = capture(home, provider, args.marilux or [args.eodhd], args.through, args.issuer)
     else:
         key = args.snapshot
-        manifest = verify(home, key)
+        manifest = verify(home, key, current=args.current)
+        if args.current:
+            print(json_bytes(dict(verified_snapshot=key, current_assessment=manifest)).decode(), end="")
+            return
     print(json_bytes(dict(snapshot=key, **manifest)).decode(), end="")

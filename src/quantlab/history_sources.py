@@ -5,8 +5,9 @@ import re
 import tomllib
 import xml.etree.ElementTree as ET
 from datetime import date, datetime, timedelta
-from decimal import Decimal, localcontext
+from decimal import Context, Decimal, localcontext
 from io import BytesIO
+from itertools import pairwise
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -37,6 +38,16 @@ def _read(path):
     return path.read_bytes()
 
 
+def _responses(receipt):
+    if not isinstance(receipt, dict) or not isinstance(receipt.get("files"), dict):
+        raise ValueError("Expected a receipt with a files mapping")
+    for name, meta in receipt["files"].items():
+        if (not re.fullmatch(r"[A-Z]{3}-(eod|div|splits)\.json", name) or name[:3] not in STARTS
+                or not isinstance(meta, dict)):
+            raise ValueError("Unexpected response in EODHD receipt")
+    return receipt["files"]
+
+
 def read_sources(provider, folder, issuer=None):
     if provider == "Marilux":
         data = _read(folder / "bundle.toml")
@@ -48,9 +59,7 @@ def read_sources(provider, folder, issuer=None):
     elif provider == "EODHD" and issuer is None:
         data = _read(folder / "receipt.json")
         files = {"receipt.json": data}
-        for name in _json(data)["files"]:
-            if not re.fullmatch(r"[A-Z]{3}-(eod|div|splits)\.json", name) or name[:3] not in STARTS:
-                raise ValueError("Unexpected response name in EODHD receipt")
+        for name in _responses(_json(data)):
             files[name] = _read(folder / name)
     else:
         raise ValueError("Use issuer evidence only with Marilux")
@@ -70,9 +79,13 @@ def _members(name, data):
         return [(e.filename, z.read(e)) for e in entries]
 
 
-def _group(name, data):
+def _group(name, data, mode):
     result = {}
+    tickers = set()
     for member, original in _members(name, data):
+        label = re.match(r"^[A-Z]+_day_(raw|adj)_", Path(member).stem)
+        if label and label[1] != mode:
+            raise ValueError(f"Unexpected adjustment label on {member}")
         per_symbol = name.lower().endswith(".zip")
         _, rows = _export_rows(member, original, per_symbol=per_symbol, symbols=STARTS)
         seen = set()
@@ -80,10 +93,18 @@ def _group(name, data):
             key = symbol, day.isoformat()
             if key in result:
                 raise ValueError(f"Duplicate {symbol} bar on {day}")
+            if symbol in tickers:
+                raise ValueError(f"Multiple members for {symbol}")
+            if any(len(row[k]) > 38 or not re.fullmatch(r"[0-9]*\.?[0-9]+", row[k]) for k in PRICE_FIELDS):
+                raise ValueError(f"Invalid {mode} price or volume for {symbol} on {day}")
+            op, high, low, close, volume = (Decimal(row[k]) for k in PRICE_FIELDS)
+            if not 0 < low <= min(op, close) <= max(op, close) <= high or volume <= 0:
+                raise ValueError(f"Invalid {mode} OHLC or volume for {symbol} on {day}")
             seen.add(symbol)
             result[key] = {k: row[k] for k in PRICE_FIELDS}
         if not seen or (per_symbol and len(seen) != 1):
             raise ValueError("Expected nonempty history and one ticker per ZIP member")
+        tickers.update(seen)
     return result
 
 
@@ -141,7 +162,13 @@ def _marilux(files, received):
     _check_settings(config)
     retrieved = _retrieval_time(config, received)
     raw_name, adj_name = _export_names(config)
-    raw, adjusted = (_group(name, files[name]) for name in (raw_name, adj_name))
+    expected = {"bundle.toml", raw_name, adj_name}
+    if "distributions.xlsx" in files:
+        expected.update(ISSUER_FILES)
+    if set(files) != expected:
+        raise ValueError("Unexpected Marilux source set")
+    raw = _group(raw_name, files[raw_name], "raw")
+    adjusted = _group(adj_name, files[adj_name], "adj")
     if raw.keys() != adjusted.keys():
         raise ValueError("Raw and adjusted sessions differ")
     cash = _issuer_cash(files) if "distributions.xlsx" in files else {}
@@ -154,6 +181,7 @@ def _marilux(files, received):
             multiplier = 2 if symbol == "BIL" and day < BIL_SPLIT else 1
             if Decimal(bar["volume"]) != multiplier * Decimal(adj["volume"]):
                 raise ValueError(f"Unexpected {symbol} share units on {day}")
+    evidence = {}
     for symbol in series.keys() & cash.keys():
         panel = series[symbol]
         first, last = panel["bars"][0]["date"], panel["bars"][-1]["date"]
@@ -165,12 +193,23 @@ def _marilux(files, received):
         if not cash[symbol] or (not panel["dividends"] and days >= 365):
             raise ValueError("Missing issuer distribution history")
         panel["actions"] = "State Street workbook and reviewed BIL split schedule"
-    return series, retrieved, "as_traded_shares"
+        # Include zero-dollar issuer rows in the cadence check, never in cash returns.
+        dates = sorted(day for day in cash[symbol] if first <= day <= last)
+        limit = 120 if symbol == "SPY" else 55
+        gaps = []
+        for left, right in pairwise([first, *dates, last]):
+            days = (date.fromisoformat(right) - date.fromisoformat(left)).days
+            if days > limit:
+                gaps.append(dict(start=left, end=right, days=days))
+        evidence[symbol] = dict(issuer_rows=len(dates), gap_limit_days=limit, gaps=gaps)
+    basis = "owner_reported" if "retrieved_at_utc" in config else "import_upper_bound"
+    return series, retrieved, "as_traded_shares", basis, evidence
 
 
 def _number(value):
     number = Decimal(str(value))
-    if not number.is_finite() or number <= 0 or abs(number.as_tuple().exponent) > 30:
+    if (not number.is_finite() or number <= 0 or abs(number.as_tuple().exponent) > 30
+            or len(number.as_tuple().digits) > 38):
         raise ValueError("Invalid EODHD value")
     return format(number, "f")
 
@@ -180,7 +219,17 @@ def _eodhd(files, received):
     if (not isinstance(receipt, dict) or receipt.get("source") != "EODHD"
             or receipt.get("status") not in ("review", "collected")):
         raise ValueError("Expected a completed EODHD receipt")
-    sources = receipt["files"]
+    sources = _responses(receipt)
+    if any(name[:3] + "-eod.json" not in sources for name in sources):
+        raise ValueError("Action response has no price history")
+    if set(files) != {"receipt.json", *sources}:
+        raise ValueError("Unexpected EODHD source set")
+    flags = receipt.get("flags", [])
+    if not isinstance(flags, list) or not all(isinstance(f, str) and f in sources for f in flags):
+        raise ValueError("Unknown EODHD review flag")
+    completed = datetime.fromisoformat(receipt["completed"]) if "completed" in receipt else received
+    if completed.utcoffset() != timedelta(0) or completed > received:
+        raise ValueError("Invalid receipt completion time")
     series = {}
     latest = None
     for name, meta in sources.items():
@@ -188,17 +237,16 @@ def _eodhd(files, received):
         if symbol not in STARTS or digest(files[name]) != meta["sha256"]:
             raise ValueError("Unexpected EODHD symbol or response digest")
         when = datetime.fromisoformat(meta["received"])
-        if when.utcoffset() != timedelta(0) or when > received:
+        if when.utcoffset() != timedelta(0) or when > completed:
             raise ValueError("Invalid response time")
         latest = max(latest or when, when)
         first, last = (date.fromisoformat(meta[k]) for k in ("first", "through"))
         if (first > last or first.isoformat() != meta["first"] or last.isoformat() != meta["through"]
                 or last > when.astimezone(NEW_YORK).date() or first.year < 1990):
             raise ValueError("Invalid endpoint range")
-        if kind == "eod":
-            calendar = xnys(first, last)
-            if calendar.is_session(last) and calendar.session_close(last) > when:
-                raise ValueError("EODHD price response predates requested close")
+        calendar = xnys(first, last)
+        if calendar.is_session(last) and calendar.session_close(last) > when:
+            raise ValueError("EODHD response predates requested close")
         rows = _json(files[name])
         if (not isinstance(rows, list) or type(meta["rows"]) is not int or len(rows) != meta["rows"]
                 or not all(isinstance(row, dict) and isinstance(row.get("date"), str) for row in rows)):
@@ -206,10 +254,13 @@ def _eodhd(files, received):
         panel = series.setdefault(symbol, dict(bars=[], dividends=[], splits=[], actions="missing"))
         for row in sorted(rows, key=lambda item: item["date"]):
             day = row["date"]
+            if row.get("symbol", symbol) not in (symbol, symbol + ".US"):
+                raise ValueError("Response symbol disagrees with its filename")
             if not first <= date.fromisoformat(day) <= last:
                 raise ValueError("Response outside receipt window")
             if kind == "eod":
-                if Decimal(_number(row["volume"])) % 1:
+                volume = Decimal(_number(row["volume"]))
+                if volume != volume.to_integral_value():
                     raise ValueError("Expected whole EODHD share volume")
                 panel["bars"].append(dict(date=day, **{k: _number(row[k]) for k in (*PRICE_FIELDS, "adjusted_close")}))
             elif kind == "div":
@@ -217,6 +268,8 @@ def _eodhd(files, received):
                     raise ValueError("Expected USD")
                 panel["dividends"].append(dict(date=day, amount=_number(row["unadjustedValue"])))
             elif kind == "splits":
+                if not isinstance(row["split"], str):
+                    raise ValueError("Expected new/old share terms")
                 a, b = row["split"].split("/")
                 with localcontext(prec=30):
                     ratio = Decimal(_number(a)) / Decimal(_number(b))
@@ -226,12 +279,26 @@ def _eodhd(files, received):
         actions = [sources.get(f"{symbol}-{kind}.json") for kind in ("div", "splits")]
         if all(m and m["first"] <= bars["first"] and m["through"] >= bars["through"] for m in actions):
             panel["actions"] = "EODHD reported"
-    return series, latest, "provider_post_split_shares"
+    evidence = {}
+    for symbol in series:
+        flagged = []
+        for name, meta in sources.items():
+            if not name.startswith(symbol + "-"):
+                continue
+            revision = meta.get("revision", {})
+            if not isinstance(revision, dict):
+                raise ValueError("Invalid EODHD revision record")
+            if name in flags or revision.get("review"):
+                flagged.append(name)
+        evidence[symbol] = dict(flagged_responses=sorted(flagged),
+                                receipt_review=receipt["status"] == "review" and not flags)
+    return series, latest, "provider_post_split_shares", "last_response", evidence
 
 
 def normalize(provider, files, received):
-    if provider == "Marilux":
-        return _marilux(files, received)
-    if provider == "EODHD":
-        return _eodhd(files, received)
+    with localcontext(Context(prec=80)):
+        if provider == "Marilux":
+            return _marilux(files, received)
+        if provider == "EODHD":
+            return _eodhd(files, received)
     raise ValueError("Unknown historical provider")

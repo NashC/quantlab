@@ -81,6 +81,8 @@ class SnapshotTests(unittest.TestCase):
         key, m = capture(self.home, "Marilux", groups, END)
         self.assertEqual(m["status"], "REVIEW")
         self.assertEqual(m["common_sessions"], 2)
+        self.assertEqual(m["panel"]["common_returns"], 1)
+        self.assertIn("A common retrieval day is unconfirmed across groups", m["issues"])
         self.assertEqual(len(m["funds"]), 10)
         for fund in m["funds"].values():
             self.assertEqual(fund["coverage"]["observed_sessions"], 2)
@@ -191,3 +193,104 @@ class SnapshotTests(unittest.TestCase):
                     f"{day},{price},{price},{price},{price},10\n" for day in DAYS))
         with self.assertRaisesRegex(ValueError, "Repeated"):
             capture(self.home, "Marilux", [folder], END)
+
+    def test_old_snapshot_gets_read_only_current_assessment(self):
+        src = marilux(self.base / "pair", ["BIL"])
+        _, m = capture(self.home, "Marilux", [src], END, issuer(self.base / "issuer"))
+        self.assertEqual(m["schema"], 2)
+        self.assertEqual(m["sources"][0]["retrieval_basis"], "import_upper_bound")
+        self.assertEqual(m["funds"]["BIL"]["cash_diagnostics"], {DAYS[1]: "consistent_with_price_only"})
+        self.assertEqual(m["funds"]["BIL"]["validation"]["status"], "REVIEW")
+        # Recreate the earlier on-disk layout independently of the v1 replay branch.
+        old = json.loads(json_bytes(m))
+        old["schema"] = 1
+        del old["panel"], old["sources"][0]["retrieval_basis"]
+        del old["funds"]["BIL"]["cash_diagnostics"], old["funds"]["BIL"]["evidence"]
+        key = digest(json_bytes(old))
+        (self.root / "snapshots" / key).write_bytes(json_bytes(old))
+        def inventory():
+            return {p: digest(p.read_bytes()) for p in self.root.rglob("*") if p.is_file()}
+        before = inventory()
+        self.assertEqual(verify(self.home, key), old)
+        self.assertEqual(verify(self.home, key, current=True), m)
+        self.assertEqual(before, inventory())
+
+    def test_backward_adjustment_diagnostic_keeps_return_flag(self):
+        folder = eodhd(self.base)
+        data = json.loads((folder / "receipt.json").read_bytes())
+        # Price rises from 100 to 101 plus cash of 1. Prior-close discount gives 101/99.
+        for name, values in (
+            ("QQQ-splits.json", []),
+            ("QQQ-eod.json", [dict(date=d, open=p, low=p, high=p, close=p, volume=5, adjusted_close=a)
+                              for d, p, a in zip(DAYS, (100, 101), (99, 101))]),
+        ):
+            (folder / name).write_bytes(json_bytes(values))
+            data["files"][name].update(rows=len(values), sha256=digest(json_bytes(values)))
+        (folder / "receipt.json").write_bytes(json_bytes(data))
+        _, m = capture(self.home, "EODHD", [folder], END)
+        q = m["funds"]["QQQ"]
+        self.assertEqual(q["cash_diagnostics"], {DAYS[1]: "consistent_with_backward_adjustment"})
+        self.assertEqual(q["validation"]["status"], "REVIEW")
+        self.assertEqual([x["reason"] for x in q["validation"]["flags"]], ["return_gap"])
+
+    def test_review_cannot_pass_through_clean_receipt_header(self):
+        folder = eodhd(self.base, actions=False)
+        data = json.loads((folder / "receipt.json").read_bytes())
+        data["files"] = {}
+        # All BIL sessions through this cutoff. No economic movement or action.
+        for kind in ("eod", "div", "splits"):
+            name = f"BIL-{kind}.json"
+            rows = [] if kind != "eod" else [
+                dict(date=d, open=1, high=1, low=1, close=1, adjusted_close=1, volume=42)
+                for d in ("2007-05-30", "2007-05-31")]
+            (folder / name).write_bytes(json_bytes(rows))
+            data["files"][name] = dict(rows=len(rows), sha256=digest(json_bytes(rows)), first="2007-05-30",
+                                       through="2007-05-31", received="2007-05-31T22:00:00Z")
+        for review in (False, True):
+            data["files"]["BIL-eod.json"]["revision"] = {"review": review}
+            (folder / "receipt.json").write_bytes(json_bytes(data))
+            _, m = capture(self.home, "EODHD", [folder], date(2007, 5, 31))
+            self.assertEqual(m["funds"]["BIL"]["status"], "REVIEW" if review else "PASS")
+            self.assertEqual(m["funds_passing"], 0 if review else 1)
+
+    def test_issuer_cadence_exposes_stale_workbook(self):
+        folder = marilux(self.base / "pair", ["BIL"])
+        for name in ("raw.zip", "adj.zip"):
+            with ZipFile(folder / name, "w") as archive:
+                archive.writestr("BIL_day.csv", "date,open,high,low,close,volume\n" + "".join(
+                    f"{day},100,100,100,100,2\n" for day in (*DAYS, "2024-04-01")))
+        _, m = capture(self.home, "Marilux", [folder], date(2024, 4, 1), issuer(self.base / "issuer"))
+        self.assertEqual(m["funds"]["BIL"]["evidence"]["gaps"], [
+            {"start": DAYS[1], "end": "2024-04-01", "days": 89}])
+
+    def test_reject_swapped_adjustments_and_bad_adjusted_ohlc(self):
+        source = marilux(self.base / "source", ["SPY"])
+        for name, error in (("SPY_day_raw_2024.csv", "label"), ("SPY_day_adj_2024.csv", "OHLC")):
+            with ZipFile(source / "adj.zip", "w") as z:
+                z.writestr(name, "date,open,high,low,close,volume\n2024-01-02,100,70,80,100,10\n")
+            with self.assertRaisesRegex(ValueError, error):
+                capture(self.home, "Marilux", [source], END)
+        self.assertFalse(self.root.exists())
+
+    def test_refuse_future_action_wrong_symbol_or_invalid_receipt_time(self):
+        folder = eodhd(self.base)
+        path = folder / "receipt.json"
+        source = json.loads(path.read_bytes())
+        for change, error in (("future", "beyond"), ("ticker", "symbol"), ("clock", "response time")):
+            data = json.loads(json_bytes(source))
+            name = "QQQ-div.json"
+            meta = data["files"][name]
+            row = dict(date=DAYS[1], symbol="QQQ.US", unadjustedValue=1, currency="USD")
+            if change == "future":
+                row["date"] = meta["through"] = "2024-01-04"
+                meta["received"] = "2024-01-04T22:00:00Z"
+            elif change == "ticker":
+                row["symbol"] = "SPY.US"
+            else:
+                data["completed"] = "2024-01-03T22:09:59Z"
+            (folder / name).write_bytes(json_bytes([row]))
+            meta["sha256"] = digest(json_bytes([row]))
+            path.write_bytes(json_bytes(data))
+            with self.assertRaisesRegex(ValueError, error):
+                capture(self.home, "EODHD", [folder], END)
+        self.assertFalse(self.root.exists())
