@@ -83,6 +83,21 @@ class QualificationTests(unittest.TestCase):
         self.assertFalse(report["blockers"])
         self.assertEqual(inventory(), before)
 
+    def test_extracted_capture_member_cannot_be_independent_evidence(self):
+        from zipfile import ZipFile
+        from test_history import END as cutoff, marilux
+
+        folder = marilux(self.base / "provider", ["QQQ"])
+        with ZipFile(folder / "raw.zip") as archive:
+            data = archive.read("QQQ_daily.csv")
+        record = json.loads((self.events / "evidence.json").read_text())
+        ledger = record["funds"]["QQQ"]["splits"]
+        (self.events / ledger["file"]).write_bytes(data)
+        ledger["sha256"] = digest(data)
+        (self.events / "evidence.json").write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, "ZIP member"):
+            self.check(folder, through=cutoff)
+
     def test_missing_independent_events_never_assume_no_payments(self):
         key, _ = capture(self.home, "Marilux", [paired(self.base / "source")], END)
         report = qualify(self.home, key)

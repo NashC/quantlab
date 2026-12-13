@@ -119,6 +119,8 @@ def arguments(commands):
     flows.add_argument("file", type=Path)
     review = sub.add_parser("flow-review", help="Explain withheld issuer flow estimates by date")
     review.add_argument("snapshot")
+    review.add_argument("--baseline", type=date.fromisoformat, help="Opening close, excluded from interval counts")
+    review.add_argument("--through", type=date.fromisoformat, help="Inclusive cutoff for the bounded review")
     summary = sub.add_parser("flow-summary", help="Sum estimated net issuance only over complete XNYS intervals")
     summary.add_argument("snapshot")
     summary.add_argument("--start", type=date.fromisoformat, required=True)
@@ -153,7 +155,7 @@ def run(args, home):
             if op == "flow-review":
                 from quantlab.flow_review import review
 
-                details = review(rows)
+                details = review(rows, baseline=args.baseline, through=args.through)
             else:
                 details = dict(symbol=m["series"], **fund_flows.summarize(rows, args.start, args.end))
             result = dict(snapshot=args.snapshot, purpose="descriptive_only", **details)

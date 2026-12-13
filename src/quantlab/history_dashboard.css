@@ -48,7 +48,8 @@ ul { margin: 5px 0 12px; padding-left: 20px }
 li::marker { color: var(--warning) }
 .prompt { color: var(--ink); padding-bottom: 14px }
 .staging { padding: var(--pad) 0 }
-.staging h2 + p { color: var(--muted); margin: 4px 0 12px }
+.staging .heading + p, .staged .paired { color: var(--muted); margin: 4px 0 12px }
+.staging .matches { margin-top: 14px; padding: 10px 12px; background: var(--bg); border-radius: 8px }
 .inventory > details > p:last-of-type { margin-bottom: 12px }
 .staged { font-size: 13px }
 .staged summary { color: var(--muted) }

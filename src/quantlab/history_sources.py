@@ -79,6 +79,12 @@ def _members(name, data):
         return [(e.filename, z.read(e)) for e in entries]
 
 
+def member_hashes(files):
+    """Extracted provider CSVs remain provider data even when renamed."""
+    return {digest(member) for name, data in files if name.lower().endswith(".zip")
+            for _, member in _members(name, data)}
+
+
 def _group(name, data, mode):
     rows, invalid = inspect_group(name, data, mode)
     if invalid:

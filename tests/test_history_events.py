@@ -75,6 +75,15 @@ class EventTests(unittest.TestCase):
         self.assertEqual(original, self.panels)
         self.assertEqual(result, self.check())
 
+    def test_renaming_a_linked_workbook_cannot_bypass_automatic_verification(self):
+        for ticker, suffix in (("QQQ", ".xlsx"), ("SPY", ".xlsx"), ("TLT", ".xls")):
+            cash = self.entries[ticker]["dividends"]
+            old = cash["url"]
+            cash["url"] = old + suffix
+            with self.subTest(ticker=ticker), self.assertRaisesRegex(ValueError, "extension"):
+                self.check()
+            cash["url"] = old
+
     def test_cash_periods_are_contiguous_and_bind_all_originals(self):
         cash = self.entries["QQQ"]["dividends"]
         earlier = dict(cash, through=EX)

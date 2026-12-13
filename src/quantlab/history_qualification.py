@@ -11,7 +11,7 @@ from quantlab.calendar import xnys
 from quantlab.history import _blob, verify
 from quantlab.history_coverage import STARTS
 from quantlab.history_events import verify_events
-from quantlab.history_sources import _group
+from quantlab.history_sources import _group, member_hashes
 from quantlab.ingest import PRICE_FIELDS
 
 _START = max(STARTS.values())
@@ -165,6 +165,12 @@ def qualify(home: Path, key: str, *, evidence: Path | None = None) -> dict:
 
     adjusted, next_open = {}, None
     if current["provider"] == "Marilux":
+        if events["source"] == "issuer":
+            members = member_hashes((name, _blob(objects, sha)) for src in current["sources"]
+                                    for name, sha in src["files"].items() if name.lower().endswith(".zip"))
+            if any(members.intersection((entry["sha256"], *entry.get("document_sha256", [])))
+                   for fund in events["funds"].values() for entry in fund["evidence"].values()):
+                raise ValueError("Issuer evidence reuses a price provider ZIP member")
         adjusted = _adjusted_export(objects, current["sources"])
         calendar = xnys(through, through)
         next_open = calendar.session_open(calendar.next_session(through))

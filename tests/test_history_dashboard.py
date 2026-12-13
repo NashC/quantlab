@@ -34,6 +34,9 @@ def sample_report(folder, *, days=("2007-05-30", "2007-06-01", "2007-06-04")):
 
 def staged_files():
     funds = {symbol: dict(raw=None, adj=None, dividends=None) for symbol in STARTS}
+    for fund in funds.values():
+        fund["window_pairs"] = dict(sessions=0, expected_sessions=4, adjacent_returns=0, expected_returns=3,
+                                    first_unpaired="2007-05-30")
     funds["SPY"].update(
         raw=dict(coverage("SPY", [date(2007, 6, 4)], through=date(2007, 6, 4)), invalid_bars=["2007-06-04"],
                  window_sessions=4, window_usable=0, window_missing=3, window_invalid=1),
@@ -41,7 +44,8 @@ def staged_files():
                        compared=1, matched=0, missing_provider=0, missing_independent=0, different_amount=1,
                        compared_first="2007-05-31", compared_through="2007-06-04", source="issuer",
                        flags=[dict(date="2007-06-04", reason="dividend_mismatch")]))
-    return dict(through="2007-06-04", inventory="c" * 64, observed_at_utc="2007-06-04T22:01:00Z",
+    return dict(through="2007-06-04", window_first="2007-05-30", window_last="2007-06-04",
+                evidence_sha256=None, inventory="c" * 64, observed_at_utc="2007-06-04T22:01:00Z",
                 files={"SPY_raw.csv": "a" * 64, "SPY_div.csv": "b" * 64}, funds=funds)
 
 
@@ -146,6 +150,9 @@ class DashboardTests(unittest.TestCase):
         for page in [base, staged]:
             self.assertIn('<dt>ETFs present</dt><dd>2 <small>/ 10', page)
         self.assertIn("Separate Marilux downloads · 2 files", staged)
+        self.assertIn("0 of 10 complete pairs", staged)
+        self.assertIn("Adjacent return intervals · 0 of 3", staged)
+        self.assertIn("First unpaired session · 2007-05-30", staged)
         self.assertIn("Raw only</b> · SPY", staged)
         self.assertIn("No price files</b> · BIL", staged)
         self.assertEqual(base.split('<section class="progress"')[1].split("</section>")[0],
@@ -202,6 +209,50 @@ class DashboardTests(unittest.TestCase):
             render_history_dashboard(dict(self.report, status="PASS"))
         with self.assertRaisesRegex(ValueError, "cutoffs"):
             render_history_dashboard(dict(self.report, inventory=dict(staged_files(), through="2007-06-05")))
+
+    def test_no_pass_with_contradictory_volume_or_action_checks(self):
+        from test_history_qualification import END, independent, paired
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            key, _ = capture(home, "Marilux", [paired(home / "prices")], END)
+            original = qualify(home, key, evidence=independent(home / "evidence"))
+        for category, change in [("volume", dict(status="UNVERIFIED")), ("volume", dict(sessions_checked=0)),
+                                 ("actions", dict(issues=["review"])), ("actions", dict(returns_checked=0)),
+                                 ("actions", dict(splits_verified=False))]:
+            report = deepcopy(original)
+            target = (report["funds"]["BIL"]["volume"] if category == "volume"
+                      else report["independent_events"]["funds"]["BIL"])
+            target.update(change)
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "contradicts"):
+                render_history_dashboard(report)
+
+    def test_provisional_matches_and_staged_provenance(self):
+        inventory = staged_files()
+        div = inventory["funds"]["SPY"]["dividends"]
+        div.update(matched=1, requires_review=True, flags=[], different_amount=0)
+        report = dict(self.report, inventory=inventory)
+        page = render_history_dashboard(report)
+        self.assertIn("Cash dates matched</b> · 1 of 1 · Provisional matches included · 1", page)
+        div.update(matched=2)
+        with self.assertRaisesRegex(ValueError, "cash totals"):
+            render_history_dashboard(report)
+        inventory["evidence_sha256"] = "b" * 64
+        with self.assertRaisesRegex(ValueError, "independent evidence"):
+            render_history_dashboard(report)
+
+    def test_pre_window_history_does_not_count_as_in_window_coverage(self):
+        from test_history_qualification import END, paired
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            source = paired(home / "prices", ["SPY"], days=("2007-05-29",))
+            key, _ = capture(home, "Marilux", [source], END)
+            report = qualify(home, key)
+        self.assertEqual(report["current_assessment"]["funds_present"], 1)
+        page = render_history_dashboard(report)
+        self.assertIn("<dt>ETFs present</dt><dd>0 <small>/ 10", page)
+        self.assertIn("No snapshot closes for SPY", page)
 
     def test_single_session_and_no_return_window(self):
         with tempfile.TemporaryDirectory() as folder:

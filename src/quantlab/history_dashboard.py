@@ -171,6 +171,14 @@ def _progress(report, index):
         checked = events.get("overlap_returns_checked", events["returns_checked"])
         cash, splits = (_extent(events["evidence"].get(k), first_return, report["through"])
                         for k in ("dividends", "splits"))
+        volume = check["volume"]
+        if check["status"] == "PASS" and (
+                not panel["expected_returns"] or closes != len(index) or check["price_flags"]
+                or volume["status"] != "PASS" or volume["flags"] or volume["sessions_checked"] != len(index)
+                or events["status"] != "PASS" or events["flags"] or events["issues"]
+                or not events["splits_verified"] or cash != "Full" or splits != "Full"
+                or "overlap_returns_checked" in events or checked != panel["expected_returns"]):
+            raise ValueError(f"{symbol} qualification contradicts underlying checks")
         step = _next_step(check, events, closes, cash, splits, panel)
         cells = [("Closes", f"{closes:,}"), ("Cash", cash), ("Splits", splits),
                  ("Returns checked", f"{checked:,}"), ("Volume", _badge(check["volume"]["status"]))]
@@ -257,12 +265,21 @@ def _dividends(div):
     return result + _findings(div["flags"])
 
 
+def _paired_prices(fund):
+    pair = fund["window_pairs"]
+    line = (f"Usable raw and adjusted closes · {pair['sessions']:,} of {pair['expected_sessions']:,}"
+            f" · Adjacent return intervals · {pair['adjacent_returns']:,} of {pair['expected_returns']:,}")
+    if pair["first_unpaired"]:
+        line += " · First unpaired session · " + _text(pair["first_unpaired"])
+    return f'<p class="paired">{line}</p>'
+
+
 def _inventory(inventory):
     if not inventory:
         return ""
     rows, issues = [], []
     counts = {"raw": 0, "adj": 0, "dividends": 0}
-    compared = differences = missing = 0
+    compared = differences = missing = matched = provisional = 0
     for symbol in STARTS:
         fund = inventory["funds"][symbol]
         for key in counts:
@@ -278,7 +295,14 @@ def _inventory(inventory):
         if div:
             labels.append("Dividends")
             if "flags" in div:
-                compared += int(div.get("compared", 1) > 0)
+                discrepancies = div["different_amount"] + div["missing_provider"] + div["missing_independent"]
+                if (div["compared"] != div["matched"] + len(div["flags"])
+                        or len(div["flags"]) != discrepancies):
+                    raise ValueError("Inconsistent staged cash totals")
+                compared += int(div["compared"] > 0)
+                matched += div["matched"]
+                if div.get("requires_review"):
+                    provisional += div["matched"]
                 for flag in div["flags"]:
                     if flag["reason"].startswith("missing_"):
                         missing += 1
@@ -291,16 +315,21 @@ def _inventory(inventory):
                     labels.append("Evidence under review")
         rows.append(f"""<details class="staged" id="staged-{symbol}">
         <summary><strong>{symbol}</strong> · {" · ".join(labels) or "No files"}</summary>
+        {_paired_prices(fund)}
         <div class="delivery">
           <div><b>Raw</b>{_staged_prices(fund['raw'])}</div>
           <div><b>Adjusted</b>{_staged_prices(fund['adj'])}</div>
           <div><b>Dividends</b>{_dividends(div)}</div>
         </div></details>""")
+    match_summary = ""
     summary = (f"{_count(counts['raw'], 'raw export')} · {_count(counts['adj'], 'adjusted export')} · "
                f"{_count(counts['dividends'], 'dividend file')}")
     if compared:
         summary += (f" · {_count(compared, 'fund')} compared · {_count(differences, 'amount difference')}"
                     f" · {_count(missing, 'unmatched cash date')}")
+        total = matched + differences + missing
+        match_summary = (f'<p class="matches"><b>Cash dates matched</b> · {matched:,} of {total:,}'
+                         f' · Provisional matches included · {provisional:,}</p>')
     groups = {}
     for symbol, files in inventory["funds"].items():
         price_files = (bool(files["raw"]), bool(files["adj"]))
@@ -309,8 +338,12 @@ def _inventory(inventory):
         groups.setdefault(label, []).append(symbol)
     prices = "".join(f'<p><b>{label}</b> · {", ".join(sorted(symbols))}</p>'
                      for label, symbols in sorted(groups.items()))
+    paired = sum(f["window_pairs"]["sessions"] == f["window_pairs"]["expected_sessions"]
+                 for f in inventory["funds"].values())
     return f"""<section class="inventory"><div class="staging">
-      <h2>Staged prices</h2><p>Separate delivery · excluded from qualification</p>{prices}</div><details>
+      <div class="heading"><h2>Staged prices</h2><strong>{paired} of {len(STARTS)} complete pairs</strong></div>
+      <p>Separate delivery · excluded from qualification. Complete pairs require usable raw and adjusted bars
+      on every shared session. File counts below describe this delivery only.</p>{prices}{match_summary}</div><details>
       <summary>Separate Marilux downloads · {_count(len(inventory['files']), 'file')}</summary>
       <p><b>{summary}</b></p>{_list(issues)}
       <p>Staging only through {_text(inventory['through'])}. These files have no effect on snapshot coverage
@@ -353,15 +386,23 @@ def render_history_dashboard(report: dict) -> str:
             or report["through"] != assessment["through"] or report["start"] != panel["expected_first"]
             or report["through"] != panel["expected_last"] or report["status"] not in {"PASS", "BLOCKED"}):
         raise ValueError("Expected a current, bounded historical qualification report")
-    if report.get("inventory") and report["inventory"]["through"] != report["through"]:
-        raise ValueError("Dashboard requires matching delivery and snapshot cutoffs")
+    inventory = report.get("inventory")
+    if inventory:
+        if (inventory["through"] != report["through"] or inventory.get("window_first") != report["start"]
+                or inventory.get("window_last") != report["through"]):
+            raise ValueError("Dashboard requires matching delivery and snapshot cutoffs")
+        if (inventory["funds"].keys() != STARTS.keys() or (panel["expected_returns"]
+                and inventory["evidence_sha256"] != events["evidence_sha256"])):
+            raise ValueError("Staged funds or independent evidence differ from qualification")
     checks = report["funds"]
     if (checks.keys() != STARTS.keys() or events["funds"].keys() != STARTS.keys()
             or report["funds_passing"] != sum(f["status"] == "PASS" for f in checks.values())
             or any(f["status"] != ("BLOCKED" if f["blockers"] else "PASS") for f in checks.values())):
         raise ValueError("Inconsistent fund qualification status or count")
     if report["status"] == "PASS" and (
-            report["blockers"] or panel["status"] != "PASS" or events["status"] != "PASS"
+            report["blockers"] or assessment["issues"] or not events["evidence_sha256"] or panel["status"] != "PASS" or events["status"] != "PASS"
+            or panel["common_sessions"] != panel["expected_sessions"]
+            or panel["common_returns"] != panel["expected_returns"]
             or any(report["funds"][s]["status"] != "PASS" or report["funds"][s]["blockers"]
                    or events["funds"][s]["status"] != "PASS" for s in STARTS)):
         raise ValueError("Dashboard qualification contradicts underlying checks")
@@ -373,15 +414,19 @@ def render_history_dashboard(report: dict) -> str:
     total = len(STARTS)
     passed = sum(check["status"] == "PASS" for check in events["funds"].values())
     rows = "".join(_fund(report, symbol, index) for symbol in STARTS)
-    absent = [s for s in STARTS if not assessment["funds"][s]["coverage"]["observed_sessions"]]
+    absent = [s for s in STARTS if sum(g["sessions"] for g in panel["gaps_by_symbol"][s]) == len(index)]
     if absent:
-        prompt = "No snapshot closes for " + ", ".join(absent) + "."
+        prompt = "No snapshot closes for " + ", ".join(absent) + " in the shared window."
     elif panel["gaps"]:
         prompt = "Inspect shared gaps before comparing returns."
     elif report["status"] == "BLOCKED":
         prompt = "Inspect qualification blockers before using the snapshot."
     else:
         prompt = "Automated checks passed. A separate research decision is required."
+    if inventory and absent:
+        missing = [s for s in absent if not any(inventory["funds"][s][key] for key in ("raw", "adj"))]
+        if missing:
+            prompt += " The staged delivery also lacks prices for " + ", ".join(missing) + "."
     longest = panel["longest_run"]
     run = (f"{_count(longest['sessions'], 'session')} · {_span(longest['first'], longest['last'])}"
            if longest else "No shared sessions")
@@ -399,7 +444,7 @@ def render_history_dashboard(report: dict) -> str:
 </header>
 <section aria-label="Coverage summary" class="overview">
   <dl class="stats">
-    <div><dt>ETFs present</dt><dd>{assessment['funds_present']} <small>/ {total}</small></dd></div>
+    <div><dt>ETFs present</dt><dd>{total - len(absent)} <small>/ {total}</small></dd></div>
     <div><dt>Shared closes</dt><dd>{panel['common_sessions']:,} <small>/ {len(index):,}</small></dd></div>
     <div><dt>Shared returns</dt><dd>{panel['common_returns']:,} <small>/ {panel['expected_returns']:,}</small></dd></div>
     <div><dt>Independent action passes</dt><dd>{passed} <small>/ {total}</small></dd></div>

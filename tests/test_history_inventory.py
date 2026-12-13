@@ -79,6 +79,35 @@ class InventoryTests(unittest.TestCase):
             self.invoke("verify", key, "--events", events, code=1)
             self.invoke("verify", key, "--staged", "--current", code=2)
 
+    def test_pair_counts_use_intersection_and_adjacent_calendar_dates(self):
+        days = ["2007-05-30", "2007-05-31", "2007-06-01", "2007-06-04", "2007-06-05"]
+        self.prices.unlink()
+        for mode, invalid in [("raw", days[1]), ("adj", days[3])]:
+            name = f"QQQ_day_{mode}_{days[0]}_{days[-1]}.zip"
+            with ZipFile(self.folder / name, "w") as archive:
+                archive.writestr(name.replace(".zip", ".csv"), "date,open,high,low,close,volume\n" + "".join(
+                    f"{day},9,10,{0 if day == invalid else 8},9,8\n" for day in days))
+        key, _ = stage(self.home, self.folder, END.replace(month=6, day=5))
+        funds = review_inventory(self.home, key)["funds"]
+        self.assertEqual(funds["QQQ"]["raw"]["window_usable"], 4)
+        self.assertEqual(funds["QQQ"]["adj"]["window_usable"], 4)
+        self.assertEqual(funds["QQQ"]["window_pairs"], dict(sessions=3, expected_sessions=5,
+                         adjacent_returns=0, expected_returns=4, first_unpaired=days[1]))
+        self.assertEqual(funds["SPY"]["window_pairs"]["sessions"], 0)
+
+    def test_renamed_csv_from_inside_staged_zip_cannot_verify_actions(self):
+        key, _ = stage(self.home, self.folder, END)
+        events = independent(self.base / "events")
+        record = json.loads((events / "evidence.json").read_text())
+        cash = record["funds"]["QQQ"]["dividends"]
+        with ZipFile(self.prices) as archive:
+            original = archive.read(archive.namelist()[0])
+        (events / cash["file"]).write_bytes(original)
+        cash["sha256"] = digest(original)
+        (events / "evidence.json").write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, "staged provider"):
+            review_inventory(self.home, key, evidence=events)
+
     def test_staged_provider_cannot_corroborate_issuer_schedule(self):
         key, _ = stage(self.home, self.folder, END)
         events = independent(self.base / "events")

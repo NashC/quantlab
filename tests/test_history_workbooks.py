@@ -118,7 +118,8 @@ class WorkbookTests(unittest.TestCase):
         for change in [dict(cusip="OTHER"), dict(heading="Payable Date"), dict(duplicate=True),
                        dict(date_system="1"), dict(name="Secondary ICI Report"), dict(estimated="E"),
                        dict(formula="<f>1+1</f>"), dict(date="1/4/2024"), dict(amount="0.362691"),
-                       dict(amount="0.36268"), dict(amount="0.362690000000001")]:
+                       dict(amount="0.36268"), dict(amount="0.362690000000001"),
+                       dict(amount="0.3626900000000001"), dict(amount="0.36268999999999999")]:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 self.check_qqq(**change)
 

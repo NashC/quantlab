@@ -70,4 +70,6 @@ Require a complete [qualification report](HISTORY_QUALIFICATION.md). Exit 2 with
 | Which files still need collecting? | In the staged report inspect `funds[ETF].raw` and `.adj` separately. A null entry means the file is missing. Inspect `window_usable`, `window_invalid` and `window_missing` for each supplied file. |
 | What else blocks qualification? | Check `funds[ETF].blockers`, `funds[ETF].volume.sessions_checked` and `independent_events.funds[ETF].issues` in the qualification report. Zero flags with zero sessions checked provides no evidence of agreement. |
 
+The staged JSON also reports `funds[ETF].window_pairs`. Its `sessions` count requires a usable raw bar and a usable adjusted bar **on the same session**. `first_unpaired` locates the earliest missing or invalid pair. `adjacent_returns` counts consecutive XNYS pairs of such sessions. A missing file leaves both counts at zero. These diagnostics cannot certify adjustment conventions, retrieval timing or volume units.
+
 Prioritize missing pairs and in-window discrepancies before pre-window backfills. Preserve raw, adjusted and issuer files exactly as received. For the intended ten-fund window, obtain a consistent capture with confirmed retrieval times. The [offline dashboard](HISTORY_DASHBOARD.md) can present the two deliveries side by side.

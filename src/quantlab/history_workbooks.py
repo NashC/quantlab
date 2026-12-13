@@ -162,10 +162,11 @@ def _invesco(data, meta):
             day = datetime.strptime(stamp, "%m/%d/%Y").date()
         if str(day.year) != year or day.isoformat() in values or not re.fullmatch(r"\d{1,6}(?:\.\d{1,20})?", cash):
             raise ValueError("Invalid or duplicate QQQ distribution")
-        # Accept only machine-scale XLSX noise around the published five-decimal amount.
+        # Match the five-place value or its exact 17-digit Excel serialization.
+        # An absolute tolerance could accept an adjacent binary64 value.
         exact = Fraction(cash)
         amount = Fraction(round(exact * 100000), 100000)
-        if amount <= 0 or abs(exact - amount) > Fraction(1, 10**16):
+        if amount <= 0 or exact not in (amount, Fraction(format(float(amount), ".17g"))):
             raise ValueError("Unexpected QQQ cash precision")
         values[day.isoformat()] = amount
     expected = ("Ticker Symbol", "Ex-Dividend Date", "Total Distribution Per Share (11+12+13)")

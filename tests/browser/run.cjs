@@ -549,12 +549,15 @@ async function check(browser, folder, mobile, light) {
     assert.match(await findings.innerText(), /2007-06-04/);
     assert.match(await findings.innerText(), /return gap/);
     assert.match(await findings.innerText(), /consistent with price only/);
+    assert.match(await page.locator(".staging").innerText(), /0 of 10 complete pairs/);
+    assert.match(await page.locator(".staging").innerText(), /Cash dates matched · 0 of 1/);
     await activate(".inventory > details > summary");
     assert.match(await page.locator(".prompt").innerText(), /No snapshot closes for SPY/);
     assert.ok(await page.locator("#staged-SPY .delivery").isHidden());
     if (mobile) await activate("#staged-SPY summary");
     else await page.locator("#staged-SPY summary").press("Enter");
     assert.ok(await page.locator("#staged-SPY .delivery").isVisible());
+    assert.match(await page.locator("#staged-SPY .paired").innerText(), /Adjacent return intervals · 0 of 3/);
     assert.match(await page.locator(".inventory").innerText(), /Staging only/);
     assert.match(await page.locator(".inventory").innerText(), /Invalid bar · 2007-06-04/);
     assert.equal(await page.locator(".staged").count(), 10);

@@ -82,6 +82,11 @@ def _issuer(folder, symbol, kind, meta, originals):
             or not any(source.hostname == host or source.hostname.endswith("." + host) for host in hosts)):
         raise ValueError(f"Expected a credential-free issuer URL for {symbol}")
     name = meta["file"]
+    if kind == "dividends":
+        expected_suffix = ".xls" if symbol in ("IWM", "EFA", "EEM", "IEF", "TLT") else ".xlsx"
+        if (symbol not in ("VNQ", "GLD") and source.path.lower().endswith(expected_suffix)
+                and not name.lower().endswith(expected_suffix)):
+            raise ValueError("Retain the issuer workbook extension for verification")
     if (not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_. -]{0,199}", name)
             or name.lower() in ("evidence.json", "receipt.json")):
         raise ValueError("Expected a local issuer filename")

@@ -7,13 +7,14 @@ from bisect import bisect_left, bisect_right
 from datetime import date, datetime
 from decimal import Decimal
 from io import StringIO
+from itertools import pairwise
 
 from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.history import _blob, _directory, _publish
 from quantlab.history_coverage import STARTS, coverage
 from quantlab.history_events import _read_evidence
-from quantlab.history_sources import _read, inspect_group
+from quantlab.history_sources import _read, inspect_group, member_hashes
 from quantlab.records import now
 
 _COLUMNS = ["ex_date", "pay_date", "cash_amount", "split_adjusted_amount", "adjustment_factor", "special"]
@@ -94,15 +95,27 @@ def _window_quality(funds, sessions):
     """Count only regular-session rows that also clear the staged bar checks."""
     positions = set(sessions)
     for fund in funds.values():
+        paired = positions.copy()
         for mode in ("raw", "adj"):
             span = fund[mode]
             if not span:
+                paired.clear()
                 continue
-            missing = sum(bisect_right(sessions, gap["last"]) - bisect_left(sessions, gap["first"])
-                          for gap in span["gaps"])
-            invalid = sum(day in positions for day in span["invalid_bars"])
-            span.update(window_sessions=len(sessions), window_invalid=invalid, window_missing=missing,
-                        window_usable=len(sessions) - missing - invalid)
+            missing = set()
+            for gap in span["gaps"]:
+                left = bisect_left(sessions, gap["first"])
+                right = bisect_right(sessions, gap["last"])
+                missing.update(sessions[left:right])
+            invalid = positions.intersection(span["invalid_bars"])
+            usable = positions - missing - invalid
+            paired.intersection_update(usable)
+            span.update(window_sessions=len(sessions), window_invalid=len(invalid), window_missing=len(missing),
+                        window_usable=len(usable))
+        # Two full files can have different bad dates. Never bridge a missing or rejected close.
+        fund["window_pairs"] = dict(sessions=len(paired), expected_sessions=len(sessions),
+                                    adjacent_returns=sum(a in paired and b in paired for a, b in pairwise(sessions)),
+                                    expected_returns=len(sessions) - 1,
+                                    first_unpaired=next((d for d in sessions if d not in paired), None))
 
 
 def review_inventory(home, key, report=None, evidence=None):
@@ -125,7 +138,7 @@ def review_inventory(home, key, report=None, evidence=None):
     if report is not None and len(sessions) > 1 and fingerprint != report["independent_events"]["evidence_sha256"]:
         raise ValueError("Independent evidence changed during review")
     rebuilt.update(evidence_sha256=fingerprint, window_first=sessions[0], window_last=sessions[-1])
-    staged_hashes = set(receipt["files"].values())
+    staged_hashes = set(receipt["files"].values()) | member_hashes(files.items())
     if any(staged_hashes.intersection((item.sha256, *item.documents))
            for kinds in independent.values() for item in kinds.values()):
         raise ValueError("Independent evidence reuses a staged provider file")

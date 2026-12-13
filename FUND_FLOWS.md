@@ -53,7 +53,10 @@ Use the snapshot ID from the workbook import. The command verifies the archived 
 
 ```sh
 python -m quantlab reference flow-review SNAPSHOT
+python -m quantlab reference flow-review SNAPSHOT --baseline 2007-05-30 --through 2026-12-11
 ```
+
+The first command reviews the whole workbook. The second counts intervals ending **after** the opening close up to and including the cutoff. Supply both bounds on regular XNYS sessions in the source range. The baseline observation must exist. An absent cutoff observation within that range appears in `missing_sessions`. The first interval retains the actual preceding observation, including a jump at the baseline. A following guard links to its original `trigger_date`. The session count reconciles to estimated rows, initial rows, withheld rows and absent dates.
 
 - `withheld` reconciles to the dashboard count across the entire workbook. `reasons` separates initial jumps, following guards, split dates, missing inputs and gaps. Absent sessions appear in `missing_sessions` separately because they have no issuer row. The next observed session after a gap cannot use the older observation as its baseline.
 - `clusters` groups consecutive withheld XNYS sessions. A holiday or extra issuer row leaves session adjacency intact. A missing session breaks a cluster. Use `findings` to inspect each date and the prior session’s inputs. For a comparison starting with a baseline close, count interval ends strictly after the baseline through the cutoff.
