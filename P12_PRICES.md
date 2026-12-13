@@ -20,7 +20,17 @@ The [iShares workbook](https://www.ishares.com/us/products/239456/) records $0.3
 | EODHD | −58.2363 | −18.5878 | −18.6726 | −0.0847 |
 | Staged Marilux | −16.6389 | +23.0095 | Unavailable | Unavailable |
 
-The $0.35 difference in raw closes nearly offsets the distribution. If the same raw prices recur, a Marilux adjusted move near −16.64 bp would be consistent with omitting cash. A move near +23.01 bp would be consistent with adding cash to the higher close. Compare within each feed first. Neither scenario validates the raw trade, payment timing or execution price.
+### Distinguish reinvestment from backward adjustment
+
+[Marilux’s IEF documentation](https://marilux.dev/en/data/IEF/) says it discounts prior prices by one minus cash divided by the prior close. That predicts a gross return of `close / (prior_close − cash)`. Reinvesting the distribution at the ex-date close instead gives `(close + cash) / prior_close`. These two calculations can differ even with the same distribution. Schema 2 adds `backward_adjustment_bp` and `adjusted_minus_backward_bp` for every feed. An absent adjusted observation leaves the residual null.
+
+| Series | Predicted backward adjustment, bp | Reported adjusted minus prediction, bp |
+|---|---:|---:|
+| Yahoo archive | −18.6616 | +0.0522 |
+| EODHD | −18.6618 | −0.0107 |
+| Staged Marilux | +23.1011 | Unavailable |
+
+The $0.35 difference in raw closes nearly offsets the distribution. If the same raw prices recur, a Marilux adjusted move near −16.64 bp would be consistent with omitting cash. With that same higher close and the reported payment, the documented backward adjustment predicts +23.10 bp and reinvesting cash predicts +23.01 bp. Compare within each feed first. Neither scenario validates the raw trade, payment timing or execution price.
 
 ## Offline replay
 
@@ -36,6 +46,6 @@ uv run --locked --offline python -B -m quantlab.ief_evidence \
   > "$OUT/ief.json"
 ```
 
-The command replays the study inputs for May 30, 2007 through December 11, 2026. For a new staged pair, verify ZIP group membership, session keys, requested dates, IEF coverage, adjustment shape and terminal anchor before interpreting the output. The checker enforces those tests for paired ZIPs. A raw-only inventory leaves adjusted results null. Alternatively replace `--inventory` with `--marilux-snapshot` and an imported paired snapshot ID. A staged comparison grants no approval.
+The command replays the study inputs for May 30, 2007 through December 11, 2026. For a new staged pair, verify ZIP group membership, session keys, requested dates, IEF coverage, adjustment shape and terminal anchor before interpreting the output. The checker enforces those tests for paired ZIPs. A raw-only inventory leaves adjusted results null. Alternatively replace `--inventory` with `--marilux-snapshot` and a paired snapshot ID. The checker reopens both original daily ZIPs and applies the same checks to the imported pair, including the adjusted OHLC fields omitted from the normalized panel. To reproduce the original schema 1 JSON exactly, use commit `f5dbcab`. A staged comparison grants no approval.
 
 Use `--quotes` instead of the default JSON output to generate [secondary observations](P9_PRICE_EVIDENCE.md) for covered disputed closes. Preserve the earlier quote file and combine data rows under a single header in a new private file for `price_episodes --additional`. Two of the original 45 disagreements fall outside its flagged intervals. The comparison uses exact fractions and an inclusive half-cent match. Null matches indicate unavailable evidence and an empty list means neither side matched. No price is replaced and no portfolio is scored.

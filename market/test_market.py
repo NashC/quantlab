@@ -226,10 +226,20 @@ class StoreTests(unittest.TestCase):
             self.stage()
             w.refresh(self.root)
             with patch.object(verify_delivery, "compare_pi"):
-                return verify_delivery.verify(self.root, live=True)
+                report = verify_delivery.verify(self.root, live=True)
+            # The isolated restore evaluates missed dates using the real clock.
+            point = w.checkpoint()
+            point["daily"]["missed"] = []
+            report.update(as_of=self.pi.clock.isoformat(), status=b.daily_status(point, self.pi.clock),
+                          pages={"dashboard.html": True, "health.html": True}, pages_match=True,
+                          coverage="Clear", monitor_ok=True)
+            report["launch_sessions"] = verify_delivery.launch_sessions(
+                report["status"], report["daily"], report["supplements"])
+            report["commissioning"] = verify_delivery.commissioning(report)
+            return report
 
         def save(report):
-            path.write_text(json.dumps(dict(report, commissioning={"scope": "live"}), indent=2, sort_keys=True) + "\n")
+            path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
 
         fixture.daily.run(self.pi.root)
         baseline = observe()
@@ -250,6 +260,14 @@ class StoreTests(unittest.TestCase):
         fixture.actions.run(self.pi.root)
         tuesday = observe()
         self.assertEqual(verify_delivery.continuity(tuesday, path)["retained"]["supplements"], 1)
+        for fields in (dict(weekly=[]), dict(launch_sessions=[]), dict(first_delivery_verified=False),
+                       dict(revisions_verified=True), dict(pages_match=False), dict(commissioning={"scope": "live"}),
+                       dict(daily=[dict(monday["daily"][0], utc_day_charged=0)]),
+                       dict(supplements=[dict(monday["supplements"][0], other_utc_day_charges=1)])):
+            save(dict(monday, **fields))
+            with self.subTest(fields=fields.keys()), self.assertRaises(b.Failure):
+                verify_delivery.continuity(tuesday, path)
+        save(monday)
         for kind in ("weekly", "daily", "supplements"):
             with self.subTest(kind=kind), patch.dict(tuesday[kind][0], receipt="a" * 64):
                 with self.assertRaisesRegex(b.Failure, "Changed"):

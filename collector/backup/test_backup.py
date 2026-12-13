@@ -400,6 +400,29 @@ class BackupTests(unittest.TestCase):
             restore.assert_called_once()
             upload.assert_not_called()
 
+    def test_upgrade_keeps_existing_research_receipts_even_when_files_are_unchanged(self):
+        home = self.research_fixture()
+        before = b.protected_files(b.manifest(home, b.ROOTS))
+        path = b.LAB / "history/research" / ("b" * 64)
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"original")
+        old = b.manifest(home, b.ROOTS)
+        prior = dict(snapshot="a"*64, digest=b.fingerprint(old), restored=b.stamp(),
+                     authority=before, files=len(old), protection_version=2)
+        prior["research_checksum"] = b.research_checksum(prior)
+        with patch.object(b, "restore_research", return_value=old) as restore:
+            updated = b.research(prior, False, self.root)
+            self.assertEqual(updated["snapshot"], prior["snapshot"])
+            self.assertEqual(updated["authority"], b.protected_files(old))
+            self.assertEqual(updated["authority"][str(path.relative_to(home))], b.sha(b"original"))
+            self.assertEqual(updated["protection_version"], b.PROTECTION_VERSION)
+            self.assertEqual(b.research(updated, False, self.root), updated)
+            path.write_bytes(b"changed")
+            with self.assertRaisesRegex(b.Failure, "saved history lost"):
+                b.research(updated, False, self.root)
+            restore.assert_called_once()
+            self.run_command.assert_not_called()
+
     def test_legacy_research_checkpoint_reverified_once_without_upload(self):
         home = self.research_fixture()
         old = b.manifest(home, b.ROOTS)

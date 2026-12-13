@@ -5,16 +5,17 @@ import csv
 import io
 import os
 import sys
-from datetime import date
+from datetime import date, datetime
 from fractions import Fraction
 from pathlib import Path
 
 from quantlab.bar_diagnostics import _HALF_CENT, _bp
 from quantlab.calendar import xnys
 from quantlab.codec import digest, json_bytes
+from quantlab.history import _blob, verify
 from quantlab.history_compare import _load, _window
 from quantlab.history_coverage import STARTS
-from quantlab.history_inventory import _replay
+from quantlab.history_inventory import _build, _replay
 from quantlab.history_qualification import _price_flags
 from quantlab.history_sources import _group, _label, _read
 from quantlab.price_evidence import _OTHER, _price
@@ -39,11 +40,17 @@ def _event(bars):
     start, end = _price(prior["close"]), _price(current["close"])
     raw = end / start
     economic = (end + Fraction(_CASH)) / start
-    result = dict(price_bp=_bp(raw - 1, 2), with_cash_bp=_bp(economic - 1, 2),
+    # Compare the two conventions on each feed's own closes. Rounding is display-only.
+    if start <= Fraction(_CASH):
+        raise ValueError("Nonpositive prior price after discounting cash")
+    discounted = end / (start - Fraction(_CASH))
+    result = dict(backward_adjustment_bp=_bp(discounted - 1, 2), adjusted_minus_backward_bp=None,
+                  price_bp=_bp(raw - 1, 2), with_cash_bp=_bp(economic - 1, 2),
                   adjusted_bp=None, adjusted_minus_price_bp=None, adjusted_minus_with_cash_bp=None)
     if "adjusted_close" in prior and "adjusted_close" in current:
         growth = _price(current["adjusted_close"]) / _price(prior["adjusted_close"])
-        result.update(adjusted_bp=_bp(growth - 1, 2), adjusted_minus_price_bp=_bp(growth - raw, 2),
+        result.update(adjusted_minus_backward_bp=_bp(growth - discounted, 2),
+                      adjusted_bp=_bp(growth - 1, 2), adjusted_minus_price_bp=_bp(growth - raw, 2),
                       adjusted_minus_with_cash_bp=_bp(growth - economic, 2))
     return result
 
@@ -117,6 +124,22 @@ def _staged(files, manifest, staged):
     return {day: dict(row, adjusted_close=staged["adj"]["IEF", day]["close"]) for day, row in raw.items()}
 
 
+def _imported(home, key):
+    # A snapshot preserves the normalized adjusted close but not the adjusted OHLC.
+    # Reopen the actual pair to apply the same tests as an unapproved delivery.
+    manifest = verify(home, key, current=True)
+    groups = [g for g in manifest["sources"] if "IEF" in g["symbols"]]
+    if manifest["provider"] != "Marilux" or len(groups) != 1:
+        raise ValueError("Expected a Marilux IEF price pair")
+    files = {name: _blob(home / "history" / "objects", sha)
+             for name, sha in groups[0]["files"].items() if name.endswith(".zip")}
+    if len(files) != 2:
+        raise ValueError("Expected original raw and adjusted IEF ZIPs")
+    receipt, _, prices = _build(files, date.fromisoformat(manifest["through"]),
+                                datetime.fromisoformat(manifest["observed_at_utc"]))
+    return receipt, _staged(files, receipt, prices)
+
+
 def investigate(home, data, eodhd_snapshot, *, inventory=None, marilux_snapshot=None):
     public = _public(data)
     if bool(inventory) == bool(marilux_snapshot):
@@ -133,13 +156,12 @@ def investigate(home, data, eodhd_snapshot, *, inventory=None, marilux_snapshot=
         files, right, _, staged = _replay(home, inventory, None)
         reference = _staged(files, right, staged)
     else:
-        right, paired, _ = _load(home, marilux_snapshot)
-        reference = {r["date"]: r for r in paired["IEF"]["bars"]}
+        right, reference = _imported(home, marilux_snapshot)
     if right["provider"] != "Marilux":
         raise ValueError("Expected Marilux IEF")
     _, days = _window(["IEF"], _START, _END, min(left["through"], right["through"]))
     candidate = {r["date"]: r for r in panel["bars"]}
-    return dict(schema=1, purpose="ief_secondary_comparison", status="REVIEW", research_authorized=False,
+    return dict(schema=2, purpose="ief_secondary_comparison", status="REVIEW", research_authorized=False,
                 independence="unverified", start=days[0], through=days[-1],
                 inputs=dict(eodhd_snapshot=eodhd_snapshot, inventory=inventory, marilux_snapshot=marilux_snapshot,
                             public_sha256=_PUBLIC, source=_SOURCE, member="etfs/IEF.csv"),

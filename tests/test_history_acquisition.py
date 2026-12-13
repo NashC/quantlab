@@ -14,7 +14,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from quantlab.cli import main
-from quantlab.codec import digest
+from quantlab.codec import digest, json_bytes
 from quantlab.history import capture, verify
 from quantlab.history_acquisition import plan, prepare, scan
 from quantlab.history_inventory import stage, review_inventory
@@ -102,6 +102,34 @@ class AcquisitionTests(unittest.TestCase):
         self.assertEqual(json.loads(out.getvalue())["issues"], [])
         result = prepare(self.folder, self.receipt, self.out, self.home, plan_path=path)
         self.assertEqual(result["bundles"], ["BIL_SPY"])
+
+    def test_plan_follows_review_and_is_rebuilt_from_originals_on_replay(self):
+        path = self.base / "plan.json"
+        expected = plan(["SPY", "BIL"], date(2007, 5, 31), END)
+        path.write_text(json.dumps(expected))
+        scanned, _ = scan(self.folder, ["SPY", "BIL"], END, plan_path=path)
+        identity = digest(json_bytes(expected))
+        self.assertEqual(scanned["plan_sha256"], identity)
+        draft = dict(self.reviewed(), plan_sha256=identity)
+        with self.assertRaisesRegex(ValueError, "original --plan"):
+            self.write(draft)
+        self.receipt.write_text(json.dumps(dict(draft, plan_sha256="a" * 64)))
+        with self.assertRaisesRegex(ValueError, "Receipt differs"):
+            prepare(self.folder, self.receipt, self.out, self.home, plan_path=path)
+        self.receipt.write_text(json.dumps(draft))
+        prepare(self.folder, self.receipt, self.out, self.home, plan_path=path)
+        path.unlink()
+        group = self.out / "BIL_SPY"
+        key, original = capture(self.home, "Marilux", [group], END)
+        raw = self.out / "acquisition.json"
+        config = group / "bundle.toml"
+        old = digest(raw.read_bytes())
+        draft["coverage"]["SPY"]["paired"] = 999
+        raw.write_bytes(json_bytes(draft))
+        config.write_text(config.read_text().replace(old, digest(raw.read_bytes())))
+        with self.assertRaisesRegex(ValueError, "Planned acquisition"):
+            capture(self.home, "Marilux", [group], END)
+        self.assertEqual(verify(self.home, key), original)
 
     def test_cli_missing_pair_reports_issues_and_never_touches_archive(self):
         self.raw.unlink()

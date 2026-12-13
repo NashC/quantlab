@@ -4,7 +4,7 @@ import json
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Context, Decimal, localcontext
+from decimal import Context, Decimal, InvalidOperation, localcontext
 from fractions import Fraction
 
 from quantlab.calendar import xnys
@@ -164,12 +164,29 @@ def _entry(mark, fee, slippage):
     )
 
 
+def _ledger_number(record, field):
+    """Validate the emitted representation before applying any arithmetic tolerance."""
+    text = record.get(field)
+    if isinstance(text, str):
+        try:
+            value = Decimal(text)
+        except InvalidOperation:
+            pass
+        else:
+            if (value.is_finite() and str(value) == text
+                    and (value >= 0 or field in ("trade_usd", "net_return", "gross_return"))
+                    and (field not in ("weight", "drawdown") or value <= 1)):
+                return value
+    raise ValueError(f"Invalid portfolio ledger value for {field}")
+
+
 def _audit_ledger(panel, config, spec, ledger):
     """Reconcile emitted balances from raw closes and actions without using the total index."""
     with localcontext(Context(prec=90)):
         wealth = peak = cash = Decimal(config["starting_cash_usd"])
         rates = [Decimal(config[k]) / 10000 for k in ("fee_bp", "slippage_bp")]
         balances = dict.fromkeys(panel, Decimal(0))
+        targets = {s: Decimal(spec["weights"].get(s, "0")) for s in panel}
         period = {"monthly": 1, "quarterly": 3, "annual": 12, "buy_and_hold": None}[spec["frequency"]]
         previous = None
         timeline = next(iter(panel.values()))
@@ -200,31 +217,35 @@ def _audit_ledger(panel, config, spec, ledger):
                 if i:
                     shares = balances[symbol] / Decimal(series[i - 1]["close"])
                     marked = shares * Decimal(entry["split"]) * (Decimal(entry["close"]) + Decimal(entry["cash"]))
-                check(sleeve["marked_usd"], marked)
-                trade = Decimal(sleeve["trade_usd"])
+                before = _ledger_number(sleeve, "marked_usd")
+                trade = _ledger_number(sleeve, "trade_usd")
+                after = _ledger_number(sleeve, "after_usd")
+                if not targets[symbol] and (before or trade or after or _ledger_number(sleeve, "weight")):
+                    raise ValueError(f"Unexpected exposure to zero-weight {symbol} on {day}")
+                check(before, marked)
                 if action == "hold" and trade:
                     raise ValueError(f"Trade outside the rebalance schedule on {day}")
                 balances[symbol] = marked + trade
-                check(sleeve["after_usd"], balances[symbol])
+                check(after, balances[symbol])
                 gross += marked
                 traded += abs(trade)
             net = gross - traded * sum(rates)
-            check(row["wealth_before_costs_usd"], gross)
-            check(row["traded_usd"], traded)
-            check(row["fees_usd"], traded * rates[0])
-            check(row["slippage_usd"], traded * rates[1])
-            check(row["cost_usd"], traded * sum(rates))
-            check(row["wealth_usd"], net)
+            check(_ledger_number(row, "wealth_before_costs_usd"), gross)
+            check(_ledger_number(row, "traded_usd"), traded)
+            check(_ledger_number(row, "fees_usd"), traded * rates[0])
+            check(_ledger_number(row, "slippage_usd"), traded * rates[1])
+            check(_ledger_number(row, "cost_usd"), traded * sum(rates))
+            check(_ledger_number(row, "wealth_usd"), net)
             check(sum(balances.values()), net)
-            check((1 + Decimal(row["net_return"])) * wealth, net)
-            check((1 + Decimal(row["gross_return"])) * wealth, gross)
-            check(Decimal(row["turnover"]) * gross, traded)
+            check((1 + _ledger_number(row, "net_return")) * wealth, net)
+            check((1 + _ledger_number(row, "gross_return")) * wealth, gross)
+            check(_ledger_number(row, "turnover") * gross, traded)
             peak = max(peak, net)
-            check((1 - Decimal(row["drawdown"])) * peak, net)
+            check((1 - _ledger_number(row, "drawdown")) * peak, net)
             for symbol, amount in balances.items():
-                check(Decimal(row["sleeves"][symbol]["weight"]) * net, amount)
+                check(_ledger_number(row["sleeves"][symbol], "weight") * net, amount)
                 if action != "hold":
-                    check(Decimal(spec["weights"].get(symbol, "0")) * net, amount)
+                    check(targets[symbol] * net, amount)
             wealth = net
 
 

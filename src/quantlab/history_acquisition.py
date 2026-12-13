@@ -40,8 +40,7 @@ def plan(symbols, start, through):
                 settings=EXPORT_SETTINGS.copy(), research_authorized=False)
 
 
-def _check_plan(path, draft):
-    requested = _json(_read(path))
+def _check_plan(requested, draft):
     if not isinstance(requested, dict):
         raise ValueError("Expected a price acquisition plan")
     expected = plan(draft["symbols"], date.fromisoformat(requested["start"]), date.fromisoformat(draft["through"]))
@@ -53,6 +52,7 @@ def _check_plan(path, draft):
         observed = draft["coverage"].get(symbol, {})
         if any(observed.get(k) != value for k, value in fields.items()):
             raise ValueError(f"{symbol} coverage differs from the acquisition plan")
+    return digest(json_bytes(expected))
 
 
 def _chrome_times(history, downloads, files, through):
@@ -119,10 +119,19 @@ def _downloads(folder, selected, through):
     return files
 
 
-def scan(folder, symbols, through, chrome_history=None):
+def scan(folder, symbols, through, chrome_history=None, *, plan_path=None):
     """Generate a receipt draft. Only exact canonical names for this cutoff enter consideration."""
     selected = panel_symbols(symbols)
     files = _downloads(folder, selected, through)
+    times = _chrome_times(chrome_history, folder, files, through) if chrome_history else {}
+    draft = _inspect(files, selected, through, times, "chrome" if chrome_history else "owner")
+    if plan_path is not None and not draft["issues"]:
+        draft["plan_sha256"] = _check_plan(_json(_read(plan_path)), draft)
+    return draft, files
+
+
+def _inspect(files, selected, through, times, source):
+    """Rebuild the coverage from original ZIP bytes, including during planned import."""
     manifest, _, prices = _build(files, through, now())
     # Reverse the stage parser's unique (symbol, mode) membership to find original pairs.
     groups = {}
@@ -183,15 +192,13 @@ def scan(folder, symbols, through, chrome_history=None):
     checks = {symbol: {"blockers": []} for symbol in histories}
     _block_repeated_series(histories, checks)
     issues.extend(sorted({reason for check in checks.values() for reason in check["blockers"]}))
-    times = _chrome_times(chrome_history, folder, files, through) if chrome_history else {}
-    receipt = dict(schema=1, purpose="price_acquisition_only", through=through.isoformat(),
-                   symbols=list(selected), pairs=pairs, coverage=coverage, issues=issues,
-                   files={name: dict(sha256=sha, retrieved_at_utc=times.get(name))
-                          for name, sha in manifest["files"].items()},
-                   time_source="chrome" if chrome_history else "owner",
-                   source_url="https://marilux.dev/en/data", terms_reviewed_on=None,
-                   settings=EXPORT_SETTINGS.copy(), confirmed_originals_times_and_settings=False)
-    return receipt, files
+    return dict(schema=1, purpose="price_acquisition_only", through=through.isoformat(),
+                symbols=list(selected), pairs=pairs, coverage=coverage, issues=issues,
+                files={name: dict(sha256=sha, retrieved_at_utc=times.get(name))
+                       for name, sha in manifest["files"].items()},
+                time_source=source,
+                source_url="https://marilux.dev/en/data", terms_reviewed_on=None,
+                settings=EXPORT_SETTINGS.copy(), confirmed_originals_times_and_settings=False)
 
 
 def _timestamps(receipt, observed):
@@ -267,6 +274,16 @@ def verify_prepared(files, through, observed):
     for name in (pair["raw"], pair["adj"]):
         if digest(files[name]) != receipt["files"][name]["sha256"]:
             raise ValueError("Prepared ZIP differs from the reviewed acquisition")
+    if "plan_sha256" in receipt:
+        originals = {name: files[name] for name in (pair["raw"], pair["adj"])}
+        selected = panel_symbols(receipt["symbols"])
+        times = {name: entry["retrieved_at_utc"] for name, entry in receipt["files"].items()}
+        rebuilt = _inspect(originals, selected, through, times, receipt["time_source"])
+        expected = plan(selected, date.fromisoformat(pair["start"]), through)
+        rebuilt.update(plan_sha256=_check_plan(expected, rebuilt),
+                       confirmed_originals_times_and_settings=True, terms_reviewed_on=receipt["terms_reviewed_on"])
+        if json_bytes(rebuilt) != raw:
+            raise ValueError("Planned acquisition differs from its ZIPs or calendar")
     if files["bundle.toml"] != _bundle(pair, files, receipt, stamps)["bundle.toml"]:
         raise ValueError("Prepared bundle differs from the reviewed acquisition")
 
@@ -274,10 +291,17 @@ def verify_prepared(files, through, observed):
 def prepare(folder, receipt_path, out, home, chrome_history=None, *, plan_path=None):
     receipt = _json(_read(receipt_path))
     draft, files = scan(folder, receipt["symbols"], date.fromisoformat(receipt["through"]), chrome_history)
+    if "plan_sha256" in receipt and plan_path is None:
+        raise ValueError("Supply the original --plan for this reviewed acquisition")
     if plan_path is not None:
-        _check_plan(plan_path, draft)
+        identity = _check_plan(_json(_read(plan_path)), draft)
+        if "plan_sha256" in receipt:
+            draft["plan_sha256"] = identity
     stamps = _validate(draft, receipt)
-    groups = {"_".join(pair["symbols"]): _bundle(pair, files, receipt, stamps) for pair in draft["pairs"]}
+    if plan_path is not None:
+        # Also bind legacy unplanned drafts when the operator requests a plan at preparation.
+        draft["plan_sha256"] = identity
+    groups = {"_".join(pair["symbols"]): _bundle(pair, files, draft, stamps) for pair in draft["pairs"]}
     checked = [group | {"acquisition.json": json_bytes(draft)} for group in groups.values()]
     _snapshot("Marilux", checked, date.fromisoformat(draft["through"]), now())
 
@@ -325,9 +349,7 @@ def run(args, home):
     if args.operation == "plan":
         print(json.dumps(plan(args.symbols, args.start, args.through), indent=2, sort_keys=True))
     elif args.operation == "scan":
-        draft, _ = scan(args.downloads, args.symbols, args.through, args.chrome_history)
-        if args.plan is not None and not draft["issues"]:
-            _check_plan(args.plan, draft)
+        draft, _ = scan(args.downloads, args.symbols, args.through, args.chrome_history, plan_path=args.plan)
         print(json.dumps(draft, indent=2, sort_keys=True))
         if draft["issues"]:
             raise SystemExit(2)

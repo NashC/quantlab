@@ -65,7 +65,7 @@ def _targets(marked, weights, rate):
 
 
 def _oracle(panel, config, frequency):
-    weights = [F(config["portfolios"][frequency]["weights"][s]) for s in panel]
+    weights = [F(config["portfolios"][frequency]["weights"].get(s, "0")) for s in panel]
     fee, slip = (F(config[key]) / 10000 for key in ("fee_bp", "slippage_bp"))
     wealth = peak = F(config["starting_cash_usd"])
     shares = [F(0)] * len(panel)
@@ -182,9 +182,39 @@ class IndependentResearchTests(unittest.TestCase):
                             windows=len(windows), median_return=median(windows), worst_return=min(windows),
                             median_excess_return=median(excess), worst_excess_return=min(excess),
                             wins=sum(v > 0 for v in excess), losses=sum(v < 0 for v in excess),
-                            ties=excess.count(0), worst_start=DAYS[windows.index(min(windows))],
+                            ties=excess.count(0), win_rate=F(sum(v > 0 for v in excess), len(windows)),
+                            worst_start=DAYS[windows.index(min(windows))],
+                            worst_end=DAYS[windows.index(min(windows)) + 7],
+                            benchmark_same_window=min(windows) - excess[windows.index(min(windows))],
                             worst_excess_start=DAYS[excess.index(min(excess))],
+                            worst_excess_end=DAYS[excess.index(min(excess)) + 7],
+                            portfolio_at_worst_excess=windows[excess.index(min(excess))],
+                            benchmark_at_worst_excess=windows[excess.index(min(excess))] - min(excess),
                         ))
+
+    def test_sparse_mandates_and_zero_exposure_allow_no_negative_holdings(self):
+        panel, config = _fixture()
+        for frequency, weights in zip(RESETS, ({"A": "1"}, {"A": ".8", "B": ".2"},
+                                              {"A": ".8", "C": ".2"}, {"B": ".5", "C": ".5"}), strict=True):
+            config["portfolios"][frequency]["weights"] = weights
+        result = research_engine.simulate(panel, config)
+        with localcontext(Context(prec=80)):
+            for name, ledger in result["ledgers"].items():
+                for actual, expected in zip(ledger, _oracle(panel, config, name), strict=True):
+                    self.assertFields(actual, expected)
+        hold = result["ledgers"]["buy_and_hold"]
+        for field in ("after_usd", "marked_usd", "trade_usd", "weight"):
+            with self.subTest(field=field), patch.dict(hold[0]["sleeves"]["B"], {field: "1E-44"}):
+                with self.assertRaisesRegex(ValueError, "zero-weight"):
+                    research_engine._audit_ledger(panel, config, config["portfolios"]["buy_and_hold"], hold)
+        for record, field, invalid in ((hold[1], "turnover", False), (hold[1], "cost_usd", "-1E-45"),
+                                       (hold[1], "fees_usd", "NaN"), (hold[1], "slippage_usd", "bad"),
+                                       (hold[0]["sleeves"]["B"], "weight", "-1E-45"),
+                                       (hold[0]["sleeves"]["B"], "after_usd", "-1E-43"),
+                                       (hold[0]["sleeves"]["A"], "weight", "1." + "0" * 44 + "1")):
+            with self.subTest(field=field), patch.dict(record, {field: invalid}):
+                with self.assertRaisesRegex(ValueError, "ledger value"):
+                    research_engine._audit_ledger(panel, config, config["portfolios"]["buy_and_hold"], hold)
 
     def test_equal_peaks_and_tied_troughs_with_censored_stress_window(self):
         prices = [100, 125, 125, 75, 90, 75, 125, 75]

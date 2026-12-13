@@ -282,6 +282,33 @@ def commissioning(report):
                 action_review_dates=sorted(actions["review"]) if actions is not None else [])
 
 
+def _check_previous(previous):
+    """Cross-check mutable summaries before comparing their immutable receipt history."""
+    status, daily, extras = previous["status"], previous["daily"], previous["supplements"]
+    by_day = {r["vintage"]: r for r in daily}
+    for batch in daily:
+        charged = batch["utc_day_charged"]
+        b.require(type(charged) is int and charged >= batch["attempts"], "Prior daily quota below attempts")
+    for item in extras:
+        batch = by_day[item["vintage"]]
+        total = batch["attempts"] + item["attempts"]
+        b.require(item["daily_receipt_sha256"] == batch["receipt"]
+                  and item["primary_and_supplement_attempts"] == total
+                  and item["other_utc_day_charges"] == batch["utc_day_charged"] - total,
+                  "Prior supplement does not match the daily receipt or quota")
+    launch = launch_sessions(status, daily, extras)
+    first, second = launch
+    compared = (first["primary"] == second["primary"] == "verified"
+                and second["previous"] == first["session"] and second["compared_changes"] is not None)
+    revisions = len(daily) >= 2 and all(r["compared"] == len(w.universe.PLAN) for r in daily[1:])
+    b.require(status["ok"] is True and previous["first_scheduled_session"] == first["session"]
+              and previous["first_delivery_verified"] is (first["primary"] == "verified")
+              and previous["launch_comparison_verified"] is compared and previous["revisions_verified"] is revisions
+              and previous["launch_sessions"] == launch and previous["commissioning"] == commissioning(previous)
+              and previous["pages_match"] is (previous["pages"] == {"dashboard.html": True, "health.html": True}),
+              "Prior report contradicts its launch or commissioning evidence")
+
+
 def continuity(report, path):
     """Require a fresh live restore to retain all receipts from an earlier live check."""
     b.require(path.is_file() and not path.is_symlink(), "Expected a saved live delivery report")
@@ -307,10 +334,15 @@ def continuity(report, path):
               and old.get("actions", {}).get("completed", {}) ==
               {r["vintage"]: r["symbol"] for r in previous["supplements"]},
               "Prior delivery report has inconsistent receipt counts")
+    _check_previous(previous)
     counts = {}
     for kind in ("weekly", "daily", "supplements"):
         before, after = previous[kind], report[kind]
         b.require(len(before) <= len(after), f"Lost {kind} receipts")
+        # No receipt already completed at the previous live check may silently
+        # appear as new. This also detects a truncated earlier weekly inventory.
+        b.require(all(datetime.fromisoformat(r["completed"]) > when for r in after[len(before):]),
+                  f"Earlier report omitted {kind} receipts or history was backfilled")
         for prior, current in zip(before, after):
             prior, current = prior.copy(), current.copy()
             b.require(datetime.fromisoformat(prior["completed"]) <= when, "Future receipt in prior report")
