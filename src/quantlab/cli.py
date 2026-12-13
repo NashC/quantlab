@@ -16,7 +16,7 @@ from zipfile import BadZipFile
 from quantlab import (
     action_corrections, action_evidence, action_resolution, action_review, eodhd_history, etf_qualification,
     history, history_acquisition, market_study,
-    paper, portfolio_study, readiness, reference, release, return_reconstruction,
+    paper, portfolio_study, readiness, reference, release, research, return_reconstruction,
 )
 from quantlab.codec import digest, json_bytes
 from quantlab.contracts import DataKind, Stage
@@ -328,6 +328,7 @@ def main() -> None:
     parser.add_argument("--version", action="version", version=version("quantlab"))
     commands = parser.add_subparsers(dest="command")
     history.arguments(commands)
+    research.arguments(commands)
     action_corrections.arguments(commands)
     etf_qualification.arguments(commands)
     eodhd_history.arguments(commands)
@@ -393,6 +394,7 @@ def main() -> None:
         parser.print_help()
         return
     handlers = {
+        "research": research.run,
         "action-corrections": action_corrections.run, "etf-qualification": etf_qualification.run,
         "eodhd-history": eodhd_history.run,
         "history-acquire": history_acquisition.run, "action-evidence": action_evidence.run,

@@ -208,6 +208,18 @@ def simulate_portfolio(
 
 def _account(manifest, panel, symbols, target, frequency, starting_cash_usd, fee_basis_points_per_leg):
     """Apply a validated mandate to a complete panel in the same symbol order."""
+    ledger, cagr = _account_marks(panel, symbols, target, frequency, starting_cash_usd, fee_basis_points_per_leg)
+    with localcontext(Context(prec=50)):
+        return PortfolioResult(
+            manifest.snapshot_sha256, manifest.data_kind, frequency,
+            starting_cash_usd, fee_basis_points_per_leg, tuple(zip(symbols, target, strict=True)),
+            ledger, ledger[-1].wealth_after_fees_usd, cagr, max(mark.drawdown for mark in ledger),
+            sum(mark.fees_usd for mark in ledger), sum(mark.turnover for mark in ledger),
+        )
+
+
+def _account_marks(panel, symbols, target, frequency, starting_cash_usd, fee_basis_points_per_leg):
+    """Shared arithmetic only. Callers validate the panel, mandate and data eligibility."""
 
     with localcontext(Context(prec=50)):
         rate = fee_basis_points_per_leg / 10000
@@ -268,9 +280,4 @@ def _account(manifest, panel, symbols, target, frequency, starting_cash_usd, fee
             ))
         days = (ledger[-1].session - ledger[0].session).days
         cagr = (wealth / starting_cash_usd) ** (Decimal("365.25") / days) - ONE if days else None
-        return PortfolioResult(
-            manifest.snapshot_sha256, manifest.data_kind, frequency,
-            starting_cash_usd, fee_basis_points_per_leg, tuple(zip(symbols, target, strict=True)),
-            tuple(ledger), wealth, cagr, max(mark.drawdown for mark in ledger),
-            sum(mark.fees_usd for mark in ledger), sum(mark.turnover for mark in ledger),
-        )
+        return tuple(ledger), cagr

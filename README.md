@@ -4,6 +4,10 @@ QuantLab runs a local comparison of a weekly SPY/BIL trend rule against buy-and-
 
 The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICATION.md) share a synthetic dataset and weight format. Try the examples to trace rebalancing fees, rolling correlations and exposure to benchmark declines. These Python tools are separate from the archived strategy and the live secondary feed.
 
+## Run a configurable historical study
+
+[Build and verify a private ETF dataset](RESEARCH.md), choose a [qualification profile](RESEARCH_POLICY.md) and register a [portfolio comparison](RESEARCH_ENGINE.md). The workflow reconstructs [total returns](RESEARCH_ACTIONS.md), compares two raw price histories and replays both portfolios and their ledgers.
+
 ## Compare equity, bills and intermediate Treasuries
 
 [Build the private study brief](P11_EVIDENCE.md) to review price coverage, three-source distributions, independent split gaps, live delivery evidence and owner decisions together. [Investigate price differences](P11_PRICES.md) across consecutive sessions before attributing a discrepancy to one feed.

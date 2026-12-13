@@ -22,6 +22,7 @@ BASE = HOME / "Library/Application Support/QuantLab/Backup"
 LAB = HOME / ".quantlab"
 AUTHORITY = HOME / "..quantlab-trend-v1-2016-2025"
 ROOTS = (LAB, AUTHORITY)
+PROTECTION_VERSION = 3
 TOOLS = Path(__file__).resolve().parent
 # Use the bundled verifier on the Mac and the adjacent collector in a checkout.
 # Never import code under the restored export directory.
@@ -469,14 +470,14 @@ def protected_files(entries):
     # can survive an interrupted write and must not become permanent requirements.
     batch = re.compile(re.escape(LAB.name) + r"/providers/eodhd/historical/[^/]+/"
                        r"(?:plan\.json|[^/]+\.json\.part|delivery/[^/]+\.json)")
-    correction = re.compile(re.escape(history) + r"action-corrections/[0-9a-f]{64}")
+    receipt = re.compile(re.escape(history) + r"(?:action-corrections|research)/[0-9a-f]{64}")
     # Seal completed reviews, leaving working notes editable.
     sealed = {path.removesuffix("SHA256SUMS") for path in entries
               if path.startswith((history + "inception-", history + "direction-review-",
                                   history + "independent-closes-", history + "etf-qualification-"))
               and path.endswith("/SHA256SUMS")}
     return {k: v for k, v in entries.items() if not k.endswith(("/.DS_Store", "/.lock"))
-            and (k.startswith(prefixes) or batch.fullmatch(k) or correction.fullmatch(k)
+            and (k.startswith(prefixes) or batch.fullmatch(k) or receipt.fullmatch(k)
                  or k.rpartition("/")[0] + "/" in sealed)}
 
 
@@ -503,7 +504,7 @@ def research(previous, force, tmp):
     authority = protected_files(entries)
     digest = fingerprint(entries)
     rows = inventory("research", previous)
-    rebuild = bool(previous and (previous.get("protection_version") != 2
+    rebuild = bool(previous and (previous.get("protection_version") != PROTECTION_VERSION
                                   or previous.get("research_checksum") != research_checksum(previous)))
     version = reference_release()
     replay_due = version is not None and (
@@ -533,7 +534,7 @@ def research(previous, force, tmp):
         save(BASE / "research.pending", {"rejected": head})
         raise Failure("restored research hash mismatch")
     require(manifest(HOME, ROOTS) == entries, "source changed during backup")
-    result = dict(snapshot=head, digest=digest, files=len(entries), authority=authority, protection_version=2,
+    result = dict(snapshot=head, digest=digest, files=len(entries), authority=authority, protection_version=PROTECTION_VERSION,
                   restored=stamp())
     if version is not None:
         result["reference_release"] = version

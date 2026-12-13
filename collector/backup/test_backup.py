@@ -298,7 +298,7 @@ class BackupTests(unittest.TestCase):
         home = self.research_fixture()
         old = b.manifest(home, b.ROOTS)
         prior = dict(snapshot="a"*64, digest=b.fingerprint(old), restored=b.stamp(),
-                     authority=b.protected_files(old), files=len(old), protection_version=2)
+                     authority=b.protected_files(old), files=len(old), protection_version=b.PROTECTION_VERSION)
         prior["research_checksum"] = b.research_checksum(prior)
         missing = ".quantlab/runs/prior with spaces"
         del prior["authority"][missing]
@@ -317,12 +317,14 @@ class BackupTests(unittest.TestCase):
             "plan.json", "SPY-eod.json.part", "delivery/receipt.json", "delivery/SPY-eod.json")}
         immutable.update({history + name: "hash" for name in (
             "snapshots/key", "inventories/id", "inception-run/SHA256SUMS", "inception-run/checks.json",
+            "research/" + "a" * 64,
             "action-corrections/" + "f" * 64, "etf-qualification-run/SHA256SUMS", "etf-qualification-run/funds.json",
             "independent-closes-run/SHA256SUMS", "independent-closes-run/quotes.csv",
             "direction-review-test/SHA256SUMS", "direction-review-test/intervals.csv")})
         staged = {batch + name: "hash" for name in (
             ".lock", "tmp1", "tmp2/receipt.json", "delivery/.DS_Store")}
         staged[history + "inception-draft/checks.json"] = "draft"
+        staged[history + "research/tmp123"] = "draft"
         staged[history + "action-corrections/tmp123"] = "draft"
         self.assertEqual(b.protected_files(immutable | staged), immutable)
         for name in immutable:
@@ -372,7 +374,7 @@ class BackupTests(unittest.TestCase):
             receipt.write_bytes(b"original")
             upload.return_value = prior["snapshot"]
             updated = b.research(prior, False, self.root)
-            self.assertEqual(updated["protection_version"], 2)
+            self.assertEqual(updated["protection_version"], b.PROTECTION_VERSION)
             self.assertEqual(updated["authority"], b.protected_files(old))
             self.assertEqual(b.research(updated, False, self.root), updated)
             self.assertEqual(restore.call_count, 2)
@@ -380,6 +382,23 @@ class BackupTests(unittest.TestCase):
             with self.assertRaisesRegex(b.Failure, "saved history lost"):
                 b.research(updated, False, self.root)
             upload.assert_called_once()
+
+    def test_v2_upgrade_detects_lost_research_receipt_before_upload(self):
+        home = self.research_fixture()
+        before = b.protected_files(b.manifest(home, b.ROOTS))
+        path = b.LAB / "history/research" / ("a" * 64)
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"study")
+        old = b.manifest(home, b.ROOTS)
+        prior = dict(snapshot="a"*64, digest=b.fingerprint(old), restored=b.stamp(),
+                     authority=before, files=len(old), protection_version=2)
+        prior["research_checksum"] = b.research_checksum(prior)
+        path.unlink()
+        with patch.object(b, "restore_research", return_value=old) as restore, patch.object(b, "snapshot") as upload:
+            with self.assertRaisesRegex(b.Failure, "saved history lost"):
+                b.research(prior, False, self.root)
+            restore.assert_called_once()
+            upload.assert_not_called()
 
     def test_legacy_research_checkpoint_reverified_once_without_upload(self):
         home = self.research_fixture()

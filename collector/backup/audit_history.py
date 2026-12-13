@@ -80,7 +80,7 @@ def audit(*, preflight=False):
               and status["research"]["snapshot"] == research["snapshot"]
               and collector["replay_checksum"] == b.replay_checksum(collector)
               and research["research_checksum"] == b.research_checksum(research)
-              and research.get("protection_version") == 2, "refresh backup verification")
+              and research.get("protection_version") in (2, 3), "refresh backup verification")
     if preflight:
         b.require(collector.get("quota") and reservations(collector), "missing quota checkpoint")
         verify_pins(b.LAB, research)
