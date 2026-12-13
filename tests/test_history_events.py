@@ -129,6 +129,13 @@ class EventTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "hash mismatch"):
             self.check()
 
+    def test_renamed_vanguard_cash_export_cannot_supply_split_evidence(self):
+        original = b"Real Estate ETF (VNQ)\n"
+        (self.folder / "renamed.data").write_bytes(original)
+        self.entries["VNQ"]["splits"].update(file="renamed.data", sha256=digest(original))
+        with self.assertRaisesRegex(ValueError, "only dividend evidence"):
+            self.check()
+
     def test_absence_partial_window_and_missing_prices_never_mean_zero_events(self):
         self.assertEqual(self.check(missing=True)["status"], "UNVERIFIED")
         del self.entries["EFA"]

@@ -85,6 +85,21 @@ class ReconciliationTests(unittest.TestCase):
         check = without["deliveries"][key]["funds"]["QQQ"]["reconciliation"]
         self.assertEqual(check["independent_events"]["status"], "UNVERIFIED")
 
+    def test_snapshot_overlap_checks_raw_and_adjacent_adjusted_returns(self):
+        # Adjusted levels may be anchored differently. A constant ratio cancels.
+        unchanged = self.delivery("rebased", ["adj"], symbol="SPY")
+        changed = self.delivery("revised", ["raw", "adj"], symbol="SPY", shift=True)
+        gapped = self.delivery("invalid", ["raw"], symbol="SPY", bad=True)
+        report = reconcile(self.home, self.snapshot, folders=[unchanged, changed, gapped], through=END)
+        clean, revised, invalid = [row["funds"]["SPY"]["snapshot_overlap"] for row in report["deliveries"].values()]
+        self.assertEqual((clean["raw_dates"], clean["adjusted_intervals"], clean["adjusted_flags"]),
+                         (0, 1, []))
+        self.assertEqual(revised["raw_dates"], 2)
+        self.assertEqual(revised["raw_changes"][0]["fields"], ["open", "high", "low", "close"])
+        self.assertEqual(revised["adjusted_flags"], [dict(date=DAYS[1], gap_bp="1000")])
+        self.assertEqual((invalid["raw_dates"], invalid["adjusted_intervals"]), (1, 0))
+        self.assertIn("1 adjusted return gaps over 1 bp", markdown(report))
+
     def test_rejected_bar_never_counts_as_pair_or_adjacent_return(self):
         key, _ = stage(self.home, self.delivery("bad", ["raw", "adj"], bad=True), END)
         report = reconcile(self.home, self.snapshot, [key], evidence=self.events)
@@ -135,6 +150,10 @@ class ReconciliationTests(unittest.TestCase):
                 self.assertEqual(screen["checked"], [DAYS[1]])
                 self.assertEqual({flag["reason"] for flag in screen["flags"]}, {"factor_gap", "return_gap"})
                 self.assertIn("consistent_with_price_only", {flag["diagnostic"] for flag in screen["flags"]})
+                case, = screen["comparisons"]
+                self.assertEqual(case["adjusted_bp"], "0")
+                self.assertEqual(case["economic_bp"], "500")
+                self.assertIn("consistent with price only", markdown(report))
 
     def test_only_matches_using_scheduled_ex_dates_are_provisional(self):
         from quantlab.codec import digest

@@ -189,6 +189,14 @@ VNQ_EXPORT = "Distribution_Real_Estate_ETF.csv"
 VNQ_URL = "https://advisors.vanguard.com/investments/products/vnq/vanguard-real-estate-etf"
 
 
+def is_vanguard_distribution(data):
+    title = b"Real Estate ETF (VNQ)"
+    start = 3 if data.startswith(b"\xef\xbb\xbf") else 0
+    return data[start:] == title if len(data) == start + len(title) else data.startswith(
+        (title + b"\n", title + b"\r\n"), start
+    )
+
+
 def vanguard_distributions(data):
     """Read Vanguard's VNQ component export without letting spreadsheet display precision set cash."""
     rows = iter(csv.reader(StringIO(data.decode("utf-8-sig"), newline=""), strict=True))
@@ -239,10 +247,15 @@ def check_workbooks(folder: Path, funds: dict) -> None:
         ishares = symbol in _NAMES and path.suffix.lower() == ".xls"
         ssga = symbol in ("SPY", "BIL") and path.suffix.lower() == ".xlsx"
         invesco = symbol == "QQQ" and path.suffix.lower() == ".xlsx"
-        vanguard = symbol == "VNQ" and (path.name == VNQ_EXPORT or meta.get("url") == VNQ_URL)
-        if not (ishares or ssga or invesco or vanguard):
+        if not (ishares or ssga or invesco or symbol == "VNQ"):
             continue
         data = _read(path)
+        vanguard = symbol == "VNQ" and (
+            path.name == VNQ_EXPORT or (meta.get("url") or "").rstrip("/") == VNQ_URL
+            or is_vanguard_distribution(data)
+        )
+        if not (ishares or ssga or invesco or vanguard):
+            continue
         if digest(data) != meta["sha256"]:
             raise ValueError("Issuer workbook changed during verification")
         if vanguard:

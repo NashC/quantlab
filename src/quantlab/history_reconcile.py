@@ -1,12 +1,14 @@
 """Review multiple private deliveries without pooling their prices, actions or eligibility."""
 
+import json
 from copy import deepcopy
 from datetime import date
+from fractions import Fraction
 from itertools import pairwise
 
 from quantlab.calendar import xnys
 from quantlab.codec import digest, json_bytes
-from quantlab.history import _diagnostics, _publish
+from quantlab.history import _blob, _diagnostics, _publish
 from quantlab.history_coverage import STARTS
 from quantlab.history_events import _check, _read_evidence
 from quantlab.history_inventory import _build, _delivery_files, _replay, _review
@@ -15,19 +17,23 @@ from quantlab.history_validation import validate_history
 from quantlab.records import now
 
 
+def _return_bp(growth):
+    return format((growth - 1) * 10_000, ".12g") if growth is not None else None
+
+
 def _cash_screen(bars, sessions, independent):
     """Conditional diagnostics on known cash dates without certified split coverage."""
     cash = independent.get("dividends")
     if not cash:
         return None
     splits = independent.get("splits")
-    dates = {row["date"] for row in bars}
+    by_day = {row["date"]: row for row in bars}
     targets = {day for day in cash.rows if sessions[0] < day <= sessions[-1]
                and not (splits and splits.first <= day <= splits.through and not splits.review)}
     if not targets:
         return None
-    usable = {day for previous, day in pairwise(sessions)
-              if day in targets and previous in dates and day in dates
+    usable = {day: previous for previous, day in pairwise(sessions)
+              if day in targets and previous in by_day and day in by_day
               and not (splits and day in splits.rows)}
     flags = []
     if usable:
@@ -38,9 +44,21 @@ def _cash_screen(bars, sessions, independent):
         labels = _diagnostics(dict(bars=bars, dividends=payouts, splits=[], actions="conditional"), checks)
         flags = [dict(flag, diagnostic=labels.get(flag["date"])) for flag in checks["flags"]
                  if flag["date"] in usable]
-    return dict(assumption="no_simultaneous_split", checked=sorted(usable), skipped=sorted(targets - usable),
-                provisional=sorted(usable.intersection(cash.scheduled_dates or (usable if cash.review else ()))),
-                flags=flags)
+    comparisons = []
+    for day in sorted({flag["date"] for flag in flags}):
+        previous = usable[day]
+        first, last = by_day[previous], by_day[day]
+        prior, close = Fraction(first["close"]), Fraction(last["close"])
+        amount = Fraction(cash.rows[day])
+        observed = Fraction(last["adjusted_close"]) / Fraction(first["adjusted_close"])
+        backward = close / (prior - amount) if prior > amount else None
+
+        comparisons.append(dict(date=day, prior=previous, cash=cash.rows[day], adjusted_bp=_return_bp(observed),
+                                price_only_bp=_return_bp(close / prior), economic_bp=_return_bp((close + amount) / prior),
+                                backward_bp=_return_bp(backward)))
+    return dict(assumption="no_simultaneous_split", checked=sorted(usable), skipped=sorted(targets - usable.keys()),
+                provisional=sorted(usable.keys() & set(cash.scheduled_dates or (usable if cash.review else ()))),
+                flags=flags, comparisons=comparisons)
 
 
 def _paired(symbol, fund, prices, sessions, independent):
@@ -56,6 +74,42 @@ def _paired(symbol, fund, prices, sessions, independent):
     # Staging supplies no retrieval timestamp. Never assert the terminal price anchor.
     return dict(price_flags=_price_flags(symbol, bars, adj, None), independent_events=actions,
                 conditional_cash=_cash_screen(bars, sessions, independent))
+
+
+def _snapshot_overlap(symbol, fund, prices, sessions, baseline):
+    """Compare a delivery's prices with the pinned snapshot over shared observations."""
+    fields = ("open", "high", "low", "close")
+    invalid = {mode: set((fund[mode] or {}).get("invalid_bars", ())) for mode in ("raw", "adj")}
+    raw_dates, raw_changes = 0, []
+    adjusted = {}
+    for day in sessions:
+        original = baseline.get(day)
+        if original is None:
+            continue
+        for mode in ("raw", "adj"):
+            span = fund[mode]
+            bar = prices[mode].get((symbol, day))
+            if span is None or bar is None or day in invalid[mode]:
+                continue
+            if mode == "adj":
+                adjusted[day] = Fraction(bar["close"])
+                continue
+            raw_dates += 1
+            changes = [key for key in fields if Fraction(bar[key]) != Fraction(original[key])]
+            if changes:
+                raw_changes.append(dict(date=day, fields=changes))
+    adjusted_flags, intervals = [], 0
+    for previous, day in pairwise(sessions):
+        if previous not in adjusted or day not in adjusted:
+            continue
+        intervals += 1
+        old_growth = Fraction(baseline[day]["adjusted_close"]) / Fraction(baseline[previous]["adjusted_close"])
+        new_growth = adjusted[day] / adjusted[previous]
+        gap = abs(new_growth - old_growth) * 10_000
+        if gap > 1:
+            adjusted_flags.append(dict(date=day, gap_bp=format(gap, ".12g")))
+    return dict(raw_dates=raw_dates, raw_changes=raw_changes, adjusted_intervals=intervals,
+                adjusted_flags=adjusted_flags, adjusted_tolerance_bp=1)
 
 
 def _snapshot(report):
@@ -91,6 +145,10 @@ def reconcile(home, snapshot, inventories=(), folders=(), through=None, evidence
     sessions = [day.date().isoformat() for day in xnys(start, end).sessions_in_range(start, end)]
     sources = _read_evidence(evidence, report["current_assessment"])
     pending, deliveries, seen = [], {}, set()
+    panel_hash = report["current_assessment"]["normalized_sha256"]
+    panel = json.loads(_blob(home / "history" / "objects", panel_hash))
+    snapshot_prices = {symbol: {bar["date"]: bar for bar in series["bars"]}
+                       for symbol, series in panel.items()}
 
     def inspect(key, files, manifest, ledgers, prices):
         identity = tuple(sorted(manifest["files"].values()))
@@ -101,6 +159,9 @@ def reconcile(home, snapshot, inventories=(), folders=(), through=None, evidence
         for symbol, fund in review["funds"].items():
             if fund["raw"] and fund["adj"]:
                 fund["reconciliation"] = _paired(symbol, fund, prices, sessions, sources[2].get(symbol, {}))
+            if symbol in snapshot_prices and (fund["raw"] or fund["adj"]):
+                fund["snapshot_overlap"] = _snapshot_overlap(
+                    symbol, fund, prices, sessions, snapshot_prices[symbol])
         deliveries[key] = review
 
     for key in inventories:
@@ -181,6 +242,16 @@ def markdown(report):
                 if span and (span["invalid_bars"] or span["unexpected_rows"]):
                     notes.append(f'- {symbol} · {mode} · {len(span["invalid_bars"])} invalid bars and '
                                  f'{span["unexpected_rows"]} unexpected rows in the full file')
+            overlap = fund.get("snapshot_overlap")
+            if overlap:
+                notes.append(f'- {symbol} · Pinned snapshot overlap · {len(overlap["raw_changes"]):,} raw OHLC '
+                             f'changes across {overlap["raw_dates"]:,} sessions · '
+                             f'{len(overlap["adjusted_flags"]):,} adjusted return gaps over 1 bp '
+                             f'across {overlap["adjusted_intervals"]:,} adjacent intervals')
+                for change in overlap["raw_changes"]:
+                    notes.append(f'  - {change["date"]} · Raw {", ".join(change["fields"])} changed')
+                for flag in overlap["adjusted_flags"]:
+                    notes.append(f'  - {flag["date"]} · Adjusted return gap · {flag["gap_bp"]} bp')
             checks = fund.get("reconciliation")
             if checks:
                 events = checks["independent_events"]
@@ -193,6 +264,12 @@ def markdown(report):
                                  f'{len(screen["provisional"])} checked dates are provisional.')
                     for flag in screen["flags"]:
                         notes.append(f'  - {flag["date"]} · {flag["reason"].replace("_", " ")}'
-                                     + (f' · {flag["gap_bp"]} bp' if "gap_bp" in flag else ""))
+                                     + (f' · {flag["gap_bp"]} bp' if "gap_bp" in flag else "")
+                                     + (f' · {flag["diagnostic"].replace("_", " ")}' if flag.get("diagnostic") else ""))
+                    for case in screen.get("comparisons", ()):
+                        backward = case["backward_bp"] if case["backward_bp"] is not None else "undefined"
+                        notes.append(f'  - {case["date"]} · USD {case["cash"]} cash per share · adjusted '
+                                     f'{case["adjusted_bp"]} bp · price only {case["price_only_bp"]} bp · '
+                                     f'economic {case["economic_bp"]} bp · backward adjusted {backward} bp')
         lines.extend(["", *notes])
     return "\n".join(lines).rstrip() + "\n"

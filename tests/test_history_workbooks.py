@@ -161,6 +161,14 @@ class WorkbookTests(unittest.TestCase):
 
         original = header + income + capital + footer
         check(original)
+        renamed = "renamed.csv"
+        (self.folder / renamed).write_text(original)
+        alias = dict(meta, file=renamed, url="https://investor.vanguard.com/investment-products/etfs/profile/vnq",
+                     sha256=digest((self.folder / renamed).read_bytes()))
+        check_workbooks(self.folder, {"VNQ": {"dividends": alias}})
+        alias["rows"] = [dict(date="2024-01-03", amount="0.13")]
+        with self.assertRaisesRegex(ValueError, "Reviewed cash"):
+            check_workbooks(self.folder, {"VNQ": {"dividends": alias}})
         for bad in (original.replace("VNQ", "VNQI"), original.replace("Income", "Total"),
                     original.replace("0.123456", "0.12"), header + income + income + footer,
                     header + income + capital.replace("01/05", "01/06") + footer,
