@@ -218,6 +218,48 @@ class StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(b.Failure, "supplemental summary"):
             verify_delivery.verify(self.root)
 
+    def test_live_receipt_continuity_across_supplement_and_second_session(self):
+        self.pi.activate_actions()
+        path = self.pi.work / "previous.json"
+
+        def observe():
+            self.stage()
+            w.refresh(self.root)
+            with patch.object(verify_delivery, "compare_pi"):
+                return verify_delivery.verify(self.root, live=True)
+
+        def save(report):
+            path.write_text(json.dumps(dict(report, commissioning={"scope": "live"}), indent=2, sort_keys=True) + "\n")
+
+        fixture.daily.run(self.pi.root)
+        baseline = observe()
+        save(baseline)
+        self.pi.advance(240)
+        fixture.actions.run(self.pi.root)
+        monday = observe()
+        result = verify_delivery.continuity(monday, path)
+        self.assertEqual(result["retained"], {"daily": 1, "weekly": 1, "supplements": 0})
+        self.assertEqual(result["previous_sha256"], c.sha(path.read_bytes()))
+        self.assertGreater(monday["daily"][0]["utc_day_charged"], baseline["daily"][0]["utc_day_charged"])
+        save(monday)
+        with self.assertRaisesRegex(b.Failure, "earlier live"):
+            verify_delivery.continuity(monday, path)
+        self.pi.clock = datetime(2026, 1, 6, 23, 15, tzinfo=UTC)
+        fixture.daily.run(self.pi.root)
+        self.pi.advance(240)
+        fixture.actions.run(self.pi.root)
+        tuesday = observe()
+        self.assertEqual(verify_delivery.continuity(tuesday, path)["retained"]["supplements"], 1)
+        for kind in ("weekly", "daily", "supplements"):
+            with self.subTest(kind=kind), patch.dict(tuesday[kind][0], receipt="a" * 64):
+                with self.assertRaisesRegex(b.Failure, "Changed"):
+                    verify_delivery.continuity(tuesday, path)
+        for change in (dict(supplements=[]), dict(pi_export_matched=None), dict(comparison_sha256="b" * 64)):
+            with self.assertRaises(b.Failure):
+                verify_delivery.continuity(dict(tuesday, **change), path)
+        with patch.dict(tuesday["daily"][0], utc_day_charged=1), self.assertRaisesRegex(b.Failure, "Decreased"):
+            verify_delivery.continuity(tuesday, path)
+
     def test_replay_rejects_supplement_completed_after_the_check_started(self):
         self.pi.activate_actions()
         fixture.daily.run(self.pi.root)

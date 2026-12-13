@@ -282,14 +282,62 @@ def commissioning(report):
                 action_review_dates=sorted(actions["review"]) if actions is not None else [])
 
 
+def continuity(report, path):
+    """Require a fresh live restore to retain all receipts from an earlier live check."""
+    b.require(path.is_file() and not path.is_symlink(), "Expected a saved live delivery report")
+    raw = path.read_bytes()
+    previous = json.loads(raw)
+    b.require(isinstance(previous, dict) and raw == (json.dumps(previous, indent=2, sort_keys=True) + "\n").encode(),
+              "Expected original verifier JSON")
+    when = datetime.fromisoformat(previous["as_of"])
+    b.require(previous["pi_export_matched"] is True and report["pi_export_matched"] is True
+              and previous["commissioning"]["scope"] == "live"
+              and when < datetime.fromisoformat(report["as_of"]), "Expected an earlier live Pi comparison")
+    old, new = previous["status"], report["status"]
+    for kind in ("weekly", "daily", "supplements"):
+        b.require(isinstance(previous[kind], list) and all(isinstance(r, dict) for r in previous[kind]),
+                  "Invalid prior receipt inventory")
+    b.require(isinstance(old, dict) and isinstance(old.get("actions", {}), dict), "Invalid prior status")
+    b.require(old["start"] == new["start"] and old.get("actions", {}).get("start")
+              == new.get("actions", {}).get("start") and previous["comparison_sha256"] == report["comparison_sha256"]
+              and previous["first_scheduled_session"] == report["first_scheduled_session"],
+              "Activation date or comparison reference changed")
+    b.require(old["verified"] == len(previous["daily"])
+              and old["latest"] == (previous["daily"][-1]["vintage"] if previous["daily"] else None)
+              and old.get("actions", {}).get("completed", {}) ==
+              {r["vintage"]: r["symbol"] for r in previous["supplements"]},
+              "Prior delivery report has inconsistent receipt counts")
+    counts = {}
+    for kind in ("weekly", "daily", "supplements"):
+        before, after = previous[kind], report[kind]
+        b.require(len(before) <= len(after), f"Lost {kind} receipts")
+        for prior, current in zip(before, after):
+            prior, current = prior.copy(), current.copy()
+            b.require(datetime.fromisoformat(prior["completed"]) <= when, "Future receipt in prior report")
+            # UTC quota totals include later requests outside this immutable receipt.
+            field = {"daily": "utc_day_charged", "supplements": "other_utc_day_charges"}.get(kind)
+            if field:
+                count = prior.pop(field)
+                b.require(type(count) is int and 0 <= count <= current.pop(field), f"Decreased {kind} quota count")
+            b.require(json.dumps(prior, sort_keys=True) == json.dumps(current, sort_keys=True),
+                      f"Changed {kind} receipt or replay")
+        counts[kind] = len(before)
+    return dict(previous_sha256=c.sha(raw), previous_as_of=previous["as_of"], retained=counts)
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--compare-pi", action="store_true", help="Also compare a fresh Pi export over SSH")
+    parser.add_argument("--previous-live", type=Path, help="Check continuity against a saved --compare-pi report")
     args = parser.parse_args()
+    if args.previous_live and not args.compare_pi:
+        parser.error("--previous-live requires --compare-pi")
     report = verify(live=args.compare_pi)
     published(report)
     report["commissioning"] = commissioning(report)
+    if args.previous_live:
+        report["continuity"] = continuity(report, args.previous_live)
     print(json.dumps(report, indent=2, sort_keys=True))
     return {"VERIFIED": 0, "ATTENTION": 1, "WAITING": 2}[report["commissioning"]["status"]]
 

@@ -291,6 +291,18 @@ The December 13 common-window replay found all 49,170 expected price rows. Of 39
 | P11.4 · [Daily operations](P11_OPERATIONS.md) | Matched the Pi export, restore and warehouse, including 13 tracked observations after updating the Mac checker. | Verify the first two scheduled sessions on December 14 and 15. |
 | P11.5 · [Decision brief](P11_EVIDENCE.md) | Rebuild per-fund checks and review the selected qualification, approval and registration. Current study blocked. | Replay after the new paired delivery. A reviewed dataset and owner registration are required before execution. |
 
+### P12 · Three-fund evidence and independent research verification
+
+| Track | December 13 findings | Next evidence |
+|---|---|---|
+| P12.1 · [Paired price capture](HISTORY_ACQUISITION.md#plan-a-single-pair) | Signed-in account showed zero free downloads and no matching pair. Planned 5,853 sessions per SPY and IEF and 4,918 for BIL. | December 14 at 19:10 New York time, check both free exports, retain UTC completions, scan against the plan and stage both originals. Keep December 11 as the study cutoff. |
+| P12.2 · [Corporate actions](P12_ISSUER.md) | SPY unit movements reconcile in all 20 fiscal years. Identified BIL’s historical CUSIP. | Obtain explicit coverage for 4,666 SPY split intervals and original evidence for both 2008 BIL payments. |
+| P12.3 · [IEF prices](P12_PRICES.md) | A public archive agreed with EODHD within half a cent at all 45 disputed closes. Ten other overlapping observations differed from both feeds. | Check the new adjusted return on September 4, 2007 and seek original market records. No corrections applied. |
+| P12.4 · [Live delivery](market/README.md#verify-delivery-from-the-pi) | Two live checks matched the weekly export, encrypted recovery, warehouse, monitor and both pages. The offline backup audit matched 141 reservations across 40 historical batches. Added comparison with an earlier live report. | December 14 and 15 at 19:55 New York time, check service times, receipts, IEF then QQQ, and all 14 second-session comparisons. |
+| P12.5 · [Independent study arithmetic](P12_NUMERICAL.md) | Matched 528 synthetic portfolio closes and added checks for changed prices, indices and timestamps. | Repeat the study replay on a qualified, approved and registered dataset when available. |
+
+The [retrospective engine](RESEARCH.md) and [Treasury protocol](MARKET_STUDY.md) retain their own eligibility rules. Operational checks and public corroboration do not qualify a price history.
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

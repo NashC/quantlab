@@ -410,7 +410,7 @@ def main() -> None:
         no_archive = (args.command == "dashboard" and not args.registry and args.run is None
                       or args.command == "eodhd-history" and args.operation in ("plan", "budget")
                       or args.command == "action-evidence"
-                      or args.command == "history-acquire" and args.operation == "scan"
+                      or args.command == "history-acquire" and args.operation in ("plan", "scan")
                       or args.command == "reference" and args.dataset == "volatility"
                       or args.command == "portfolio-study" and args.operation == "dataset"
                       or args.command == "market-study" and args.operation in ("template", "demo"))

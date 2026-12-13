@@ -16,7 +16,7 @@ from zipfile import ZipFile
 from quantlab.cli import main
 from quantlab.codec import digest
 from quantlab.history import capture, verify
-from quantlab.history_acquisition import prepare, scan
+from quantlab.history_acquisition import plan, prepare, scan
 from quantlab.history_inventory import stage, review_inventory
 
 END = date(2007, 6, 1)
@@ -59,6 +59,49 @@ class AcquisitionTests(unittest.TestCase):
     def write(self, draft, chrome=None):
         self.receipt.write_text(json.dumps(draft))
         return prepare(self.folder, self.receipt, self.out, self.home, chrome)
+
+    def test_plan_before_download_uses_fund_start_and_exchange_clock_without_archive(self):
+        out = StringIO()
+        with patch.dict(os.environ, QL_HOME=""), redirect_stdout(out), patch("sys.argv", [
+                "quantlab", "history-acquire", "plan", "--start", "2003-09-10",
+                "--through", "2026-12-14", "--symbols", "SPY", "IEF", "BIL"]):
+            main()
+        result = json.loads(out.getvalue())
+        self.assertEqual(result["expected"]["BIL"]["first"], "2007-05-30")
+        self.assertEqual({k: v["paired"] for k, v in result["expected"].items()},
+                         {"BIL": 4918, "IEF": 5853, "SPY": 5853})
+        self.assertEqual(result["close_utc"], "2026-12-14T21:00:00+00:00")
+        self.assertEqual(result["next_open_utc"], "2026-12-15T14:30:00+00:00")
+        self.assertFalse(result["research_authorized"])
+        short = plan(["SPY"], date(2026, 11, 26), date(2026, 11, 27))
+        self.assertEqual(short["close_utc"], "2026-11-27T18:00:00+00:00")
+        self.assertEqual(short["expected"]["SPY"]["paired"], 1)
+        for symbols, cutoff in [(["SPY"], date(2026, 12, 13)), (["SPY"] * 2, END),
+                                (["SPY", "IEF", "BIL", "QQQ", "TLT", "GLD"], END)]:
+            with self.assertRaises(ValueError):
+                plan(symbols, date(2007, 5, 30), cutoff)
+
+    def test_plan_rejects_short_but_otherwise_matching_pair_and_changed_counts(self):
+        path = self.base / "plan.json"
+        draft = self.reviewed()
+        self.receipt.write_text(json.dumps(draft))
+        expected = plan(["SPY", "BIL"], date(2007, 5, 31), END)
+        changed = json.loads(json.dumps(expected))
+        changed["expected"]["BIL"]["paired"] += 1
+        for invalid in [plan(["BIL", "SPY"], date(2007, 5, 30), END), changed, plan(["SPY"], END, END)]:
+            path.write_text(json.dumps(invalid))
+            with self.assertRaisesRegex(ValueError, "planned group|Plan differs"):
+                prepare(self.folder, self.receipt, self.out, self.home, plan_path=path)
+            self.assertFalse(self.out.exists())
+        path.write_text(json.dumps(expected))
+        out = StringIO()
+        with redirect_stdout(out), patch("sys.argv", [
+                "quantlab", "history-acquire", "scan", "--downloads", str(self.folder), "--through",
+                END.isoformat(), "--symbols", "SPY", "BIL", "--plan", str(path)]):
+            main()
+        self.assertEqual(json.loads(out.getvalue())["issues"], [])
+        result = prepare(self.folder, self.receipt, self.out, self.home, plan_path=path)
+        self.assertEqual(result["bundles"], ["BIL_SPY"])
 
     def test_cli_missing_pair_reports_issues_and_never_touches_archive(self):
         self.raw.unlink()

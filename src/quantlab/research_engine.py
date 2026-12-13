@@ -172,13 +172,17 @@ def _audit_ledger(panel, config, spec, ledger):
         balances = dict.fromkeys(panel, Decimal(0))
         period = {"monthly": 1, "quarterly": 3, "annual": 12, "buy_and_hold": None}[spec["frequency"]]
         previous = None
-        for i, (row, bar) in enumerate(zip(ledger, next(iter(panel.values())), strict=True)):
+        timeline = next(iter(panel.values()))
+        calendar = xnys(_date(timeline[0]["date"]), _date(timeline[-1]["date"]))
+        for i, (row, bar) in enumerate(zip(ledger, timeline, strict=True)):
             day = _date(bar["date"])
             bucket = (day.year, (day.month - 1) // period) if period else None
             action = "entry" if not i else "rebalance" if bucket != previous else "hold"
             previous = bucket
             if row["date"] != bar["date"] or row["action"] != action or row["sleeves"].keys() != panel.keys():
                 raise ValueError(f"Portfolio calendar or holdings mismatch on {day}")
+            if row.get("close_utc") != calendar.session_close(day).isoformat():
+                raise ValueError(f"Portfolio ledger source timestamp mismatch on {day}")
 
             def check(value, expected):
                 if abs(Decimal(value) - expected) > Decimal("1e-42") * max(wealth, abs(expected)):
@@ -189,6 +193,9 @@ def _audit_ledger(panel, config, spec, ledger):
             for symbol, series in panel.items():
                 sleeve = row["sleeves"][symbol]
                 entry = series[i]
+                if (sleeve.get("close") != str(Decimal(entry["close"]))
+                        or sleeve.get("total_index") != str(Decimal(entry["total_index"]))):
+                    raise ValueError(f"Portfolio ledger source mismatch for {symbol} on {day}")
                 marked = Decimal(0)
                 if i:
                     shares = balances[symbol] / Decimal(series[i - 1]["close"])

@@ -20,6 +20,41 @@ from quantlab.ingest import EXPORT_SETTINGS, _export_rows, _retrieval_time
 from quantlab.records import _sync, now, record
 
 
+def plan(symbols, start, through):
+    """Predict the exact coverage of one requested pair before spending a download."""
+    selected = panel_symbols(symbols)
+    if (len(selected) > 5 or not date(2003, 9, 10) <= start <= through
+            or through < max(STARTS.values()) or through.year > 2100):
+        raise ValueError("Plan one group of up to five funds within the supported daily export window")
+    calendar = xnys(start, through)
+    if not calendar.is_session(through):
+        raise ValueError("Plan a trading session for the cutoff")
+    expected = {}
+    for symbol in selected:
+        days = calendar.sessions_in_range(max(start, STARTS[symbol]), through)
+        expected[symbol] = dict(first=days[0].date().isoformat(), last=through.isoformat(), paired=len(days))
+    return dict(schema=1, purpose="planned_price_pair", symbols=list(selected),
+                start=start.isoformat(), through=through.isoformat(), expected=expected,
+                close_utc=calendar.session_close(through).isoformat(),
+                next_open_utc=calendar.session_open(calendar.next_session(through)).isoformat(),
+                settings=EXPORT_SETTINGS.copy(), research_authorized=False)
+
+
+def _check_plan(path, draft):
+    requested = _json(_read(path))
+    if not isinstance(requested, dict):
+        raise ValueError("Expected a price acquisition plan")
+    expected = plan(draft["symbols"], date.fromisoformat(requested["start"]), date.fromisoformat(draft["through"]))
+    if json_bytes(requested) != json_bytes(expected):
+        raise ValueError("Plan differs from the selected symbols, cutoff or expected coverage")
+    if [(p["symbols"], p["start"]) for p in draft["pairs"]] != [(expected["symbols"], expected["start"])]:
+        raise ValueError("Expected one matched ZIP pair for the planned group and start date")
+    for symbol, fields in expected["expected"].items():
+        observed = draft["coverage"].get(symbol, {})
+        if any(observed.get(k) != value for k, value in fields.items()):
+            raise ValueError(f"{symbol} coverage differs from the acquisition plan")
+
+
 def _chrome_times(history, downloads, files, through):
     """Read only matching completed download records. Never retain URLs or profile paths."""
     if history.is_symlink() or not history.is_file():
@@ -236,9 +271,11 @@ def verify_prepared(files, through, observed):
         raise ValueError("Prepared bundle differs from the reviewed acquisition")
 
 
-def prepare(folder, receipt_path, out, home, chrome_history=None):
+def prepare(folder, receipt_path, out, home, chrome_history=None, *, plan_path=None):
     receipt = _json(_read(receipt_path))
     draft, files = scan(folder, receipt["symbols"], date.fromisoformat(receipt["through"]), chrome_history)
+    if plan_path is not None:
+        _check_plan(plan_path, draft)
     stamps = _validate(draft, receipt)
     groups = {"_".join(pair["symbols"]): _bundle(pair, files, receipt, stamps) for pair in draft["pairs"]}
     checked = [group | {"acquisition.json": json_bytes(draft)} for group in groups.values()]
@@ -269,22 +306,31 @@ def prepare(folder, receipt_path, out, home, chrome_history=None):
 def arguments(commands):
     actions = commands.add_parser("history-acquire", help="Prepare reviewed historical price downloads").add_subparsers(
         dest="operation", required=True)
+    request = actions.add_parser("plan", help="Calculate expected sessions for a single daily ZIP pair")
+    request.add_argument("--start", required=True, type=date.fromisoformat)
     inspect = actions.add_parser("scan", help="Identify matched daily ZIPs and print a JSON review template")
-    inspect.add_argument("--symbols", required=True, nargs="+", choices=sorted(STARTS))
-    inspect.add_argument("--through", required=True, type=date.fromisoformat)
+    for cmd in (request, inspect):
+        cmd.add_argument("--symbols", required=True, nargs="+", choices=sorted(STARTS))
+        cmd.add_argument("--through", required=True, type=date.fromisoformat)
     write = actions.add_parser("prepare", help="Check a reviewed receipt and write private copies")
     write.add_argument("--receipt", required=True, type=Path)
     write.add_argument("--out", required=True, type=Path)
     for cmd in (inspect, write):
+        cmd.add_argument("--plan", type=Path, help="Require a single pair matching this saved plan")
         cmd.add_argument("--downloads", required=True, type=Path)
         cmd.add_argument("--chrome-history", type=Path, help="Opt in to matching local Chrome download records")
 
 
 def run(args, home):
-    if args.operation == "scan":
+    if args.operation == "plan":
+        print(json.dumps(plan(args.symbols, args.start, args.through), indent=2, sort_keys=True))
+    elif args.operation == "scan":
         draft, _ = scan(args.downloads, args.symbols, args.through, args.chrome_history)
+        if args.plan is not None and not draft["issues"]:
+            _check_plan(args.plan, draft)
         print(json.dumps(draft, indent=2, sort_keys=True))
         if draft["issues"]:
             raise SystemExit(2)
     else:
-        print(json_bytes(prepare(args.downloads, args.receipt, args.out, home, args.chrome_history)).decode(), end="")
+        print(json_bytes(prepare(args.downloads, args.receipt, args.out, home, args.chrome_history,
+                                 plan_path=args.plan)).decode(), end="")

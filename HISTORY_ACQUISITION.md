@@ -2,6 +2,22 @@
 
 The offline assistant selects original Marilux daily raw and standard split-and-dividend ZIPs and makes private copies for [staging and import](HISTORY.md). It leaves Downloads and the research archive unchanged. It never requests an export, spends a quota, fills a gap, approves data or runs a portfolio study.
 
+## Plan a single pair
+
+Before requesting two free exports, preview a group of up to five funds with the locked exchange calendar. This works offline before a future cutoff. A plan cannot establish that a close has occurred, that the vendor has posted prices or that an export is free.
+
+```sh
+umask 077
+PLAN_DIR="$(mktemp -d "$HOME/quantlab-plan.XXXXXXXX")"
+CUTOFF=2026-12-14
+uv run --locked --offline python -m quantlab history-acquire plan \
+  --symbols SPY IEF BIL --start 2003-09-10 --through "$CUTOFF" > "$PLAN_DIR/plan.json"
+```
+
+For the December 14 capture, expect 5,853 sessions each for SPY and IEF and 4,918 for BIL. The transfer window starts at 21:00 UTC and ends just before 14:30 UTC on December 15. Both completions must fall on one New York date. Keep the study end on December 11. The plan’s settings are requirements to check against source evidence. [Marilux’s daily session FAQ](https://marilux.dev/en/data) describes a regular open and a print at the close including early closes. The intraday session selector has no effect on daily bars. Check volume basis separately.
+
+For this single group, include `--plan "$PLAN_DIR/plan.json"` on **both** scan and prepare. This rejects an otherwise complete pair with a different requested start, ticker grouping, calendar or cutoff. A mismatch exits 1. If scan finds price issues it returns the diagnostic draft and exits 2 before checking the plan. Keep the original plan beside the receipt. The plan is an optional operator check separate from the acquisition receipt. For disjoint groups use the ordinary scan without a plan.
+
 ## Scan one retrieval
 
 Use the **requested** completed XNYS session as the cutoff. Download all groups on one New York day, after that close and before the next open. For a fresh capture, use the latest completed session and keep the study window fixed separately. Record the actual UTC completion of every download. Choose a new private working directory outside Git, synced folders and the archive.
