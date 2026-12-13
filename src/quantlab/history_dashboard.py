@@ -254,6 +254,8 @@ def _dividends(div):
         result += f"<p>{_label(div['source'])} comparison · {dates}</p>"
     if div.get("requires_review"):
         result += '<p class="warning">Independent evidence requires review.</p>'
+    if "provisional_matches" in div:
+        result += f"<p>Provisional matches · {div['provisional_matches']:,}</p>"
     if "compared" in div:
         if div["compared"]:
             result += (f"<p>{div['matched']:,} of {_count(div['compared'], 'cash date')} matched exactly."
@@ -302,7 +304,12 @@ def _inventory(inventory):
                 compared += int(div["compared"] > 0)
                 matched += div["matched"]
                 if div.get("requires_review"):
-                    provisional += div["matched"]
+                    pending = div.get("provisional_matches", div["matched"])
+                    if type(pending) is not int or not 0 <= pending <= div["matched"]:
+                        raise ValueError("Inconsistent provisional cash totals")
+                    provisional += pending
+                elif div.get("provisional_matches"):
+                    raise ValueError("Provisional matches require a review flag")
                 for flag in div["flags"]:
                     if flag["reason"].startswith("missing_"):
                         missing += 1

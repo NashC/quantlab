@@ -43,6 +43,7 @@ class _Ledger:
     rows: dict[str, str]
     review: bool = False
     documents: tuple[str, ...] = ()
+    scheduled_dates: tuple[str, ...] = ()
 
 
 def _ledger(meta, rows, kind, review=False):
@@ -104,7 +105,7 @@ def _cash_periods(folder, symbol, periods, originals, manifest):
     """Combine only consecutive reviewed periods. A schedule corroborates dates only."""
     if symbol not in ("QQQ", "VNQ") or not isinstance(periods, list) or not 1 <= len(periods) <= 40:
         raise ValueError("Expected 1–40 cash periods for QQQ or VNQ")
-    rows, sources = {}, []
+    rows, sources, scheduled = {}, [], []
     prior = None
     for period in periods:
         if not isinstance(period, dict):
@@ -128,13 +129,14 @@ def _cash_periods(folder, symbol, periods, originals, manifest):
             supplement = {**primary, **{k: v for k, v in schedule.items() if k != "ex_dates"}}
             _issuer(folder, symbol, "dividends", supplement, originals)
             documents.append(supplement)
+            scheduled.extend(item.rows)
         for doc in documents:
             _document_roles(manifest, {symbol: {"dividends": doc}})
             if doc["sha256"] in sources:
                 raise ValueError("Expected distinct cash documents")
             sources.append(doc["sha256"])
     return _Ledger(periods[0]["first"], prior, digest(json_bytes(periods)), rows,
-                   review=any("schedule" in period for period in periods), documents=tuple(sources))
+                   review=bool(scheduled), documents=tuple(sources), scheduled_dates=tuple(scheduled))
 
 
 def _document_roles(manifest, funds, cash_documents=()):

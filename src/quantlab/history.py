@@ -237,6 +237,13 @@ def arguments(commands):
         command.add_argument("--inventory", help="Optional staged capture ID for separate diagnostics")
         if name == "dashboard":
             command.add_argument("--out", type=Path, required=True, help="New private .html file")
+    batch = actions.add_parser("reconcile", help="Stage and review separate deliveries against one snapshot")
+    batch.add_argument("snapshot")
+    batch.add_argument("--inventory", action="append", default=[], help="Repeat for each staged inventory ID")
+    batch.add_argument("--marilux", type=Path, action="append", default=[], help="Repeat for each new delivery folder")
+    batch.add_argument("--through", type=date.fromisoformat, help="Required cutoff for new files")
+    batch.add_argument("--events", type=Path, help="Independent issuer evidence or EODHD receipt folder")
+    batch.add_argument("--format", choices=("json", "markdown"), default="json")
     check = actions.add_parser("verify", help="Recompute a complete capture")
     check.add_argument("snapshot")
     mode = check.add_mutually_exclusive_group()
@@ -246,6 +253,12 @@ def arguments(commands):
 
 
 def run(args, home):
+    if args.action == "reconcile":
+        from quantlab.history_reconcile import markdown, reconcile
+
+        report = reconcile(home, args.snapshot, args.inventory, args.marilux, args.through, args.events)
+        print(markdown(report) if args.format == "markdown" else json_bytes(report).decode(), end="")
+        return
     if args.action == "verify" and args.staged:
         from quantlab.history_inventory import review_inventory
 

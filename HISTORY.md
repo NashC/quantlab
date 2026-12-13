@@ -29,6 +29,32 @@ Each dividend CSV must have the original ex-date, payment date, cash amount, spl
 
 Use [qualification](HISTORY_QUALIFICATION.md) to check a specific verified snapshot and the [offline dashboard](HISTORY_DASHBOARD.md) to inspect results. Leave out `--inventory` or `--events` when unavailable. A blocked qualification prints JSON and exits 2. The dashboard can still render.
 
+## Review several deliveries together
+
+Run `history reconcile` against one verified snapshot. The command accepts up to twenty deliveries in any combination of existing inventory IDs and new Marilux folders. Use one folder per original retrieval. The following example stages two folders, checks a prior inventory and prints a private JSON report. Set the cutoff to the date requested from the provider and use a snapshot with that same cutoff.
+
+```sh
+export QL_HOME="$HOME/.quantlab"
+umask 077
+uv run --locked --offline python -m quantlab history reconcile "$SNAPSHOT" \
+  --inventory "$PRIOR_INVENTORY" --events "$EVENTS" \
+  --marilux "$FIRST_DELIVERY" --marilux "$SECOND_DELIVERY" --through 2026-12-11
+```
+
+The command runs offline. It validates every folder, replays archived files and checks evidence hashes before publishing any new inventories. Publication is exclusive per inventory. After an interrupted write, check `history list --staged` before resubmitting files. Duplicate deliveries in the same command are rejected. For a read-only replay, supply all keys under `deliveries` from the JSON report. Add `--format markdown` for a human-readable report.
+
+```sh
+uv run --locked --offline python -m quantlab history reconcile "$SNAPSHOT" \
+  --inventory "$PRIOR_INVENTORY" --inventory "$FIRST_ID" --inventory "$SECOND_ID" \
+  --events "$EVENTS" --format markdown
+```
+
+- `baseline` gives the snapshot's qualification, blockers and common-window checks. Only the original snapshot supplies those prices. A successful reconciliation command means the report was produced. Use `history qualify` for a blocking exit code.
+- `deliveries` records the original file hashes, missing sessions, invalid bars, exact cash comparisons and adjacent price counts for each retrieval. The command never joins raw and adjusted prices from different deliveries. A staged timestamp records inventory creation. Keep actual retrieval times and settings separately.
+- The paired checks compare adjusted OHLC proportions with the raw bar within one basis point. They cannot establish the terminal anchor or share units. When both action ledgers overlap, the report also checks reconstructed returns and backward adjustment factors. On independently documented cash dates without reliable split coverage, `conditional_cash` separately screens adjacent pairs assuming no simultaneous split. It records skipped and provisional dates and cannot verify a split or authorize a return.
+- A scheduled ex-date remains provisional even when the cash matches. With mixed annual reports, only matched dates drawn from a schedule count as provisional. A provider receipt under review makes all its matches provisional.
+- `queue` indicates where to obtain a pair or inspect an existing one. Full staged coverage counts usable dates within one delivery. Review flags and provenance before strict import. No snapshot, trading input or approval is created.
+
 ## Capture and replay
 
 Use a private `QL_HOME` outside all checkouts and synced folders. Choose the last completed XNYS session you meant to collect. A stale export should show a trailing gap. Do not move the cutoff back to hide one.

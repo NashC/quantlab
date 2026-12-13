@@ -138,6 +138,19 @@ This software track runs independently of the S4 day-42 review. It grants no new
 | P4.10f · Live operations | Pending weekday evidence | Check both Treasury captures, comparisons to prior vintages and the encrypted restore. Inspect retry only if publication lags. |
 | P4.10g · Final qualification | Blocked | Re-run [qualification](HISTORY_QUALIFICATION.md) when evidence is complete. Require a separate research decision before using any market inputs. |
 
+### P4.11 · Acquisition and reconciliation
+
+| Workstream | Delivered | Remaining evidence |
+|---|---|---|
+| P4.11a · Independent dividends | Extended the private issuer review and distinguished scheduled ex-dates from confirmed matches in the dashboard | Confirm remaining VNQ dates and GLD distribution coverage through the requested close. |
+| P4.11b · Split history | Reviewed all ten funds. Corrected the historical IWM source in [fund flows](FUND_FLOWS.md) | Require explicit coverage for intervals without events. Isolated notices and price ratios cannot certify a complete history. |
+| P4.11c · Discrepancies | Reproduced the 34 differing amounts, two omissions and five SPY return flags from original files | Test the August 31 to September 4, 2007 price adjustments for IEF and TLT using independent cash. Retain the original flags. |
+| P4.11d · [Batch review](HISTORY.md#review-several-deliveries-together) | Added separate staging, pinned replay, paired diagnostics and JSON or Markdown reporting | Reconcile new files after each delivery and retain the inventory IDs. |
+| P4.11e · Prices | Pending free download allowance | Acquire matched daily TLT, GLD and VNQ files. Then obtain a clean matched group for QQQ, IWM, EFA, EEM and IEF. |
+| P4.11f · Operations | Pending first weekday | Verify the ten-fund daily receipt, Treasury observations and encrypted recovery under P4.10f. |
+
+Keep P4.10g blocked until a consistent snapshot and independent action records meet the qualification requirements.
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

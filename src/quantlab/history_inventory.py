@@ -51,6 +51,7 @@ def _build(files, through, observed):
         raise ValueError("Use a completed XNYS session for --through")
     funds = {symbol: dict(raw=None, adj=None, dividends=None) for symbol in STARTS}
     ledgers = {}
+    prices = {"raw": {}, "adj": {}}
     for name, data in files.items():
         csv_name = re.fullmatch(r"([A-Z]{3})_dividends\.csv", name)
         if csv_name and csv_name[1] in STARTS:
@@ -64,6 +65,7 @@ def _build(files, through, observed):
             raise ValueError("Expected Marilux daily ZIPs ending on the cutoff or ticker dividend CSVs")
         mode = label[1]
         rows, invalid = inspect_group(name, data, mode)
+        prices[mode].update(rows)
         by_symbol = {}
         for symbol, day in rows:
             if not date.fromisoformat(label[2]) <= date.fromisoformat(day) <= through:
@@ -79,15 +81,19 @@ def _build(files, through, observed):
             funds[symbol][mode] = span
     return dict(schema=1, purpose="unqualified_delivery", provider="Marilux", through=through.isoformat(),
                 observed_at_utc=observed.isoformat(), funds=funds,
-                files={name: digest(data) for name, data in files.items()}), ledgers
+                files={name: digest(data) for name, data in files.items()}), ledgers, prices
 
 
-def stage(home, folder, through):
+def _delivery_files(folder):
     paths = [p for p in _directory(folder).iterdir() if p.name != ".DS_Store"]
     if not 1 <= len(paths) <= len(STARTS) * 3 or sum(p.lstat().st_size for p in paths) > 64 * 1024**2:
         raise ValueError("Expected a nonempty delivery up to 30 files and 64 MiB")
-    files = {p.name: _read(p) for p in paths}
-    manifest, _ = _build(files, through, now())
+    return {p.name: _read(p) for p in paths}
+
+
+def stage(home, folder, through):
+    files = _delivery_files(folder)
+    manifest, _, _ = _build(files, through, now())
     return _publish(home, "inventories", manifest, [files])
 
 
@@ -118,7 +124,7 @@ def _window_quality(funds, sessions):
                                     first_unpaired=next((d for d in sessions if d not in paired), None))
 
 
-def review_inventory(home, key, report=None, evidence=None):
+def _replay(home, key, report):
     """Rebuild a separate delivery and optionally compare overlapping cash records."""
     root = _directory(home / "history")
     original = _blob(root / "inventories", key)
@@ -126,19 +132,29 @@ def review_inventory(home, key, report=None, evidence=None):
     if report is not None and receipt["through"] != report["through"]:
         raise ValueError("Inventory and snapshot cutoffs differ")
     files = {name: _blob(root / "objects", sha) for name, sha in receipt["files"].items()}
-    rebuilt, ledgers = _build(files, date.fromisoformat(receipt["through"]),
-                              datetime.fromisoformat(receipt["observed_at_utc"]))
+    rebuilt, ledgers, prices = _build(
+        files, date.fromisoformat(receipt["through"]), datetime.fromisoformat(receipt["observed_at_utc"]))
     if json_bytes(rebuilt) != original:
         raise ValueError("Staged history differs from the original delivery")
-    start, through = max(STARTS.values()), date.fromisoformat(receipt["through"])
+    return files, rebuilt, ledgers, prices
+
+
+def review_inventory(home, key, report=None, evidence=None):
+    files, rebuilt, ledgers, _ = _replay(home, key, report)
+    baseline = report["current_assessment"] if report is not None else {"provider": "Marilux"}
+    sources = _read_evidence(evidence, baseline)
+    return _review(key, files, rebuilt, ledgers, report, sources)
+
+
+def _review(key, files, rebuilt, ledgers, report, sources):
+    start, through = max(STARTS.values()), date.fromisoformat(rebuilt["through"])
     sessions = [s.date().isoformat() for s in xnys(start, through).sessions_in_range(start, through)]
     _window_quality(rebuilt["funds"], sessions)
-    baseline = report["current_assessment"] if report is not None else {"provider": "Marilux"}
-    source, fingerprint, independent = _read_evidence(evidence, baseline)
+    source, fingerprint, independent = sources
     if report is not None and len(sessions) > 1 and fingerprint != report["independent_events"]["evidence_sha256"]:
         raise ValueError("Independent evidence changed during review")
     rebuilt.update(evidence_sha256=fingerprint, window_first=sessions[0], window_last=sessions[-1])
-    staged_hashes = set(receipt["files"].values()) | member_hashes(files.items())
+    staged_hashes = set(rebuilt["files"].values()) | member_hashes(files.items())
     if any(staged_hashes.intersection((item.sha256, *item.documents))
            for kinds in independent.values() for item in kinds.values()):
         raise ValueError("Independent evidence reuses a staged provider file")
@@ -169,4 +185,10 @@ def review_inventory(home, key, report=None, evidence=None):
             missing_provider=sum(f["reason"] == "missing_provider_cash" for f in flags),
             missing_independent=sum(f["reason"] == "missing_independent_cash" for f in flags),
             different_amount=sum(f["reason"] == "cash_amount_difference" for f in flags))
+        if ledger.review:
+            # A flagged provider receipt affects every match. A separate issuer
+            # schedule only makes the ex-dates it supplied provisional.
+            provisional = set(ledger.scheduled_dates or days)
+            matches = set(days) - {flag["date"] for flag in flags}
+            rebuilt["funds"][symbol]["dividends"]["provisional_matches"] = len(matches & provisional)
     return dict(inventory=key, **rebuilt)

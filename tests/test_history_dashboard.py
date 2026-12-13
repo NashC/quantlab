@@ -234,7 +234,12 @@ class DashboardTests(unittest.TestCase):
         report = dict(self.report, inventory=inventory)
         page = render_history_dashboard(report)
         self.assertIn("Cash dates matched</b> · 1 of 1 · Provisional matches included · 1", page)
-        div.update(matched=2)
+        div.update(compared=2, matched=2, provisional_matches=1)
+        self.assertIn("Provisional matches included · 1", render_history_dashboard(report))
+        div.update(provisional_matches=3)
+        with self.assertRaisesRegex(ValueError, "provisional cash totals"):
+            render_history_dashboard(report)
+        div.update(compared=1, provisional_matches=1)
         with self.assertRaisesRegex(ValueError, "cash totals"):
             render_history_dashboard(report)
         inventory["evidence_sha256"] = "b" * 64
