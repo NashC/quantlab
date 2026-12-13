@@ -77,8 +77,10 @@ def _decimal(value) -> Decimal:
     return Decimal(value)
 
 
-def _study(spec_text: str) -> dict:
+def _study(spec_text: str, *, ledger_for: str | None = None) -> tuple[dict, bytes | None]:
     spec = _parse(spec_text)
+    if ledger_for is not None and ledger_for not in spec["portfolios"]:
+        raise ValueError("Portfolio identifier is absent from the archived study")
     dataset = synthetic_dataset()
     identity = _dataset_identity(dataset)
     if spec["snapshot_sha256"] != identity["snapshot_sha256"]:
@@ -90,6 +92,7 @@ def _study(spec_text: str) -> dict:
         fee_basis_points_per_leg=_decimal(spec["fee_basis_points_per_leg"]),
     )
     results = {}
+    selected_ledger = None
     for key, mandate in sorted(spec["portfolios"].items()):
         if not isinstance(mandate["rebalance"], str):
             raise ValueError("Portfolio rebalance must be a supported mode")
@@ -97,22 +100,26 @@ def _study(spec_text: str) -> dict:
             dataset, {symbol: _decimal(weight) for symbol, weight in mandate["weights"].items()},
             frequency=Rebalance(mandate["rebalance"]), **assumptions,
         )
+        ledger = json_bytes(result.ledger)
+        if key == ledger_for:
+            selected_ledger = ledger
         results[key] = dict(
             label=mandate["label"], rebalance=result.frequency, weights=dict(result.target_weights),
             sessions=len(result.ledger), ending_wealth_usd=result.ending_wealth_usd,
             cagr=result.cagr, max_drawdown=result.max_drawdown, turnover=result.turnover,
-            fees_usd=result.fees_usd, ledger_sha256=digest(json_bytes(result.ledger)),
+            fees_usd=result.fees_usd, ledger_sha256=digest(ledger),
         )
 
     package = Path(__file__).resolve().parent
     software = {name: digest((package / name).read_bytes()) for name in _CODE_FILES}
     lock = package.parents[1] / "uv.lock"
     lock_sha256 = digest(lock.read_bytes()) if lock.is_file() else None
-    return dict(
+    receipt = dict(
         schema_version=1, study=spec["study"], snapshot=identity, assumptions=assumptions,
         spec_toml=spec_text, spec_sha256=digest(spec_text.encode("utf-8")),
         python_version=python_version(), code_sha256=software, lock_sha256=lock_sha256, results=results,
     )
+    return receipt, selected_ledger
 
 
 def _receipt_path(home: Path, key: str) -> Path:
@@ -134,7 +141,7 @@ def _receipt_bytes(path: Path, key: str) -> bytes:
 
 
 def run_study(home: Path, spec_bytes: bytes) -> tuple[str, dict]:
-    receipt = _study(spec_bytes.decode("utf-8"))
+    receipt, _ = _study(spec_bytes.decode("utf-8"))
     canonical = json_bytes(receipt)
     key = digest(canonical)
     path = _receipt_path(home, key)
@@ -147,15 +154,20 @@ def run_study(home: Path, spec_bytes: bytes) -> tuple[str, dict]:
     return key, receipt
 
 
-def replay_study(home: Path, key: str) -> dict:
+def _replay(home: Path, key: str, ledger_for: str | None = None) -> tuple[dict, bytes | None]:
     saved = _receipt_bytes(_receipt_path(home, key), key)
     receipt = json.loads(saved)
     if not isinstance(receipt, dict) or not isinstance(receipt.get("spec_toml"), str):
         raise ValueError("Malformed portfolio study receipt")
-    rebuilt = _study(receipt["spec_toml"])
+    rebuilt, ledger = _study(receipt["spec_toml"], ledger_for=ledger_for)
     if json_bytes(rebuilt) != saved:
         raise ValueError("Portfolio study replay differs from the archived receipt")
-    return rebuilt
+    return rebuilt, ledger
+
+
+def replay_study(home: Path, key: str) -> dict:
+    receipt, _ = _replay(home, key)
+    return receipt
 
 
 def arguments(commands) -> None:
@@ -166,6 +178,7 @@ def arguments(commands) -> None:
     run_parser.add_argument("spec", type=Path, help="TOML study settings")
     replay_parser = operations.add_parser("replay", help="Rebuild and verify an archived study")
     replay_parser.add_argument("study_sha256", help="Full study receipt hash")
+    replay_parser.add_argument("--ledger", metavar="PORTFOLIO", help="Print one verified portfolio ledger as JSON")
 
 
 def run(args, home: Path | None) -> None:
@@ -178,7 +191,10 @@ def run(args, home: Path | None) -> None:
         key, receipt = run_study(home, args.spec.read_bytes())
     else:
         key = args.study_sha256
-        receipt = replay_study(home, key)
+        receipt, ledger = _replay(home, key, args.ledger)
+        if ledger is not None:
+            print(ledger.decode("utf-8"), end="")
+            return
     print(json_bytes(dict(
         study_sha256=key, snapshot_sha256=receipt["snapshot"]["snapshot_sha256"],
         results=receipt["results"],

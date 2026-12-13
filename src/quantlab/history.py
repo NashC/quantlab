@@ -247,8 +247,7 @@ def arguments(commands):
     release = actions.add_parser("release", help="Record explicit approval of an exact passing qualification")
     release.add_argument("snapshot")
     release.add_argument("--events", type=Path, required=True, help="Independent action evidence folder")
-    release.add_argument("--qualification", required=True, help="SHA-256 of the reviewed history qualify JSON")
-    release.add_argument("--approval-reference", required=True, help="Reference to the owner's explicit approval")
+    release.add_argument("--approval", type=Path, required=True, help="Dated JSON approval for the reviewed report")
     released = actions.add_parser("verify-release", help="Replay an approved dataset and its original qualification")
     released.add_argument("release")
     released.add_argument("--events", type=Path, required=True, help="Independent action evidence folder")
@@ -265,8 +264,7 @@ def run(args, home):
         from quantlab.history_release import publish_release, verify_release
 
         if args.action == "release":
-            report = publish_release(home, args.snapshot, evidence=args.events, qualification_sha256=args.qualification,
-                                     approval_reference=args.approval_reference)
+            report = publish_release(home, args.snapshot, evidence=args.events, approval=args.approval)
         else:
             report = verify_release(home, args.release, evidence=args.events)
         print(json_bytes(report).decode(), end="")

@@ -27,18 +27,26 @@ uv run --locked --offline python -m quantlab history qualify "$SNAPSHOT_SHA256" 
   --events "$EVENTS_DIR" > "$PRIVATE_DIR/qualification.json"
 ```
 
-A blocking exit or any status other than PASS stops the approval. After the owner records a dated data approval for that report, pass their decision reference and the SHA-256 of the reviewed JSON. Keep the approval record in the private archive.
+A blocking exit or any status other than PASS stops the approval. After reviewing the passing report, the owner creates a private JSON approval file with these fields. Replace the example values with the actual UTC decision time, full snapshot ID, and SHA-256 of the exact report bytes. Compute the report hash with `shasum -a 256 "$PRIVATE_DIR/qualification.json"`.
+
+```json
+{
+  "schema_version": 1,
+  "decision": "approve",
+  "approved_at_utc": "2026-12-13T15:30:00Z",
+  "snapshot_sha256": "FULL_SNAPSHOT_SHA256",
+  "qualification_sha256": "FULL_QUALIFICATION_SHA256"
+}
+```
 
 ```sh
-QUALIFICATION_SHA256=$(shasum -a 256 "$PRIVATE_DIR/qualification.json" | cut -d ' ' -f 1)
 uv run --locked --offline python -m quantlab history release "$SNAPSHOT_SHA256" \
-  --events "$EVENTS_DIR" --qualification "$QUALIFICATION_SHA256" \
-  --approval-reference "$OWNER_APPROVAL_REFERENCE"
+  --events "$EVENTS_DIR" --approval "$PRIVATE_DIR/approval.json"
 uv run --locked --offline python -m quantlab history verify-release "$RELEASE_SHA256" \
   --events "$EVENTS_DIR"
 ```
 
-Use the returned full release ID. Approval pins one snapshot, its normalized history, the reviewed report, the evidence manifest and the qualified dates and symbols. Verification replays qualification using the original evidence directory and the same published data. Changed input, qualification or approval records require review of the corresponding receipt. The referenced owner decision and the [study registration](PORTFOLIO_STUDY.md) must be available when deciding whether to run a market study. The existing portfolio engine remains synthetic-only.
+Use the returned full release ID. The receipt pins the approval file and its timestamp, the snapshot and normalized history, the reviewed report, the evidence manifest, and the qualified dates and symbols. Replay verifies the archived approval and report bytes and reruns qualification against the original evidence. The operator uses the private OS account to publish the owner's decision. The study has its own [registration and eligibility checks](PORTFOLIO_STUDY.md).
 
 ## What must pass
 

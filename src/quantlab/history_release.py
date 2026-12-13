@@ -1,28 +1,62 @@
 """Version and replay approved historical datasets without running a study."""
 
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from quantlab.codec import digest, json_bytes
 from quantlab.history import _blob, _directory, _publish
 from quantlab.history_qualification import qualify
+from quantlab.records import now
 
 
-def _receipt(report: dict, approval: str, qualification_sha256: str) -> dict:
-    if not isinstance(approval, str) or not approval.strip() or not approval.isprintable():
-        raise ValueError("Enter a single-line reference to the owner approval")
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Approval has duplicate JSON fields")
+    return fields
+
+
+def _approval(raw: bytes, report: dict, qualification_sha256: str) -> dict:
+    approval = json.loads(raw, object_pairs_hook=_unique_fields)
+    if (not isinstance(approval, dict)
+            or approval.keys() != {"schema_version", "decision", "approved_at_utc", "snapshot_sha256",
+                                   "qualification_sha256"}
+            or type(approval["schema_version"]) is not int or approval["schema_version"] != 1
+            or approval["decision"] != "approve"):
+        raise ValueError("Expected an explicit dataset approval record")
+    if (approval["snapshot_sha256"] != report["verified_snapshot"]
+            or approval["qualification_sha256"] != qualification_sha256):
+        raise ValueError("Approval does not identify the exact snapshot and qualification report")
+    value = approval["approved_at_utc"]
+    if not isinstance(value, str):
+        raise ValueError("Use an ISO 8601 UTC approval timestamp")
+    try:
+        approved = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError("Use an ISO 8601 UTC approval timestamp") from exc
+    observed = datetime.fromisoformat(report["current_assessment"]["observed_at_utc"])
+    if approved.utcoffset() != timedelta(0) or not observed <= approved <= now():
+        raise ValueError("Use a UTC approval timestamp between the snapshot capture and now")
+    return approval
+
+
+def _receipt(report: dict, approval_raw: bytes, qualification_raw: bytes) -> dict:
+    qualification_sha256 = digest(qualification_raw)
+    approval = _approval(approval_raw, report, qualification_sha256)
     return dict(
-        schema_version=1,
+        schema_version=2,
         purpose="historical_dataset_release",
         status="APPROVED",
         snapshot_sha256=report["verified_snapshot"],
         normalized_sha256=report["current_assessment"]["normalized_sha256"],
         evidence_sha256=report["independent_events"]["evidence_sha256"],
         qualification_sha256=qualification_sha256,
+        approval_sha256=digest(approval_raw),
+        approved_at_utc=approval["approved_at_utc"],
         first_session=report["start"],
         last_session=report["through"],
         symbols=sorted(report["funds"]),
-        approval_reference=approval.strip(),
     )
 
 
@@ -33,22 +67,22 @@ def _qualification(home: Path, snapshot: str, evidence: Path) -> dict:
     return report
 
 
-def publish_release(home: Path, snapshot: str, *, evidence: Path, qualification_sha256: str,
-                    approval_reference: str) -> dict:
+def publish_release(home: Path, snapshot: str, *, evidence: Path, approval: Path) -> dict:
     """Publish a release for the exact qualification reviewed by the owner."""
     report = _qualification(home, snapshot, evidence)
     report_bytes = json_bytes(report)
-    if digest(report_bytes) != qualification_sha256:
-        raise ValueError("Qualification differs from the reviewed report SHA-256")
-    receipt = _receipt(report, approval_reference, qualification_sha256)
+    if approval.is_symlink() or not approval.is_file():
+        raise ValueError("Expected a regular dataset approval file")
+    approval_bytes = approval.read_bytes()
+    receipt = _receipt(report, approval_bytes, report_bytes)
     key = digest(json_bytes(receipt))
     try:
-        _publish(home, "releases", receipt, [{"qualification": report_bytes}])
+        _publish(home, "releases", receipt, [{"qualification": report_bytes, "approval": approval_bytes}])
     except FileExistsError:
-        # Retrying an identical approval returns the same release. A different decision has its own ID.
         root = _directory(home / "history")
         if (_blob(root / "releases", key) != json_bytes(receipt)
-                or _blob(root / "objects", qualification_sha256) != report_bytes):
+                or _blob(root / "objects", receipt["qualification_sha256"]) != report_bytes
+                or _blob(root / "objects", receipt["approval_sha256"]) != approval_bytes):
             raise ValueError("Existing history release differs from the approved receipt")
     return dict(release_sha256=key, **receipt)
 
@@ -59,13 +93,15 @@ def verify_release(home: Path, key: str, *, evidence: Path) -> dict:
     raw = _blob(root / "releases", key)
     receipt = json.loads(raw)
     if (not isinstance(receipt, dict)
-            or type(receipt.get("schema_version")) is not int or receipt["schema_version"] != 1
+            or type(receipt.get("schema_version")) is not int or receipt["schema_version"] != 2
             or receipt.get("purpose") != "historical_dataset_release" or receipt.get("status") != "APPROVED"):
-        raise ValueError("Expected an approved history release")
-    qualification_sha256 = receipt["qualification_sha256"]
-    archived_report = _blob(root / "objects", qualification_sha256)
+        raise ValueError("Expected a history release with an archived approval record")
+    archived_report = _blob(root / "objects", receipt["qualification_sha256"])
+    archived_approval = _blob(root / "objects", receipt["approval_sha256"])
     report = _qualification(home, receipt["snapshot_sha256"], evidence)
-    rebuilt = _receipt(report, receipt["approval_reference"], qualification_sha256)
-    if json_bytes(report) != archived_report or json_bytes(rebuilt) != raw:
+    if json_bytes(report) != archived_report:
+        raise ValueError("History release replay differs from the approved qualification or receipt")
+    rebuilt = _receipt(report, archived_approval, archived_report)
+    if json_bytes(rebuilt) != raw:
         raise ValueError("History release replay differs from the approved qualification or receipt")
     return dict(release_sha256=key, **rebuilt)
