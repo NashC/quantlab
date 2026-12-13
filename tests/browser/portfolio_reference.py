@@ -22,7 +22,8 @@ def cases():
             fees += mark.fees_usd
             turnover += mark.turnover
             ledger.append([mark.session, float(mark.wealth_after_fees_usd), float(mark.drawdown),
-                           float(turnover), float(fees)])
+                           float(turnover), float(fees), mark.action, float(mark.wealth_before_fees_usd),
+                           float(mark.traded_usd), float(mark.fees_usd), float(mark.turnover)])
         yield dict(settings=dict(weights=list(map(float, weights.values())), frequency=frequency,
                                  fee=float(fee), cash=float(result.starting_cash_usd)),
                    ledger=ledger, cagr=float(result.cagr), maxDrawdown=float(result.max_drawdown))

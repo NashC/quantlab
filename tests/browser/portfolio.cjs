@@ -28,17 +28,40 @@ async function portfolio(page, activate, audit) {
     assert.equal(await loc("#compare-date").innerText(), dates[0]);
     for (const id of ["A","B"]) {
       const path = await loc('#compare-plot [data-series="' + id + '"]').getAttribute("d");
-      assert.equal(path.split("L").length, dates.length);
+      const cumulative = key === "turnover" || key === "fees";
+      assert.equal(path.split(cumulative ? "H" : "L").length, dates.length);
+      if (cumulative) assert.equal(path.split("V").length, dates.length);
       assert.doesNotMatch(path, /NaN|Infinity/);
       near(await value(loc('[data-readout="' + id + '"]')), expected, key + id);
     }
   }
+  await activate('[data-metric="fees"]');
+  assert.ok(await loc("#prev-trade").isDisabled());
+  await activate("#next-trade");
+  assert.equal(await loc("#compare-date").innerText(), "2022-04-01");
+  assert.match(await loc('[data-trade="A"]').innerText(), /Reset.*traded/);
+  assert.match(await loc('[data-trade="B"]').innerText(), /No trade/);
+  await activate("#prev-trade");
+  assert.equal(await loc("#compare-date").innerText(), dates[0]);
+  await activate('[data-metric="wealth"]');
   await activate("#compare-plot");
   assert.ok(Math.abs(Number(await slider.inputValue()) - dates.length / 2) < 5);
   await slider.press("End");
   assert.equal(await loc("#compare-date").innerText(), dates.at(-1));
   near(await value(loc('[data-readout="A"]')), +starting, "chart endpoint");
 
+  assert.ok(await loc('[data-summary="wealth"] td:last-child').isVisible());
+  await activate('[data-metric="drawdown"]');
+  for (const id of ["A","B"]) {
+    const selector = '.cmp-loss [aria-label="Portfolio ' + id + ' maximum drawdown"] button';
+    await activate(selector + ':has-text("Trough")');
+    near(await value(loc('[data-readout="' + id + '"]')), +await value(summary("drawdown",id)), "worst loss");
+    for (const point of ["Peak","Recovery"]) {
+      await activate(selector + ':has-text("' + point + '")');
+      near(await value(loc('[data-readout="' + id + '"]')), 0, point);
+    }
+  }
+  await audit(page);
   for (const key of ["full","stress","ordinary","trailing"]) {
     await loc("#riskSample").selectOption(key);
     const sample = samples[key];
@@ -51,6 +74,9 @@ async function portfolio(page, activate, audit) {
     for (const i of [0,1]) {
       const shares = await loc('#riskContributions td[data-side="' + i + '"]').evaluateAll(
         nodes => nodes.map(el => +el.dataset.value));
+      const targets = await loc('#riskContributions td[data-target="' + i + '"]').evaluateAll(
+        nodes => nodes.map(el => +el.dataset.value));
+      assert.deepEqual(targets, symbols.map(s => i ? .1 : ({SPY:.6, BIL:.4}[s] ?? 0)));
       assert.equal(shares.length, 10);
       near(shares.reduce((x,y) => x+y,0), 1, key + " shares");
     }
@@ -76,9 +102,14 @@ async function portfolio(page, activate, audit) {
   await loc("#fee").fill("12.34");
   await invalid("#weight-A-SPY", "");
   await invalid("#weight-A-SPY", "60.001");
+  await invalid("#weight-A-SPY", "60.000000000000001");
+  await invalid("#fee", "5.0000000000000001");
+  await loc("#fee").fill("12.34");
   await invalid("#weight-A-SPY", "33.33");
   await audit(page);
+  assert.ok(await loc("#copy").isDisabled());
   await activate("#balance-A");
+  assert.ok(await loc("#copy").isEnabled());
   near(await loc("#weight-A-BIL").inputValue(), 66.67, "balance into BIL");
   await invalid("#weight-A-QQQ", "75");
   assert.equal(await loc("#balance-A").count(), 0, "do not offer negative BIL");
@@ -101,6 +132,9 @@ async function portfolio(page, activate, audit) {
   for (const [id, expected] of Object.entries(final))
     for (const [metric, number] of Object.entries(expected))
       near(await value(summary(metric,id)), number, id + " " + metric);
+  await loc("#schedule-A").selectOption("monthly");
+  const [monthly] = await Promise.all([page.waitForEvent("download"), activate("#download")]);
+  checkRebalances(data, fs.readFileSync(await monthly.path(), "utf8"));
   await activate("#reset");
   assert.equal(await value(summary("wealth","A")), starting);
   assert.equal(await loc("#schedule-A").inputValue(), "quarterly");
@@ -135,6 +169,12 @@ function exported({dates, prices, symbols, snapshot_sha256}, text) {
       drawdown = Math.max(drawdown, 1-wealth/peak);
       near(row.wealth_usd, wealth, date);
       near(row.drawdown, 1-wealth/peak, date);
+      const january = t && dates[t-1].slice(0,4) !== date.slice(0,4);
+      assert.equal(row.action, !t ? "entry" : i && january ? "rebalance" : "hold");
+      near(row.pretrade_wealth_usd, t ? wealth : cash, date);
+      near(row.traded_usd, t ? 0 : principal, date);
+      near(row.session_fees_usd, t ? 0 : fees, date);
+      near(row.session_turnover, t ? 0 : principal/cash, date);
       near(row.cumulative_fees_usd, fees, date);
       near(row.cumulative_turnover, principal/cash, date);
     });
@@ -142,6 +182,49 @@ function exported({dates, prices, symbols, snapshot_sha256}, text) {
     result[id] = {wealth, drawdown, fees, turnover:principal/cash, cagr:(wealth/cash)**(365.25/days)-1};
   }
   return result;
+}
+
+// For two assets and one seller, the sale is the initial excess plus the
+// seller's weight times fees. The purchase is the sale less fees. This gives
+// a closed form for fees independent of both production solvers.
+function checkRebalances({dates,prices,symbols}, text) {
+  const [header,...rows] = text.trimEnd().split(/\r?\n/).map(line => line.split(","));
+  const rate = .001234, w = .3333, cash = 10000;
+  const spy = symbols.indexOf("SPY"), bil = symbols.indexOf("BIL");
+  let shares, bills, fees = 0, turnover = 0, resets = 0;
+  dates.forEach((day,i) => {
+    const row = Object.fromEntries(header.map((key,j) => [key, rows[i][j]]));
+    const a = prices[i][spy], b = prices[i][bil];
+    const gross = i ? shares*a + bills*b : cash;
+    const reset = i && day.slice(0,7) !== dates[i-1].slice(0,7);
+    const action = !i ? "entry" : reset ? "rebalance" : "hold";
+    let traded = 0;
+    if (!i) traded = cash / (1+rate);
+    if (reset) {
+      const excess = shares*a - w*gross;
+      const seller = excess > 0 ? w : 1-w;
+      traded = 2*Math.abs(excess) / (1-rate*(2*seller-1));
+      resets++;
+    }
+    const net = gross - rate*traded;
+    if (action !== "hold") {
+      shares = net*w/a;
+      bills = net*(1-w)/b;
+    }
+    fees += rate*traded;
+    turnover += traded/gross;
+    assert.equal(row.session, day);
+    assert.equal(row.frequency, "monthly");
+    assert.equal(row.action, action);
+    near(row.pretrade_wealth_usd, gross, day);
+    near(row.traded_usd, traded, day);
+    near(row.session_fees_usd, rate*traded, day);
+    near(row.session_turnover, traded/gross, day);
+    near(row.wealth_usd, net, day);
+    near(row.cumulative_fees_usd, fees, day);
+    near(row.cumulative_turnover, turnover, day);
+  });
+  assert.equal(resets, 35);
 }
 
 module.exports = {portfolio};

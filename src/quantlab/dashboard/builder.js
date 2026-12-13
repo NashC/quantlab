@@ -37,9 +37,10 @@
 
   // Integer hundredths of a percent keep 33.33 + 33.33 + 33.34 exact.
   function units(input) {
-    const n = input.valueAsNumber;
-    if (!input.validity.valid || !Number.isFinite(n) || Math.round(n*100)/100 !== n) return null;
-    return Math.round(n*100);
+    // Validate the entered text before conversion can round away extra digits.
+    if (!input.validity.valid || !/^(?:\d+|\d*\.\d{1,2})$/.test(input.value)) return null;
+    const [whole, fraction = ""] = input.value.split(".");
+    return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
   }
 
   let portfolios;
@@ -60,10 +61,12 @@
       const output = get("total-"+s);
       output.textContent = total === null ? "—" : total/100+"%";
       output.classList.toggle("bad", total !== 10000);
+      if (s === "A") get("copy").disabled = total !== 10000;
       if (total === null) messages.push(s + " needs weights from 0 to 100 with up to two decimals.");
       else if (total !== 10000) {
         messages.push(s + " needs " + Math.abs(10000-total)/100 +
-          " percentage points " + (total < 10000 ? "more." : "less."));
+          (Math.abs(10000-total) === 100 ? " percentage point " : " percentage points ") +
+          (total < 10000 ? "more." : "less."));
         // Offer an explicit edit only if this one sleeve can absorb the gap.
         const residual = 10000 - total + amounts[symbols.indexOf("BIL")];
         if (residual >= 0) {
@@ -138,10 +141,12 @@
     if (!portfolios) return;
     const rows = [["data_kind","snapshot_sha256","portfolio","session","frequency","starting_cash_usd",
       "fee_bps","wealth_usd","drawdown","cumulative_turnover","cumulative_fees_usd",
-      ...symbols.map(s => "weight_"+s)]];
+      ...symbols.map(s => "weight_"+s),
+      "action","pretrade_wealth_usd","traded_usd","session_fees_usd","session_turnover"]];
     portfolios.forEach((p,i) => p.ledger.forEach((m,t) => {
       rows.push(["synthetic",data.snapshot_sha256,sides[i],dates[t],p.frequency,p.cash,p.fee,
-        m.wealth,m.drawdown,m.turnover,m.fees,...p.weights]);
+        m.wealth,m.drawdown,m.turnover,m.fees,...p.weights,
+        m.action,m.gross,m.traded,m.sessionFees,m.sessionTurnover]);
     }));
     const file = new Blob([rows.map(row => row.join(",")).join("\n")+"\n"], {type:"text/csv"});
     const link = document.createElement("a");

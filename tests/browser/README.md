@@ -35,7 +35,9 @@ No running server, Pi connection, API token or private archive is needed.
   invalid entries hide prior results and block downloads. Inspect both paths
   by touch or mouse and keyboard. Check all four correlation samples, then
   rebuild every exported balance, drawdown, fee and turnover from the initial
-  shares in two portfolios whose holdings stay fixed. The companion
+  shares in two portfolios whose holdings stay fixed. Check each of 35 monthly
+  resets with a separate two-asset formula. Follow peak, trough, recovery and
+  trade links and verify the selected closes. The companion
   [Node tests](../dashboard-portfolio.test.cjs) compare all four schedules
   against the Decimal simulator and reconstruct risk directly from prices.
 - Check keyboard focus, date limits, trade details and recovery links. Drag the

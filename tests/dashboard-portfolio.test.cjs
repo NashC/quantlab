@@ -20,6 +20,11 @@ test("January reset earns the old weights, charges both legs and sets the new do
   near(entry.drawdown, 1/101, "entry cost vs starting cash");
   // $50 and $100 before reset. Sell $25.25 and buy $24.75 to leave $74.75 each.
   near(reset.wealth, 149.5, "reset");
+  assert.deepEqual(result.ledger.map(mark => mark.action), ["entry","rebalance","hold"]);
+  near(reset.gross, 150, "before trading");
+  near(reset.traded, 50, "both legs");
+  near(reset.sessionFees, .5, "reset fee");
+  near(reset.sessionTurnover, 1/3, "reset turnover");
   near(finish.wealth, 112.125, "last close");
   near(finish.fees, 1.5, "fees including entry");
   near(finish.turnover, 100/101 + 50/150, "turnover including entry");
@@ -41,6 +46,30 @@ test("a hedge has negative risk share and a perfectly offset mix has undefined c
     {portfolio_volatility:null, diversification_ratio:null, variance_shares:null});
 });
 
+test("deepest loss uses latest peak, first worst low, and first recovery or an open end", () => {
+  function loss(levels, fee=0) {
+    const data = {symbols:["X"], prices:levels.map(n=>[n]),
+      dates:levels.map((n,i) => "2024-01-0" + (i+2))};
+    return simulateMix(data, {weights:[1], frequency:"buy_and_hold", cash:100, fee}).worst;
+  }
+  assert.equal(loss([100,101]), null);
+  assert.deepEqual(loss([100,100,80,80,100,110]), {peak:1,trough:2,recovery:4});
+  assert.deepEqual(loss([100,80,105,50,75]), {peak:2,trough:3,recovery:null});
+  assert.deepEqual(loss([100,102],100), {peak:-1,trough:0,recovery:1});
+});
+
+test("floating-point cancellation cannot produce extreme risk estimates from a perfect hedge", () => {
+  const a=.03, b=.97;
+  const sample = {observations:10, covariance:[[b*b,-a*b],[-a*b,a*a]], asset_volatility:[b,a]};
+  const risk = allocationRisk(sample, [a,b]);
+  assert.equal(risk.variance_shares, null);
+  assert.equal(risk.diversification_ratio, null);
+  assert.ok(risk.portfolio_volatility == null || risk.portfolio_volatility === 0);
+  const tiny = allocationRisk({observations:10, covariance:[[1e-24]], asset_volatility:[1e-12]}, [1]);
+  near(tiny.portfolio_volatility, 1e-12, "tiny unhedged volatility", 1e-22);
+  near(tiny.diversification_ratio, 1, "single exposure");
+});
+
 function reference() {
   const root = join(__dirname, ".."), env = process.env;
   const python = env.QUANTLAB_TEST_PYTHON ||
@@ -58,13 +87,18 @@ test("each schedule reconciles to the Decimal ledger for every synthetic close",
     near(p.cagr, expected.cagr, p.frequency + " CAGR");
     near(p.maxDrawdown, expected.maxDrawdown, p.frequency + " depth");
     assert.equal(p.ledger.length, expected.ledger.length);
-    expected.ledger.forEach(([date,wealth,drawdown,turnover,fees], i) => {
+    expected.ledger.forEach(([date,wealth,drawdown,turnover,fees,action,gross,traded,cost,fraction], i) => {
       const mark = p.ledger[i], prefix = p.frequency + " " + date;
       assert.equal(data.dates[i], date);
       near(mark.wealth, wealth, prefix + " wealth", 1e-7);
       near(mark.drawdown, drawdown, prefix + " depth");
       near(mark.turnover, turnover, prefix + " turnover");
       near(mark.fees, fees, prefix + " fees", 1e-8);
+      assert.equal(mark.action, action);
+      near(mark.gross, gross, prefix + " pretrade", 1e-7);
+      near(mark.traded, traded, prefix + " traded", 1e-7);
+      near(mark.sessionFees, cost, prefix + " fee at close", 1e-8);
+      near(mark.sessionTurnover, fraction, prefix + " turnover at close");
     });
   }
   checkSamples(data, cases[0].settings.weights);

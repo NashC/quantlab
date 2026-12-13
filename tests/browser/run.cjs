@@ -497,6 +497,12 @@ async function check(browser, folder, mobile, light) {
   try {
     await open("portfolio");
     await portfolio(page, activate, audit);
+    if (mobile) {
+      await page.setViewportSize({...viewport, width:320});
+      await audit(page);
+      assert.ok(await page.locator('[data-summary="wealth"] td:last-child').isVisible());
+      await page.setViewportSize(viewport);
+    }
     await open("demo");
     await demo(page, activate, mobile);
     await open("gap");

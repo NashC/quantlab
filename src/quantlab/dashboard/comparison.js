@@ -40,6 +40,20 @@
         <span class="cmp-diff">Differences use unrounded values. Rate differences are in percentage points (pp).</span></p></article>`;
   }
 
+  function drawdownDates(portfolios, dates) {
+    const point = (label, i) => {
+      if (i === null) return "<span>Unrecovered</span>";
+      if (i === -1) return "<span>Initial cash</span>";
+      return `<button data-close="${i}">${label} <time>${dates[i]}</time></button>`;
+    };
+    return portfolios.map(({name, worst}, j) => {
+      const links = worst ? [point("Peak", worst.peak), point("Trough", worst.trough),
+        point("Recovery", worst.recovery)].join("") : "<span>No drawdown</span>";
+      return `<div role="group" aria-label="${name} maximum drawdown">
+        <b class="cmp-key" data-id="${ids[j]}">${name}</b>${links}</div>`;
+    }).join("");
+  }
+
   function scale(key, portfolios) {
     const values = portfolios.flatMap(p => p.ledger.map(mark => mark[key]));
     const low = key === "wealth" ? Math.min(...values, ...portfolios.map(p => p.cash)) : 0;
@@ -94,6 +108,13 @@
       <div class="cmp-dates"></div>
       <input type="range" id="compare-session" aria-label="Inspect session" min="0" max="${last}" step="1">
       <p class="sub"></p>
+      <div class="cmp-loss" hidden>
+        <b>Maximum drawdown dates</b>${drawdownDates(portfolios, dates)}
+      </div>
+      <div class="cmp-trades" hidden>
+        <div><button id="prev-trade">← Previous trade</button><button id="next-trade">Next trade →</button></div>
+        ${ids.map(id => `<div><b class="cmp-key" data-id="${id}">Portfolio ${id}</b><span data-trade="${id}"></span></div>`).join("")}
+      </div>
     </article>${summary(portfolios)}`;
 
     const plot = find("#compare-plot");
@@ -102,6 +123,10 @@
     const readouts = ids.map(id => find(`[data-readout="${id}"]`));
     const buttons = root.querySelectorAll("button[data-metric]");
     const x = i => i / (last || 1);
+    const trades = dates.map((_,i) => i).filter(i => portfolios.some(p => p.ledger[i].traded > 0));
+    const previous = find("#prev-trade"), next = find("#next-trade");
+    const activity = ids.map(id => find(`[data-trade="${id}"]`));
+    const cumulative = () => key === "fees" || key === "turnover";
     let y;
 
     function inspect(i) {
@@ -115,12 +140,25 @@
         readouts[j].dataset.value = value;
         cursor.children[j].style.top = y(value) * 100 + "%";
       });
+      if (cumulative()) {
+        previous.disabled = i <= trades[0];
+        next.disabled = i >= trades.at(-1);
+        portfolios.forEach((p,j) => {
+          const mark = p.ledger[i];
+          const action = {entry:"Entry", rebalance:"Reset", hold:"Hold"}[mark.action];
+          activity[j].textContent = mark.traded ?
+            action + " · " + dollars.format(mark.traded) + " traded · " + dollars.format(mark.sessionFees) + " fees" :
+            action + " · No trade";
+        });
+      }
       slider.setAttribute("aria-valuetext", dates[i] + ", " + metrics[key][0] + ", " +
         readouts.map((el,j) => "Portfolio " + ids[j] + " " + el.textContent).join(", "));
     }
 
     function draw(metric) {
       key = metric;
+      find(".cmp-loss").hidden = key !== "drawdown";
+      find(".cmp-trades").hidden = !cumulative();
       const axis = scale(key, portfolios);
       y = axis.y;
       find(".cmp-grid").innerHTML = axis.grid;
@@ -128,8 +166,12 @@
       plot.setAttribute("aria-label", metrics[key][0] + " by session for portfolios A and B. Use the slider for values.");
       buttons.forEach(b => b.setAttribute("aria-pressed", b.dataset.metric === key));
       portfolios.forEach((p,j) => {
-        const path = p.ledger.map((mark,i) =>
-          `${i ? "L" : "M"}${(x(i) * 1000).toFixed(2)} ${(y(mark[key]) * 300).toFixed(2)}`);
+        const path = p.ledger.map((mark,i) => {
+          const left = (x(i) * 1000).toFixed(2), top = (y(mark[key]) * 300).toFixed(2);
+          // Trading costs jump at the execution close, never between closes.
+          if (i && cumulative()) return "H" + left + "V" + top;
+          return (i ? "L" : "M") + left + " " + top;
+        });
         plot.children[j].setAttribute("d", path.join(""));
       });
       inspect(index);
@@ -141,6 +183,11 @@
     }
     buttons.forEach(b => b.onclick = () => draw(b.dataset.metric));
     slider.oninput = () => inspect(slider.valueAsNumber);
+    previous.onclick = () => inspect(trades.findLast(i => i < index));
+    next.onclick = () => inspect(trades.find(i => i > index));
+    for (const button of root.querySelectorAll("[data-close]")) {
+      button.onclick = () => inspect(Number(button.dataset.close));
+    }
     plot.onpointerdown = plot.onpointermove = e => {
       if (e.type === "pointerdown") plot.setPointerCapture(e.pointerId);
       const rect = plot.getBoundingClientRect();

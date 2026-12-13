@@ -44,13 +44,19 @@
 #riskContributions :is(th,td) { font-size:12.5px; padding:6px; border:0 }
 #riskContributions thead th { white-space:normal; vertical-align:bottom }
 #riskContributions tbody th { background:none; font-weight:550 }
-#riskContributions td {
+#riskContributions tr:first-child th:first-child { width:14% }
+#riskContributions th[colspan] { text-align:center }
+#riskContributions thead tr:nth-child(2) th { text-align:right; font-weight:500 }
+#riskContributions td[data-target] { color:var(--muted) }
+#riskContributions td[data-side] {
   background:linear-gradient(to right,color-mix(in srgb,var(--side) 17%,transparent) var(--share,0%),transparent 0);
   border-block:1px solid var(--panel); border-radius:4px;
 }
 #riskContributions td.offset {
   background:linear-gradient(to left,color-mix(in srgb,var(--mix) 24%,transparent) var(--share),transparent 0);
 }
+#riskContributions thead th[colspan]+th,#riskContributions thead tr:nth-child(2) th:nth-child(3),
+#riskContributions td[data-target="1"] { border-left:1px solid var(--border) }
 @media(max-width:1040px) {
   .risk-panels { grid-template-columns:minmax(0,1fr) }
   #riskSummary [data-side] { gap:9px }
@@ -65,4 +71,8 @@
   #riskSummary b { font-size:16px }
   #riskContributions :is(th,td) { padding:7px 3px; font-size:12px }
   #correlationMatrix :is(th,td) { padding-block:9px }
+}
+@media(max-width:380px) {
+  #riskContributions :is(th,td) { font-size:11px; padding-inline:1px }
+  #riskContributions tr:first-child th:first-child { width:13% }
 }

@@ -12,10 +12,12 @@
     const average = weighted(sample.asset_volatility);
     if (!Number.isFinite(variance) || !Number.isFinite(average))
       throw new Error("Invalid sample moments");
-    // A perfectly hedged mix can leave a tiny negative residual on summation.
-    if (variance < -Number.EPSILON * weights.length * average ** 2)
-      throw new Error("Negative portfolio variance");
-    if (variance <= 0) return {...missing, portfolio_volatility:0};
+    // The two dot products can leave either sign of residual for a hedge.
+    // Scale by the unhedged volatility so small standalone risks survive.
+    const uncertainty = 2 * Number.EPSILON * weights.length * average ** 2;
+    if (variance < -uncertainty) throw new Error("Negative portfolio variance");
+    if (variance === 0) return {...missing, portfolio_volatility:0};
+    if (variance <= uncertainty) return missing;
     const volatility = Math.sqrt(variance);
     const shares = marginal.map((x, i) => weights[i] ? weights[i] * x / variance : 0);
     if (Math.abs(shares.reduce((a,b) => a+b, 0) - 1) > 1e-10)
@@ -58,7 +60,7 @@
         <h3>Portfolio risk</h3>
         <div id="riskSummary"></div>
         <table id="riskContributions" aria-label="Share of portfolio variance by ETF"></table>
-        <p class="sub">Negative shares offset risk. The diversification ratio divides weighted average ETF volatility by portfolio volatility. Both use daily returns.</p>
+        <p class="sub">Target shows capital weight. Risk shows the share of portfolio variance. Negative shares offset risk. A dash marks an undefined or numerically uncertain estimate. The diversification ratio divides weighted average ETF volatility by portfolio volatility.</p>
       </article>
     </div>`;
 
@@ -120,9 +122,19 @@
 
     const table = root.querySelector("#riskContributions");
     table.replaceChildren();
-    const headings = table.createTHead().insertRow();
-    add(headings, "th", "Variance share").scope = "col";
-    portfolios.forEach(p => add(headings, "th", p.name).scope = "col");
+    const head = table.createTHead();
+    const headings = head.insertRow();
+    const etf = add(headings, "th", "ETF");
+    etf.scope = "col";
+    etf.rowSpan = 2;
+    const labels = head.insertRow();
+    portfolios.forEach(p => {
+      const group = add(headings, "th", p.name);
+      group.colSpan = 2;
+      group.scope = "colgroup";
+      add(labels, "th", "Target").scope = "col";
+      add(labels, "th", "Risk").scope = "col";
+    });
     const body = table.createTBody();
     const max = Math.max(1, ...risks.flatMap(r => (r.variance_shares ?? []).map(Math.abs)));
     symbols.forEach((symbol, i) => {
@@ -130,6 +142,9 @@
       row.dataset.symbol = symbol;
       add(row, "th", symbol).scope = "row";
       risks.forEach((risk, side) => {
+        const target = row.insertCell();
+        target.dataset.target = side;
+        metric(target, portfolios[side].weights[i], x => Number((100*x).toFixed(2)) + "%");
         const share = risk.variance_shares?.[i];
         const cell = row.insertCell();
         cell.dataset.side = side;

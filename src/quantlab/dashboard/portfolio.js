@@ -35,33 +35,45 @@ function simulateMix(data, settings) {
   }
 
   let peak = cash, maxDrawdown = 0, turnover = 0, fees = 0;
+  let peakIndex = -1, worst = null;
   let anchor = 0, balances = weights.map(() => 0);
   const ledger = dates.map((day,t) => {
     const marked = balances.map((amount,i) => amount * (prices[t][i] / prices[anchor][i]));
     const gross = t ? sum(marked) : cash;
-    let wealth = gross;
-    if (!t || period(day) !== period(dates[t-1])) {
+    const action = !t ? "entry" : period(day) !== period(dates[t-1]) ? "rebalance" : "hold";
+    let wealth = gross, traded = 0;
+    if (action !== "hold") {
       const target = t ? reset(marked, gross) : weights.map(w => w * cash / (1 + rate));
-      const traded = sum(target.map((value,i) => Math.abs(value - marked[i])));
+      traded = sum(target.map((value,i) => Math.abs(value - marked[i])));
       wealth = sum(target);
       if (Math.abs(wealth + rate * traded - gross) > gross * 1e-12)
         throw new Error("Unfunded trade");
       if (traded) {
         anchor = t;
         balances = target;
-        turnover += traded / gross;
-        fees += rate * traded;
       }
     }
     if (!Number.isFinite(wealth) || wealth <= 0) throw new Error("Invalid portfolio balance");
-    peak = Math.max(peak, wealth);
+    const sessionFees = rate * traded, sessionTurnover = traded / gross;
+    fees += sessionFees;
+    turnover += sessionTurnover;
+    // The latest tied high precedes the first deepest loss. Index -1 is cash.
+    if (wealth >= peak) {
+      peak = wealth;
+      peakIndex = t;
+    }
     const drawdown = 1 - wealth / peak;
-    maxDrawdown = Math.max(maxDrawdown, drawdown);
-    return {wealth, drawdown, turnover, fees};
+    if (drawdown > maxDrawdown) {
+      maxDrawdown = drawdown;
+      worst = {peak:peakIndex, trough:t, recovery:null};
+    } else if (worst && worst.recovery === null && wealth >= peak) {
+      worst.recovery = t;
+    }
+    return {wealth, drawdown, turnover, fees, action, gross, traded, sessionFees, sessionTurnover};
   });
   const days = (Date.parse(dates.at(-1)) - Date.parse(dates[0])) / 86400000;
   const cagr = days ? (ledger.at(-1).wealth / cash) ** (365.25 / days) - 1 : null;
-  return {...settings, ledger, cagr, maxDrawdown};
+  return {...settings, ledger, cagr, maxDrawdown, worst};
 }
 
 if (typeof module !== "undefined") module.exports = {simulateMix};
