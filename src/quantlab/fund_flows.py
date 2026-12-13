@@ -96,3 +96,28 @@ def parse(symbol: str, data: bytes) -> list[dict]:
             result.append(dict(date=day.isoformat(), symbol=symbol, nav_usd=None if nav is None else format(nav, "f"),
                                shares_outstanding=shares, flow_status=status, net_flow_usd=flow))
     return result
+
+
+def summarize(rows, start: date, end: date):
+    """Aggregate only if every requested session has a usable prior-session interval."""
+    if start > end or start.year < 2000 or end.year > 2099:
+        raise ValueError("Invalid flow window")
+    calendar = xnys(start, end)
+    days = [s.date().isoformat() for s in calendar.sessions_in_range(start, end)]
+    if not days:
+        raise ValueError("Window includes no XNYS sessions")
+    by_date = {r["date"]: r for r in rows}
+    if len(by_date) != len(rows) or len({r["symbol"] for r in rows}) != 1:
+        raise ValueError("Expected distinct observations from one fund")
+    excluded = []
+    with localcontext(Context(prec=40)):
+        total = Decimal(0)
+        for day in days:
+            row = by_date.get(day)
+            if row is None or row["flow_status"] != "estimated":
+                excluded.append({"date": day, "reason": row["flow_status"] if row else "missing_session"})
+            else:
+                total += Decimal(row["net_flow_usd"])
+    return dict(first=days[0], last=days[-1], expected_intervals=len(days),
+                estimated_intervals=len(days) - len(excluded), excluded=excluded,
+                net_flow_usd=None if excluded else format(total, "f"))

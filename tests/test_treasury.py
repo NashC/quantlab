@@ -51,6 +51,31 @@ class TreasuryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             treasury.parse("bills", feed(entry(bills=True, extra="<d:ROUND_B1_CLOSE_8WK_2>1</d:ROUND_B1_CLOSE_8WK_2>"), bills=True))
 
+    def test_optional_null_is_missing_and_continuation_is_never_silent(self):
+        blank = '<d:BC_1MONTH m:null="true" />'
+        raw = feed(entry(extra=blank))
+        self.assertIsNone(treasury.parse("curve", raw)[0]["par_1m_pct"])
+        for invalid in (raw.replace(b"true", b"false"), raw.replace(b"true", b"invalid"),
+                        raw.replace(b"</feed>", b'<link rel="next" href="next"/></feed>'),
+                        raw.replace(b"</feed>", b"<title>duplicate</title></feed>")):
+            with self.assertRaises(ValueError):
+                treasury.parse("curve", invalid)
+
+    def test_early_52_week_pair_is_quarantined_without_affecting_other_tenors(self):
+        pair = ("<d:ROUND_B1_CLOSE_52WK_2>2.1</d:ROUND_B1_CLOSE_52WK_2>"
+                "<d:ROUND_B1_YIELD_52WK_2>2.2</d:ROUND_B1_YIELD_52WK_2>")
+        raw = feed(entry("2002-01-30", True, pair), bills=True)
+        rows = treasury.parse("bills", raw)
+        quality = treasury.quality(rows)
+        self.assertIsNone(rows[0]["discount_52w_pct"])
+        self.assertIsNone(rows[0]["coupon_52w_pct"])
+        self.assertEqual(quality["quoted_rows"]["coupon_52w_pct"], 0)
+        self.assertEqual(quality["quoted_rows"]["coupon_4w_pct"], 1)
+        self.assertEqual(quality["quarantined_52w_dates"], ["2002-01-30"])
+        self.assertEqual(treasury.parse("bills", raw, legacy=True)[0]["coupon_52w_pct"], 2.2)
+        later = feed(entry("2008-06-03", True, pair), bills=True)
+        self.assertEqual(treasury.parse("bills", later)[0]["coupon_52w_pct"], 2.2)
+
     def test_rejects_bad_dates_and_mixed_years(self):
         for day in ("2004-02-02", "2004-02-31", "2004-02-07", "2004-2-03", "2005-01-04", "1989-01-03"):
             with self.subTest(day=day), self.assertRaises(ValueError):

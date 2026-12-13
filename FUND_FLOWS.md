@@ -15,6 +15,16 @@ done
 
 The reader checks the fund name and accepts the observed SpreadsheetML format only. It uses NAV per Share in USD, ignoring the optional Non-FV NAV column. It rejects duplicate dates, unexpected columns, nonpositive values and fractional shares. Only the issuer marker `--` denotes missing data. The other five ETFs require their own issuer evidence and format checks.
 
+## Check a complete period
+
+Use the printed snapshot ID. This command replays the private workbook first.
+
+```sh
+python -m quantlab reference flow-summary SNAPSHOT --start 2007-06-21 --end 2007-07-02
+```
+
+The window includes each XNYS session ending within the two dates. Its first interval requires a baseline from the preceding session. The result reports expected and estimated interval counts and the date and reason for each exclusion. Even one missing or flagged interval makes the total `null`. With the current IWM workbook all eight intervals in this example are withheld. No partial sum is displayed.
+
 ## Interpret the estimates
 
 For adjacent XNYS sessions in one workbook, the diagnostic computes

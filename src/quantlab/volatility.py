@@ -5,6 +5,8 @@ import re
 from datetime import date, datetime
 from io import StringIO
 
+from quantlab.calendar import xnys
+
 INDICES = ("VIX", "VIX9D", "VVIX", "GVZ", "OVX", "VXEEM", "VXAPL", "VXAZN", "VIX3M", "VIX6M")
 _OHLC = ["DATE", "OPEN", "HIGH", "LOW", "CLOSE"]
 
@@ -15,10 +17,14 @@ def _level(value):
     return float(value)
 
 
-def parse(index: str, data: bytes) -> list[dict]:
+def parse(index: str, data: bytes, *, filename: str | None = None) -> list[dict]:
     """Index points, never returns. Generic OHLC headers require a caller-supplied identity."""
     if index not in INDICES or len(data) > 8 * 1024**2:
         raise ValueError("Unsupported volatility index or oversized file")
+    if filename:
+        label = re.fullmatch(r"([A-Z0-9]+)_History(?: \([0-9]+\))?\.csv", filename, re.IGNORECASE)
+        if label and label[1].upper() != index:
+            raise ValueError("Volatility filename disagrees with requested index")
     reader = csv.reader(StringIO(data.decode("utf-8-sig"), newline=""), strict=True)
     header = [v.strip().upper() for v in next(reader, [])]
     ohlc = header == _OHLC
@@ -51,3 +57,14 @@ def parse(index: str, data: bytes) -> list[dict]:
     if not rows:
         raise ValueError("Empty volatility series")
     return [rows[d] for d in sorted(rows)]
+
+
+def coverage(rows):
+    """Compare observed labels to the ETF calendar for joins, never fill gaps."""
+    dates = {date.fromisoformat(row["date"]) for row in rows}
+    first, last = min(dates), max(dates)
+    expected = {s.date() for s in xnys(first, last).sessions_in_range(first, last)}
+    missing = sorted(expected - dates)
+    return dict(xnys_missing=len(missing), xnys_extra=len(dates - expected),
+                first_missing=missing[0].isoformat() if missing else None,
+                close_only=sum(row["open"] is None for row in rows))

@@ -7,9 +7,15 @@
 | Question | Finding |
 |---|---|
 | How much data? | The [individual Basic plan](https://docs.alpaca.markets/us/docs/about-market-data-api) lists US equities and ETFs, $0, historical coverage since 2016 and 200 historical calls per minute. Even a paid upgrade in that table has the same start year. Check each fund's actual first observation independently. |
-| Which feed? | [Alpaca's FAQ](https://docs.alpaca.markets/us/docs/market-data-faq) distinguishes real-time IEX from consolidated SIP. IEX alone is unsuitable for consolidated volume checks. Only consider historical SIP with an explicit end earlier than the latest 15 minutes. Confirm the account allows that request and fail closed if it does not. |
+| Which feed? | [Alpaca's FAQ](https://docs.alpaca.markets/us/docs/market-data-faq) distinguishes real-time IEX from consolidated SIP. IEX alone is unsuitable for consolidated volume checks. For a confirmed SIP entitlement, explicitly request `feed=sip` and set the historical end at least 15 minutes in the past. Never rely on the subscription-dependent default or silently retry with IEX. |
 | Which bars? | The [daily bars API](https://docs.alpaca.markets/us/reference/stockbars) supports raw, split, dividend and spin-off adjustments. Compare `raw` and `split,dividend` separately. The `all` option also includes spin-offs. Pin symbol mapping, dates and feed. Follow every page token, since the row limit spans all symbols. |
 | Does a match prove the source? | No. Establish the eligible trade, session, close and volume definitions for normal and shortened days. Check for shared suppliers. A third price feed cannot independently establish the amount and date of an issuer dividend. |
+
+## Why a free paper account does not settle the question
+
+The [historical API FAQ](https://docs.alpaca.markets/us/docs/market-data-faq) describes delayed SIP queries without a paid subscription. The [Paper Only account page](https://docs.alpaca.markets/us/docs/paper-trading) specifically limits that account to IEX data. Treat paper-only access as IEX-only unless Alpaca clarifies the entitlement in writing. Even a successful API response would leave permitted use unresolved. Opening a live brokerage account solely for this check is unnecessary.
+
+For the outstanding volume discrepancies, the [bar aggregation rules](https://docs.alpaca.markets/us/docs/market-data-faq) matter even with full SIP. Trades can affect volume without updating prices. The daily high and low can include trades excluded from minute highs and lows. A matching close or a sum of minute bars cannot establish equivalent daily definitions. Check trade conditions, the New York date boundary and the provider's session filter before classifying a discrepancy.
 
 ## Which agreement applies?
 

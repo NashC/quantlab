@@ -51,13 +51,24 @@ def _percent(value: str) -> float:
 
 def parse(data: bytes) -> list[dict]:
     """Read a US daily CSV or its original ZIP. Return decimal simple returns."""
+    return read_daily(data)[0]
+
+
+def read_daily(data: bytes) -> tuple[list[dict], str | None]:
+    """Return rows and the source CRSP vintage month when specified."""
     body, expected = _unpack(data)
+    vintage = None
     lines = body.decode("utf-8-sig").strip().splitlines()
     # Weekly three-factor files use the same column names and eight-digit dates.
     if lines and lines[0].startswith("This file was created"):
         if (len(lines) < 5 or "CRSP" not in lines[0] or "simple daily rate" not in lines[1]
                 or "TBill" not in lines[2] or lines[3].strip()):
             raise ValueError("Expected the US daily CRSP factor preamble")
+        match = re.search(r"\b([0-9]{4})([0-9]{2}) CRSP database", lines[0])
+        if match:
+            vintage = date(int(match[1]), int(match[2]), 1).isoformat()[:7]
+        elif "by using the" in lines[0]:
+            raise ValueError("Unrecognized CRSP database vintage")
         lines = lines[4:]
     if lines and re.fullmatch(r"Copyright \d{4} Eugene F\. Fama and Kenneth R\. French", lines[-1]):
         lines.pop()
@@ -84,10 +95,17 @@ def parse(data: bytes) -> list[dict]:
         raise ValueError("Malformed daily factor CSV") from exc
     if not rows:
         raise ValueError("No daily factor observations")
-    if len(rows) >= 5 and not any((date.fromisoformat(b["date"]) - date.fromisoformat(a["date"])).days == 1
-                                  for a, b in zip(rows, rows[1:])):
+    first = "1963-07-01" if factors == _FF5 else "1926-07-01"
+    if rows[0]["date"] < first or (vintage and rows[-1]["date"][:7] > vintage):
+        raise ValueError("Observations outside model history or source vintage")
+    days = [date.fromisoformat(r["date"]) for r in rows]
+    # Earlier US markets also traded Saturdays. Avoid applying today's schedule there.
+    if any(d.weekday() == 6 or (d.year >= 1963 and d.weekday() == 5) for d in days):
+        raise ValueError("Unexpected factor observation on a weekend")
+    adjacent = sum((b - a).days == 1 for a, b in zip(days, days[1:]))
+    if len(days) >= 5 and adjacent * 2 < len(days) - 1:
         raise ValueError("Factor observations do not appear daily")
-    return rows
+    return rows, vintage
 
 
 def _day(key: str) -> date:
@@ -120,8 +138,12 @@ def exposures(rows: list[dict], returns: dict[str, float]) -> dict:
         raise ValueError("Expected finite decimal daily total returns in [-1, 1]")
     first, last = min(sample), max(sample)
     days = [s.date() for s in xnys(first, last).sessions_in_range(first, last)]
-    if sorted(sample) != days or sorted(d for d in history if first <= d <= last) != days:
-        raise ValueError("Factor and return dates must exactly match every XNYS session in the sample")
+    expected = set(days)
+    for name, dates in (("return", set(sample)), ("factor", {d for d in history if first <= d <= last})):
+        if dates != expected:
+            missing, extra = expected - dates, dates - expected
+            raise ValueError(f"Invalid {name} dates for XNYS: missing {len(missing)}, extra {len(extra)}, "
+                             f"first mismatch {min(missing | extra)}")
     df = len(days) - len(factors) - 1
     if df <= 0:
         raise ValueError("A positive residual degree of freedom is required")
@@ -146,10 +168,13 @@ def exposures(rows: list[dict], returns: dict[str, float]) -> dict:
                 raise ValueError("Non-finite factor regression")
     except (FloatingPointError, np.linalg.LinAlgError) as exc:
         raise ValueError("Unstable factor regression") from exc
+    r2 = None if sst == 0 or constant else 1 - sse / sst
     return {
         "model": f"FF{len(factors)}", "start": first.isoformat(), "end": last.isoformat(),
         "observations": len(days), "residual_df": df, "alpha_daily": float(coef[0]),
         "betas": dict(zip(factors, coef[1:].tolist(), strict=True)),
-        "r_squared": None if sst == 0 or constant else 1 - sse / sst,
+        "r_squared": r2,
+        "adjusted_r_squared": None if r2 is None else 1 - (1 - r2) * (len(days) - 1) / df,
+        "condition_number": float(singular[0] / singular[-1]),
         "residual_std_daily": math.sqrt(sse / df),
     }

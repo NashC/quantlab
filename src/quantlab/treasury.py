@@ -64,7 +64,7 @@ def fetch(series: str, year: int) -> tuple[str, bytes]:
     return source, data
 
 
-def _fields(entry: ET.Element) -> dict[str, str]:
+def _fields(entry: ET.Element) -> dict[str, str | None]:
     props = entry.findall(f"{_ATOM}content/{_META}properties")
     if len(props) != 1:
         raise ValueError("Expected exactly one Treasury properties element")
@@ -73,16 +73,17 @@ def _fields(entry: ET.Element) -> dict[str, str]:
         name = item.tag.removeprefix(_DATA)
         if name == item.tag or name in fields or len(item):
             raise ValueError("Duplicate or invalid Treasury field")
-        if item.get(_META + "null", "false") != "false" and item.text:
+        null = item.get(_META + "null", "false")
+        if null not in ("true", "false") or (null == "true" and item.text):
             raise ValueError("Inconsistent Treasury null field")
-        fields[name] = item.text or ""
+        fields[name] = None if null == "true" else item.text or ""
     return fields
 
 
 def _observation(series: str, entry: ET.Element) -> dict:
     _, first, _, date_key, mapping = _feed(series)
     fields = _fields(entry)
-    timestamp = fields.get(date_key, "")
+    timestamp = fields.get(date_key) or ""
     if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T00:00:00", timestamp):
         raise ValueError("Invalid Treasury observation timestamp")
     day = date.fromisoformat(timestamp[:10])
@@ -94,7 +95,7 @@ def _observation(series: str, entry: ET.Element) -> dict:
             raise ValueError(f"Unexpected Treasury rate field {key}")
     row = {"date": day.isoformat()}
     for key, label in mapping.items():
-        if key not in fields:
+        if fields.get(key) is None:
             row[label] = None
             continue
         text = fields[key]
@@ -117,7 +118,7 @@ def _observation(series: str, entry: ET.Element) -> dict:
     return row
 
 
-def parse(series: str, data: bytes) -> list[dict]:
+def parse(series: str, data: bytes, *, legacy=False) -> list[dict]:
     """Parse a single annual XML file into ascending daily rows with nullable tenors."""
     _, _, title, *_ = _feed(series)
     if not data or len(data) > _LIMIT or b"\x00" in data or b"<!DOCTYPE" in data:
@@ -128,10 +129,30 @@ def parse(series: str, data: bytes) -> list[dict]:
         raise ValueError("Invalid Treasury XML") from exc
     if feed.tag != _ATOM + "feed" or feed.findtext(_ATOM + "title") != title:
         raise ValueError("Wrong Treasury feed")
+    if len(feed.findall(_ATOM + "title")) != 1 or any(
+        link.get("rel") == "next" for link in feed.findall(_ATOM + "link")
+    ):
+        raise ValueError("Ambiguous or paginated Treasury feed")
     entries = feed.findall(_ATOM + "entry")
     if not entries or len(entries) != len(feed.findall(".//{*}entry")):
         raise ValueError("Empty or malformed Treasury entries")
     rows = sorted((_observation(series, entry) for entry in entries), key=lambda row: row["date"])
     if len({row["date"] for row in rows}) != len(rows) or rows[0]["date"][:4] != rows[-1]["date"][:4]:
         raise ValueError("Expected unique Treasury dates in a single year")
+    # The sustained 52-week series resumes in June 2008. The few earlier
+    # quotes in the XML need reconciliation. Keep every original in the raw blob.
+    if series == "bills" and not legacy:
+        for row in rows:
+            if row["date"] < "2008-06-01" and row["coupon_52w_pct"] is not None:
+                row["coupon_52w_pct"] = row["discount_52w_pct"] = None
+                row["review_52w"] = True
     return rows
+
+
+def quality(rows):
+    """Report effective availability by maturity without inferring a trading calendar."""
+    tenors = sorted(k for k in rows[0] if k.endswith("_pct"))
+    return {
+        "quoted_rows": {k: sum(r[k] is not None for r in rows) for k in tenors},
+        "quarantined_52w_dates": [r["date"] for r in rows if r.get("review_52w")],
+    }

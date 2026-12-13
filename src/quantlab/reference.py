@@ -26,7 +26,9 @@ def _summary(rows, observed):
     return dict(first=dates[0], last=dates[-1], observations=len(rows))
 
 
-def _build(kind, series, year, source_url, data, observed):
+def _build(kind, series, year, source_url, data, observed, *, schema=2):
+    if type(schema) is not int or schema not in (1, 2):
+        raise ValueError("Unsupported reference snapshot schema")
     if observed.utcoffset() != timedelta(0) or observed > now():
         raise ValueError("Invalid observation timestamp")
     if kind != "treasury" and (year is not None or source_url is not None):
@@ -35,26 +37,38 @@ def _build(kind, series, year, source_url, data, observed):
         url = treasury.url(series, year)
         if source_url is not None and source_url != url:
             raise ValueError("Unexpected Treasury endpoint")
-        rows = treasury.parse(series, data)
+        rows = treasury.parse(series, data, legacy=schema == 1)
         if any(date.fromisoformat(r["date"]).year != year for r in rows):
             raise ValueError("Response does not match requested year")
         details = dict(units="annual_percentage_points", requested_year=year)
+        if schema == 2:
+            details.update(treasury.quality(rows))
     elif kind == "flows":
         rows = fund_flows.parse(series, data)
         details = dict(units="USD_and_shares", flow_statuses=dict(Counter(r["flow_status"] for r in rows)))
     elif kind == "factors" and series == "US_daily":
-        rows = factors.parse(data)
+        rows, vintage = factors.read_daily(data)
         details = dict(units="decimal_returns", fields=sorted(set(rows[0]) - {"date"}))
+        if schema == 2:
+            if vintage and vintage > observed.astimezone(NEW_YORK).strftime("%Y-%m"):
+                raise ValueError("CRSP vintage postdates local observation")
+            details.update(crsp_vintage=vintage, model="FF5" if "RMW" in rows[0] else "FF3")
     else:
         raise ValueError("Unknown reference dataset")
-    manifest = dict(schema=1, purpose="reference_only", kind=kind, series=series,
+    manifest = dict(schema=schema, purpose="reference_only", kind=kind, series=series,
                     source_url=source_url, acquisition="https" if source_url else "local_import",
                     observed_at_utc=observed.isoformat(), source_sha256=digest(data),
                     normalized_sha256=digest(json_bytes(rows)), **_summary(rows, observed), **details)
     return manifest, rows
 
 
-def capture(home, kind, series, data, *, year=None, source_url=None):
+def capture(home, kind, series, data, *, year=None):
+    """Only a direct Treasury request may claim HTTPS provenance."""
+    source_url = None
+    if data is None:
+        if kind != "treasury":
+            raise ValueError("A local source is required")
+        source_url, data = treasury.fetch(series, year)
     manifest, rows = _build(kind, series, year, source_url, data, now())
     return _publish(home, "references", manifest, [{"original": data, "normalized": json_bytes(rows)}])
 
@@ -66,7 +80,7 @@ def replay(home, key):
     data = _blob(root / "objects", m["source_sha256"])
     normalized = _blob(root / "objects", m["normalized_sha256"])
     rebuilt, rows = _build(m["kind"], m["series"], m.get("requested_year"), m["source_url"],
-                           data, datetime.fromisoformat(m["observed_at_utc"]))
+                           data, datetime.fromisoformat(m["observed_at_utc"]), schema=m["schema"])
     if json_bytes(rebuilt) != raw or json_bytes(rows) != normalized:
         raise ValueError("Reference replay differs from original capture")
     return m, rows
@@ -103,6 +117,10 @@ def arguments(commands):
     flows = sub.add_parser("flows", help="Estimate net creations from a local issuer workbook")
     flows.add_argument("series", choices=fund_flows.SYMBOLS)
     flows.add_argument("file", type=Path)
+    summary = sub.add_parser("flow-summary", help="Sum estimated net issuance only over complete XNYS intervals")
+    summary.add_argument("snapshot")
+    summary.add_argument("--start", type=date.fromisoformat, required=True)
+    summary.add_argument("--end", type=date.fromisoformat, required=True)
     vol = sub.add_parser("volatility", help="Inspect an authorized CSV in memory only")
     vol.add_argument("series", choices=volatility.INDICES)
     vol.add_argument("file", type=Path)
@@ -120,13 +138,18 @@ def run(args, home):
     op = args.dataset
     if op == "volatility":
         data = _read(args.file)
-        rows = volatility.parse(args.series, data)
+        rows = volatility.parse(args.series, data, filename=args.file.name)
         result = dict(series=args.series, units="index_points", archived=False,
-                      close_only=sum(row["open"] is None for row in rows), **_summary(rows, now()))
-    elif op in ("verify", "exposures"):
+                      **_summary(rows, now()), **volatility.coverage(rows))
+    elif op in ("verify", "exposures", "flow-summary"):
         m, rows = replay(home, args.snapshot)
         if op == "verify":
             result = dict(snapshot=args.snapshot, replay="matched", **m)
+        elif op == "flow-summary":
+            if m["kind"] != "flows":
+                raise ValueError("Expected an issuer flow snapshot")
+            result = dict(snapshot=args.snapshot, symbol=m["series"], purpose="descriptive_only",
+                          **fund_flows.summarize(rows, args.start, args.end))
         else:
             if m["kind"] != "factors":
                 raise ValueError("Expected a factor snapshot")
@@ -134,11 +157,7 @@ def run(args, home):
             result = dict(snapshot=args.snapshot, returns_sha256=digest(data), purpose="descriptive_only",
                           **factors.exposures(rows, _returns(data)))
     else:
-        url = None
-        if op == "treasury" and args.file is None:
-            url, data = treasury.fetch(args.series, args.year)
-        else:
-            data = _read(args.file)
-        key, m = capture(home, op, args.series, data, year=getattr(args, "year", None), source_url=url)
+        data = None if args.file is None else _read(args.file)
+        key, m = capture(home, op, args.series, data, year=getattr(args, "year", None))
         result = dict(snapshot=key, **m)
     print(json_bytes(result).decode(), end="")

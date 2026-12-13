@@ -51,6 +51,14 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(parse(FIVE), parse(archive(FIVE, "F-F_Research_Data_5_Factors_2x3_daily.csv")))
         self.assertEqual(parse(FIVE)[0]["CMA"], .02)
 
+    def test_model_dates_and_weekly_rows_with_one_daily_pair(self):
+        sparse = THREE + b"".join(f"202401{d:02},1,2,3,4\n".encode() for d in (3, 10, 17, 24, 31))
+        for data in (THREE.replace(b"20240102", b"20240106"), FIVE.replace(b"20240102", b"19630628"),
+                     THREE.replace(b"20240102", b"19260630"), sparse):
+            with self.assertRaises(ValueError):
+                parse(data)
+        self.assertEqual(parse(THREE.replace(b"20240102", b"19260703"))[0]["date"], "1926-07-03")
+
     def test_archive_shape_and_compression_limits(self):
         for data in (archive(THREE, "../" + NAME), archive(THREE, extra=True), archive(FIVE),
                      archive(THREE)[:25], archive(THREE + b" " * (4 * 1024**2))):
@@ -91,11 +99,14 @@ class ExposureTests(unittest.TestCase):
             explained = sum(x ** 2 for x in expected.values()) * .01**2
             self.assertAlmostEqual(result["r_squared"], explained / (explained + .002**2))
             self.assertAlmostEqual(result["residual_std_daily"], .002 * sqrt(8 / df))
+            self.assertAlmostEqual(result["adjusted_r_squared"], 1 - (.002**2 * 7 / df) / (explained + .002**2))
+            self.assertAlmostEqual(result["condition_number"], 100)
 
     def test_constant_excess_and_window_selection(self):
         rows, _ = sample()
         result = exposures(rows, {r["date"]: r["RF"] for r in rows[1:]})
         self.assertIsNone(result["r_squared"])
+        self.assertIsNone(result["adjusted_r_squared"])
         self.assertEqual(result["observations"], 7)
         self.assertEqual(result["residual_std_daily"], 0)
         rounded = {r["date"]: r["RF"] + .001 for r in rows}

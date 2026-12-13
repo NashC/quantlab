@@ -61,6 +61,36 @@ class CommandTests(unittest.TestCase):
         _, rows = reference.replay(self.home, meta["snapshot"])
         self.assertEqual(rows[-1]["net_flow_usd"], "110")
 
+    def test_flow_total_requires_all_intervals_and_reports_reasons(self):
+        from test_fund_flows import workbook
+
+        self.source.write_bytes(workbook(("Jan 02, 2024", "20", "100"), ("Jan 03, 2024", "22", "105"),
+                                         ("Jan 04, 2024", "20.50", "101"), ("Jan 08, 2024", "23", "103")))
+        key = self.invoke("flows", "EEM", self.source)["snapshot"]
+        base = ("flow-summary", key, "--start", "2024-01-03", "--end")
+        complete = self.invoke(*base, "2024-01-04")
+        self.assertEqual(complete["net_flow_usd"], "28.00")
+        self.assertEqual(complete["excluded"], [])
+        partial = self.invoke(*base, "2024-01-08")
+        self.assertIsNone(partial["net_flow_usd"])
+        self.assertEqual(partial["estimated_intervals"], 2)
+        self.assertEqual(partial["expected_intervals"], 4)
+        self.assertEqual(partial["excluded"], [{"date": "2024-01-05", "reason": "missing_session"},
+                                               {"date": "2024-01-08", "reason": "session_gap"}])
+
+    def test_volatility_filename_and_calendar_diagnostics(self):
+        data = b"DATE,CLOSE\n2024-01-02,20\n2024-01-04,21\n2024-01-15,18\n"
+        for label in ("VVIX_History.csv", "VIX9D_History (1).csv", "VXO_History.csv"):
+            with self.assertRaisesRegex(ValueError, "filename"):
+                volatility.parse("VIX", data, filename=label)
+        path = self.path / "VIX_History.csv"
+        path.write_bytes(data)
+        result = self.invoke("volatility", "VIX", path)
+        self.assertEqual(result["first_missing"], "2024-01-03")
+        self.assertEqual(result["xnys_extra"], 1)
+        self.assertEqual(result["xnys_missing"], 7)
+        self.assertFalse(self.home.exists())
+
     def test_index_is_memory_only(self):
         self.source.write_bytes(b"DATE,CLOSE\n2024-01-02,20\n")
         result = self.invoke("volatility", "VIX", self.source)
@@ -83,9 +113,39 @@ class CommandTests(unittest.TestCase):
                 reference.replay(self.home, meta["snapshot"])
             path.write_bytes(original)
 
+    def test_existing_schema_one_replays_and_new_fields_are_versioned(self):
+        from quantlab.codec import json_bytes
+        from quantlab.history import _publish
+        from test_treasury import feed, entry
+
+        raw = feed(entry())
+        rows = json_bytes(treasury.parse("curve", raw))
+        meta = dict(schema=1, purpose="reference_only", kind="treasury", series="curve", source_url=None,
+                    acquisition="local_import", observed_at_utc="2024-01-01T00:00:00+00:00",
+                    source_sha256=digest(raw), normalized_sha256=digest(rows), first="2004-02-02",
+                    last="2004-02-02", observations=1, units="annual_percentage_points", requested_year=2004)
+        key, _ = _publish(self.home, "references", meta, [{"original": raw, "normalized": rows}])
+        self.assertEqual(reference.replay(self.home, key)[0], meta)
+        _, current = reference.capture(self.home, "treasury", "curve", raw, year=2004)
+        self.assertEqual(current["schema"], 2)
+        self.assertEqual(current["quoted_rows"]["par_10y_pct"], 1)
+        self.assertEqual(reference.replay(self.home, key)[0], meta)
+
+    def test_source_month_is_distinct_from_observation_and_import(self):
+        raw = (b"This file was created by using the 202402 CRSP database.\n"
+               b"The Tbill return is the simple daily rate\nTBill data.\n\n" + self.source.read_bytes())
+        self.source.write_bytes(raw)
+        result = self.invoke("factors", self.source)
+        self.assertEqual(result["crsp_vintage"], "2024-02")
+        self.assertEqual(result["model"], "FF3")
+        self.assertEqual(result["last"], "2024-01-02")
+        for month in (b"202312", b"209901", b"202413"):
+            with self.assertRaises(ValueError):
+                reference.capture(self.home, "factors", "US_daily", raw.replace(b"202402", month))
+
     def test_offline_replay_reparses_and_rejects_drift(self):
         meta = self.invoke("factors", self.source)
-        with patch("quantlab.factors.parse", return_value=[{"date": "2024-01-03"}]):
+        with patch("quantlab.factors.read_daily", return_value=([{"date": "2024-01-03"}], None)):
             with self.assertRaisesRegex(ValueError, "differs"):
                 reference.replay(self.home, meta["snapshot"])
 
@@ -111,8 +171,11 @@ class CommandTests(unittest.TestCase):
             fetch.assert_called_once()
             with self.assertRaisesRegex(ValueError, "year"):
                 reference.capture(self.home, "treasury", "curve", b"sample XML", year=2005)
+            fetch.return_value = ("other", self.source.read_bytes())
             with self.assertRaisesRegex(ValueError, "endpoint"):
-                reference.capture(self.home, "treasury", "curve", b"sample XML", year=2004, source_url="other")
+                reference.capture(self.home, "treasury", "curve", None, year=2004)
+            with self.assertRaisesRegex(ValueError, "local source"):
+                reference.capture(self.home, "flows", "EEM", None)
 
     def test_exposures_on_verified_factors(self):
         dates = ("02", "03", "04", "05", "08", "09")
