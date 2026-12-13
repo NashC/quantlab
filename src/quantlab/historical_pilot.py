@@ -59,8 +59,18 @@ def review_pilot(home, batch, eodhd_snapshot, marilux_snapshot, issuer, *, start
         blockers.append("Inspect EODHD qualification findings beyond volume basis")
 
     prices = sensitivity(home, eodhd_snapshot, marilux_snapshot, start=start, through=through)
+    # The cross-provider comparison expects incomparable volume units.
+    # Never let that exception hide another unverified field or weak receipt.
     if prices["comparison_status"] in {"INCOMPLETE", "REVIEW"}:
         blockers.append("Inspect the full OHLC and adjusted price comparison")
+    for symbol, item in prices["funds"].items():
+        for name, field in item["fields"].items():
+            if field["status"] == "UNVERIFIED" and (name != "volume" or field["mode"] != "diagnostic"):
+                blockers.append(f"{symbol} has unverified {name}")
+        if item["possible_reimport"]:
+            blockers.append(f"{symbol} may be a reimport of the same prices")
+    # A worst-case bound is not an observed error or an approval rule.
+    notes = ["Inspect portfolio sensitivity bounds above one basis point"] if prices["joint_bounds_over_one_bp"] else []
     overlap = {}
     for symbol, fund in result["records"][receipt]["funds"].items():
         raw, adjusted = fund["raw_closes"], fund["adjusted_returns"]
@@ -70,8 +80,8 @@ def review_pilot(home, batch, eodhd_snapshot, marilux_snapshot, issuer, *, start
         if (raw["compared"] != plan["sessions_per_symbol"]
                 or adjusted["compared"] != plan["sessions_per_symbol"] - 1):
             blockers.append(f"{symbol} lacks exact paired price coverage")
-    return dict(schema=1, purpose="historical_pilot_comparison", research_authorized=False,
-                status="BLOCKED" if blockers else "CHECKED", blockers=blockers,
+    return dict(schema=2, purpose="historical_pilot_comparison", research_authorized=False,
+                status="BLOCKED" if blockers else "CHECKED", blockers=blockers, review_notes=notes,
                 eodhd_snapshot=eodhd_snapshot, marilux_snapshot=marilux_snapshot, issuer_sha256=issuer_id,
                 delivery={k: delivery[k] for k in ("status", "plan", "receipt_sha256", "normalized_sha256",
                                                    "warnings", "retrieval_days")},

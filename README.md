@@ -32,7 +32,7 @@ uv run --locked --offline python -m quantlab dashboard --lab
 
 Run the [portfolio stress tests](STRESS.md) to compare crisis losses, recovery times and execution costs. Inspect the [ETF contributions](P7_ATTRIBUTION.md) and [statistical uncertainty](P7_CONFIDENCE.md) across eight walk-forward windows. For market inputs, [review discrepancies](P7_QUALIFICATION.md) before registration. The [historical crisis replay](MARKET_STUDY.md#crisis-replay) belongs to the registered study.
 
-Compare [four portfolios](STRESS.md#matched-portfolios) with the same settings. Run the [walk-forward refit simulation](P8_REFIT.md) and [synthetic tax lots](P8_TAX_LOTS.md) separately. For historical inputs, the [three-fund pilot](HISTORICAL_PILOT.md) includes [price sensitivity bounds](P8_SENSITIVITY.md).
+Compare [four portfolios](STRESS.md#matched-portfolios) with the same settings. Explore [walk-forward refits](P8_REFIT.md) on the dashboard or from the command line. Run [synthetic tax lots](P8_TAX_LOTS.md) separately. For historical inputs, the [three-fund pilot](HISTORICAL_PILOT.md) includes [price sensitivity bounds](P8_SENSITIVITY.md).
 
 ```sh
 uv run --locked --offline python -m quantlab dashboard --stress

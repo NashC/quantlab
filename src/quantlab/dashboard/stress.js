@@ -325,6 +325,37 @@
       pp(Math.max(...gaps))+" across "+gaps.length+" settings. Bars share a scale centered at zero.";
   }
 
+  function refitPanel(method, control) {
+    el("refits").hidden = current!=="walk";
+    if (current!=="walk") return;
+    const report = data.refits[val("cost")+"/"+val("delay")];
+    const trial = report.trials[method], pair = trial.benchmarks[control];
+    el("refit-scope").textContent = names[method]+" vs "+names[control]+" · "+
+      el("cost").selectedOptions[0].text+" costs · "+(report.delay?"two-session delay":"scheduled fills")+
+      ". Each of "+report.draws+" synthetic histories uses "+report.block+"-session blocks. "+
+      "Refit recalculates all eight targets. Frozen replays the original targets on the same history.";
+    el("refit-bands").innerHTML = [["net_return_gap","Net return gap"],["drawdown_cushion","Loss cushion"]]
+      .map(([key,title])=>{
+        const rows = [["Refit",pair.refit[key]],["Frozen",pair.frozen[key]]];
+        const limit = Math.max(...rows.flatMap(([,q])=>[Math.abs(q.p05),Math.abs(q.p95)])) || 1;
+        const pos = x=>50+47*x/limit;
+        return "<div><h3>"+title+"</h3>"+rows.map(([label,q],i)=>
+          '<div class="row"><b class="'+(i?"reference":"selected")+'">'+label+' · '+pp(q.median)+
+          '</b><span>'+pp(q.p05)+' to '+pp(q.p95)+'</span></div><div aria-hidden="true" class="rail '+
+          (i?"reference":"selected")+'"><i style="left:'+pos(q.p05)+'%;width:'+(pos(q.p95)-pos(q.p05))+
+          '%"></i><b style="left:'+pos(q.median)+'%"></b></div>').join("")+"</div>";
+      }).join("");
+    const count = (n,label)=>"<span><b>"+n+"/"+report.draws+"</b> "+label+"</span>";
+    el("refit-counts").innerHTML = "<strong>Refit vs benchmark</strong>"+
+      count(pair.refit.positive_net_gaps,"higher return")+count(pair.refit.smaller_losses,"smaller loss")+
+      count(pair.refit.higher_return_and_smaller_loss,"both");
+    const delta = trial.refit_minus_frozen;
+    const paired = q=>pp(q.median)+" ("+pp(q.p05)+" to "+pp(q.p95)+")";
+    el("refit-difference").textContent = "Refit minus frozen, calculated within each history. "+
+      "Median net return change "+paired(delta.net_return_gap)+" · median change in cushion "+
+      paired(delta.drawdown_cushion)+". Each metric has its own scale.";
+  }
+
   function render() {
     const method = val("method"), control = val("control"), a = path(method), b = path(control);
     const scenario = scenarios[current];
@@ -356,6 +387,7 @@
           pct(underwater(p).at(-1)),usd(p.paid)];
       }));
     compare(method,control);
+    refitPanel(method,control);
     friction(a,b);
     study(method,control,a,b);
     evidence(method,control);

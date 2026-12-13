@@ -12,7 +12,7 @@ from quantlab.dashboard.stress import CASH, COSTS, PASSIVE
 from quantlab.execution import execute
 from quantlab.walk_confidence import walk_confidence
 from quantlab.walk_forward import walk_forward
-from quantlab.walk_refit import _changes, _compare, _indices, _refit, refit_study
+from quantlab.walk_refit import _changes, _compare, _indices, _refit, _simulate, refit_study
 
 
 class RefitTests(unittest.TestCase):
@@ -43,9 +43,13 @@ class RefitTests(unittest.TestCase):
                 self.assertNotEqual(revised[key][126], schedules[key][126])
 
     def test_paired_differences_are_taken_before_quantiles(self):
-        rows = [dict(a=(x, x), b=(y, y)) for x, y in ((4, 3), (0, 2), (2, 0))]
+        rows = [dict(a=(x, x, z), b=(y, y, -0.2))
+                for x, y, z in ((4, 3, -0.1), (0, 2, -0.1), (2, 0, -0.2))]
         summary = _compare(rows, "a", "b")
         self.assertEqual(summary["positive_net_gaps"], 2)
+        self.assertEqual(summary["smaller_losses"], 2)
+        self.assertEqual(summary["higher_return_and_smaller_loss"], 1)
+        self.assertAlmostEqual(summary["drawdown_cushion"]["median"], .1)
         self.assertEqual(summary["net_return_gap"]["median"], 1)
         self.assertAlmostEqual(summary["mean_daily_excess"]["p05"], -1.7)
 
@@ -76,6 +80,14 @@ class RefitTests(unittest.TestCase):
                                    p7["trials"][name]["mean_daily_excess"], places=16)
             self.assertAlmostEqual(observed["observed_net_return_gap"],
                                    float((variants[name].ending_wealth - benchmark.ending_wealth) / CASH))
+
+    def test_joint_grid_is_identical_to_standalone_and_reuses_fits(self):
+        opts = dict(draws=20, block=21, seed=54)
+        with patch("quantlab.walk_refit._refit", wraps=_refit) as fits:
+            grid = _simulate(self.data, self.plan, [("wide", 2), ("free", 0)], **opts)
+        self.assertEqual(fits.call_count, opts["draws"])
+        self.assertEqual(grid["wide/2"]["starts_sha256"], grid["free/0"]["starts_sha256"])
+        self.assertEqual(json_bytes(grid["wide/2"]), json_bytes(refit_study(cost="wide", delay=2, **opts)))
 
     def test_invalid_configuration(self):
         for opts in (dict(draws=0), dict(draws=True), dict(block=64), dict(block=0), dict(seed=-1),

@@ -253,11 +253,11 @@ On review, the 14 SPY and BIL cash discrepancies each changed daily returns by l
 
 | Track | First implementation | Limits and next evidence |
 |---|---|---|
-| P8.1 · [Historical pilot](HISTORICAL_PILOT.md) | Verify the EODHD batch, compare pinned prices and replay both feeds against the same issuer records. | Exercise with a complete three-fund delivery. EODHD remains a comparator. |
-| P8.2 · [Price sensitivity](P8_SENSITIVITY.md) | Bound the change in ending wealth and maximum drawdown for any long-only buy-and-hold mix. | Requires continuous paired closes. Keep discrepancies open regardless of size. |
-| P8.3 · [Refit dispersion](P8_REFIT.md) | Resample joint synthetic ETF returns and refit both methods at every scheduled decision. | Compare against frozen targets on each draw. Vary block length and seed. |
-| P8.4 · [Tax lots](P8_TAX_LOTS.md) | Trace distributions, sales and hypothetical liquidation on fixed share orders. | Invented rates only. Integrating real tax assumptions or execution costs requires a separate specification. |
-| P8.5 · [Matched comparison](STRESS.md#matched-portfolios) | Compare all four portfolios and change execution assumptions across the page. | Uses synthetic pretax paths and conditional intervals. The refit and tax demonstrations run separately. |
+| P8.1 · [Historical pilot](HISTORICAL_PILOT.md) | Replay pinned deliveries and issuer records with field-level discrepancies. | Exercise with a complete three-fund delivery. EODHD remains a comparator. |
+| P8.2 · [Price sensitivity](P8_SENSITIVITY.md) | Bound changes to wealth, maximum drawdown and the return gap between two long-only buy-and-hold mixes. | Keep evidence flags separate from conservative bounds. |
+| P8.3 · [Refit dispersion](P8_REFIT.md) | Refit on paired histories and count joint return and drawdown improvements. | Vary block length and seed before interpreting sensitivity. |
+| P8.4 · [Tax lots](P8_TAX_LOTS.md) | Trace distributions, trading charges, sales and hypothetical liquidation. | Invented rates and fixed share orders only. |
+| P8.5 · [Matched comparison](STRESS.md#matched-portfolios) | Compare all four portfolios and inspect refitted versus frozen outcomes under six settings. | Synthetic pretax paths only. The tax demo remains separate. |
 
 ## Who works where
 

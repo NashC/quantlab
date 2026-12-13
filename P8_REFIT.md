@@ -36,6 +36,12 @@ pre-trade balances, including entry fees in the first return. Multiply
 the ending wealth difference divided by starting cash. `positive_net_gaps`
 counts draws with a strictly positive full-path gap.
 
+## Return and drawdown together
+
+Schema 2 reports `drawdown_cushion` as the comparator's worst loss magnitude minus the portfolio's. Positive values mean the portfolio lost less at its own worst point. Each path includes starting cash and fees. A path counts toward `higher_return_and_smaller_loss` only if it has both a strictly positive terminal gap and a strictly positive cushion. Ties count toward neither individual advantage. The two comparisons use the same draw.
+
+The [dashboard](STRESS.md#matched-portfolios) shares 99 histories across six execution settings. The two methods refit once per decision per history. Select the same cost and delay and use `--draws 99 --seed 54 --block 21` to reproduce a row. The command defaults to 199 draws. The export cross-checks original return gaps, mean daily gaps and drawdown cushions against the existing walk-forward paths before displaying the new bands.
+
 ## Design and limits
 
 PCG64 samples uniform starting positions with replacement. Each block

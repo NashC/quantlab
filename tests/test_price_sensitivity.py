@@ -74,6 +74,36 @@ class PriceSensitivityTests(unittest.TestCase):
         self.assertEqual(change["worst_close"]["signed_gap_bp"], "-2000")
         self.assertEqual(change["drawdown_bound_bp"], "2500.000000")
 
+    def test_sub_threshold_opposing_errors_can_amplify_the_portfolio_gap(self):
+        right, _ = self.snapshot("a", "100")
+        folder = paired(self.home / "b", ("SPY", "IEF", "BIL"))
+        adj = folder / "adj.csv"
+        text = adj.read_text()
+        for symbol, price, replacement in (("SPY", "100", "100.008"), ("BIL", "101", "100.992")):
+            prefix = f"{DAYS[0]},{symbol},"
+            text = text.replace(prefix + (price+",")*4, prefix + (replacement+",")*4)
+        adj.write_text(text)
+        left, _ = capture(self.home, "Marilux", [folder], END)
+        result = self.check(left, right)
+        self.assertEqual(result["comparison_status"], "AGREE")
+        self.assertFalse(result["joint_bounds"]["worst_close"]["over_one_bp"])
+        gap = result["joint_bounds"]["return_gap"]["terminal"]
+        self.assertEqual((gap["low_symbol"], gap["high_symbol"]), ("SPY", "BIL"))
+        self.assertGreater(F(gap["absolute_bound_bp"]), F("1.59"))
+        self.assertIn("return_gap", result["joint_bounds_over_one_bp"])
+        with patch("sys.argv", ["sensitivity", "--home", str(self.home), "--candidate", left,
+                                "--reference", right, "--start", DAYS[0], "--through", DAYS[-1]]), \
+                patch("builtins.print"), self.assertRaises(SystemExit) as exc:
+            main()
+        self.assertEqual(exc.exception.code, 2)
+
+    def test_common_shift_does_not_move_relative_returns(self):
+        days = range(3)
+        a, b = list(map(F, [10, 11, 12])), list(map(F, [10, 10, 10]))
+        limits = _bounds(days, {"A": (a, b), "B": (a, b)})
+        self.assertEqual(limits["return_gap"]["worst_close"]["absolute_bound_bp"], "0.000000")
+        self.assertTrue(limits["terminal"]["over_one_bp"])
+
     def test_independent_direct_replay_with_drift_and_distinct_peaks(self):
         rng = random.Random(458)
         days = range(18)
@@ -82,6 +112,7 @@ class PriceSensitivityTests(unittest.TestCase):
         for _ in range(40):
             paths = {s: (draw(), draw()) for s in ("A", "B", "C")}
             bounds = _bounds(days, paths)
+            baseline = None
             for weights in ((1, 0, 0), (0, 2, 3), (6, 2, 2)):
                 def replay(side):
                     units = [F(w, sum(weights))/p[side][0] for w, p in zip(weights, paths.values())]
@@ -90,6 +121,13 @@ class PriceSensitivityTests(unittest.TestCase):
                     return wealth, loss
                 a, la = replay(0)
                 b, lb = replay(1)
+                changes = [x-y for x,y in zip(a,b)]
+                if baseline is None:
+                    baseline = changes
+                gap = [abs(x-y)*10000 for x,y in zip(changes, baseline)]
+                limits = bounds["return_gap"]
+                self.assertLessEqual(gap[-1], F(limits["terminal"]["absolute_bound_bp"]))
+                self.assertLessEqual(max(gap), F(limits["worst_close"]["absolute_bound_bp"]))
                 self.assertLessEqual(abs(la-lb)*10000, F(bounds["drawdown_bound_bp"]))
                 self.assertLessEqual(abs(a[-1]-b[-1])*10000, F(bounds["terminal"]["absolute_bound_bp"]))
                 self.assertLessEqual(max(abs(x-y) for x, y in zip(a, b))*10000,

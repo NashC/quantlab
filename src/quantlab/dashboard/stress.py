@@ -1,6 +1,5 @@
 """Run and cross-check the fixed synthetic comparison before publishing any view."""
 
-from decimal import Decimal as D
 from math import fsum, isclose
 from pathlib import Path
 
@@ -9,23 +8,10 @@ from quantlab.codec import json_bytes
 from quantlab.crisis import crisis_scenarios
 from quantlab.dashboard.builder import synthetic_dataset
 from quantlab.execution import execute, holding_periods
+from quantlab.stress_settings import CASH, COSTS, PASSIVE
 from quantlab.walk_confidence import walk_confidence
 from quantlab.walk_forward import walk_forward
-
-CASH = D(100000)
-PASSIVE = dict(SPY=D(".8"), IEF=D(0), BIL=D(".2"))
-
-
-def _costs(commission, slippage, spy, ief, bil):
-    return dict(commission_bps=D(commission), slippage_bps=D(slippage),
-                half_spread_bps=dict(SPY=D(spy), IEF=D(ief), BIL=D(bil)))
-
-
-COSTS = {
-    "free": _costs(0, 0, 0, 0, 0),
-    "base": _costs("0.2", 1, "0.5", 1, "0.5"),
-    "wide": _costs(1, 5, 3, 6, 2),
-}
+from quantlab.walk_refit import refit_grid
 
 
 def _matches(expected, actual, tol=1e-6):
@@ -160,8 +146,19 @@ def stress_data():
             confidence[f"{control}/{settings}"] = walk_confidence(
                 plan.sessions, group[control], variants, sensitivity_blocks=(5, 42),
             )
+    refits = refit_grid(data, plan)
+    for setting, report in refits.items():
+        group = walks[setting]
+        for method, trial in report["trials"].items():
+            for control, row in trial["benchmarks"].items():
+                a, b = group[method], group[control]
+                daily = confidence[f"{control}/{setting}"]["trials"][method]["mean_daily_excess"]
+                if (not _matches(row["observed_net_return_gap"], (a.ending_wealth-b.ending_wealth)/CASH, 1e-12)
+                        or not _matches(row["observed_drawdown_cushion"], a.max_drawdown-b.max_drawdown, 1e-12)
+                        or not isclose(row["observed_mean_daily_excess"], daily, abs_tol=1e-12, rel_tol=0)):
+                    raise ValueError("Refit baseline differs from the selected walk-forward pair")
     return dict(
-        synthetic=True, snapshot=data.manifest.snapshot_sha256, cash=CASH, paths=paths,
+        synthetic=True, snapshot=data.manifest.snapshot_sha256, cash=CASH, paths=paths, refits=refits,
         scenarios=scenarios, costs=COSTS, dates=plan.sessions, folds=plan.folds, confidence=confidence,
         stability=dict(parity=plan.stability, minimum=plan.minimum_stability),
         weights={k: [schedule[f.start] for f in plan.folds] for k, schedule in mandates.items()},

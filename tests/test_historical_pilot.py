@@ -138,8 +138,28 @@ class HistoricalPilotTests(unittest.TestCase):
         result = self.check(key)
         self.assertEqual(result["status"], "BLOCKED")
         self.assertIn("Inspect the full OHLC and adjusted price comparison", result["blockers"])
+        fields = result["price_sensitivity"]["funds"]["SPY"]["fields"]
+        self.assertEqual(fields["high"]["differences"], 2)
+        self.assertEqual(fields["high"]["examples"][0]["date"], DAYS[0])
+        self.assertEqual(fields["close"]["status"], "AGREE")
         self.assertEqual(result["price_sensitivity"]["joint_bounds"]["terminal"]["absolute_bound_bp"],
                          "0.000000")
+
+    def test_sensitivity_is_advisory_and_never_authorizes_research(self):
+        key = self.snapshot()
+        source = paired(self.home / "offsetting", FUNDS)
+        path = source / "adj.csv"
+        text = path.read_text()
+        for symbol, price, new in (("SPY", "100", "100.008"), ("BIL", "101", "100.992")):
+            prefix = f"{DAYS[0]},{symbol},"
+            text = text.replace(prefix + (price+",")*4, prefix + (new+",")*4)
+        path.write_text(text)
+        self.primary, _ = capture(self.home, "Marilux", [source], END)
+        result = self.check(key)
+        self.assertEqual(result["status"], "CHECKED", result["blockers"])
+        self.assertFalse(result["research_authorized"])
+        self.assertTrue(result["review_notes"])
+        self.assertIn("return_gap", result["price_sensitivity"]["joint_bounds_over_one_bp"])
 
     def test_missing_marilux_series_is_never_filled_from_delivery(self):
         key = self.snapshot()

@@ -1,5 +1,6 @@
 """Synthetic fixed-share orders with separate cash distributions and illustrative taxes."""
 
+import argparse
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from decimal import Context, Decimal, Inexact, localcontext
@@ -52,7 +53,7 @@ def _tax(gain, age, rates):
     return max(gain, ZERO) * rate
 
 
-def _sell(symbol, lots, quantity, price, rates, step, method):
+def _sell(symbol, lots, quantity, price, rates, step, method, fee_rate):
     if method == "highest_basis":
         lots.sort(key=lambda lot: (-lot.unit_cost, lot.opened))
     sales = []
@@ -61,9 +62,11 @@ def _sell(symbol, lots, quantity, price, rates, step, method):
             raise ValueError("Cannot sell more shares than held")
         lot = lots.pop(0)
         used = min(quantity, lot.units)
-        gain = used * (price - lot.unit_cost)
+        fee = used * price * fee_rate
+        proceeds = used * price - fee
+        gain = proceeds - used * lot.unit_cost
         sales.append(dict(symbol=symbol, opened=lot.opened, units=used,
-                          basis=used * lot.unit_cost, proceeds=used * price,
+                          basis=used * lot.unit_cost, proceeds=proceeds, sale_fee=fee,
                           gain=gain, tax=_tax(gain, step - lot.opened, rates)))
         if lot.units > used:
             lots.insert(0, Lot(lot.opened, lot.units - used, lot.unit_cost))
@@ -71,10 +74,13 @@ def _sell(symbol, lots, quantity, price, rates, step, method):
     return sales
 
 
-def simulate(closes: Sequence[Close], *, starting_cash: Decimal, rates: Rates, method="fifo"):
+def simulate(closes: Sequence[Close], *, starting_cash: Decimal, rates: Rates, method="fifo", fee_bps=ZERO):
     """Compare fixed quantities. Prices exclude distributions. All taxes leave cash immediately."""
     with localcontext(Context(prec=96)) as context:
         context.traps[Inexact] = True
+        if not ZERO <= _amount(fee_bps) < 10_000:
+            raise ValueError("Expected trading charges in [0, 10000) basis points")
+        fee_rate = fee_bps / 10_000
         if method not in ("fifo", "highest_basis") or _amount(starting_cash) <= ZERO:
             raise ValueError("Expected positive starting cash and a supported lot order")
         if (not isinstance(rates, Rates) or type(rates.mature_after) is not int or rates.mature_after < 1
@@ -89,7 +95,7 @@ def simulate(closes: Sequence[Close], *, starting_cash: Decimal, rates: Rates, m
         symbols = sorted(opening)
         book = {s: [] for s in symbols}
         cash = pretax = starting_cash
-        realized = income = paid = ZERO
+        realized = income = paid = cumulative_fees = ZERO
         ledger = []
         for step, row in enumerate(closes):
             if not isinstance(row, Close):
@@ -109,13 +115,18 @@ def simulate(closes: Sequence[Close], *, starting_cash: Decimal, rates: Rates, m
             income_tax = distribution * rates.distribution
             cash += distribution - income_tax
             sales = []
+            fees = ZERO
             for s, units in sorted(row.trades.items()):
                 price = row.prices[s]
                 if units > ZERO:
-                    book[s].append(Lot(step, units, price))
+                    book[s].append(Lot(step, units, price * (1 + fee_rate)))
                 elif units < ZERO:
-                    sales.extend(_sell(s, book[s], -units, price, rates, step, method))
+                    sales.extend(_sell(s, book[s], -units, price, rates, step, method, fee_rate))
+                fees += abs(units) * price * fee_rate
                 cash -= units * price
+            cash -= fees
+            pretax -= fees
+            cumulative_fees += fees
             gain = sum((sale["gain"] for sale in sales), ZERO)
             realized += gain
             gain_tax = sum((sale["tax"] for sale in sales), ZERO)
@@ -129,7 +140,9 @@ def simulate(closes: Sequence[Close], *, starting_cash: Decimal, rates: Rates, m
                 for lot in book[s]:
                     basis += lot.units * lot.unit_cost
                     value += lot.units * row.prices[s]
-                    exit_tax += _tax(lot.units * (row.prices[s] - lot.unit_cost), step - lot.opened, rates)
+                    net_price = row.prices[s] * (1 - fee_rate)
+                    exit_tax += _tax(lot.units * (net_price - lot.unit_cost), step - lot.opened, rates)
+            exit_fees = value * fee_rate
             unrealized = value - basis
             wealth = cash + value
             if wealth + paid != pretax or pretax != starting_cash + income + realized + unrealized:
@@ -140,13 +153,14 @@ def simulate(closes: Sequence[Close], *, starting_cash: Decimal, rates: Rates, m
                 distribution_tax=income_tax, realized_gain=gain, gain_tax=gain_tax,
                 cumulative_realized=realized, cumulative_distributions=income, cumulative_tax=paid,
                 cash=cash, holdings=value, basis=basis, unrealized_gain=unrealized,
-                pretax_wealth=pretax, after_tax_wealth=wealth,
-                hypothetical_exit_tax=exit_tax, liquidation_wealth=wealth - exit_tax,
+                fees=fees, cumulative_fees=cumulative_fees, gross_wealth=pretax + cumulative_fees,
+                pretax_wealth=pretax, after_tax_wealth=wealth, hypothetical_exit_fees=exit_fees,
+                hypothetical_exit_tax=exit_tax, liquidation_wealth=wealth - exit_tax - exit_fees,
             ))
-        return dict(method=method, rates=rates, starting_cash=starting_cash, ledger=ledger)
+        return dict(method=method, rates=rates, fee_bps=fee_bps, starting_cash=starting_cash, ledger=ledger)
 
 
-def demo():
+def demo(*, fee_bps=ZERO):
     d = Decimal
     rows = [
         Close({"A": d(100), "B": d(50)}, {"A": d(5), "B": d(4)}),
@@ -155,10 +169,16 @@ def demo():
         Close({"A": d(115), "B": d(52)}),
     ]
     rates = Rates(d("0.18"), d("0.24"), d("0.12"), 2)
-    return dict(schema=1, synthetic=True, currency="USD", purpose="illustrative_lot_comparison",
-                paths=[simulate(rows, starting_cash=d(1000), rates=rates, method=order)
+    return dict(schema=2, synthetic=True, research_authorized=False, currency="USD", purpose="illustrative_lot_comparison",
+                paths=[simulate(rows, starting_cash=d(1000), rates=rates, method=order, fee_bps=fee_bps)
                        for order in ("fifo", "highest_basis")])
 
 
 if __name__ == "__main__":
-    print(json_bytes(demo()).decode(), end="")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fee-bps", default="0", help="Illustrative charge per dollar traded in basis points")
+    try:
+        result = demo(fee_bps=Decimal(parser.parse_args().fee_bps))
+    except (ArithmeticError, ValueError) as exc:
+        parser.error(str(exc))
+    print(json_bytes(result).decode(), end="")

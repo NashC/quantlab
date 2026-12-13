@@ -23,7 +23,9 @@ The four rows share the same returns, trading calendar, costs, initial cash and 
 
 The buttons below replay the selected pair at three cost settings with and without extra delay. Buy and hold has no later trade, so only three settings appear. Select a button to apply those costs and timing everywhere on the page. All bars use the same scale within the group and extend from zero. A change of settings resets period attribution to the full path.
 
-The separate [refit simulation](P8_REFIT.md) estimates how targets vary across sampled histories. The [tax lot demo](P8_TAX_LOTS.md) uses a different fixed order ledger. Neither calculation changes the pretax paths shown here.
+Select **Walk-forward** to compare newly fitted targets and the original targets across 99 paired synthetic histories. The two bands use the same scale within each metric. The counts show how often refitting beats the selected benchmark on return, drawdown or both. The paired median below compares refit and frozen targets directly on each history. It can differ from subtracting the two displayed medians. Changing cost or delay reuses the same sampled blocks. These descriptive percentiles are separate from the conditional confidence intervals.
+
+The [refit simulation](P8_REFIT.md) can also run separately with more draws. The [tax lot demo](P8_TAX_LOTS.md) uses a different fixed order ledger. The dashboard remains pretax.
 
 ## Trace a difference
 

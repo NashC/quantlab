@@ -63,6 +63,38 @@ class TaxLotsTests(unittest.TestCase):
             context.prec = 2
             self.assertEqual(json_bytes(demo()), normal)
 
+    def test_costs_enter_basis_sale_proceeds_liquidation_and_cash_once(self):
+        opts = dict(rates=RATES, starting_cash=D(1000), fee_bps=D(100))
+        rows = [Close({"A": D(100)}, {"A": D(2)}),
+                Close({"A": D(120)}, {"A": D(-1)}, {"A": D(2)})]
+        entry, sale = simulate(rows, **opts)["ledger"]
+        self.assertEqual(entry["basis"], 202)
+        self.assertEqual(entry["cash"], 798)
+        self.assertEqual(sale["gross_wealth"], 1044)
+        self.assertEqual(sale["cumulative_fees"], D("3.20"))
+        self.assertEqual(sale["sales"][0]["proceeds"], D("118.80"))
+        self.assertEqual(sale["realized_gain"], D("17.80"))
+        self.assertEqual(sale["gain_tax"], D("5.34"))
+        self.assertEqual(sale["after_tax_wealth"], D("1034.66"))
+        self.assertEqual(sale["hypothetical_exit_fees"], D("1.20"))
+        self.assertEqual(sale["liquidation_wealth"], D("1028.12"))
+        full = simulate([rows[0], Close({"A": D(120)}, {"A": D(-2)}, {"A": D(2)})], **opts)
+        self.assertEqual(full["ledger"][-1]["cash"], sale["liquidation_wealth"])
+
+    def test_multilot_fees_fractional_quantities_and_loss_after_costs(self):
+        rows = [Close({"A": D(price)}, {"A": D(units)})
+                for price, units in ((100, "1.5"), (99, "1"), (101, "-2"))]
+        for method in ("fifo", "highest_basis"):
+            mark = simulate(rows, rates=RATES, starting_cash=D(300), method=method, fee_bps=D(100))["ledger"][-1]
+            self.assertEqual(sum(s["sale_fee"] for s in mark["sales"]), D("2.02"))
+            self.assertEqual(mark["gain_tax"], 0)
+            self.assertEqual(mark["gross_wealth"], D("303.5"))
+        for bad in (D(-1), D(10000), D("NaN"), True):
+            with self.assertRaises(ValueError):
+                simulate(rows, rates=RATES, starting_cash=D(300), fee_bps=bad)
+        with self.assertRaisesRegex(ValueError, "Insufficient cash"):
+            simulate(rows[:1], rates=RATES, starting_cash=D(150), fee_bps=D("0.1"))
+
     def test_invalid_schedules_and_inputs(self):
         opened = Close({"A": D(1)}, {"A": D(1)})
         for row in (Close({}), Close({"A": D(0)}), Close({"A": D("NaN")}),
