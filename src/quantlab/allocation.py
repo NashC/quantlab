@@ -202,19 +202,28 @@ def construct_allocations(
     if type(first_session) is not date or type(last_session) is not date or first_session >= last_session:
         raise ValueError("Supply distinct ordered training session dates")
     names = tuple(sorted(symbols))
+    return _fit_covariance(dataset, names, first_session, last_session, bounds, shrinkage)
+
+
+def _fit_covariance(dataset, names, first_session, last_session, bounds, shrinkage, *,
+                    moments: tuple[int, np.ndarray] | None = None) -> AllocationReport:
+    """Reuse unshrunk moments across settings on the same validated training window."""
     with localcontext(Context(prec=50)), np.errstate(all="raise"):
         if not _fraction(shrinkage):
             raise ValueError("Use a Decimal shrinkage fraction with at most ten places")
         limits = _limits(names, {} if bounds is None else bounds)
         low, high = np.array(tuple(limits.values()), dtype=float).T
         control = _mandate(_control(low, high), limits)
-        sample = analyze_diversification(
-            dataset, control, benchmark=names[0], first_session=first_session, last_session=last_session,
-            window=(last_session - first_session).days + 1,
-        ).full
-        if sample.observations <= len(names):
+        if moments is None:
+            sample = analyze_diversification(
+                dataset, control, benchmark=names[0], first_session=first_session, last_session=last_session,
+                window=(last_session - first_session).days + 1,
+            ).full
+            observations, sample_cov = sample.observations, np.array(sample.covariance)
+        else:
+            observations, sample_cov = moments
+        if observations <= len(names):
             raise ValueError("Training needs more return observations than assets")
-        sample_cov = np.array(sample.covariance)
         cov = sample_cov.copy()
         off_diagonal = ~np.eye(len(names), dtype=bool)
         cov[off_diagonal] *= 1 - float(shrinkage)
@@ -229,7 +238,7 @@ def construct_allocations(
 
         return AllocationReport(
             dataset.manifest.snapshot_sha256, dataset.manifest.data_kind, names, first_session,
-            last_session, sample.observations, limits, shrinkage, tuple(map(tuple, cov.tolist())),
+            last_session, observations, limits, shrinkage, tuple(map(tuple, cov.tolist())),
             float(values[-1] / values[0]),
             _describe(control, cov, low, high, 0, None, sample_cov), solve(False), solve(True),
         )

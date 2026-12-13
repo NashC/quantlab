@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>QuantLab · Portfolio stress tests · Synthetic</title>
+<style>/*STYLE*/</style>
+</head>
+<body id="top">
+<header>
+  <div class="wrap top">
+    <a class="brand" href="#top" aria-label="QuantLab">
+      <svg viewBox="0 0 36 36" width="33" height="33" aria-hidden="true" fill="currentColor">
+        <path fill-rule="evenodd" d="M17 2a15 15 0 1 0 0 30 15 15 0 1 0 0-30Zm0 6a9 9 0 1 0 0 18 9 9 0 1 0 0-18Z"/>
+        <path d="M15 18h8l13 16h-8Z" stroke="var(--header)" stroke-width="3" paint-order="stroke"/>
+      </svg>QuantLab
+    </a>
+    <div class="tools"><span class="local"><i></i>Offline</span>
+      <button id="theme" aria-label="Switch color theme">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="lab-intro">
+    <div class="title"><h1>Portfolio stress tests</h1><span class="badge">Synthetic</span></div>
+    <p class="lab-note">Compare two portfolios under the same invented returns and trading costs. All values are nominal.</p>
+  </div>
+  <noscript>Enable JavaScript for these offline comparisons.</noscript>
+  <section>
+    <div class="lab-controls" id="settings">
+      <label>Portfolio<select id="method"><option value="parity">Risk parity</option><option value="minimum">Minimum variance</option></select></label>
+      <label>Benchmark<select id="control"><option value="equal">Equal weight</option><option value="passive">80/20 SPY/BIL</option></select></label>
+      <label>Trading costs<select id="cost"><option value="free">Zero</option><option value="base" selected>Base</option><option value="wide">Wide spreads</option></select></label>
+      <label>Extra delay after entry<select id="delay"><option value="0">None</option><option value="2">2 sessions</option></select></label>
+      <label id="schedule">Rebalance<select id="step"><option value="0">Buy and hold</option><option value="21">Every 21 sessions</option><option value="63" selected>Every 63 sessions</option></select></label>
+    </div>
+    <div id="scenarios" role="group" aria-label="Select a path"></div>
+    <article>
+      <div class="inset">
+        <div class="row"><h2 id="scenario-title"></h2><select aria-label="Chart metric" id="metric"><option value="return">Net return</option><option value="loss">Drawdown</option></select></div>
+        <p class="lab-note" id="description"></p>
+        <div id="metrics" aria-live="polite"></div>
+        <div class="row" id="readout"><span id="cursor"></span><div id="keys"></div></div>
+        <div id="graph"></div>
+        <input type="range" aria-label="Inspect close" min="0" id="inspect">
+      </div>
+      <div class="scroll" id="episodes"></div>
+    </article>
+    <div class="lab-pair">
+      <article class="inset"><p class="lab-kicker" id="basis"></p><h2>Target allocation</h2><div id="allocation"></div><p id="fit" class="lab-note"></p></article>
+      <article class="inset"><p class="lab-kicker">Trading friction</p><h2>Cost and timing effects</h2><div id="charges"></div><details class="lab-info"><summary>Cost assumptions and breakdown</summary><div id="breakdown"></div></details></article>
+    </div>
+    <article id="study"><div class="inset"><h2 id="study-title"></h2><p class="lab-note" id="study-note"></p></div><div class="scroll" id="study-table"></div></article>
+    <article id="sensitivity">
+      <div class="inset">
+        <div class="row"><h2>Risk parity stability</h2><label>Training returns <select id="lookback"><option>126</option><option selected>252</option></select></label></div>
+        <p class="lab-note" id="sensitivity-note"></p>
+      </div>
+      <div class="scroll" id="grid"></div>
+      <details class="inset lab-info"><summary>Weight ranges across decisions</summary><div class="scroll" id="ranges-table"></div></details>
+    </article>
+    <article class="inset">
+      <h2>Independent numerical checks</h2>
+      <p id="checks"></p>
+      <details class="lab-info"><summary>Method and input identity</summary><p id="audit"></p></details>
+    </article>
+  </section>
+</main>
+<footer class="wrap">QuantLab · Offline simulation<a href="#top">Back to top ↑</a></footer>
+<script type="application/json" id="stress-data">/*DATA*/</script>
+<script>/*APP*/</script>
+</body>
+</html>

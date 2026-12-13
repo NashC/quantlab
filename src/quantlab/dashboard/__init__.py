@@ -340,6 +340,9 @@ def dashboard(args, home: Path | None) -> None:
         return
     if registry:
         page = render_registry(home)
+    elif getattr(args, "stress", False):
+        from quantlab.dashboard.stress import render_stress
+        page = render_stress()
     elif getattr(args, "lab", False):
         from quantlab.dashboard.lab import render_lab
         page = render_lab()

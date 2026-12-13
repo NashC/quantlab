@@ -48,11 +48,8 @@ class DiversificationReport:
     rolling: tuple[RiskWindow, ...]
 
 
-def _sample(returns: np.ndarray, weights: np.ndarray) -> RiskSample:
-    n = len(returns)
-    if n < 2:
-        return RiskSample(n)
-
+def _covariance(returns: np.ndarray) -> np.ndarray:
+    """Sample covariance of at least two Decimal rows, in current column order."""
     # Subtract the sample's first row in Decimal before conversion. Converting
     # levels first can erase the variation in nearly constant return series.
     offsets = returns - returns[0]
@@ -60,9 +57,18 @@ def _sample(returns: np.ndarray, weights: np.ndarray) -> RiskSample:
     if not np.isfinite(centered).all() or np.any((centered == 0) & offsets.astype(bool)):
         raise ValueError("Return differences exceed the supported numeric range")
     centered -= centered.mean(axis=0)
-    cov = np.einsum("ti,tj->ij", centered, centered) / (n - 1)
+    cov = np.einsum("ti,tj->ij", centered, centered) / (len(returns) - 1)
     if not np.isfinite(cov).all() or np.any((cov.diagonal() == 0) & centered.any(axis=0)):
         raise ValueError("Covariance exceeds the supported numeric range")
+    return cov
+
+
+def _sample(returns: np.ndarray, weights: np.ndarray) -> RiskSample:
+    n = len(returns)
+    if n < 2:
+        return RiskSample(n)
+
+    cov = _covariance(returns)
     sigma = np.sqrt(cov.diagonal())
     scale = np.outer(sigma[:-1], sigma[:-1])
     corr = np.divide(cov[:-1, :-1], scale, out=np.zeros_like(scale), where=scale > 0)

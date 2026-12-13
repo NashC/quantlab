@@ -1,0 +1,67 @@
+.top {padding-bottom:12px}
+@media(min-width:951px){ .top {padding-bottom:0} }
+.inset {padding:var(--pad)}
+.row,#keys {display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between}
+#settings label {flex:1 1 160px; min-width:0}
+#settings select {width:100%; min-width:0}
+#scenarios,#metrics {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px}
+#scenarios button {flex-direction:column; align-items:start; gap:6px; border:1px solid var(--border); border-radius:11px; background:var(--panel); padding:14px; white-space:normal; text-align:left}
+#scenarios button[aria-pressed=true], #scenarios button:hover {border-color:var(--accent); color:var(--accent)}
+#scenarios button[aria-pressed=true] {background:var(--tint)}
+#scenarios small {color:var(--muted); font-size:12px; font-weight:450}
+#scenarios svg {width:100%; height:30px}
+#metrics {margin:18px 0; padding-block:16px; border-block:1px solid var(--border)}
+#metrics span,#metrics small,#readout,#sensitivity label {font-size:13px; color:var(--muted)}
+#metrics strong {display:block; font-size:clamp(23px,2.2vw,32px); letter-spacing:-.035em; margin:3px 0}
+#metrics small {display:block}
+#readout {gap:8px; font-weight:550}
+#keys {gap:16px}
+.selected {color:var(--accent)}
+.reference {color:var(--spy)}
+#graph {cursor:crosshair; margin-top:8px}
+#graph svg {width:100%; height:auto; overflow:visible}
+#graph text {font:12px system-ui,sans-serif; fill:var(--muted)}
+#inspect {display:block; width:calc(100% - 43px); margin:0 0 0 43px; height:26px; cursor:ew-resize; accent-color:var(--accent)}
+.lab-kicker {margin-bottom:5px}
+.lab-note,#checks {margin-top:7px}
+#allocation {margin-block:16px}
+.stack {display:flex; height:12px; border-radius:5px; margin:8px 0; background:var(--grid)}
+.stack i:first-child {border-radius:5px 0 0 5px}
+.stack i:last-child {border-radius:0 5px 5px 0}
+#allocation .row {font-size:13px; margin-bottom:13px}
+#allocation .dot {margin-right:5px}
+#charges,#breakdown {margin-top:10px; font-size:13px}
+#charges .row,#breakdown .row {padding:6px 0; border-bottom:1px solid var(--line)}
+#charges .row span {color:var(--muted)}
+#checks {color:var(--accent)}
+#grid .bar-cell {background:linear-gradient(to right,var(--tint) var(--size),transparent var(--size))}
+tr.current {color:var(--accent); font-weight:600}
+tbody td, thead th {padding:11px 12px}
+#sensitivity label select {margin-left:4px}
+#sensitivity-note {max-width:90ch}
+@media(max-width:900px){
+  #scenarios,#metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #settings label {flex-basis:130px}
+  #settings label:first-child {flex-basis:165px}
+  #scenarios button {padding:11px; gap:4px}
+}
+@media(max-width:680px){
+  .top {padding-bottom:0}
+  #settings {gap:10px}
+  #settings label,#settings label:first-child {flex-basis:44%; font-size:12px}
+  #settings select {font-size:12px; padding-left:7px; padding-right:24px; background-position:right 12px top 50%,right 8px top 50%}
+  #scenarios {gap:8px}
+  #scenarios small,#metrics small {font-size:11px}
+  #keys {gap:8px; font-size:12px}
+  #metrics {margin:14px 0}
+  #metrics span {font-size:12px}
+  #metrics strong {font-size:22px}
+  #readout {display:grid; min-height:64px}
+  #keys {justify-content:start}
+  .scroll td,.scroll th {padding:10px; font-size:12px}
+}
+@media(max-width:374px){
+  #settings label,#settings label:first-child {flex-basis:100%}
+  #scenarios button {font-size:13px}
+  #metrics strong {font-size:20px}
+}

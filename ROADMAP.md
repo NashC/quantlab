@@ -223,6 +223,18 @@ The [integrated walk-forward example](RESEARCH_DEMO.md) uses only invented price
 
 Keep the research lab independent of historical qualification. A future historical version needs qualified inputs, a registered comparison and explicit approval for any reserved evaluation.
 
+### P6 · [Portfolio stress tests](STRESS.md)
+
+| Track | Implemented | Scope |
+|---|---|---|
+| P6.1 · Crisis scenarios | Equity crash, inflation shock and joint stock and bond decline with explicit phase returns. | Invented nominal shocks over 252 sessions. |
+| P6.2 · Walk-forward testing | Refit using earlier closes and carry wealth through eight consecutive test windows. | 499 synthetic returns with next-close execution. |
+| P6.3 · Allocation stability | Compare 18 risk parity settings on matched dates, including target changes and weight ranges. | Sensitivity only. No parameter selection. |
+| P6.4 · Trading costs | Apply commission, half spreads, slippage and delayed rebalances to actual traded amounts. | Illustrative rates and full fills. |
+| P6.5 · Stress dashboard | Inspect recovery, open losses and costs. Verify 240 paths with an independent ledger before export. | Offline Chrome with mobile emulation. |
+
+Before using market observations, qualify the input period, document execution assumptions and register the comparison. The simulation leaves archived and reserved evaluations untouched.
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

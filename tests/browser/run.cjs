@@ -7,6 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const {pathToFileURL} = require("node:url");
 const {chromium} = require("playwright");
+const {stress} = require("./stress.cjs");
 const {lab} = require("./lab.cjs");
 const {portfolio} = require("./portfolio.cjs");
 const {accounting} = require("../fixtures/dashboard-hand.cjs");
@@ -565,6 +566,8 @@ async function check(browser, folder, mobile, light) {
     }
   };
   try {
+    await open("stress");
+    await stress(page, activate, audit, mobile);
     await open("lab");
     await lab(page, activate, audit, mobile);
     await open("study");

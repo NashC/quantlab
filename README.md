@@ -30,6 +30,12 @@ uv run --locked --offline python -m quantlab dashboard --lab
 
 [Open the research lab](RESEARCH_LAB.md) to adjust allocation constraints, compare simulated losses with equal weight, trace macro revisions and inspect a fixed family of statistical tests. The standalone page uses invented inputs throughout.
 
+Run the [portfolio stress tests](STRESS.md) to compare crisis losses, recovery times and execution costs. Inspect eight walk-forward windows and see how assumptions affect risk parity weights.
+
+```sh
+uv run --locked --offline python -m quantlab dashboard --stress
+```
+
 ## Compare two portfolios offline
 
 ```sh
