@@ -3,7 +3,8 @@
 import unittest
 from fractions import Fraction as F
 
-from quantlab.treasury_actions import _compare, _invert, _rebuild, _restore
+from quantlab.history_events import _Ledger
+from quantlab.treasury_actions import _compare, _invert, _rebuild, _restore, _split_coverage
 
 
 class TreasuryActionTests(unittest.TestCase):
@@ -41,6 +42,23 @@ class TreasuryActionTests(unittest.TestCase):
         self.rows.clear()
         with self.assertRaisesRegex(ValueError, "missing"):
             self.compare()
+
+    def test_only_confirmed_split_sessions_reduce_the_issuer_gap(self):
+        for provisional, count in ((False, 1), (True, 0)):
+            ledger = _Ledger(self.split, self.split, "fixture", {self.split: "0.5"}, review=provisional)
+            coverage = _split_coverage(self.days, {self.split: F(1, 2)}, ledger, "BIL")
+            self.assertEqual(coverage["issuer_split_sessions"], count)
+            self.assertEqual(sum(g["sessions"] for g in coverage["issuer_split_gaps"]), 3 - count)
+            with self.assertRaisesRegex(ValueError, "Conflicting"):
+                _split_coverage(self.days, {}, ledger, "BIL")
+
+    def test_simultaneous_cash_and_split_use_the_new_share(self):
+        quotes = [("a", F(100), F(49)), ("b", F(49), F(49))]
+        cash, splits = {"b": F(1)}, {"b": F(2)}
+        self.assertEqual(_rebuild(quotes, splits, cash)["outside"], 0)
+        bounds = _invert(quotes, splits, dict(issuer=cash))["events"]["b"]
+        self.assertTrue(bounds["compatible"]["issuer"])
+        self.assertFalse(bounds["zero_cash_compatible"])
 
     def test_drift_inside_a_block_withholds_inversion(self):
         self.panel["bars"][-1]["adjusted_close"] = "99.0002"

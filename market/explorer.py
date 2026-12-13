@@ -49,7 +49,7 @@ def collect(db, history):
         require(prices, "Missing observations")
         require(len(set(item["missing_dates"])) == fund["coverage"]["missing_sessions"],
                 f"Cannot locate every missing session for {ticker}. Inspect the archive screen")
-        cash = series("distributions", "ex_date,original_amount,currency,payable,recorded,declared")
+        cash = series("distributions", "ex_date,original_amount,adjusted_amount,currency,payable,recorded,declared")
         splits = series("splits", "ex_date,terms")
         flags = [[flag["date"], flag["reason"].replace("_", " "), flag.get("gap_bp"),
                   fund.get("cash_diagnostics", {}).get(flag["date"], "").replace("_", " ")]

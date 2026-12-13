@@ -18,7 +18,7 @@ The screen verifies original responses against every delivery, including exclude
 
 Open the [offline explorer](P13_EXPLORER.md) or inspect `funds[TICKER.US]`. Each item records the original validation flags, prior-close discount diagnostics, gaps and comparisons with earlier or overlapping deliveries. Complete histories supply observed session dates inside archived gap ranges. When a range cannot be expanded exactly the screen retains the range and a warning. No prices are filled. The study check independently uses the locked XNYS calendar.
 
-**December 11 warehouse.** All 47 captures reconciled to their original responses. The 38 selected histories have 562 missing fund sessions across 15 ETFs. Nine overlapping deliveries agreed on both closes across 44,253 shared observations. This tests repeatability within EODHD. It provides no independent price confirmation.
+**December 11 warehouse.** All 47 captures reconciled to their original responses. The 38 selected histories have 562 missing fund sessions across 15 ETFs. Nine overlapping deliveries agreed on both closes across 44,253 shared observations, 865 dividend records and one split. This tests repeatability within EODHD. It provides no independent price confirmation.
 
 - BIL, GLD and IEF are reference candidates. All three still require a paired primary, independent action evidence and scoped qualification.
 - Seven other core funds have flagged receipts. For SPY all five return flags fit the backward discount model. This leaves the receipt review open.
@@ -36,7 +36,9 @@ research check --warehouse-pin "$work/pin.json" --snapshot "$MARILUX_SHA256" \
   --events "$ISSUERS" "${window[@]}" > "$work/check.json"
 ```
 
-A successful pin records the selection even when the reference receipt needs review. Read `pin.blockers`. A missing ETF, failed warehouse verification or revision to an overlapping raw close stops pin creation. The December 11 example binds 4,917 sessions per fund and retains SPY's flagged receipt. The grouped pilot supplies BIL. Separate inception deliveries supply SPY and IEF. The extra rows in the grouped pilot never enter those funds' reference paths.
+A successful pin records the selection even when the reference receipt needs review. Read `pin.blockers` for receipt issues, in-window validation flags and incomplete session or action coverage. The December 11 example binds 4,917 sessions per fund and retains SPY's flagged receipt. The grouped pilot supplies BIL. Separate inception deliveries supply SPY and IEF. The extra rows in the grouped pilot never enter those funds' reference paths.
+
+Schema 2 records the competing snapshots for each requested ETF. Regenerate earlier pins before qualification. Replay repeats the selection from this recorded inventory and checks all comparisons against original objects. Only the initial screen checks inventory completeness against the warehouse. A missing ETF, failed verification, changed raw close or revised dividend or split stops pin creation. Action comparisons use the intersection of each endpoint's request dates and include additions, omissions, amounts, currency, payment, record and declaration dates, and split ratios. Adjusted-close changes remain visible for anchor review.
 
 Use either `--warehouse-pin` or explicit disjoint `--reference` arguments with `research check` and `research build`. The check replays source objects, recomputes the session and bar hashes and requires the exact pin, including all blockers. Exit 2 from the check indicates blocked qualification. Only a passing report can proceed to [review and publication](RESEARCH.md#publish-and-verify). Approval binds the selection via the qualification hash. Release replay uses the archived pin and original objects so later changes to DuckDB or the external pin file cannot redirect a study.
 

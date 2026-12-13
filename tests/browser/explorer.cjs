@@ -33,6 +33,8 @@ async function test() {
       assert.match(await el("#issues").innerText(),/<img src=bad>/);
       await el("article details:last-child summary").click();
       assert.match(await el("#comparisons").innerText(),/2024-04-02/);
+      assert.match(await el("#comparisons").innerText(),/2024-04-05/);
+      assert.match(await el("#comparisons").innerText(),/No overlap/);
       await el("#cursor").press("Home");
       assert.match(await el("#quote").innerText(),/Raw 90/);
       await el("#next").click();
@@ -40,6 +42,7 @@ async function test() {
       for(const [kind,value] of [["cash","0.25"],["splits","2/1"],["flags","return gap"],["gaps","2024-04-03"]]){
         await el("#kind").selectOption(kind);
         assert.ok((await el("#records").innerText()).includes(value));
+        if (kind === "cash") assert.match(await el("#records").innerText(),/0\.125/);
       }
       await el("#start").fill("2024-04-03");
       await el("#end").fill("2024-04-03");

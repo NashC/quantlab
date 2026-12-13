@@ -17,10 +17,12 @@ def page():
                 status="BLOCKED", blockers=["</script><img src=bad>"], warnings=["Review"],
                 prices=[[d, str(90+i), str(85+i), 100] for i,d in enumerate(days) if i!=2],
                 missing=[days[2]], excluded=[days[2]], flags=[[days[3],"return gap","2.3",""]],
-                cash=[[days[1],"0.25","USD",days[4],None,None]], splits=[[days[4],"2/1"]],
+                cash=[[days[1],"0.25","0.125","USD",days[4],None,None]], splits=[[days[4],"2/1"]],
                 receipt="b"*64, snapshot="a"*64, captured=days[-1], volume="example",
                 endpoints=[], comparisons=[dict(other="c"*64, overlap=3, raw_changes=0,
-                                                 adjusted_changes=1, first_difference=days[1])])
+                    adjusted_changes=1, first_difference=days[1],
+                    dividends=dict(window=[days[0],days[-1]],changed_dates=[days[4]]),
+                    splits=dict(window=None,changed_dates=[]))])
     second = dict(base, ticker="BBB.US", status="REFERENCE_CANDIDATE", blockers=[], warnings=[],
                   first=days[0], last=days[0], prices=[[days[0],"1","1",2]], missing=[],
                   excluded=[], flags=[], cash=[], splits=[], comparisons=[])

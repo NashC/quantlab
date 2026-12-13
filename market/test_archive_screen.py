@@ -43,11 +43,13 @@ class ScreenTests(unittest.TestCase):
         self.assertIn("revisions", f["blockers"][0])
 
     def test_derived_views_and_metadata_are_verified(self):
+        self.db.execute("CREATE TEMP TABLE original_inventory AS SELECT * FROM inventory")
         for sql, reason in [
             ("CREATE OR REPLACE VIEW selected_prices AS SELECT * FROM prices WHERE false", "selection"),
             ("""CREATE OR REPLACE VIEW selected_prices AS SELECT p.*, c.check_status,c.research_authorized
                 FROM prices p JOIN captures c USING(snapshot,ticker) WHERE false""", "selection"),
             ("CREATE OR REPLACE VIEW longest_capture AS SELECT * FROM inventory WHERE batch='older'", "selection"),
+            ("CREATE OR REPLACE VIEW inventory AS SELECT * FROM original_inventory WHERE batch='newer'", "selection"),
             ("UPDATE captures SET quality_json='{}'", "metadata"),
             ("UPDATE endpoints SET requested_through='2030-01-01'", "accounting"),
             ("UPDATE captures SET research_authorized=true", "capture"),
@@ -60,6 +62,13 @@ class ScreenTests(unittest.TestCase):
                         self.screen()
                 finally:
                     self.db.execute("ROLLBACK")
+
+    def test_hash_check_includes_normalized_objects_without_splits(self):
+        key = self.archive.report["batches"]["older"]["snapshots"][0]
+        m = json.loads((self.archive.path / "snapshots" / key).read_bytes())
+        (self.archive.path / "objects" / m["normalized_sha256"]).write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError, "Archive changed"):
+            self.screen()
 
     def test_discount_diagnostic_does_not_clear_receipt_or_restricted_instruments(self):
         key = self.archive.report["batches"]["newer"]["snapshots"][0]

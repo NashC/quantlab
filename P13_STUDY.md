@@ -15,7 +15,8 @@ The rehearsal covers May 30, 2007 through December 11, 2026. Invented prices inc
 A separate calculation uses integer holdings in fifths and exact ratios of synthetic price levels. It checks the following quantities before reporting success.
 
 - All 39,336 closing balances across four portfolios, two entry costs and 4,917 sessions per ledger. The test also checks fees, turnover, closing weights, ending wealth and annual growth.
-- Maximum losses, the latest repeated peak, the first equal trough and the first recovery. The 32 common-window comparisons include the SPY decline and all three named stress intervals at both costs. These exercise the shared stress diagnostics. The separate crisis attribution component retains its short synthetic example.
+- Maximum losses, the latest repeated peak, the first equal trough and the first recovery. The 32 common-window comparisons include the SPY decline and all three named stress intervals at both costs.
+- All 24 crisis cases across the three named periods. Each case checks the individual ETFs’ contributions to both the full-period return and the peak-to-trough loss. Recovery checks follow the invented path beyond each window and measure elapsed sessions and calendar days. Short demos retain the single example window.
 - All 37,320 rolling 252-interval comparisons, summarized by wins, ties, losses, win rate, medians, worst returns and dates, including excess returns against passive 80/20.
 - Both primary decision inputs and the outcome from the written 5 and 1 percentage point thresholds. The independent arithmetic allows a tolerance of 1e−43 times the larger of one and the absolute expected value. The production threshold tests use unrounded values.
 

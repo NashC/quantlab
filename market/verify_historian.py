@@ -4,7 +4,7 @@ import collections
 import json
 import sys
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from pathlib import Path
 
 import duckdb
@@ -16,10 +16,11 @@ from historian import HOME, read, require
 
 def _verify_selection(db):
     # A changed view must not silently reroute a fund to another vintage.
-    queries = {"longest_capture": """
+    inventory = """
         SELECT c.ticker,c.snapshot,c.captured,c.batch,c.check_status,c.missing_sessions,c.excluded_quotes,
                c.research_authorized,min(session) first_session,max(session) last_session,count(*) bars
-        FROM captures c JOIN prices USING(snapshot,ticker) GROUP BY 1,2,3,4,5,6,7,8
+        FROM captures c JOIN prices USING(snapshot,ticker) GROUP BY 1,2,3,4,5,6,7,8"""
+    queries = {"inventory": inventory, "longest_capture": inventory + """
         QUALIFY row_number() OVER (PARTITION BY c.ticker ORDER BY max(session) DESC, min(session),
                                    c.captured DESC, c.snapshot)=1"""}
     for table in ("prices", "distributions", "splits"):
@@ -46,6 +47,7 @@ def check(db, history):
     observed = set()
     counts = collections.Counter()
     groups = collections.defaultdict(list)
+    panels = {}
     for (key, ticker, selected, status, authorized, batch, receipt, missing, excluded_count,
          captured, volume_basis, quality) in db.execute("""
             SELECT c.snapshot, c.ticker, l.ticker IS NOT NULL, c.check_status, c.research_authorized,
@@ -68,6 +70,9 @@ def check(db, history):
         if key not in observed:
             members = db.execute("SELECT ticker FROM captures WHERE snapshot=? ORDER BY ticker", [key]).fetchall()
             require(members == sorted((s+".US",) for s in source["symbols"]), "Changed snapshot membership")
+            panels[key] = read(history/"objects", m["normalized_sha256"])
+            require(set(panels[key]) == set(source["symbols"]), "Changed normalized membership")
+        panel = panels[key].pop(symbol)
         observed.add(key)
         counts["fund_captures"] += 1
         skip = set(fund["evidence"].get("excluded_zero_volume",[]))
@@ -93,7 +98,17 @@ def check(db, history):
             require(stored==[(files[name],len(raw),len(original),name in delivery["flags"],
                               datetime.fromisoformat(endpoint["received"]),
                               date.fromisoformat(endpoint["first"]),date.fromisoformat(endpoint["through"]))]
-                    and endpoint["sha256"]==files[name], "Changed endpoint accounting")
+                    and endpoint["sha256"]==files[name] and endpoint["rows"] == len(raw),
+                    "Changed endpoint accounting")
+            series = panel[{"eod":"bars", "div":"dividends", "splits":"splits"}[kind]]
+            require([r["date"] for r in series] == [r["date"] for r in original], "Changed normalized dates")
+            if kind == "eod":
+                require({r["date"] for r in raw if r["volume"] == 0} == skip, "Invalid excluded prices")
+                require(all(Decimal(a[field]) == Decimal(b[field]) for a,b in zip(series, original)
+                            for field in fields), "Changed normalized price")
+            elif kind == "div":
+                require(all(Decimal(a["amount"]) == Decimal(b["unadjustedValue"])
+                            for a,b in zip(series, original)), "Changed normalized cash")
             for row, (day,*values) in zip(original,data,strict=True):
                 require(row["date"]==day.isoformat(),"Changed date")
                 for name,value in zip(fields,values,strict=True):
@@ -104,7 +119,11 @@ def check(db, history):
                         source_value = Decimal(source_value)
                     require(value==source_value, "Changed field: "+name)
             if kind == "splits" and data:
-                panel = read(history/"objects", m["normalized_sha256"])[symbol]
+                with localcontext(prec=30):
+                    for normalized, raw_event in zip(series, original, strict=True):
+                        new, old = map(Decimal, raw_event["split"].split("/"))
+                        require(new > 0 and old > 0 and new / old == Decimal(normalized["ratio"]),
+                                "Split ratio disagrees with original terms")
                 ratios = db.execute("""SELECT ex_date,new_per_old FROM splits
                                        WHERE snapshot=? AND ticker=? ORDER BY 1""",[key,ticker]).fetchall()
                 require([(d.isoformat(), r) for d,r in ratios] ==

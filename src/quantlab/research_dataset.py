@@ -141,6 +141,7 @@ def assemble(home, events, *, snapshot, references, symbols, start, through, pro
                 warnings.append(f"Check flagged responses in reference {key}")
     if warehouse is not None:
         blockers.extend(warehouse["pin"]["blockers"])
+        times.append(datetime.fromisoformat(warehouse["pin"]["latest_observed_utc"]))
         _block_repeated_series({s: bars[key][s] for s, key in refs.items() if bars[key][s]}, checks)
     decisions = {}
     for tip in pins:

@@ -21,7 +21,7 @@ function table(id, labels, rows) {
 let fund = funds.find(f => f.ticker === "SPY.US"), prices = [], gaps = [], offset = 0;
 const columns = {
   prices:["Session","Raw close","Adjusted close","Volume"],
-  cash:["Ex-date","Original per share","Currency","Payment","Record","Declared"],
+  cash:["Ex-date","Original per share","Adjusted per share","Currency","Payment","Record","Declared"],
   splits:["Ex-date","New / old"],
   flags:["Date","Reason","Gap (bp)","Cash diagnostic"],
   gaps:["Missing session"], excluded:["Excluded zero-volume quote"]
@@ -40,7 +40,7 @@ function records() {
   table("records", columns[kind], rows.slice(offset, last));
   text("note", ({
     prices:"Volume basis · "+fund.volume, flags:"A diagnostic can explain a difference without verifying a price.",
-    cash:"Original cash per share on the ex-date. Blank dates are unavailable.",
+    cash:"EODHD unadjustedValue and value as delivered. Adjusted amounts may use a later share basis. Blank dates are unavailable.",
     splits:"Empty responses alone cannot establish a split-free period.",
     gaps:"Missing sessions are never filled.", excluded:"Excluded quotes can overlap missing sessions."
   })[kind]);
@@ -148,11 +148,14 @@ function select(f) {
   }
   table("endpoints",["Source","From","Through","Rows","Received","SHA-256"],f.endpoints);
   text("comparison-note",f.comparisons.length ?
-    "Differences across overlapping deliveries · counts in sessions" :
-    "No overlapping delivery available for comparison.");
+    "Price counts use shared sessions. Action changes include missing events and revised terms within shared request dates." :
+    "No other delivery available for comparison.");
   $("comparisons").parentElement.hidden = !f.comparisons.length;
-  table("comparisons",["Overlap","Raw changes","Adjusted changes","First difference","Other snapshot"],
-    f.comparisons.map(c => [c.overlap,c.raw_changes,c.adjusted_changes,c.first_difference,c.other]));
+  const changes = action => action.window ? action.changed_dates.join(", ") || "None" : "No overlap";
+  table("comparisons",["Shared closes","Raw changes","Adjusted changes","First price change",
+    "Dividend changes","Split changes","Other snapshot"],
+    f.comparisons.map(c => [c.overlap,c.raw_changes,c.adjusted_changes,c.first_difference,
+      changes(c.dividends),changes(c.splits),c.other]));
   reset();
 }
 function filter() {

@@ -38,3 +38,7 @@ All 446 intervals have a common factor. None of the 443 boundaries permits an un
 - **BIL** · Both disputed 2008 ex-dates admit the issuer cash. On November 3 the interval of approximately $0.04716554 to $0.04717804 admits the restored $0.047175 and excludes the reported $0.04718. The reverse split boundary admits zero cash with one new share per two old. Neither calculation determines a payable date. March’s issuer date precedes entitlement, and November 11 versus 12 still needs [event-specific evidence](P12_ISSUER.md).
 
 Preserve the original fields in the warehouse. Continue using reviewed issuer terms in independent economic reconstructions. A close fit to one publisher's rounded quotes cannot authorize a correction or an investment study.
+
+## Read the split evidence separately
+
+Each fund reports `issuer_split_sessions` and `issuer_split_gaps` for the 4,916 return intervals. Only issuer records in the supplied directory count. Provisional records cannot close gaps. This directory confirms the BIL split on November 30, 2017 and supplies no other split coverage. The [broader review](P11_ISSUER.md) also checks separate EODHD receipts against the proposed Marilux data. It leaves 4,666 SPY sessions unsupported. EODHD cannot independently confirm its own adjustment model.

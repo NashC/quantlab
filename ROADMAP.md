@@ -311,7 +311,7 @@ The [retrospective engine](RESEARCH.md) and [Treasury protocol](MARKET_STUDY.md)
 | P13.2 · [Adjustment reconciliation](P13_ACTIONS.md) | Restoring provider cash to ex-date units reproduced 14,751 pilot adjustments within half a quoted step. | Obtain explicit SPY split coverage and two BIL payment notices. Check the IEF paired return independently. |
 | P13.3 · [Warehouse integration](P13_WAREHOUSE.md#pin-a-fixed-window) | Pinned three complete 4,917-session references. Replayed the original objects and retained the SPY receipt blocker. | Repeat qualification after the paired primary arrives and review the scoped findings. |
 | P13.4 · [ETF explorer](P13_EXPLORER.md) | The offline page shows 562 missing fund sessions, 905 flags and nine comparisons across overlapping deliveries. | Refresh on a new verified warehouse vintage. |
-| P13.5 · [Treasury readiness](P13_STUDY.md) | Eight synthetic ledgers checked independently. Private preflight remains blocked. | Recheck the paired release, then seek owner review only if qualification passes. |
+| P13.5 · [Treasury readiness](P13_STUDY.md) | Eight synthetic ledgers and 24 crisis attribution and recovery cases checked independently. Private preflight remains blocked. | Recheck the paired release, then seek owner review only if qualification passes. |
 
 ## Who works where
 

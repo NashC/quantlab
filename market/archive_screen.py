@@ -2,7 +2,7 @@
 import argparse
 import json
 import sys
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 
 import duckdb
@@ -12,18 +12,27 @@ if __name__ == "__main__":
 from historian import HOME, read, require
 from verify_historian import check
 
+# Share the standard-library comparator with research replay under isolated Python.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from quantlab.archive_comparison import action_revisions, compare, preferred, vintage
 
-def _revisions(db):
-    results = defaultdict(list)
-    for ticker, other, overlap, raw, adjusted, first in db.execute("""
-        SELECT s.ticker,p.snapshot,count(*),countif(s.close_price<>p.close_price),
-               countif(s.adjusted_close<>p.adjusted_close),
-               min(s.session) FILTER (s.close_price<>p.close_price OR s.adjusted_close<>p.adjusted_close)
-        FROM selected_prices s JOIN prices p USING(ticker,session)
-        WHERE s.snapshot<>p.snapshot GROUP BY 1,2 ORDER BY 1,2""").fetchall():
-        results[ticker].append(dict(other=other, overlap=overlap, raw_changes=raw,
-                                    adjusted_changes=adjusted, first_difference=first.isoformat() if first else None))
-    return results
+
+def _revisions(db, history, ticker, selected):
+    keys = db.execute("SELECT snapshot FROM captures WHERE ticker=? ORDER BY snapshot", [ticker]).fetchall()
+    if len(keys) == 1:
+        return []
+    symbol = ticker.removesuffix(".US")
+
+    def original(key):
+        return read(history / "objects", key)
+
+    captures = {}
+    for key, in keys:
+        m = read(history / "snapshots", key)
+        captures[key] = vintage(key, symbol, m["sources"][0]["files"],
+                                original(m["normalized_sha256"])[symbol], original)
+    require(preferred(captures.values()) == selected, "Warehouse and original capture selection disagree")
+    return [compare(captures[selected], item) for k, item in captures.items() if k != selected]
 
 
 def _assessment(manifest, symbol, revisions, calendar):
@@ -61,6 +70,8 @@ def _assessment(manifest, symbol, revisions, calendar):
         blockers.append(f"Investigate {count} {reason.replace('_', ' ')} flags")
     if any(item["raw_changes"] for item in revisions):
         blockers.append("Investigate raw close revisions across deliveries")
+    if any(action_revisions(item) for item in revisions):
+        blockers.append("Investigate dividend or split revisions across deliveries")
     if any(item["adjusted_changes"] for item in revisions):
         warnings.append("Adjusted closes differ across deliveries. Compare adjustment anchors")
     if fund["status"] != "PASS" and not blockers:
@@ -74,7 +85,6 @@ def _assessment(manifest, symbol, revisions, calendar):
 
 def screen(db, history):
     audit = check(db, history)
-    revisions = _revisions(db)
     # Sessions from hash-verified complete XNYS deliveries can locate the interior
     # of a gap in another fund. The research engine replays its own XNYS calendar.
     calendar = {d.isoformat() for d, in db.execute("""
@@ -84,7 +94,7 @@ def screen(db, history):
     for ticker, key, first, last, bars in db.execute("""
             SELECT ticker,snapshot,first_session,last_session,bars FROM longest_capture ORDER BY ticker""").fetchall():
         manifest = read(history / "snapshots", key)
-        item = _assessment(manifest, ticker.removesuffix(".US"), revisions[ticker], calendar)
+        item = _assessment(manifest, ticker.removesuffix(".US"), _revisions(db, history, ticker, key), calendar)
         funds[ticker] = dict(item, snapshot=key, first=first.isoformat(), through=last.isoformat(), bars=bars)
     require(len(funds) == db.execute("SELECT count(DISTINCT ticker) FROM captures").fetchone()[0],
             "Missing selected ETF")

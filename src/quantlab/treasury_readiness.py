@@ -32,6 +32,13 @@ _LEVELS = {
 _SYMBOLS = ("SPY", "IEF", "BIL")
 # Independent transcription of the written mandate, in fifths.
 _FIFTHS = {"candidate": (3, 1, 1), "passive": (4, 0, 1), "defensive": (3, 0, 2), "equity": (5, 0, 0)}
+# Each invented shock occurs on the session after the opening mark, with a
+# flat trough through window end and a rebound on the following session.
+_CRISES = {
+    "Financial crisis": (date(2007, 10, 9), date(2009, 3, 9)),
+    "COVID-19 selloff": (date(2020, 2, 19), date(2020, 3, 23)),
+    "Calendar 2022": (date(2021, 12, 31), date(2022, 12, 30)),
+}
 
 
 def _fixture():
@@ -85,6 +92,42 @@ def _rolling(days, path, baseline, stats):
     return len(windows)
 
 
+def _crises(days, replay):
+    """Check attribution from the invented price jumps and original holdings in fifths."""
+    checked = 0
+    if set(replay) != {"Synthetic · " + label for label in _CRISES}:
+        raise ValueError("Expected all three synthetic crisis windows")
+    for label, (start, end) in _CRISES.items():
+        window = replay["Synthetic · " + label]
+        first, last = days.index(start), days.index(end)
+        trough, recovery = days[first + 1], days[last + 1]
+        if ((window["start"], window["end"], window["cutoff"], window["intervals"])
+                != (start, end, days[-1], last - first) or window["portfolios"].keys() != _FIFTHS.keys()):
+            raise ValueError("Incorrect synthetic crisis period or portfolios")
+        before = _LEVELS[max(d for d in _LEVELS if d <= start.isoformat())]
+        after = _LEVELS[trough.isoformat()]
+        for arm, weights in _FIFTHS.items():
+            item = window["portfolios"][arm]
+            initial = sum(n * p for n, p in zip(weights, before, strict=True))
+            pieces = {s: Fraction(n * (b - a), initial) for s, n, a, b in
+                      zip(_SYMBOLS, weights, before, after, strict=True) if n}
+            loss = -sum(pieces.values())
+            _near(item["gain"], -loss)
+            detail = item["drawdown"]
+            if (not detail or (detail["peak"], detail["trough"], detail["recovery"]) != (start, trough, recovery)
+                    or detail["sessions_from_trough"] != last - first
+                    or detail["days_from_trough"] != (recovery - trough).days):
+                raise ValueError("Incorrect synthetic crisis recovery")
+            _near(detail["loss"], loss)
+            for values in (item["contributions"], detail["contributions"]):
+                if values.keys() != pieces.keys():
+                    raise ValueError("Incorrect synthetic crisis sleeves")
+                for symbol, amount in pieces.items():
+                    _near(values[symbol], amount)
+            checked += 1
+    return checked
+
+
 def _reference(days, fee, arm, summary, diagnostics, ledger):
     """Work directly in fifths and dollar levels, without using production asset units."""
     parts = _FIFTHS[arm]
@@ -124,10 +167,7 @@ def _reference(days, fee, arm, summary, diagnostics, ledger):
     loss = Fraction(path[peak] - path[trough], path[peak])
     _near(summary["max_drawdown"], loss)
     _near(detail["loss"], loss)
-    windows = {"SPY peak to trough": (peak, trough),
-               "Financial crisis": (peak, date(2009, 3, 9)),
-               "COVID-19 selloff": (date(2020, 2, 19), date(2020, 3, 23)),
-               "Calendar 2022": (date(2021, 12, 31), date(2022, 12, 30))}
+    windows = {"SPY peak to trough": (peak, trough), **_CRISES}
     for label, (start, end) in windows.items():
         _near(diagnostics["stress"][label][arm], Fraction(path[end] - path[start], path[start]))
     return loss, growth, path
@@ -148,9 +188,10 @@ def rehearse():
     checked = study_workflow.cross_check(receipt, files)
     with localcontext(Context(prec=85)):
         measured = {}
-        rolling = 0
+        rolling = crises = 0
         for fee in (5, 15):
             group = results[str(fee)]
+            crises += _crises(days, group["crisis_replay"])
             for arm in _FIFTHS:
                 measured[fee, arm] = _reference(days, fee, arm, group["portfolios"][arm],
                                                 group["diagnostics"], files[f"{fee}/{arm}"])
@@ -167,7 +208,8 @@ def rehearse():
     return dict(status="PASS", data_kind="synthetic", protocol_sha256=protocol_id,
                 snapshot_sha256=dataset.manifest.snapshot_sha256, comparison_sha256=digest(json_bytes(receipt)),
                 ledgers=checked["ledgers"], closes_verified=len(days) * checked["ledgers"],
-                common_window_returns_verified=32, rolling_windows_verified=rolling, example_decision=outcome)
+                common_window_returns_verified=checked["ledgers"] * (1 + len(_CRISES)),
+                crisis_attributions_verified=crises, rolling_windows_verified=rolling, example_decision=outcome)
 
 
 def report(home, *, rehearsal_only=False, **selection):

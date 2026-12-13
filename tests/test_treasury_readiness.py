@@ -24,6 +24,7 @@ class TreasuryRehearsal(unittest.TestCase):
         self.assertEqual(run["ledgers"], 8)
         self.assertEqual(run["closes_verified"], 39336)
         self.assertEqual(run["common_window_returns_verified"], 32)
+        self.assertEqual(run["crisis_attributions_verified"], 24)
         self.assertEqual(run["rolling_windows_verified"], 37320)
         self.assertEqual(run["data_kind"], "synthetic")
         self.assertEqual(run["example_decision"]["status"], "worth_observation")

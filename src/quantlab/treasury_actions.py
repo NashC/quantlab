@@ -12,6 +12,7 @@ from quantlab.action_review import _documents
 from quantlab.codec import json_bytes
 from quantlab.history import _blob, verify
 from quantlab.history_compare import _window
+from quantlab.history_coverage import _gaps
 from quantlab.history_events import _KNOWN_SPLITS, _read_evidence
 from quantlab.history_sources import _json, _number as _positive
 
@@ -104,6 +105,19 @@ def _compare(sessions, panel, rows, issuer, payments):
                 **_invert(quotes, splits, scenarios))
 
 
+def _split_coverage(sessions, splits, evidence, symbol):
+    """Account for the issuer's actual period, including sessions without an event."""
+    expected = [date.fromisoformat(day) for day in sessions[1:]]
+    covered = set()
+    for day in sessions[1:]:
+        if evidence and evidence.first <= day <= evidence.through:
+            if Fraction(evidence.rows.get(day, "1")) != splits.get(day, 1):
+                raise ValueError(f"Conflicting issuer split for {symbol} on {day}")
+            if not evidence.provisional(day, day):
+                covered.add(date.fromisoformat(day))
+    return dict(issuer_split_sessions=len(covered), issuer_split_gaps=_gaps(expected, covered))
+
+
 def investigate(home, eodhd_snapshot, issuer):
     manifest = verify(home, eodhd_snapshot, current=True)
     if manifest["provider"] != "EODHD" or len(manifest["sources"]) != 1:
@@ -122,6 +136,8 @@ def investigate(home, eodhd_snapshot, issuer):
         cash = ledgers.get(symbol, {}).get("dividends")
         if not cash or cash.first > sessions[1] or cash.through < sessions[-1]:
             raise ValueError(f"Missing issuer distribution coverage for {symbol}")
+        if cash.provisional(sessions[1], sessions[-1]):
+            raise ValueError(f"Review provisional {symbol} cash before comparing amounts")
         for kind in ("eod", "div", "splits"):
             meta = receipt["files"].get(f"{symbol}-{kind}.json")
             if not meta or meta["first"] != sessions[0] or meta["through"] != sessions[-1]:
@@ -131,17 +147,14 @@ def investigate(home, eodhd_snapshot, issuer):
         if splits != _KNOWN_SPLITS.get(symbol, {}):
             raise ValueError(f"Review unexpected {symbol} split history before applying the pilot scenario")
         evidence = ledgers[symbol].get("splits")
-        supported = [d for d in sessions[1:] if evidence and evidence.first <= d <= evidence.through]
-        for day in supported:
-            if Fraction(evidence.rows.get(day, "1")) != splits.get(day, 1):
-                raise ValueError(f"Conflicting issuer split for {symbol} on {day}")
+        coverage = _split_coverage(sessions, splits, evidence, symbol)
         raw = _json(_blob(root, links[f"{symbol}-div.json"]))
         amounts = {d: Fraction(v) for d, v in cash.rows.items() if sessions[0] < d <= sessions[-1]}
         result = _compare(sessions, panel, {r["date"]: r for r in raw}, amounts,
                           _dates(documents, symbol, cache))
         details = manifest["funds"][symbol]
         funds[symbol] = dict(capture_status=details["status"], flags=details["validation"]["flags"],
-                             issuer_split_sessions=len(supported), **result)
+                             **coverage, **result)
     return dict(schema=1, purpose="treasury_adjustment_diagnostic", status="REVIEW",
                 research_authorized=False, start=_START, through=_END,
                 eodhd_snapshot=eodhd_snapshot, issuer_sha256=key, capture_issues=manifest["issues"],
