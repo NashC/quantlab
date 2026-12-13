@@ -25,6 +25,24 @@
 .lab-kicker {margin-bottom:5px}
 .lab-note,#checks {margin-top:7px}
 #allocation {margin-block:16px}
+#scorecard button {color:var(--accent);text-decoration:underline;text-underline-offset:3px;min-height:34px}
+#scorecard tr.benchmark {background:var(--grid)}
+#scorecard tr.active {background:var(--tint);font-weight:650}
+#scorecard td:first-child {text-align:left}
+#scorecard th:first-child {text-align:left}
+#compare h3 {margin:22px 0 0;font-size:17px}
+#match-key {margin-top:0}
+#execution-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+#execution-grid button {display:grid;justify-items:start;text-align:left;white-space:normal;border:1px solid var(--border);border-radius:10px;padding:12px;gap:5px}
+#execution-grid button[aria-pressed=true],#execution-grid button:hover {border-color:var(--accent);background:var(--tint)}
+#execution-grid button {grid-template-columns:minmax(0,1fr);justify-content:stretch}
+#execution-grid b {font-size:19px;font-variant-numeric:tabular-nums}
+#execution-grid span {font-size:13px;color:var(--muted)}
+#execution-grid i {display:block;height:6px;width:100%;border-radius:5px;background:var(--grid);position:relative}
+#execution-grid i::before {content:"";position:absolute;top:-2px;bottom:-2px;left:50%;width:1px;background:var(--muted)}
+#execution-grid i::after {content:"";position:absolute;top:0;bottom:0;left:var(--left);width:var(--size);background:var(--bar);border-radius:5px}
+@media(max-width:650px){#execution-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#execution-grid button {padding:9px} #execution-grid span {font-size:12px}}
 .stack {display:flex; height:12px; border-radius:5px; margin:8px 0; background:var(--grid)}
 .stack i:first-child {border-radius:5px 0 0 5px}
 .stack i:last-child {border-radius:0 5px 5px 0}

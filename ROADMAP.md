@@ -249,6 +249,16 @@ The December 13 review reproduced the earlier batch and grouped 30 fund-date inc
 
 On review, the 14 SPY and BIL cash discrepancies each changed daily returns by less than 0.001 bp under an explicit no-split assumption. The five older SPY gaps were within 0.007 bp of the backward adjustment under the same assumption. The other 11 cash comparisons lacked paired IEF prices. These are conditional diagnostics only. The study remains blocked.
 
+### P8 · Portfolio sensitivity
+
+| Track | First implementation | Limits and next evidence |
+|---|---|---|
+| P8.1 · [Historical pilot](HISTORICAL_PILOT.md) | Verify the EODHD batch, compare pinned prices and replay both feeds against the same issuer records. | Exercise with a complete three-fund delivery. EODHD remains a comparator. |
+| P8.2 · [Price sensitivity](P8_SENSITIVITY.md) | Bound the change in ending wealth and maximum drawdown for any long-only buy-and-hold mix. | Requires continuous paired closes. Keep discrepancies open regardless of size. |
+| P8.3 · [Refit dispersion](P8_REFIT.md) | Resample joint synthetic ETF returns and refit both methods at every scheduled decision. | Compare against frozen targets on each draw. Vary block length and seed. |
+| P8.4 · [Tax lots](P8_TAX_LOTS.md) | Trace distributions, sales and hypothetical liquidation on fixed share orders. | Invented rates only. Integrating real tax assumptions or execution costs requires a separate specification. |
+| P8.5 · [Matched comparison](STRESS.md#matched-portfolios) | Compare all four portfolios and change execution assumptions across the page. | Uses synthetic pretax paths and conditional intervals. The refit and tax demonstrations run separately. |
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

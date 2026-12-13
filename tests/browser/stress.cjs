@@ -16,6 +16,10 @@ async function stress(page, activate, audit, mobile) {
   assert.equal(await benchmark.locator("td").nth(3).innerText(), "-27.18%");
   assert.match(await text("keys"), /80\/20 SPY\/BIL\s+-27.18%/);
   assert.ok(await loc("#confidence").isHidden());
+  assert.equal(await loc("#execution-grid button").count(), 3);
+  assert.equal(await loc("#scorecard tbody tr").count(), 4);
+  assert.equal(await loc("#scorecard tr.benchmark td").nth(3).innerText(), "-27.18%");
+  assert.equal(await loc("#scorecard thead th").count(), 9);
   await activate("#attribution summary");
   const spy = loc("#contributions tbody tr").first().locator("td");
   const final = await loc("#stress-data").evaluate(node=>{
@@ -49,6 +53,21 @@ async function stress(page, activate, audit, mobile) {
   assert.equal(await loc("#fills tbody tr").nth(1).locator("td").nth(1).innerText(), "Session 23");
   await activate("#walk");
   assert.ok(await loc("#speed").isHidden());
+  assert.equal(await loc("#execution-grid button").count(), 6);
+  assert.equal(await loc("#scorecard thead th").count(), 10);
+  await activate('[data-method="parity"]');
+  await activate('[data-method="equal"]');
+  await activate('[data-setting="free0"]');
+  assert.equal(await loc("#cost").inputValue(),"free");
+  assert.equal(await loc("#delay").inputValue(),"0");
+  assert.equal(await loc("#method").inputValue(),"parity");
+  assert.equal(await loc("#control").inputValue(),"equal");
+  assert.equal(await loc("#scorecard tr.active td").last().innerText(),
+    await loc("#estimates tbody tr").first().locator("td").nth(2).innerText());
+  assert.equal(await loc("#scorecard tr.active td").nth(5).innerText(),"$0.00");
+  await activate('[data-method="minimum"]');
+  await activate('[data-method="passive"]');
+  await activate('[data-setting="wide2"]');
   assert.equal(await loc("#fills tbody tr").count(),8);
   const first = loc("#study-table tbody tr").first().locator("td");
   assert.equal(await first.nth(4).innerText(), "2023-04-11");
@@ -114,6 +133,13 @@ async function stress(page, activate, audit, mobile) {
           get(id).value=value;
         get(scenario.replace("_fast","")).click();
         const rows = get("episodes").querySelectorAll("tbody tr");
+        const active = get("scorecard").querySelector("tr.active").cells;
+        const score = i=>Number(active[i].textContent.replace(/[$,%]| pp/g,""));
+        const delta = (p.wealth.at(-1)-paths[control].wealth.at(-1))/1000;
+        const cushion = 100*(p.loss-paths[control].loss);
+        if (![score(2)-delta,score(3)-100*p.loss,score(4)-cushion,score(5)-p.paid,
+              score(6)+score(7)+score(8)-delta].every((d,i)=>Math.abs(d)<(i===4 ? .015001 : .005001)))
+          throw Error("Wrong matched row "+key);
         const gap = get("contributions").querySelector("tbody tr:last-child td:last-child");
         if (Math.abs(Number(gap.textContent.replace(/[$,]/g,"")) -
             (p.wealth.at(-1)-paths[control].wealth.at(-1))) > .005001) throw Error("Wrong attribution "+key);

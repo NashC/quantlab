@@ -255,6 +255,76 @@
     attribution();
   }
 
+  function compare(method, control) {
+    const walk = current==="walk", benchmark = path(control);
+    const stats = walk && data.confidence[[control,val("cost"),val("delay")].join("/")].trials;
+    const label = id => el(id).selectedOptions[0].text;
+    const setup = walk ? "Walk-forward · every 63 sessions" :
+      [scenarios[current].title,label("speed"),label("step")].join(" · ");
+    const hold = !walk && val("step")==="0";
+    el("match-note").textContent = setup+" · "+label("cost")+" costs · "+
+      (hold?"no later trades":val("delay")==="0"?"scheduled fills":"two-session delay")+". Full path against "+names[control]+
+      ". Select a name to change the portfolio or benchmark.";
+    const methods = Object.keys(names);
+    const headers = ["Portfolio","Net return","Gap","Max drawdown","Loss cushion","Trading costs","SPY gap","IEF gap","BIL gap"];
+    if (walk) headers.push("95% interval (bp/day)");
+    el("scorecard").innerHTML = table("Four portfolios under matched assumptions",headers,methods.map(m=>{
+      const p = path(m), isBase = m===control;
+      const row = ['<button data-method="'+m+'" aria-pressed="'+(m===method||isBase)+'">'+names[m]+"</button>",
+        pct(total(p)),isBase?"—":pp(total(p)-total(benchmark)),pct(p.loss),
+        isBase?"—":pp(p.loss-benchmark.loss),usd(p.paid),
+        ...symbols.map(s=>isBase?"—":pp(p.attribution.assets[s].contribution-benchmark.attribution.assets[s].contribution))];
+      if (walk) {
+        const ci = stats[m]?.simultaneous_ci;
+        row.push(ci ? ci.map(v=>(v*1e4).toFixed(2)).join(" to ") : stats[m]?"Unavailable":"—");
+      }
+      return row;
+    }));
+    el("scorecard").querySelectorAll("button").forEach(button=>{
+      const m = button.dataset.method;
+      button.closest("tr").className = m===method?"active":m===control?"benchmark":"";
+      const role = m==="equal" || m==="passive" ? "control" : "method";
+      button.setAttribute("aria-label",names[m]+" as "+(role==="control"?"benchmark":"portfolio"));
+      button.onclick = () => {
+        el(role).value = m;
+        render();
+        el("scorecard").querySelector('[data-method="'+m+'"]').focus({preventScroll:true});
+      };
+    });
+    el("match-key").textContent = "Positive cushion means a smaller worst loss. ETF gaps include trading costs and sum to the net return gap before rounding. "+
+      (walk?"Joint intervals cover mean daily gaps for the two fitted portfolios, conditional on their observed trades.":
+        "Each shock follows a fixed sequence, so no sampling interval is shown.");
+
+    const options = [...el("cost").options];
+    const alternatives = (hold?["0"]:["0","2"]).flatMap(delay=>options.map(({value:cost,text})=>{
+      const a = path(method,current,cost,delay), b = path(control,current,cost,delay);
+      return {cost,delay,text,gap:total(a)-total(b),cushion:a.loss-b.loss};
+    }));
+    const gaps = alternatives.map(x=>x.gap);
+    const limit = Math.max(...gaps.map(Math.abs)) || 1;
+    el("execution-note").textContent = names[method]+" minus "+names[control]+
+      ". Select a net return gap to apply those assumptions across the page. "+
+      (hold?"Buy and hold has no later orders to delay.":"Delayed fills move later trades by two sessions.");
+    el("execution-grid").replaceChildren(...alternatives.map(({cost,delay,text,gap,cushion})=>{
+      const button = document.createElement("button");
+      button.dataset.setting = cost+delay;
+      button.setAttribute("aria-pressed",String(cost===val("cost") && (hold || delay===val("delay"))));
+      const w = 50*Math.abs(gap)/limit;
+      button.innerHTML = "<span>"+text+(hold?"":delay==="0"?" · scheduled":" · delayed")+"</span><b>"+pp(gap)+
+        '</b><i aria-hidden="true" style="--size:'+w+'%;--left:'+(gap<0?50-w:50)+'%;--bar:var(--'+
+        (gap<0?"amber":"accent")+')"></i><span>Cushion '+pp(cushion)+"</span>";
+      button.onclick = () => {
+        el("cost").value = cost;
+        if (!hold) el("delay").value = delay;
+        render();
+        el("execution-grid").querySelector('[data-setting="'+cost+delay+'"]').focus({preventScroll:true});
+      };
+      return button;
+    }));
+    el("execution-range").textContent = "Net return gap ranges from "+pp(Math.min(...gaps))+" to "+
+      pp(Math.max(...gaps))+" across "+gaps.length+" settings. Bars share a scale centered at zero.";
+  }
+
   function render() {
     const method = val("method"), control = val("control"), a = path(method), b = path(control);
     const scenario = scenarios[current];
@@ -285,6 +355,7 @@
           p.recovery===null?recovery(p):date(p.recovery),p.trough===null?"—":elapsed+" sessions"+(p.recovery===null?" · open":""),
           pct(underwater(p).at(-1)),usd(p.paid)];
       }));
+    compare(method,control);
     friction(a,b);
     study(method,control,a,b);
     evidence(method,control);
