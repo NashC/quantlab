@@ -4,6 +4,10 @@
 
 [Roadmap](ROADMAP.md) · [Risk and research choices](DESIGN.md) · [Validation and replay](PROTOCOL.md)
 
+## Reference data
+
+Use the [private reference tools](REFERENCE.md) for a named diagnostic question. Keep each vintage separate and preserve the source units and rights. [Alpaca Basic](ALPACA.md) remains deferred pending archive rights. There is no new scheduled collection or spending.
+
 ## Historical ETF qualification
 
 For the ten-fund software track, use the [provider comparison](HISTORICAL_PROVIDERS.md) and [private snapshot procedure](HISTORY.md). The schedule below describes the original study. Keep archived decisions and future research separate.

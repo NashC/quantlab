@@ -13,7 +13,7 @@ from importlib.metadata import version
 from pathlib import Path
 from zipfile import BadZipFile
 
-from quantlab import history, paper, release
+from quantlab import history, paper, reference, release
 from quantlab.codec import digest, json_bytes
 from quantlab.contracts import DataKind, Stage
 from quantlab.dashboard import dashboard
@@ -324,6 +324,7 @@ def main() -> None:
     parser.add_argument("--version", action="version", version=version("quantlab"))
     commands = parser.add_subparsers(dest="command")
     history.arguments(commands)
+    reference.arguments(commands)
     view = commands.add_parser("dashboard", help="Write an offline research dashboard (synthetic by default)")
     source = view.add_mutually_exclusive_group()
     source.add_argument("--portfolio", action="store_true", help="Compare two mixes on invented ETF paths")
@@ -375,13 +376,15 @@ def main() -> None:
         parser.print_help()
         return
     handlers = {
-        "history": history.run,
+        "reference": reference.run, "history": history.run,
         "dashboard": dashboard, "register": _register, "fixture": _run, "prepare-development": _prepare, "develop": _run,
         "freeze": release.freeze, "evaluate": release.release, "observe": paper.observe,
         "replay": _replay, "records": _records, "decide": _decide,
     }
     try:
-        home = None if args.command == "dashboard" and not args.registry and args.run is None else _archive()
+        no_archive = (args.command == "dashboard" and not args.registry and args.run is None
+                      or args.command == "reference" and args.dataset == "volatility")
+        home = None if no_archive else _archive()
         handlers[args.command](args, home)
     except (BadZipFile, OSError, ValueError, KeyError, TypeError, DecimalException, csv.Error,
             subprocess.CalledProcessError) as exc:

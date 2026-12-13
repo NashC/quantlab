@@ -4,6 +4,10 @@ QuantLab runs a local comparison of a weekly SPY/BIL trend rule against buy-and-
 
 The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICATION.md) share a synthetic dataset and weight format. Try the examples to trace rebalancing fees, rolling correlations and exposure to benchmark declines. These Python tools are separate from the archived strategy and the live secondary feed.
 
+## Explore reference data
+
+[Import and verify private reference data](REFERENCE.md) for Treasury rates, volatility indices, ETF NAV and net issuance, or daily Fama–French exposures. These on-demand commands keep the archived study and live collection unchanged.
+
 ## Audit historical ETF data
 
 [Import and replay private historical snapshots](HISTORY.md) to check all ten funds for [missing sessions](HISTORY_COVERAGE.md), distributions, splits and adjusted-return differences. Review [provider prices and retention rights](HISTORICAL_PROVIDERS.md) before acquiring additional history. [Stage partial downloads](HISTORY.md#incomplete-deliveries), check [independent actions](HISTORY_EVENTS.md), run [dataset qualification](HISTORY_QUALIFICATION.md) and inspect the [private data-quality dashboard](HISTORY_DASHBOARD.md).

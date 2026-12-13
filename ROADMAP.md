@@ -119,6 +119,12 @@ This software track runs independently of the S4 day-42 review. It grants no new
 | P4.8c · [Quality dashboard](HISTORY_DASHBOARD.md) | Offline desktop and mobile view with per-fund gaps, dated discrepancies, volume and evidence IDs | Inspect verified coverage and staged files separately. Preserve dated reports privately. |
 | P4.8d · [Automated qualification](HISTORY_QUALIFICATION.md) | Replay and check one snapshot, using the common window and verified evidence | Require PASS and a complete machine report. Keep unresolved exceptions blocked. |
 | P4.8e · Pending qualification | Decide on a bounded comparison using real data | Resolve action evidence, dates, volume units and return differences in the intended window. Require independent reconciliation and a separate research decision before enabling any market study. |
+| P4.9a · [Treasury](TREASURY.md) | On-demand annual curve and bill XML with replay | Review quote conventions, missing tenors and revisions before any use. |
+| P4.9b · [Volatility](REFERENCE.md#inspect-a-volatility-file) | In-memory VIX and related CSV reader, tested with synthetic data | Confirm rights and validate an authorized sample before archiving or automating. |
+| P4.9c · [ETF flows](FUND_FLOWS.md) | NAV, shares and conditional issuance estimates for five iShares funds | Investigate IWM and split units. Obtain evidence for the other five funds. |
+| P4.9d · [Factors](FACTORS.md) | Daily US FF3 and FF5 import, verified replay and descriptive exposure estimates | Require matching dated returns and preserve vintage limitations. |
+| P4.9e · [Alpaca](ALPACA.md) | Evaluated and deferred | Reopen only with a recent discrepancy and explicit rights for the intended processing and archive. |
+| P4.9f · Pending | Extend monitoring, encrypted backups, restore checks and dashboard coverage | Include only permitted [reference datasets](REFERENCE.md). Verify replay after restore and surface missing observations. |
 
 ## Who works where
 

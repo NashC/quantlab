@@ -1,0 +1,50 @@
+# Private reference data
+
+These commands answer four separate questions about interest rates, volatility, changes in fund size and common factor exposures. Each runs on demand. All are isolated from the historical ETF qualification gate, live Pi collection, portfolio dashboard and archived strategy. There is no subscription or key setup.
+
+Use the locked research environment. In the examples, replace FILE and SNAPSHOT with an authorized private source and the exact 64-character ID printed by the import.
+
+```sh
+export QL_HOME="$HOME/.quantlab"
+uv run --locked --offline python -m quantlab reference --help
+uv run --locked --offline python -m quantlab reference treasury curve 2026
+uv run --locked --offline python -m quantlab reference verify SNAPSHOT
+```
+
+The uv offline flag controls dependency resolution. **Treasury without a file makes one HTTPS request.** All other paths use local files. Run the remaining examples with the same environment.
+
+| Question | Entry point and units |
+|---|---|
+| How did rates and the yield curve change? | [Treasury](TREASURY.md) annual XML, nominal par and bill rates in annual percentage points. |
+| Which dates have usable implied volatility levels? | [Volatility](#inspect-a-volatility-file) CSV, index points, in memory. |
+| How much change in fund size came from net issuance? | [Issuer workbooks](FUND_FLOWS.md) for EEM, EFA, IEF, IWM and TLT. USD estimates and explicit exclusions. |
+| What exposures explain a set of historical daily returns? | [Fama–French](FACTORS.md) daily US three- and five-factor files. Decimal returns and descriptive regressions. |
+
+The [Alpaca review](ALPACA.md) explains why there is no additional equities connector.
+
+## Inspect a volatility file
+
+```sh
+python -m quantlab reference volatility VIX FILE
+python -m quantlab reference volatility VVIX FILE
+```
+
+[Cboe lists daily VIX and related histories](https://www.cboe.com/tradable-products/vix/vix-historical-data). Its [website terms](https://www.cboe.com/terms/) limit downloading and restrict copying, storage, verification of other data and derivative use. Only use a file you have rights to process. Keep notices intact. No automated download, stored copy, comparison against another dataset or integration into backups is included here. The command requires no archive and prints only coverage and close-only counts. Testing used invented data.
+
+The Python function `quantlab.volatility.parse(index, data)` reads UTF-8 CSV bytes. Headers are `DATE,OPEN,HIGH,LOW,CLOSE`, `DATE,CLOSE` or `DATE,<index>`. Supply the correct symbol for generic headers. The symbol cannot be inferred from OHLC. Dates may be ISO or US month/day/year. Observations are sorted. Empty or all-zero open/high/low triples leave those three fields null. Other incomplete bars, nonpositive closes, impossible ranges, weekend dates, duplicate dates and mismatched named columns fail. No interpolation or completeness claim. An index level is neither a realized return nor a tradable volatility position. Keep VXO and VIX futures separate.
+
+## Read a verified snapshot
+
+For Treasury, fund flows and factors, a successful import writes source bytes and normalized JSON under `$QL_HOME/history/objects` and a separate manifest under `history/references`. Files are addressed by SHA-256. The manifest records the parser schema, source mode, series, observation time, date range, counts, units and hashes. Keep provider receipts and notices with the original private source. A local import records an upper bound on retrieval. It cannot prove earlier publication, authenticity or a complete vintage.
+
+```python
+import os
+from pathlib import Path
+from quantlab.reference import replay
+
+manifest, rows = replay(Path(os.environ["QL_HOME"]), "SNAPSHOT")
+```
+
+Replay checks both hashes and rebuilds the normalized rows and manifest from the original bytes. Use the matching checkout and locked environment after code changes. Never combine revised snapshots by silently overwriting earlier dates. An exposure fit verifies its factor snapshot first and prints the return file hash. Keep the input returns and output privately if a fit needs to be repeated.
+
+Automated delivery, encrypted restore checks and dashboard ingestion are separate P4.9f work. Do not assume these new files are included in existing backups.
