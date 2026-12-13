@@ -22,7 +22,7 @@ sleeps. The Mac catches up with the intervening receipts when it reconnects.
 | QQQ, IWM, EFA, EEM, TLT, IEF, GLD, VNQ | Daily OHLC, adjusted close and volume only | 8 |
 
 This is a prospective secondary archive. The strategy and weekly qualification pair stay
-unchanged. The eight additional funds lack separate corporate action records. Avoid
+unchanged. For the other eight funds, see the [separate action rotation](#rotating-action-supplement). Avoid
 inferring original share counts or distribution amounts from these bars alone.
 
 From the collector directory, inspect the budget and run the synthetic suite offline.
@@ -205,8 +205,9 @@ writes can leave extra reservations. They still count. Missing or changed confir
 reservations, invalid records, gaps and clock regressions block further spending.
 
 The daily-enabled encrypted export includes the checkpoint, immutable reservations,
-daily index, activation date and daily and weekly receipts. Offline verification checks their order, daily limits
-and at least six reservations inside every completed batch. It does not create a lock
+daily index, activation dates, weekly and daily receipts and rotating supplements.
+Offline verification checks their order, daily limits and the reservations for each
+batch. Expect six weekly, fourteen daily and two supplemental calls before retries. It does not create a lock
 or checkpoint. If both the ledger and its checkpoint are lost or rolled back together,
 a restore alone cannot establish current spending or a pending provider delay. Compare
 against the last verified backup, preserve discrepancies and reconcile missing evidence.
@@ -217,17 +218,18 @@ before resuming.
 
 Use a trusted release of this directory on each host. Upgrade between runs, after
 a successful weekly collection. Keep the existing credential and both vaults.
-For a subsequent daily upgrade stop the daily timer with
-`sudo systemctl stop quantlab-eodhd-daily.timer` between collections. Leave it enabled.
+Between collections, stop the daily timer and any installed action timer with
+`sudo systemctl stop quantlab-eodhd-daily.timer quantlab-eodhd-actions.timer`.
+Omit timers that have never been installed. Leave existing timers enabled.
 The installer replays existing daily history with the candidate verifier before
-replacing the active modules. Restart the timer after verifying the upgraded backup.
+replacing the active modules. Restart the timers after verifying the upgraded backup.
 
 1. On the Mac run `sh backup/install-mac.sh --stage` with both LaunchAgents already
-   loaded. Check a forced restore of the weekly archive using the new verifier.
+   loaded. Update the [market tools](../market/README.md) if installed. Check a forced restore of the weekly archive using the new verifier.
 2. On the Pi run the offline checks below. The installer verifies the existing
    units and calendar, preserves historical code, seals the existing call ledger
    under the collector identity and loads the expanded exporter. It leaves the
-   new timer off. Repeating preparation preserves the original activation date.
+   new timers off. Repeating preparation preserves the original activation date.
 
 ```sh
 python3 -B -m unittest discover
@@ -239,18 +241,19 @@ sudo sh install-pi.sh
    vaults to succeed, the expected weekly date and a healthy daily check. Before
    the first session the daily status should be `WAITING`. A temporary disabled
    timer notice is possible during preparation.
-4. On the Pi enable the timer and inspect the next run. On the Mac run
+4. On the Pi enable both timers and inspect the next runs. On the Mac run
    `alerts.py` from the installed directory followed by `alerts.py --report`.
 
 ```sh
-sudo systemctl enable --now quantlab-eodhd-daily.timer
+sudo systemctl enable --now quantlab-eodhd-daily.timer quantlab-eodhd-actions.timer
 systemctl list-timers --all 'quantlab-*'
 sudo journalctl -u quantlab-eodhd-daily.service -n 20 --no-pager
 ```
 
 After the first eligible collection confirm ten ETFs, fourteen response files,
 the day's index and restored receipt, and the expected ledger charge including
-any retries. Pause with `sudo systemctl disable --now quantlab-eodhd-daily.timer`.
+any retries. Check the separate action pair and the remaining budget. Pause both
+with `sudo systemctl disable --now quantlab-eodhd-daily.timer quantlab-eodhd-actions.timer`.
 Leave the expanded exporter and existing state intact for recovery. A paused timer
 and missing sessions remain visible in alerts. Never rewrite the start marker to
 hide a missed session.

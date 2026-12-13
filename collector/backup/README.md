@@ -7,7 +7,7 @@ tries again. Collection on the Pi runs independently. No cloud storage is involv
 
 | Originals | Encrypted Restic repository | Keychain service, account restic |
 |---|---|---|
-| Pi calls, quota checkpoint, weekly and daily receipts, daily index, activation, calendar, scripts, versions and collector units | Mac `~/Library/Application Support/QuantLab/Backup/collector.restic` | `quantlab.backup.collector` |
+| Pi calls, quota checkpoint, weekly, daily and rotating action receipts, daily index, activation, calendar, scripts, versions and collector units | Mac `~/Library/Application Support/QuantLab/Backup/collector.restic` | `quantlab.backup.collector` |
 | Mac `~/.quantlab` and `~/..quantlab-trend-v1-2016-2025`, including the recovery bundle, uv.lock, prior, receipts and journal | Pi `/home/nash/.quantlab-vault/research` | `quantlab.backup.research` |
 
 **Save both recovery passwords separately.** Use Keychain Access on the Mac, search the
@@ -41,8 +41,11 @@ The socket permits the nash account on the Pi to request a fixed tar stream unde
 a shared nonblocking lock. It has no TCP listener or command input. Its systemd unit
 cannot access the host credential store. The Mac checks file types, paths, pinned
 calendar, version hashes and the offline verifier from the local installation.
-It checks the call sequence for each UTC day and requires at least six reservations
-within each completed batch. It refuses a busy research run and passes Restic an
+It checks the call sequence for each UTC day. A completed week requires at least
+six reservations, a primary day fourteen and a [rotating action pair](../README.md#rotating-action-supplement)
+two. The supplemental receipt links to the daily price file and its original timestamp.
+The Mac replays both responses and revisions after restore. Older snapshots without
+the action deployment remain readable. It refuses a busy research run and passes Restic an
 explicit list of inspected files. The research archive covers regular files. Empty
 directories and metadata-only changes do not cause a new snapshot.
 The export includes no systemd credential, API key, SSH key or host encryption key.

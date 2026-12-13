@@ -57,7 +57,7 @@ All times below are New York local unless marked UTC. Use existing receipts and 
 
 **Failure handling.** The Mac backs up at minute 35, checks alerts at 10 and 40 and refreshes pages at 45 while logged in. Allow catch-up on wake. A session missing at 18:35 may still arrive before 23:50 UTC. Distinguish a late Mac check from a missing Pi receipt. Preserve failed or interrupted attempts, never restart a started batch and never backfill a missed decision. A verified backup can contain a failed collection. Keep the incident open until the affected layer passes and retain any historical gaps.
 
-**Open data review.** Track the initial two SPY volume and eight cash differences against the [original reference](market/README.md#open-the-pages). Record affected dates, units, size, revised observations, supporting evidence and impact on targets or liquidity. Rounding is a hypothesis. Loss of overlap leaves a finding unresolved. Keep the moving [weekly comparison](collector/backup/README.md#data-quality) separate. Refresh its primary reference only from eligible paper evidence. The eight additional ETFs have bars only. Do not infer complete distribution histories or add them to the frozen rule.
+**Open data review.** Track the initial two SPY volume and eight cash differences against the [original reference](market/README.md#open-the-pages). Record affected dates, units, size, revised observations, supporting evidence and impact on targets or liquidity. Rounding is a hypothesis. Loss of overlap leaves a finding unresolved. Keep the moving [weekly comparison](collector/backup/README.md#data-quality) separate. Refresh its primary reference only from eligible paper evidence. The eight additional ETFs have bars in the primary batch. Their action receipts rotate separately under P4.16b. Do not infer complete distribution histories or add them to the frozen rule.
 
 **Recovery and capacity.** Verify separate access to both recovery passwords without putting them in project files. Both devices share a location. At the first weekly review measure export size against the [512 MiB limit](collector/backup/README.md#operation), growth per capture, available space and restore time. Recheck at day 42 and quarterly. If the limit could be reached before the next review, prioritize a tested migration with replay and rollback. Never prune protected history to pass a check.
 
@@ -199,11 +199,15 @@ Keep all reports private. None of the five tracks authorizes portfolio scoring.
 | Track | Available implementation | Next evidence |
 |---|---|---|
 | P4.16a · [Multi-source reconciliation](EVIDENCE_BATCH.md) | Check one price snapshot against each independent record and report unresolved intervals, conflicts, prices and return drift. | Repeat on the fresh three-fund delivery. Full history remains incomplete. |
-| P4.16b · [Action rotation](collector/README.md#rotating-action-supplement) | Separate two-call supplement, shared quota, versioned receipts, restored replay and alerts. | Confirm installation and verify the first IEF receipt, the full rotation and the following same-fund revision comparison. |
+| P4.16b · [Action rotation](collector/README.md#rotating-action-supplement) | Separate two-call supplement, shared quota, versioned receipts, restored replay and alerts. | Installed and restored December 13. Verify the first live IEF receipt, the full rotation and the following same-fund revision comparison. |
 | P5.1 · [Allocation](ALLOCATION.md) | Constrained minimum variance, risk parity and equal-weight control. | Test sensitivity to bounds and estimation dates before proposing a study. |
 | P5.2 · [Risk simulation](RISK_SIMULATION.md) | Joint block bootstrap and Gaussian log returns with separate recovery and unresolved-loss summaries. | Compare model sensitivity to horizons and calibration windows. |
 | P5.3 · [Macro vintages](MACRO.md) | Import ALFRED period files and reconstruct inflation, unemployment and commercial paper spreads. | Acquire authorized files and validate vintage coverage before connecting any signals. |
 | P5.4 · [Statistical checks](STATISTICAL_VALIDATION.md) | Paired block intervals, one-sided tests, Holm adjustment and parameter sensitivity. | Specify each family, benchmark and sample before evaluation. |
+
+The December 13 P4.16a replay compared 250 raw closes each for SPY and BIL without a difference. Both retrieval times remain unknown. The pinned paired snapshot has no IEF series. The action records have 25 exact dividend conflicts and incomplete split coverage. Recheck these against the next delivery and preserve the current blockers.
+
+The Pi's action timer follows the 18:15 primary job at 18:20 New York time. The initial restore, Pi export comparison, installed pages and action monitor passed with zero scheduled days due. The checks on December 14 and 15 must distinguish primary capture, the supplemental pair, backup, warehouse and alert outcomes.
 
 The [integrated walk-forward example](RESEARCH_DEMO.md) uses only invented prices. These tracks leave trend-v1 archived and the proposed four-portfolio comparison unscored.
 

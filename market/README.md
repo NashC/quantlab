@@ -167,6 +167,8 @@ The check also compares each individual Parquet partition with the restored rows
 
 Exit 2 means more observations are needed. Expect `WAITING` before the first session. A later successful capture cannot replace a missed first session. After the first capture check ten symbols, 14 sources, attempts, retries and the UTC budget. Require 14 compared endpoints in every subsequent capture and inspect changed fields even if the count is zero. Exit 0 means the delivery and revision checks passed. Review flags still require investigation. Exit 1 indicates an error or operational issue such as a missing session or a stale page. A newer Pi export can simply be ahead of the Mac. Check the service timestamps and allow the scheduled backup and refresh to catch up. Follow [O1–O3](../ROADMAP.md#live-collection-checks) for the separate timer and service checks.
 
+For deployments with the [action supplement](../collector/README.md#rotating-action-supplement), inspect `status.actions` separately. Check the completed date-to-symbol mapping, next symbol, review flags, failed and missed attempts. These receipts are verified on restore. They are separate from the 14 daily sources and the daily and weekly Parquet tables. A primary delivery pass can coexist with a supplemental gap.
+
 ## Query one version
 
 ```sh

@@ -171,6 +171,25 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(report["daily"][0]["attempts"], 14)
         self.assertEqual(report["daily"][0]["symbols"], 10)
 
+    def test_supplemental_actions_survive_restore_without_inflating_primary_comparisons(self):
+        self.pi.activate_actions()
+        for day, symbol in [(5, "IEF"), (6, "QQQ")]:
+            self.pi.clock = datetime(2026, 1, day, 23, 15, tzinfo=UTC)
+            fixture.daily.run(self.pi.root)
+            self.pi.advance(240)
+            fixture.actions.run(self.pi.root)
+            self.stage()
+            manifest = w.load(self.root, w.refresh(self.root))
+            report = verify_delivery.verify(self.root)
+            self.assertEqual(len(manifest["batches"]), 1 + len(report["daily"]))
+            self.assertEqual(report["daily"][-1]["rows"]["sources"], 14)
+            extra = report["status"]["actions"]
+            self.assertEqual(extra["completed"][str(self.pi.clock.date())], symbol)
+            self.assertEqual(extra["missed"], [])
+            self.assertTrue(report["first_delivery_verified"])
+            self.assertEqual(report["revisions_verified"], day == 6)
+        self.assertEqual(report["daily"][-1]["compared"], 14)
+
     def test_delivery_rejects_rehashed_but_incorrect_warehouse(self):
         fixture.daily.run(self.pi.root)
         self.stage()
