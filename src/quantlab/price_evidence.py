@@ -3,17 +3,20 @@
 import argparse
 import csv
 import io
+import json
 import re
 from collections import Counter, defaultdict
 from datetime import date
 from fractions import Fraction
 from pathlib import Path
 from urllib.parse import urlsplit
+from zipfile import BadZipFile
 
 from quantlab.bar_diagnostics import _HALF_CENT, _bp, _cent_value
 from quantlab.codec import digest, json_bytes
 from quantlab.data_verification import _day, _display
-from quantlab.history_compare import _window
+from quantlab.history import _blob
+from quantlab.history_compare import _window, diagnose_snapshot
 from quantlab.history_coverage import STARTS, panel_symbols
 from quantlab.history_events import _KNOWN_SPLITS
 from quantlab.history_sources import _json, _read
@@ -135,13 +138,80 @@ def _match(obs, prices):
     return dict(obs, matches=hits, tolerance_usd="0.01" if allowance > _HALF_CENT else "0.005")
 
 
-def reconcile(diagnostics, *, quotes=None, additional=None):
+def _signed_moves(result, actions):
+    """Compare the signed change and both prices together. Never count secondary votes."""
+    points = {(p["symbol"], p["date"]): p for p in result["endpoints"]}
+    counts = Counter()
+    for row in result["intervals"]:
+        symbol, day = row["symbol"], row["date"]
+        prior, current = (points[symbol, d] for d in (row["prior"], day))
+        printed = [o for o in current["observations"] if o["basis"] == "reported_last"]
+        verdict = "no_signed_quote"
+        if actions[symbol] is None or day in actions[symbol] or day in _KNOWN_SPLITS.get(symbol, {}):
+            verdict = "action_or_missing_ledger"
+        elif printed:
+            hits = set(_SIDES)
+            for quote in printed:
+                delta = Fraction(quote["change"])
+                for side, (a, b) in row["closes"].items():
+                    move = _price(b) - _price(a)
+                    if (side not in quote["matches"] or move * delta <= 0
+                            or abs(move - delta) > _HALF_CENT
+                            or abs(_price(quote["close"]) - delta - _price(a)) > 2 * _HALF_CENT):
+                        hits.discard(side)
+            for point in (prior, current):
+                for obs in point["observations"]:
+                    if obs["basis"] in (*_RECORDS, "reported_last"):
+                        hits.intersection_update(obs["matches"])
+            verdict = hits.pop() if len(hits) == 1 else "inconclusive"
+        row["signed_move_match"] = verdict
+        counts[verdict] += 1
+    result["summary"]["signed_move_matches"] = dict(counts)
+
+
+def _rebuild(home, data, workbook, actions):
+    report = _json(data)
+    source = report["reference"] or {}
+    args = {}
+    if "workbook_sha256" in source:
+        if workbook is None:
+            raise ValueError("Supply the pinned GLD workbook for archive replay")
+        args.update(gld_workbook=workbook, gld_sha256=source["workbook_sha256"])
+    elif "inventory" in source:
+        args["inventory"] = source["inventory"]
+    elif "snapshot" in source:
+        args["reference"] = source["snapshot"]
+    rebuilt = diagnose_snapshot(home, report["candidate"]["snapshot"], symbols=list(report["funds"]),
+                                start=date.fromisoformat(report["start"]), through=date.fromisoformat(report["through"]),
+                                all_differences=True, schema=2, **args)
+    if json_bytes(rebuilt) != data:
+        raise ValueError("Price diagnostic differs from archived captures")
+    panels = json.loads(_blob(home / "history" / "objects", rebuilt["candidate"]["normalized_sha256"]))
+    for symbol in rebuilt["funds"]:
+        panel = panels[symbol]
+        actions[symbol] = (None if panel["actions"] == "missing" else
+                           {r["date"] for k in ("dividends", "splits") for r in panel[k]})
+    return data
+
+
+def reconcile(diagnostics, *, quotes=None, additional=None, archive=None, gld_workbook=None):
     """Pin supplied reports. Compare transcribed market tables and optional external closes."""
-    return reconcile_bytes((_read(path) for path in diagnostics), quotes=quotes, additional=additional)
+    raw = (_read(path) for path in diagnostics)
+    if archive is None:
+        if gld_workbook is not None:
+            raise ValueError("Use --gld-workbook with --archive")
+        return reconcile_bytes(raw, quotes=quotes, additional=additional)
+    actions = {}
+    checked = (_rebuild(archive, data, gld_workbook, actions) for data in raw)
+    return _reconcile_bytes(checked, quotes=quotes, additional=additional, archived_actions=actions)
 
 
 def reconcile_bytes(diagnostics, *, quotes=None, additional=None):
     """Accept canonical diagnostic bytes directly during a replay without staging a copy."""
+    return _reconcile_bytes(diagnostics, quotes=quotes, additional=additional, archived_actions=None)
+
+
+def _reconcile_bytes(diagnostics, *, quotes, additional, archived_actions):
     funds, endpoints, intervals, hashes, changes = {}, {}, [], [], {}
     window = None
     for data in diagnostics:
@@ -181,7 +251,8 @@ def reconcile_bytes(diagnostics, *, quotes=None, additional=None):
                 intervals.append(dict(symbol=symbol, **row))
                 if (row["split"] is None and fund["adjustments"] is not None
                         and row["date"] not in _KNOWN_SPLITS.get(symbol, {})
-                        and not fund.get("possible_reimport")):
+                        and not fund.get("possible_reimport")
+                        and (archived_actions is None or row["date"] not in archived_actions[symbol])):
                     changes[symbol, row["date"]] = row["prior"]
                 for i, day in enumerate((row["prior"], row["date"])):
                     prices = {k: row["closes"][k][i] for k in _SIDES}
@@ -231,7 +302,7 @@ def reconcile_bytes(diagnostics, *, quotes=None, additional=None):
         points = [endpoints[item["symbol"], d] for d in (item["prior"], item["date"])]
         item["material_dates"] = [p["date"] for p in points if p["material"]]
         item["both_direct"] = all(p["tier"] in ("primary_claim", "printed") for p in points)
-    return dict(schema=1, purpose="price_direction_evidence", status="REVIEW", research_authorized=False,
+    result = dict(schema=1, purpose="price_direction_evidence", status="REVIEW", research_authorized=False,
                 source_authentication="unverified", start=window[0], through=window[1],
                 inputs=inputs, funds=funds, unused_quotes=sorted(unused),
                 summary=dict(reversals=len(intervals), unique_endpoints=len(endpoints),
@@ -239,6 +310,10 @@ def reconcile_bytes(diagnostics, *, quotes=None, additional=None):
                              both_direct=sum(i["both_direct"] for i in intervals)),
                 intervals=sorted(intervals, key=lambda r: (-abs(Fraction(r["gap_bp"])), r["symbol"], r["date"])),
                 endpoints=[endpoints[k] for k in sorted(endpoints)])
+    if archived_actions is not None:
+        result.update(schema=2, diagnostics_replayed=True)
+        _signed_moves(result, archived_actions)
+    return result
 
 
 def main():
@@ -246,9 +321,12 @@ def main():
     parser.add_argument("diagnostics", type=Path, nargs="+")
     parser.add_argument("--quotes", type=Path)
     parser.add_argument("--additional", type=Path)
+    parser.add_argument("--archive", type=Path, help="Rebuild the diagnostics from this QL_HOME and check signed moves")
+    parser.add_argument("--gld-workbook", type=Path)
     try:
         result = reconcile(**vars(parser.parse_args()))
-    except (ValueError, KeyError, IndexError, TypeError, AttributeError, ZeroDivisionError, OSError, csv.Error) as exc:
+    except (BadZipFile, ValueError, KeyError, IndexError, TypeError, AttributeError, ZeroDivisionError,
+            OSError, csv.Error) as exc:
         parser.error(str(exc))
     print(json_bytes(result).decode(), end="")
 

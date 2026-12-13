@@ -14,7 +14,8 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 from quantlab import (
-    action_evidence, action_resolution, action_review, eodhd_history, history, history_acquisition, market_study,
+    action_corrections, action_evidence, action_resolution, action_review, eodhd_history, etf_qualification,
+    history, history_acquisition, market_study,
     paper, portfolio_study, readiness, reference, release, return_reconstruction,
 )
 from quantlab.codec import digest, json_bytes
@@ -327,6 +328,8 @@ def main() -> None:
     parser.add_argument("--version", action="version", version=version("quantlab"))
     commands = parser.add_subparsers(dest="command")
     history.arguments(commands)
+    action_corrections.arguments(commands)
+    etf_qualification.arguments(commands)
     eodhd_history.arguments(commands)
     history_acquisition.arguments(commands)
     action_evidence.arguments(commands)
@@ -390,6 +393,7 @@ def main() -> None:
         parser.print_help()
         return
     handlers = {
+        "action-corrections": action_corrections.run, "etf-qualification": etf_qualification.run,
         "eodhd-history": eodhd_history.run,
         "history-acquire": history_acquisition.run, "action-evidence": action_evidence.run,
         "action-resolution": action_resolution.run, "readiness": readiness.run,

@@ -317,10 +317,13 @@ class BackupTests(unittest.TestCase):
             "plan.json", "SPY-eod.json.part", "delivery/receipt.json", "delivery/SPY-eod.json")}
         immutable.update({history + name: "hash" for name in (
             "snapshots/key", "inventories/id", "inception-run/SHA256SUMS", "inception-run/checks.json",
+            "action-corrections/" + "f" * 64, "etf-qualification-run/SHA256SUMS", "etf-qualification-run/funds.json",
+            "independent-closes-run/SHA256SUMS", "independent-closes-run/quotes.csv",
             "direction-review-test/SHA256SUMS", "direction-review-test/intervals.csv")})
         staged = {batch + name: "hash" for name in (
             ".lock", "tmp1", "tmp2/receipt.json", "delivery/.DS_Store")}
         staged[history + "inception-draft/checks.json"] = "draft"
+        staged[history + "action-corrections/tmp123"] = "draft"
         self.assertEqual(b.protected_files(immutable | staged), immutable)
         for name in immutable:
             with self.subTest(name=name), self.assertRaises(b.Failure):

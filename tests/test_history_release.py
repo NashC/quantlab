@@ -85,6 +85,32 @@ class HistoryReleaseTests(unittest.TestCase):
         self.assertIn("Snapshot is blocked", errors.getvalue())
         self.assertFalse((self.root / "releases").exists())
 
+    def test_new_decision_blocks_publication_but_keeps_prior_release_replayable(self):
+        snapshot, _, _ = self._capture()
+        old = self._publish(snapshot)
+        revision = dict(symbol="IEF", snapshot_sha256=snapshot, decided_at_utc=datetime.now(UTC).isoformat(), entries=[
+            dict(kind="cash", date=DAYS[-1], status="OPEN")])
+        with patch("quantlab.action_corrections.tips", return_value={(snapshot, "IEF"): "a" * 64}), \
+                patch("quantlab.action_corrections.replay", return_value=revision):
+            with self.assertRaisesRegex(ValueError, "blocks release"):
+                self._publish(snapshot)
+            revision["entries"][0]["status"] = "CONFIRMED"
+            with self.assertRaisesRegex(ValueError, "predates the latest"):
+                self._publish(snapshot)
+            self.assertEqual(verify_release(self.home, old["release_sha256"], evidence=self.events), old)
+            approval = json.loads(self.approval.read_bytes())
+            self.approval.write_bytes(json_bytes(dict(approval, approved_at_utc=datetime.now(UTC))))
+            current = self._publish(snapshot)
+            self.assertEqual(current["schema_version"], 3)
+            self.assertEqual(current["correction_sha256"], {"IEF": "a" * 64})
+            with patch("quantlab.action_corrections.tips", side_effect=AssertionError):
+                self.assertEqual(verify_release(self.home, current["release_sha256"], evidence=self.events), current)
+            revision.update(symbol="BIL")
+            with self.assertRaisesRegex(ValueError, "different capture or fund"):
+                verify_release(self.home, current["release_sha256"], evidence=self.events)
+        with self.assertRaises(ValueError):
+            verify_release(self.home, current["release_sha256"], evidence=self.events)
+
     def test_scoped_qualification_pins_exact_subset_and_window_across_cli_replay(self):
         folder = paired(self.base / "source", ["SPY", "BIL", "IEF"], days=("2007-05-29", *DAYS))
         snapshot, _ = capture(self.home, "Marilux", [folder], END)

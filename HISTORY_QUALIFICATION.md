@@ -1,5 +1,7 @@
 # Qualify a historical dataset
 
+Use [individual ETF checks](ETF_QUALIFICATION.md) for a per-fund decision with cross-provider prices and [current action decisions](ACTION_CORRECTIONS.md). The snapshot report below remains reproducible against the original inputs. Publication also checks for unresolved or changed terms and approvals predating applicable action decisions.
+
 This read-only check evaluates **one verified snapshot** for a specified group of funds and a fixed session window. The default covers all ten ETFs. Study registration is a separate decision. Use the private [snapshot workflow](HISTORY.md) and keep every distinct retrieval separate, even when the requested cutoffs match.
 
 ```sh
@@ -75,3 +77,7 @@ Approval must follow snapshot capture and receipt of all independent documents i
 5. **Share units.** For Marilux, multiply each raw volume by every later new/old split ratio in the window. Compare the exact result with the original adjusted volume. Apply each split only to earlier sessions. Follow the existing importer’s whole-share rule before February 23, 2026. Require retrieval before the next XNYS open to bound the split schedule. A missing or late retrieval time prevents verification of the terminal anchor and volume basis. Volume checks cannot pass on a gapped window, even if unexpected rows bring the count back up. EODHD reports post-split shares and remains blocked pending [independent as-traded conversion](DATA.md#when-to-change-feeds) through retrieval.
 
 A pass cannot authenticate an issuer transcription, prove publication timing or close a discrepancy from a separate [provider comparison](market/README.md#reproduce-a-discrepancy-review). Reconcile those findings and confirm symbol continuity, usage rights and the intended study separately. The report always sets `research_authorized` to `false`.
+
+## Replay decisions at release
+
+When a snapshot has confirmed action decisions in scope, the version 3 release receipt pins their correction IDs by fund. Publication checks the current heads under the history write lock. Verification replays the recorded versions and evidence even after another revision arrives. Releases without applicable decisions retain the version 2 format. A successful historical replay establishes the contents of the earlier release. Check current decisions before new research.

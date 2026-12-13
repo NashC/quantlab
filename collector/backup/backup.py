@@ -469,12 +469,15 @@ def protected_files(entries):
     # can survive an interrupted write and must not become permanent requirements.
     batch = re.compile(re.escape(LAB.name) + r"/providers/eodhd/historical/[^/]+/"
                        r"(?:plan\.json|[^/]+\.json\.part|delivery/[^/]+\.json)")
-    # Seal completed backfill and direction reviews, leaving working notes editable.
+    correction = re.compile(re.escape(history) + r"action-corrections/[0-9a-f]{64}")
+    # Seal completed reviews, leaving working notes editable.
     sealed = {path.removesuffix("SHA256SUMS") for path in entries
-              if path.startswith((history + "inception-", history + "direction-review-"))
+              if path.startswith((history + "inception-", history + "direction-review-",
+                                  history + "independent-closes-", history + "etf-qualification-"))
               and path.endswith("/SHA256SUMS")}
     return {k: v for k, v in entries.items() if not k.endswith(("/.DS_Store", "/.lock"))
-            and (k.startswith(prefixes) or batch.fullmatch(k) or k.rpartition("/")[0] + "/" in sealed)}
+            and (k.startswith(prefixes) or batch.fullmatch(k) or correction.fullmatch(k)
+                 or k.rpartition("/")[0] + "/" in sealed)}
 
 
 def research_checksum(result):

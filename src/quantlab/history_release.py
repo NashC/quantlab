@@ -4,8 +4,9 @@ import json
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from quantlab import action_corrections
 from quantlab.codec import digest, json_bytes
-from quantlab.history import _blob, _directory, _publish
+from quantlab.history import _blob, _directory, _store, _writer
 from quantlab.history_events import _issuer_documents
 from quantlab.history_qualification import qualify
 from quantlab.history_sources import _read
@@ -88,6 +89,29 @@ def _qualification(home: Path, snapshot: str, evidence: Path, *, symbols, start,
     return report
 
 
+def _bind_decisions(home, report, receipt, pins):
+    """Check only the pinned chains on replay. New releases use the current heads."""
+    if not isinstance(pins, dict) or pins.keys() - report["funds"].keys():
+        raise ValueError("Unexpected action decision scope")
+    applied = {}
+    for symbol, tip in pins.items():
+        revision = action_corrections.replay(home, tip)
+        if revision["snapshot_sha256"] != report["verified_snapshot"] or revision["symbol"] != symbol:
+            raise ValueError("Action decision belongs to a different capture or fund")
+        entries = list(action_corrections.in_scope(
+            revision, report["start"], report["through"], report["current_assessment"]["through"]))
+        if not entries:
+            continue
+        if any(row["status"] != "CONFIRMED" for row in entries):
+            raise ValueError(f"Unresolved or corrected action for {symbol} blocks release")
+        if datetime.fromisoformat(revision["decided_at_utc"]) > datetime.fromisoformat(receipt["approved_at_utc"]):
+            raise ValueError(f"Approval predates the latest action decision for {symbol}")
+        applied[symbol] = tip
+    if applied:
+        return dict(receipt, schema_version=3, correction_sha256=applied)
+    return receipt
+
+
 def publish_release(home: Path, snapshot: str, *, evidence: Path, approval: Path,
                     symbols=None, start: date | None = None, through: date | None = None) -> dict:
     """Publish a release for the exact qualification reviewed by the owner."""
@@ -97,15 +121,18 @@ def publish_release(home: Path, snapshot: str, *, evidence: Path, approval: Path
         raise ValueError("Expected a regular dataset approval file")
     approval_bytes = approval.read_bytes()
     receipt = _receipt(report, approval_bytes, report_bytes, evidence)
-    key = digest(json_bytes(receipt))
-    try:
-        _publish(home, "releases", receipt, [{"qualification": report_bytes, "approval": approval_bytes}])
-    except FileExistsError:
-        root = _directory(home / "history")
-        if (_blob(root / "releases", key) != json_bytes(receipt)
-                or _blob(root / "objects", receipt["qualification_sha256"]) != report_bytes
-                or _blob(root / "objects", receipt["approval_sha256"]) != approval_bytes):
-            raise ValueError("Existing history release differs from the approved receipt")
+    with _writer(home, "releases") as captures:
+        pins = {s: tip for (key, s), tip in action_corrections.tips(home).items()
+                if key == snapshot and s in report["funds"]}
+        receipt = _bind_decisions(home, report, receipt, pins)
+        key = digest(json_bytes(receipt))
+        try:
+            _store(captures, receipt, [{"qualification": report_bytes, "approval": approval_bytes}])
+        except FileExistsError:
+            if (_blob(captures, key) != json_bytes(receipt)
+                    or _blob(captures.parent / "objects", receipt["qualification_sha256"]) != report_bytes
+                    or _blob(captures.parent / "objects", receipt["approval_sha256"]) != approval_bytes):
+                raise ValueError("Existing history release differs from the approved receipt")
     return dict(release_sha256=key, **receipt)
 
 
@@ -115,7 +142,7 @@ def verify_release(home: Path, key: str, *, evidence: Path) -> dict:
     raw = _blob(root / "releases", key)
     receipt = json.loads(raw)
     if (not isinstance(receipt, dict)
-            or type(receipt.get("schema_version")) is not int or receipt["schema_version"] != 2
+            or type(receipt.get("schema_version")) is not int or receipt["schema_version"] not in (2, 3)
             or receipt.get("purpose") != "historical_dataset_release" or receipt.get("status") != "APPROVED"):
         raise ValueError("Expected a history release with an archived approval record")
     archived_report = _blob(root / "objects", receipt["qualification_sha256"])
@@ -128,6 +155,8 @@ def verify_release(home: Path, key: str, *, evidence: Path) -> dict:
     if json_bytes(report) != archived_report:
         raise ValueError("History release replay differs from the approved qualification or receipt")
     rebuilt = _receipt(report, archived_approval, archived_report, evidence)
+    if receipt["schema_version"] == 3:
+        rebuilt = _bind_decisions(home, report, rebuilt, receipt.get("correction_sha256"))
     if json_bytes(rebuilt) != raw:
         raise ValueError("History release replay differs from the approved qualification or receipt")
     return dict(release_sha256=key, **rebuilt)

@@ -78,8 +78,9 @@ manual recovery procedure below and reconcile the authority records before
 re-establishing backups.
 
 Research protection version 2 includes history snapshot and inventory manifests,
-EODHD batch plans, response checkpoints and published delivery JSON. Completed
-`history/inception-*` and `history/direction-review-*` folders with a
+EODHD batch plans, response checkpoints, published delivery JSON and hashed
+action correction receipts. Completed `history/inception-*`, `history/direction-review-*`,
+`history/independent-closes-*` and `history/etf-qualification-*` folders with a
 `SHA256SUMS` file also protect their direct files. Save revisions separately.
 Locks, Finder metadata and temporary delivery paths stay outside this protection.
 On upgrade the job verifies the previous snapshot before accepting new files if

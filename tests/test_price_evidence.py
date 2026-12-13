@@ -2,11 +2,15 @@
 
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 
 from quantlab.bar_diagnostics import diagnose_bars
 from quantlab.codec import digest, json_bytes
-from quantlab.price_evidence import reconcile
+from quantlab.history import capture
+from quantlab.history_compare import diagnose_snapshot
+from quantlab.price_evidence import _reconcile_bytes, reconcile
+from test_history import eodhd, END
 
 DAYS = ["2024-01-05", "2024-01-08", "2024-01-09"]
 PRESS = "symbol,date,close,change,source,pdf_sha256\n"
@@ -62,6 +66,36 @@ class PriceEvidenceTests(unittest.TestCase):
             result = reconcile([self.diagnostic], quotes=self.quotes)
             self.assertEqual(result["endpoints"][0]["tier"], "missing")
             self.assertEqual(next(i for i in result["intervals"] if i["date"] == DAYS[1])["candidate_bp"], "100")
+
+    def test_archive_rebuild_rejects_changed_diagnostics(self):
+        base = self.diagnostic.parent
+        home = base / "home"
+        key, _ = capture(home, "EODHD", [eodhd(base)], END)
+        raw = diagnose_snapshot(home, key, symbols=["QQQ"], start=date(2024, 1, 2),
+                                through=END, all_differences=True)
+        self.diagnostic.write_bytes(json_bytes(raw))
+        checked = reconcile([self.diagnostic], archive=home)
+        self.assertTrue(checked["diagnostics_replayed"])
+        self.assertFalse(checked["research_authorized"])
+        raw["funds"]["QQQ"]["limitations"].append("altered")
+        self.diagnostic.write_bytes(json_bytes(raw))
+        with self.assertRaisesRegex(ValueError, "differs from archived"):
+            reconcile([self.diagnostic], archive=home)
+
+    def test_signed_move_checks_both_prices_change_and_action_coverage(self):
+        def check(rows, actions):
+            self.quotes.write_text(PRESS + rows)
+            result = _reconcile_bytes([self.diagnostic.read_bytes()], quotes=self.quotes, additional=None,
+                                      archived_actions={"IWM": actions})
+            first = next(i for i in result["intervals"] if i["date"] == DAYS[1])
+            return first["signed_move_match"], result["endpoints"][0]["tier"]
+
+        self.assertEqual(check(PRINT, set()), ("candidate", "inferred"))
+        self.assertEqual(check(PRINT, {DAYS[1]}), ("action_or_missing_ledger", "missing"))
+        self.assertEqual(check(PRINT.replace("+1.00", "+0.99"), set())[0], "inconclusive")
+        self.assertEqual(check(PRINT.replace("+1.00", "-1.00"), set())[0], "inconclusive")
+        contrary = PRINT.replace(DAYS[1], DAYS[0]).replace("101.00", "100.01")
+        self.assertEqual(check(PRINT + contrary, set())[0], "inconclusive")
 
     def test_contradictory_primary_claim_remains_under_review(self):
         self.additional.write_text(OTHER + "IWM,2024-01-08,99,listing_close,https://example.org/auction," +
