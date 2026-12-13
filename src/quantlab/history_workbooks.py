@@ -10,7 +10,7 @@ from itertools import pairwise
 from pathlib import Path
 from zipfile import ZipFile
 
-from quantlab.calendar import xnys
+from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest
 from quantlab.history_sources import _read, state_street_cash
 
@@ -236,13 +236,21 @@ def _vanguard(data, meta):
     return {day: sum(Fraction(x) for x in row["components"].values()) for day, row in payments.items()}
 
 
+def _cash_reports(funds):
+    for symbol, entries in funds.items():
+        cash = entries.get("dividends")
+        if not cash:
+            continue
+        splits = entries.get("splits", {})
+        events = [row for period in splits.get("periods", [splits]) for row in period.get("rows", [])]
+        for meta in cash.get("periods", [cash]):
+            yield symbol, meta, events
+
+
 def check_workbooks(folder: Path, funds: dict) -> None:
     """Check exact dates and amounts for recognized issuer files after validating metadata."""
     state_street = {}
-    for symbol, entries in funds.items():
-        meta = entries.get("dividends")
-        if not meta:
-            continue
+    for symbol, meta, splits in _cash_reports(funds):
         path = folder / meta["file"]
         ishares = symbol in _NAMES and path.suffix.lower() == ".xls"
         ssga = symbol in ("SPY", "BIL") and path.suffix.lower() == ".xlsx"
@@ -263,7 +271,11 @@ def check_workbooks(folder: Path, funds: dict) -> None:
         elif invesco:
             records = _invesco(data, meta)
         elif ishares:
-            records = _ishares(data, symbol, meta, entries.get("splits", {}).get("rows", []))
+            if "received" in meta:
+                # An old vintage cannot already reflect a later split.
+                vintage = datetime.fromisoformat(meta["received"]).astimezone(NEW_YORK).date().isoformat()
+                splits = [row for row in splits if row["date"] <= vintage]
+            records = _ishares(data, symbol, meta, splits)
         else:
             if meta["sha256"] not in state_street:
                 state_street[meta["sha256"]] = state_street_cash(data)

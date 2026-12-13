@@ -105,6 +105,29 @@ class MarketStudyTests(unittest.TestCase):
             market_study.run_study(self.home, registration, self.events)
         self.assertFalse(path.exists())
 
+    def test_readiness_replays_only_selected_input_and_never_runs_study(self):
+        from quantlab.readiness import assess, render
+        with patch.object(market_study, "_scenarios", side_effect=AssertionError):
+            def check(**pin):
+                return assess(self.home, events=self.events, **pin)
+            snapshot = check(snapshot=self.snapshot)["treasury"]
+            self.assertEqual(snapshot["status"], "Blocked")
+            self.assertEqual(snapshot["checks"]["qualification"], "Passed")
+            approved = check(release=self.release["release_sha256"])["treasury"]
+            self.assertEqual(approved["status"], "Blocked")
+            self.assertEqual(approved["checks"]["approval"], "Verified")
+            small = self._approve(("SPY", "BIL"))
+            self.assertIn("dates and funds", check(release=small["release_sha256"])["treasury"]["issues"][0])
+            key = self._register()
+            ready = check(registration=key)
+            self.assertEqual(ready["treasury"]["status"], "Ready")
+            self.assertNotIn("Fixture only", render(ready))
+            self.assertFalse((self.root / "market-studies").exists())
+            event = self.events / "evidence.json"
+            event.write_bytes(event.read_bytes() + b" ")
+            with self.assertRaisesRegex(ValueError, "approved qualification"):
+                check(registration=key)
+
     def test_registered_run_replay_and_source_rows(self):
         key = self._register()
         self.owner.unlink()
@@ -125,6 +148,8 @@ class MarketStudyTests(unittest.TestCase):
         self.assertNotIn("Fixture only", html)
         self.assertIn(key, html)
         self.assertIn(self.release["release_sha256"], html)
+        for group in receipt["results"].values():
+            self.assertEqual(group["robustness"]["down_intervals"], 1)
         self.assertIn("same_equity", receipt["results"]["5"]["diagnostics"])
         ledger = self._cli("replay", study, "--ledger", "candidate", "--fee", "15")
         summary = receipt["results"]["15"]["portfolios"]["candidate"]

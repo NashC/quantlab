@@ -20,6 +20,8 @@ from dashboard_input import accounting_view
 from registry_archive import make_archive
 from health_examples import pages
 from test_history_dashboard import partial_dashboard
+from test_readiness import partial_report
+from quantlab.readiness import render as render_readiness
 
 
 def pending(demo):
@@ -47,6 +49,8 @@ if __name__ == "__main__":
     output.mkdir(mode=0o700)
     (output / "portfolio.html").write_text(render_portfolio())
     (output / "study.html").write_text(study_demo())
+    with TemporaryDirectory() as tmp:
+        (output / "readiness.html").write_text(render_readiness(partial_report(Path(tmp))))
     with TemporaryDirectory() as tmp:
         (output / "history.html").write_text(partial_dashboard(Path(tmp)))
     demo = demo_files()

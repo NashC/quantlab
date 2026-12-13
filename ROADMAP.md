@@ -172,6 +172,16 @@ Keep P4.10g blocked until a consistent snapshot and independent action records m
 
 The separate ten-fund acquisition and operations checks continue. The [study](PORTFOLIO_STUDY.md) uses a fixed retrospective window. A synthetic rehearsal supplies engineering evidence only.
 
+### P4.14 · Study readiness and robustness
+
+| Track | Implemented | Next check |
+|---|---|---|
+| P4.14a · [Acquisition](HISTORY_ACQUISITION.md) | Scan paired Marilux downloads, check settings and retain actual receipt times. | Prepare one reviewed SPY, IEF and BIL delivery from a single New York day. |
+| P4.14b · [Independent actions](EVIDENCE.md) | Audit gaps and conflicts before price acquisition. Check consecutive issuer reports. | Complete split evidence through the capture cutoff and validate cash against the selected prices. |
+| P4.14c · [Discrepancies](ACTION_RESOLUTION.md) | Compare adjustment conventions, measure signed gaps and track each investigation across deliveries. | Follow up every open finding. A plausible convention leaves the qualification threshold unchanged. |
+| P4.14d · [Readiness](READINESS.md) | Replay the selected evidence, approval or registration. Check the trend journal separately. | Resolve blockers before approval. Verify the exact registration before running. |
+| P4.14e · [Robustness](STUDY_DASHBOARD.md#robustness-diagnostics) | Report rolling comparisons, daily capture and recovery using the same holdings and costs. | Read these descriptive metrics alongside the fixed decision after replay. |
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

@@ -63,3 +63,5 @@ summary:hover { color:var(--accent) }
   .switch button { font-size:11px }
   #readout div::before { width:12px }
 }
+p.short { padding:0 var(--pad) 15px }
+#rolling-summary details { border-top:1px solid var(--line) }

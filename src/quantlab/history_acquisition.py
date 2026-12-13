@@ -1,0 +1,237 @@
+"""Offline discovery and preparation of one owner-reviewed Marilux price delivery."""
+
+import json
+import os
+import re
+import sqlite3
+from contextlib import closing
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from quantlab.calendar import NEW_YORK, xnys
+from quantlab.codec import digest, json_bytes
+from quantlab.history import _build as _snapshot, _directory
+from quantlab.history_coverage import STARTS, panel_symbols
+from quantlab.history_inventory import _build
+from quantlab.history_qualification import _price_flags
+from quantlab.history_sources import _json, _label, _members, _read
+from quantlab.ingest import EXPORT_SETTINGS, _export_rows, _retrieval_time
+from quantlab.records import _sync, now, record
+
+
+def _chrome_times(history, downloads, files):
+    """Read only matching completed download records. Never retain URLs or profile paths."""
+    if history.is_symlink() or not history.is_file():
+        raise ValueError("Expected a regular Chrome History database")
+    times = {}
+    try:
+        with closing(sqlite3.connect(history.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("BEGIN")
+            for name, data in files.items():
+                path = str(downloads.resolve() / name)
+                rows = db.execute("""
+                    SELECT id, start_time, end_time, received_bytes, total_bytes, hash
+                    FROM downloads WHERE target_path = ? AND current_path = ? AND state = 1 LIMIT 2
+                """, (path, path)).fetchall()
+                if len(rows) != 1:
+                    raise ValueError(f"Need one unambiguous completed download for {name}")
+                key, start, end, size, total, sha = rows[0]
+                if (size != len(data) or total not in (0, -1, size)
+                        or sha not in (b"", "", bytes.fromhex(digest(data)))
+                        or type(start) is not int or type(end) is not int or not 0 < start <= end):
+                    raise ValueError(f"Chrome download metadata mismatch for {name}")
+                urls = db.execute("""
+                    SELECT chain_index, url FROM downloads_url_chains WHERE id = ? ORDER BY chain_index LIMIT 21
+                """, (key,)).fetchall()
+                if not 1 <= len(urls) <= 20:
+                    raise ValueError(f"Missing or excessive download redirects for {name}")
+                for index, (position, url) in enumerate(urls):
+                    source = urlsplit(url.removeprefix("blob:"))
+                    if (index != position or source.scheme != "https"
+                            or source.netloc not in ("marilux.dev", "www.marilux.dev")):
+                        raise ValueError(f"Unconfirmed Marilux origin for {name}")
+                epoch = datetime(1601, 1, 1, tzinfo=UTC)
+                times[name] = (epoch + timedelta(microseconds=end)).isoformat()
+    except (sqlite3.Error, OverflowError, AttributeError) as error:
+        raise ValueError("Cannot verify Chrome download records") from error
+    return times
+
+
+def _downloads(folder, selected, through):
+    files = {}
+    for path in sorted(_directory(folder).iterdir()):
+        label = re.fullmatch(r"([A-Za-z_]+)_day_(raw|adj)_\d{4}-\d\d-\d\d_(\d{4}-\d\d-\d\d)"
+                             r"( \(\d+\))?\.zip", path.name)
+        if not label or label[3] != through.isoformat():
+            continue
+        names = label[1].split("_")
+        if not set(names).intersection(selected):
+            continue
+        if label[4]:
+            raise ValueError("Isolate one retrieval with original filenames before scanning duplicate downloads")
+        if len(files) >= 2 * len(selected) or sum(map(len, files.values())) + path.lstat().st_size > 64 * 1024**2:
+            raise ValueError("Expected at most one price pair per fund and 64 MiB of downloads")
+        files[path.name] = _read(path)
+    return files
+
+
+def scan(folder, symbols, through, chrome_history=None):
+    """Generate a receipt draft. Only exact canonical names for this cutoff enter consideration."""
+    selected = panel_symbols(symbols)
+    files = _downloads(folder, selected, through)
+    manifest, _, prices = _build(files, through, now())
+    # Reverse the stage parser's unique (symbol, mode) membership to find original pairs.
+    groups = {}
+    for name, data in files.items():
+        mode = "raw" if "_day_raw_" in name else "adj"
+        tickers = []
+        for member, csv in _members(name, data):
+            _, rows = _export_rows(member, csv, per_symbol=True, symbols=STARTS)
+            tickers.append(next(rows)[2])  # _build verified every row and one ticker per member.
+        members = tuple(sorted(tickers))
+        if set(members) - set(selected):
+            raise ValueError("A group contains additional ETFs. Include the full group or isolate the delivery")
+        start = _label(name, mode)[2].isoformat()
+        groups.setdefault((members, start), {})[mode] = name
+
+    issues, pairs, coverage = [], [], {}
+    for (members, start), group in sorted(groups.items()):
+        if len(group) != 2:
+            issues.append(f"Match raw and adjusted ZIPs for {', '.join(members)} starting {start}")
+        elif files[group["raw"]] == files[group["adj"]]:
+            issues.append(f"Identical ZIP contents for {', '.join(members)}")
+        else:
+            pairs.append(dict(symbols=list(members), start=start, **group))
+    raw, adj = prices["raw"], prices["adj"]
+    for symbol in selected:
+        fund = manifest["funds"][symbol]
+        if not fund["raw"] and not fund["adj"]:
+            issues.append(f"Missing both exports for {symbol}")
+            continue
+        days = sorted(d for s, d in raw if s == symbol)
+        if not days or days != sorted(d for s, d in adj if s == symbol):
+            issues.append(f"Unmatched sessions for {symbol}")
+            continue
+        if any(fund[mode]["invalid_bars"] for mode in ("raw", "adj")) or fund["raw"]["unexpected_rows"]:
+            issues.append(f"Invalid bars or unexpected sessions for {symbol}")
+            continue
+        coverage[symbol] = dict(first=days[0], last=days[-1], paired=len(days),
+                                missing_since_fund_start=fund["raw"]["missing_sessions"])
+        if days[-1] != through.isoformat():
+            issues.append(f"Missing terminal session for {symbol}")
+        bars = [dict(date=day, **raw[symbol, day]) for day in days]
+        flags = _price_flags(symbol, bars, adj, through.isoformat())
+        if flags:
+            issues.append(f"{symbol} {flags[0]['reason']} on {flags[0]['date']}")
+    times = _chrome_times(chrome_history, folder, files) if chrome_history else {}
+    receipt = dict(schema=1, purpose="price_acquisition_only", through=through.isoformat(),
+                   symbols=list(selected), pairs=pairs, coverage=coverage, issues=issues,
+                   files={name: dict(sha256=sha, retrieved_at_utc=times.get(name))
+                          for name, sha in manifest["files"].items()},
+                   time_source="chrome" if chrome_history else "owner",
+                   source_url="https://marilux.dev/en/data", terms_reviewed_on=None,
+                   settings=EXPORT_SETTINGS.copy(), confirmed_originals_times_and_settings=False)
+    return receipt, files
+
+
+def _validate(draft, receipt):
+    if draft["issues"]:
+        raise ValueError("Resolve delivery issues before preparation. " + " · ".join(draft["issues"]))
+    if receipt.get("confirmed_originals_times_and_settings") is not True:
+        raise ValueError("Confirm the originals, retrieval times and all export settings")
+    observed = now()
+    reviewed = receipt["terms_reviewed_on"]
+    if (not isinstance(reviewed, str) or date.fromisoformat(reviewed).isoformat() != reviewed
+            or date.fromisoformat(reviewed) > observed.astimezone(NEW_YORK).date()):
+        raise ValueError("Supply the actual terms review date")
+    draft.update(confirmed_originals_times_and_settings=True, terms_reviewed_on=reviewed)
+    through = date.fromisoformat(draft["through"])
+    calendar = xnys(through, through)
+    close = calendar.session_close(through)
+    next_open = calendar.session_open(calendar.next_session(through))
+    days, stamps = set(), {}
+    for name, entry in draft["files"].items():
+        value = receipt["files"][name]["retrieved_at_utc"]
+        if not isinstance(value, str):
+            raise ValueError(f"Actual UTC retrieval timestamp required for {name}")
+        if draft["time_source"] == "owner":
+            entry["retrieved_at_utc"] = value
+        stamp = _retrieval_time(dict(retrieved_at_utc=datetime.fromisoformat(value)), observed)
+        if not close <= stamp < next_open:
+            raise ValueError("Retrieve each export after the cutoff close and before the next open")
+        stamps[name] = stamp
+        days.add(stamp.astimezone(NEW_YORK).date())
+    if len(days) != 1:
+        raise ValueError("Use one New York retrieval day for all files")
+    if json_bytes(draft) != json_bytes(receipt):
+        raise ValueError("Receipt differs from verified files, retrieval records or required settings")
+    return stamps
+
+
+def _bundle(pair, files, receipt, stamps):
+    raw, adj = pair["raw"], pair["adj"]
+    terms = "https://marilux.dev/en/terms reviewed " + receipt["terms_reviewed_on"]
+    config = dict(raw_file=raw, adjusted_file=adj, source_url=receipt["source_url"], terms_reference=terms,
+                  time_source=receipt["time_source"], acquisition_sha256=digest(json_bytes(receipt)))
+    lines = [f"{key} = {json.dumps(value)}" for key, value in config.items()]
+    for role, name in (("raw", raw), ("adjusted", adj)):
+        lines.append(f"{role}_retrieved_at_utc = {stamps[name].isoformat()}")
+    lines.append(f"retrieved_at_utc = {max(stamps[raw], stamps[adj]).isoformat()}")
+    lines.append("[settings]")
+    lines.extend(f"{key} = {json.dumps(value)}" for key, value in receipt["settings"].items())
+    return {"bundle.toml": ("\n".join(lines) + "\n").encode(), raw: files[raw], adj: files[adj]}
+
+
+def prepare(folder, receipt_path, out, home, chrome_history=None):
+    receipt = _json(_read(receipt_path))
+    draft, files = scan(folder, receipt["symbols"], date.fromisoformat(receipt["through"]), chrome_history)
+    stamps = _validate(draft, receipt)
+    groups = {"_".join(pair["symbols"]): _bundle(pair, files, receipt, stamps) for pair in draft["pairs"]}
+    _snapshot("Marilux", list(groups.values()), date.fromisoformat(draft["through"]), now())
+
+    parent = out.parent.resolve(strict=True)
+    if (not out.name or out.name == ".." or parent.is_relative_to(home)
+            or any((p / ".git").exists() for p in (parent, *parent.parents))):
+        raise ValueError("Choose a new private directory outside the archive and Git checkouts")
+    target = parent / out.name
+    target.mkdir(mode=0o700)
+    for name, contents in {"delivery": files, **groups}.items():
+        directory = target / name
+        directory.mkdir(mode=0o700)
+        for filename, data in contents.items():
+            with os.fdopen(os.open(directory / filename, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+        _sync(directory)
+    # The final receipt marks a complete preparation. Never reuse an interrupted directory.
+    record(target / "acquisition.json", draft)
+    _sync(parent)
+    return dict(prepared=target.as_uri(), acquisition_sha256=digest(json_bytes(draft)),
+                through=draft["through"], stage="delivery", bundles=sorted(groups), research_authorized=False)
+
+
+def arguments(commands):
+    actions = commands.add_parser("history-acquire", help="Prepare reviewed historical price downloads").add_subparsers(
+        dest="operation", required=True)
+    inspect = actions.add_parser("scan", help="Identify matched daily ZIPs and print a JSON review template")
+    inspect.add_argument("--symbols", required=True, nargs="+", choices=sorted(STARTS))
+    inspect.add_argument("--through", required=True, type=date.fromisoformat)
+    write = actions.add_parser("prepare", help="Check a reviewed receipt and write private copies")
+    write.add_argument("--receipt", required=True, type=Path)
+    write.add_argument("--out", required=True, type=Path)
+    for cmd in (inspect, write):
+        cmd.add_argument("--downloads", required=True, type=Path)
+        cmd.add_argument("--chrome-history", type=Path, help="Opt in to matching local Chrome download records")
+
+
+def run(args, home):
+    if args.operation == "scan":
+        draft, _ = scan(args.downloads, args.symbols, args.through, args.chrome_history)
+        print(json.dumps(draft, indent=2, sort_keys=True))
+        if draft["issues"]:
+            raise SystemExit(2)
+    else:
+        print(json_bytes(prepare(args.downloads, args.receipt, args.out, home, args.chrome_history)).decode(), end="")

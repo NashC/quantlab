@@ -511,6 +511,21 @@ async function study(page, activate) {
   await activate("#evidence summary");
   assert.match(await loc("#evidence").innerText(), /[a-f0-9]{64}/);
   assert.doesNotMatch(await loc("#evidence").innerText(), /Registration SHA|Release SHA/);
+  const summary = loc("#rolling-summary");
+  assert.match(await summary.innerText(), /501 windows/);
+  assert.match(await summary.innerText(), /Unavailable until 1,261 closes/);
+  const robust = await loc("#paths").evaluate(node => {
+    const [p, b] = JSON.parse(node.textContent).paths.map(x => x.wealth);
+    const intervals = (w, n) => w.slice(n).map((end, i) => end / w[i] - 1);
+    const ref = intervals(b, 252);
+    const wins = intervals(p, 252).filter((r, i) => r > ref[i]).length;
+    const down = intervals(b, 1), daily = intervals(p, 1);
+    const sum = rows => rows.reduce((a,r,i) => a + (down[i] < 0 ? r : 0), 0);
+    return [wins / ref.length, sum(daily) / sum(down)].map(x => (x * 100).toFixed(1) + "%");
+  });
+  assert.equal(await summary.locator("tbody td").first().innerText(), robust[0]);
+  const capture = loc('table[aria-label="Daily capture and recovery"]');
+  assert.equal(await capture.locator("tbody td").nth(1).innerText(), robust[1]);
   const stress = loc("table[aria-label='Common stress returns']");
   assert.equal(await stress.getByText("Unavailable").count(), 12);
   await audit(page);
@@ -575,6 +590,13 @@ async function check(browser, folder, mobile, light) {
     await open("pending");
     await pending(page, activate);
     await page.emulateMedia({colorScheme: light ? "light" : "dark"});
+    await open("readiness", false);
+    assert.equal(await page.locator("#treasury h3").first().innerText(), "Blocked");
+    assert.equal(await page.locator(".assets .asset").count(), 3);
+    assert.match(await page.locator("#trend").innerText(), /Unknown/);
+    await activate(".asset details summary");
+    assert.match(await page.locator(".asset details").innerText(), /2 missing closes/);
+    await audit(page);
     await open("history", false);
     assert.equal(await page.locator("h1").innerText(), "Historical data quality");
     assert.equal(await page.locator(".fund").count(), 10);

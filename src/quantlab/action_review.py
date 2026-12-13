@@ -200,7 +200,7 @@ def _build(home, kind, key, symbol, folder, previous):
     return receipt, documents
 
 
-def replay(home, key):
+def _replay_chain(home, key):
     """Verify each ancestor and rebuild in order from archived original files."""
     root = _directory(home / "history")
     chain = []
@@ -221,7 +221,15 @@ def replay(home, key):
         if digest(json_bytes(rebuilt)) != key:
             raise ValueError("Action review differs from its original receipt")
         prior = dict(review_sha256=key, **rebuilt)
-    return prior
+        yield prior
+
+
+def replay(home, key):
+    """Return only the tip after verifying its complete history."""
+    latest = None
+    for receipt in _replay_chain(home, key):
+        latest = receipt
+    return latest
 
 
 def review(home, *, kind, key, symbol, evidence, previous=None, record=False):

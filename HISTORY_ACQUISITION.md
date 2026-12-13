@@ -1,0 +1,41 @@
+# Prepare historical price downloads
+
+The offline assistant selects original Marilux daily raw and standard split-and-dividend ZIPs and makes private copies for [staging and import](HISTORY.md). It leaves Downloads and the research archive unchanged. It never requests an export, spends a quota, fills a gap, approves data or runs a portfolio study.
+
+## Scan one retrieval
+
+Use the **requested** completed XNYS session as the cutoff. Download all groups on one New York day, after that close and before the next open. For a fresh capture, use the latest completed session and keep the study window fixed separately. Record the actual UTC completion of every download. Choose a new private working directory outside Git, synced folders and the archive.
+
+```sh
+umask 077
+export QL_HOME="$HOME/.quantlab"
+WORK="$(mktemp -d "$HOME/quantlab-acquisition.XXXXXXXX")"
+DOWNLOADS="$HOME/Downloads"
+uv run --locked --offline python -m quantlab history-acquire scan \
+  --downloads "$DOWNLOADS" --symbols SPY IEF BIL --through "$CUTOFF" > "$WORK/review.json"
+```
+
+The scan checks top-level names matching `*_day_raw_START_END.zip` and `*_day_adj_START_END.zip` with the requested cutoff and a requested ticker in the label. Include every ticker in each group, even for truncated `_etc` labels. ZIP membership, dates and adjustment labels are checked against the embedded CSVs. Each group needs matching symbols, requested ranges and session keys. If multiple deliveries overlap, isolate a single retrieval with original filenames. The scanner rejects duplicate suffixes and never picks a winner by file time.
+
+Exit 2 means the printed report has outstanding issues such as a missing pair, invalid bars or a terminal anchor mismatch. A malformed or ambiguous input exits 1. Exit 0 means a draft exists for review. Check paired counts and dates even then. Missing counts start at each targeted fund start. A gap in both exports can survive pairing. [Qualification](HISTORY_QUALIFICATION.md) checks continuity within the actual study window. Use [staging](HISTORY.md#incomplete-deliveries) directly to quarantine incomplete or defective deliveries.
+
+## Confirm the receipt
+
+- Enter the actual `retrieved_at_utc` for every file in ISO 8601 UTC format with a Z suffix. Leave an unknown time unset and retain the delivery in staging. Import time, file dates and the last price date cannot establish retrieval.
+- Optionally pass `--chrome-history "$HISTORY_FILE"` to **both** commands with the local Chrome History database for the downloading profile. This explicitly requests a read-only query by exact original target path. It requires a single completed record, matching byte counts, an HTTPS Marilux origin throughout the URL chain and a matching hash when supplied. No browsing records, URLs or profile paths go into the receipt. A missing or ambiguous record stops this route. [Chromium’s download database](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/components/history/core/browser/download_database.cc) stores completion times. [Chrome can omit hashes](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/browser/download/download_history.cc), so confirm each file is the unchanged original. Use manual timestamps from contemporaneous records when needed.
+- Enter the actual [terms](https://marilux.dev/en/terms) review date in `terms_reviewed_on` as YYYY-MM-DD. Verify personal usage rights, the download source and every proposed setting against the exports. Confirm daily regular-session US Eastern, USD, as-traded raw volume, unadjusted prices and standard split-and-dividend prices anchored to the latest close. The ZIP labels alone cannot establish session semantics or volume basis. Leave unconfirmed settings blocked.
+- Set `confirmed_originals_times_and_settings` to true only after those checks. Keep all other fields intact. The assistant rescans and compares the exact hashes, groups, settings and any Chrome times before writing.
+
+## Prepare and verify
+
+```sh
+uv run --locked --offline python -m quantlab history-acquire prepare \
+  --downloads "$DOWNLOADS" --receipt "$WORK/review.json" --out "$WORK/prepared"
+uv run --locked --offline python -m quantlab history stage \
+  --marilux "$WORK/prepared/delivery" --through "$CUTOFF"
+# For one combined SPY, IEF and BIL group
+uv run --locked --offline python -m quantlab history import \
+  --marilux "$WORK/prepared/BIL_IEF_SPY" --through "$CUTOFF"
+```
+
+Use the printed bundle names. For disjoint groups, repeat `--marilux` once per bundle in one import. Each TOML retains both completion times and the digest of the canonical reviewed receipt. The later time bounds receipt of that pair. All times remain owner-confirmed. Keep `acquisition.json` with the returned digest and verify the separate inventory and snapshot IDs. An interrupted preparation without that final receipt is incomplete. Choose a fresh output directory for a retry.

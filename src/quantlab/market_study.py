@@ -18,6 +18,7 @@ from quantlab.history_sources import _members
 from quantlab.ingest import _export_names, _export_rows
 from quantlab.lineage import _provenance
 from quantlab.portfolio import Rebalance, _account, _aligned_bars, ordered_weights
+from quantlab.robustness import robustness
 from quantlab.study_registration import WEIGHTS, protocol, register, template, verified_inputs
 
 
@@ -182,7 +183,8 @@ def _build(home, registration_id, evidence, *, archived=None):
                 turnover=result.turnover, fees_usd=result.fees_usd,
                 closing_weights={s.symbol: s.weight_after_close for s in result.ledger[-1].sleeves},
             )
-        results[fee] = dict(portfolios=summaries, diagnostics=diagnostics(portfolios))
+        results[fee] = dict(portfolios=summaries, diagnostics=diagnostics(portfolios),
+                            robustness=robustness(portfolios))
     if _provenance() != revision:
         raise ValueError("Study environment changed during calculation")
     receipt = dict(

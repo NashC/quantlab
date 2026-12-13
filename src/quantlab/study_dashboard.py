@@ -10,6 +10,7 @@ from quantlab.codec import json_bytes
 from quantlab.contracts import DataKind
 from quantlab.diagnostics import drawdown_detail
 from quantlab.portfolio import PortfolioResult, Rebalance
+from quantlab.robustness import HORIZONS, robustness
 from quantlab.study_registration import STRESS_WINDOWS, WEIGHTS
 
 _NAMES = {
@@ -176,6 +177,53 @@ def _stress(details):
     return _table("Common stress returns", ["Period", *_NAMES.values()], rows)
 
 
+def _robustness(stats):
+    def percent(value):
+        return "Unavailable" if value is None else f"{value:.1%}"
+
+    data = stats["portfolios"]
+    rows = []
+    for arm, label in _NAMES.items():
+        capture = data[arm]["capture"]
+        water = data[arm]["underwater"]
+        longest, current = water["longest"], water["current"]
+        rows.append([
+            label, percent(capture["up"]), percent(capture["down"]), percent(water["fraction_below"]),
+            f'{longest["elapsed_days"]:,} days' if longest else "—",
+            _peak(longest["peak"]) if longest else "—",
+            (longest["recovery"] or "Open") if longest else "—",
+            f'{current["elapsed_days"]:,} days' if current else "At high",
+        ])
+    capture = _table("Daily capture and recovery",
+                     ["Portfolio", "Upside", "Downside", "Below high", "Longest spell",
+                      "From peak", "Recovered", "Current spell"], rows)
+    windows = []
+    for n in HORIZONS:
+        title = f"{n // 252} year{'s' if n > 252 else ''} · {n:,} intervals"
+        sample = data["candidate"]["rolling"][str(n)]
+        if sample is None:
+            windows.append(f'<p class="sub short">{title} · Unavailable until {n+1:,} closes</p>')
+            continue
+        rows = []
+        for arm, label in _NAMES.items():
+            r = data[arm]["rolling"][str(n)]
+            rows.append([label, percent(r["win_rate"]) if arm != "passive" else "Baseline",
+                         f'{r["median_return"]:+.2%}', f'{r["worst_return"]:+.2%}',
+                         f'{r["worst_start"]} → {r["worst_end"]}', f'{r["benchmark_same_window"]:+.2%}'])
+        table = _table(title, ["Portfolio", "Beat 80/20", "Median", "Worst", "Worst window", "80/20 then"], rows)
+        windows.append(f'<details{" open" if n == 252 else ""}><summary>{title} · '
+                       f'{sample["windows"]:,} windows</summary>{table}</details>')
+    return f"""<article id="rolling-summary"><h2 class="bar">Rolling comparisons</h2>
+      <p class="sub short">Overlapping close-to-close total returns at 5 bp. Ties do not count as wins. These windows share observations and leave the decision unchanged.</p>
+      {''.join(windows)}
+    </article>
+    <article><h2 class="bar">Capture and time underwater</h2>
+      {capture}
+      <p class="sub">Mean daily return relative to 80/20 on its {stats['up_intervals']:,} up and {stats['down_intervals']:,} down days. Flat days excluded. Negative downside capture means a gain on average on down days.</p>
+      <p class="sub short">Below high counts the share of closes below the previous peak, starting with cash. Spells run in calendar days from peak to recovery or cutoff. Open spells may last longer.</p>
+    </article>"""
+
+
 def _chart_data(portfolios):
     paths = []
     with localcontext(Context(prec=50)):
@@ -290,6 +338,7 @@ def _render(registration, release, scenarios):
       {_weights(primary)}
       <p class="sub">Entry → final close. Each holding’s weight changes with its returns.</p>
     </article>
+    {_robustness(robustness(primary))}
     <article><h2 class="bar">Largest drawdown and recovery</h2>
       {_episodes(details["drawdowns"])}
       <p class="sub">Calendar days run from the trough until the first close back at the peak, or until the cutoff for open losses.</p>

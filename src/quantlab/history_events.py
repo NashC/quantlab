@@ -7,7 +7,7 @@ from decimal import Decimal
 from fractions import Fraction
 from itertools import pairwise
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest, json_bytes
@@ -93,6 +93,7 @@ def _issuer(folder, symbol, kind, meta, originals):
             or not any(source.hostname == host or source.hostname.endswith("." + host) for host in hosts)):
         raise ValueError(f"Expected a credential-free issuer URL for {symbol}")
     name = meta["file"]
+    notice = "spdr-bloomberg-barclays-1-3-month-t-bill-etf-2017-form-8937.pdf"
     if kind == "dividends":
         expected_suffix = ".xls" if symbol in ("IWM", "EFA", "EEM", "IEF", "TLT") else ".xlsx"
         if (symbol not in ("VNQ", "GLD") and source.path.lower().endswith(expected_suffix)
@@ -111,31 +112,38 @@ def _issuer(folder, symbol, kind, meta, originals):
         raise ValueError("Vanguard VNQ distribution export is only dividend evidence for VNQ")
     if meta["sha256"] != fingerprint:
         raise ValueError("Issuer action evidence hash mismatch")
-    return _ledger(meta, meta["rows"], kind)
+    ledger = _ledger(meta, meta["rows"], kind)
+    if notice in (unquote(source.path).lower().split("/")[-1], name.lower()) and not (
+            symbol == "BIL" and kind == "splits" and ledger.first == ledger.through == BIL_SPLIT
+            and Decimal(ledger.rows.get(BIL_SPLIT, "0")) == Decimal("0.5")):
+        raise ValueError("BIL notice supports only the announced reverse split")
+    return ledger
 
 
-def _cash_periods(folder, symbol, periods, originals, manifest):
-    """Combine only consecutive reviewed periods. A schedule corroborates dates only."""
-    if symbol not in ("QQQ", "VNQ") or not isinstance(periods, list) or not 1 <= len(periods) <= 40:
-        raise ValueError("Expected 1–40 cash periods for QQQ or VNQ")
+def _periods(folder, symbol, kind, periods, originals):
+    """Join consecutive reports only after validating each independent source."""
+    cash = kind == "dividends"
+    if cash and symbol not in ("QQQ", "VNQ", "SPY", "IEF", "BIL"):
+        raise ValueError("Unsupported multi-period cash ledger")
+    if not isinstance(periods, list) or not 1 <= len(periods) <= 40:
+        raise ValueError("Expected 1–40 issuer periods")
     rows, sources, scheduled = {}, [], []
     prior = None
     for period in periods:
         if not isinstance(period, dict):
             raise ValueError("Expected reviewed issuer period")
         primary = {k: v for k, v in period.items() if k != "schedule"}
-        item = _issuer(folder, symbol, "dividends", primary, originals)
-        check_workbooks(folder, {symbol: {"dividends": primary}})
-        if not item.rows:
-            raise ValueError("Each cash period requires actual distributions")
+        item = _issuer(folder, symbol, kind, primary, originals)
+        if cash and not item.rows and not (symbol == "BIL" and primary["file"].lower().endswith(".xlsx")):
+            raise ValueError("Each cash period requires actual distributions or BIL workbook observations")
         if prior and (date.fromisoformat(item.first) - date.fromisoformat(prior)).days != 1:
-            raise ValueError("Cash periods must be contiguous and ordered without overlap")
+            raise ValueError("Issuer periods must be contiguous and ordered without overlap")
         prior = item.through
         rows.update(item.rows)
         documents = [primary]
         if "schedule" in period:
             schedule = period["schedule"]
-            if (not isinstance(schedule, dict)
+            if (not cash or symbol not in ("QQQ", "VNQ") or not isinstance(schedule, dict)
                     or schedule.keys() != {"file", "url", "received", "sha256", "ex_dates"}
                     or schedule["ex_dates"] != list(item.rows)):
                 raise ValueError("Schedule must corroborate each reviewed ex-date exactly")
@@ -144,52 +152,56 @@ def _cash_periods(folder, symbol, periods, originals, manifest):
             documents.append(supplement)
             scheduled.extend(item.rows)
         for doc in documents:
-            _document_roles(manifest, {symbol: {"dividends": doc}})
             if doc["sha256"] in sources:
-                raise ValueError("Expected distinct cash documents")
+                raise ValueError("Expected distinct issuer documents")
             sources.append(doc["sha256"])
     return _Ledger(periods[0]["first"], prior, digest(json_bytes(periods)), rows,
                    review=bool(scheduled), documents=tuple(sources), scheduled_dates=tuple(scheduled))
 
 
-def _document_roles(manifest, funds, cash_documents=()):
+def _document_roles(manifest, funds):
     """Detect known source reuse by digest, independent of the local filename."""
     files = [entry["files"] for entry in manifest.get("sources", [])]
     provider = {sha for group in files for name, sha in group.items() if name not in ISSUER_FILES}
     notices = {group["split.pdf"] for group in files if "split.pdf" in group}
     receipts = {group["receipts.json"] for group in files if "receipts.json" in group}
     distributions = {group["distributions.xlsx"] for group in files if "distributions.xlsx" in group}
-    cash_only = distributions.union(cash_documents)
-    for symbol, entries in funds.items():
-        cash = entries.get("dividends")
-        if cash and ((_ISSUERS[symbol] == _ISHARES and cash["file"].lower().endswith(".xls"))
-                     or (symbol in ("SPY", "BIL", "QQQ") and cash["file"].lower().endswith(".xlsx"))):
-            cash_only.add(cash["sha256"])
-    for symbol, entries in funds.items():
-        for kind, meta in entries.items():
-            sha = meta["sha256"]
-            if sha in provider:
-                raise ValueError("Issuer evidence reuses a price provider file")
-            if sha in receipts:
-                raise ValueError("An import receipt is not an issuer action document")
-            if sha in cash_only and kind != "dividends":
-                raise ValueError("Distribution workbook cannot certify splits")
-            if sha in distributions and (symbol not in ("SPY", "BIL") or not meta["file"].lower().endswith(".xlsx")):
-                raise ValueError("Use the original SPY/BIL workbook format")
-            if sha in notices and not (
-                    symbol == "BIL" and kind == "splits" and meta["first"] == meta["through"] == BIL_SPLIT
-                    and meta["rows"] and Decimal(meta["rows"][0]["ratio"]) == Decimal("0.5")):
-                raise ValueError("BIL notice supports only the announced reverse split")
+    cash_only = set(distributions)
+    for symbol, kind, meta in _documents(funds):
+        if kind == "dividends" and (
+                "periods" in funds[symbol][kind]
+                or (_ISSUERS[symbol] == _ISHARES and meta["file"].lower().endswith(".xls"))
+                or (symbol in ("SPY", "BIL", "QQQ") and meta["file"].lower().endswith(".xlsx"))):
+            cash_only.add(meta["sha256"])
+    for symbol, kind, meta in _documents(funds):
+        sha = meta["sha256"]
+        if sha in provider:
+            raise ValueError("Issuer evidence reuses a price provider file")
+        if sha in receipts:
+            raise ValueError("An import receipt is not an issuer action document")
+        if sha in cash_only and kind != "dividends":
+            raise ValueError("Distribution workbook cannot certify splits")
+        if sha in distributions and (symbol not in ("SPY", "BIL") or not meta["file"].lower().endswith(".xlsx")):
+            raise ValueError("Use the original SPY/BIL workbook format")
+        if sha in notices and not (
+                symbol == "BIL" and kind == "splits" and meta["first"] == meta["through"] == BIL_SPLIT
+                and meta["rows"] and Decimal(meta["rows"][0]["ratio"]) == Decimal("0.5")):
+            raise ValueError("BIL notice supports only the announced reverse split")
+
+
+def _documents(funds):
+    for symbol, fund in funds.items():
+        for kind, ledger in fund.items():
+            for item in ledger.get("periods", [ledger]):
+                yield symbol, kind, item
+                if "schedule" in item:
+                    yield symbol, kind, item["schedule"]
 
 
 def _issuer_documents(record):
     """Iterate all source and schedule references in a validated issuer manifest."""
-    for fund in record["funds"].values():
-        for ledger in fund.values():
-            for item in ledger.get("periods", [ledger]):
-                yield item
-                if "schedule" in item:
-                    yield item["schedule"]
+    for _, _, document in _documents(record["funds"]):
+        yield document
 
 
 def _read_evidence(folder, manifest):
@@ -209,21 +221,19 @@ def _read_evidence(folder, manifest):
                 or not isinstance(record["funds"], dict) or not record["funds"]
                 or record["funds"].keys() - STARTS.keys()):
             raise ValueError("Expected a schema 1 issuer action record for supported ETFs")
-        originals, ledgers, singles, cash_documents = {}, {}, {}, set()
+        originals, ledgers = {}, {}
         for symbol, entries in record["funds"].items():
             if not isinstance(entries, dict) or not entries or entries.keys() - _BASIS.keys():
                 raise ValueError("Expected dividends or splits evidence")
-            ledgers[symbol], singles[symbol] = {}, {}
+            ledgers[symbol] = {}
             for kind, meta in entries.items():
-                if kind == "dividends" and isinstance(meta, dict) and meta.keys() == {"periods"}:
-                    ledger = _cash_periods(folder, symbol, meta["periods"], originals, manifest)
-                    cash_documents.update(ledger.documents)
+                if isinstance(meta, dict) and meta.keys() == {"periods"}:
+                    ledger = _periods(folder, symbol, kind, meta["periods"], originals)
                 else:
                     ledger = _issuer(folder, symbol, kind, meta, originals)
-                    singles[symbol][kind] = meta
                 ledgers[symbol][kind] = ledger
-        _document_roles(manifest, singles, cash_documents)
-        check_workbooks(folder, singles)
+        _document_roles(manifest, record["funds"])
+        check_workbooks(folder, record["funds"])
         return "issuer", digest(raw), ledgers
 
     if manifest["provider"] == "EODHD":
@@ -272,6 +282,14 @@ def _factor_drift(bars, sessions, events):
             low, high = min(low, current), max(high, current)
 
 
+def _cash_gaps(symbol, first, observed, last):
+    if symbol in _CASH_GAPS:
+        limit = _CASH_GAPS[symbol]
+        for left, right in pairwise([first, *observed, last]):
+            if (date.fromisoformat(right) - date.fromisoformat(left)).days > limit:
+                yield f"Independent cash gap over {limit} days · {left} – {right}"
+
+
 def _check(symbol, panel, ledgers, sessions, provider, *, split_through=None):
     start, through = sessions[0], sessions[-1]
     result = dict(status="UNVERIFIED", flags=[], issues=[], dividends=0, splits=0,
@@ -303,11 +321,8 @@ def _check(symbol, panel, ledgers, sessions, provider, *, split_through=None):
         first, last = max(ledger.first, sessions[1]), min(ledger.through, required_end)
         observed = {k: v for k, v in ledger.rows.items() if first <= k <= last}
         discrepancies = list(_discrepancies(panel, kind, observed, first, last)) if panel else []
-        if kind == "dividends" and symbol in _CASH_GAPS:
-            limit = _CASH_GAPS[symbol]
-            for left, right in pairwise([first, *observed, last]):
-                if (date.fromisoformat(right) - date.fromisoformat(left)).days > limit:
-                    issues.append(f"Independent cash gap over {limit} days · {left} – {right}")
+        if kind == "dividends":
+            issues.extend(_cash_gaps(symbol, first, observed, last))
         if kind == "splits":
             for ex_date, ratio in _KNOWN_SPLITS.get(symbol, {}).items():
                 if first <= ex_date <= last and Decimal(observed.get(ex_date, "0")) != ratio:
