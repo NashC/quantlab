@@ -533,6 +533,16 @@ async function check(browser, folder, mobile, light) {
     assert.match(await page.locator("#SPY summary").innerText(), /Absent/);
     assert.match(await page.locator("#QQQ summary").innerText(), /Unverified/);
     await audit(page);
+    assert.equal(await page.locator(".progress tbody tr").count(), 10);
+    assert.match(await page.locator(".progress .heading").innerText(), /0 of 10 funds passed/);
+    assert.match(await page.locator("#progress-SPY").innerText(), /Obtain price history/);
+    const jump = "#progress-SPY a";
+    if (mobile) await activate(jump);
+    else await page.locator(jump).press("Enter");
+    await page.locator("#checks-SPY").waitFor({state:"visible"});
+    assert.match(await page.locator("#SPY .detail").innerText(), /Missing price history/);
+    await activate("#SPY .detail a");
+    assert.ok(page.url().endsWith("#progress-SPY"));
     if (mobile) await activate("#BIL summary");
     else await page.locator("#BIL summary").press("Enter");
     const findings = page.locator("#BIL .findings");

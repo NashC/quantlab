@@ -126,6 +126,18 @@ This software track runs independently of the S4 day-42 review. It grants no new
 | P4.9e · [Alpaca](ALPACA.md) | Evaluated and deferred | Reopen only with a recent discrepancy and explicit rights for the intended processing and archive. |
 | P4.9f · [Reference operations](REFERENCE.md#scheduled-checks-and-encrypted-recovery) | Mac Treasury collection, encrypted research restore replay, alerts and both health pages | Check the first weekday retrieval and subsequent vintage comparison. Monitor permitted manual imports separately. |
 
+### P4.10 · Historical data readiness
+
+| Workstream | Status | Follow-up |
+|---|---|---|
+| P4.10a · Integration | P4.9f merged and pushed at `cef67c9` | Keep the installed research pin separate. |
+| P4.10b · [Coverage audit](HISTORY_COVERAGE.md#audit-a-snapshot-alongside-a-partial-delivery) | Replayed the snapshot and staged files, cross-checked original prices and gaps | Obtain one consistent ten-fund capture with retrieval records. Preserve incomplete deliveries separately. |
+| P4.10c · [Withheld flows](FUND_FLOWS.md#investigate-withheld-intervals) | Reconciled individual dates and consecutive intervals to issuer receipts | Confirm share units and unusual jumps independently. These estimates stay outside price qualification. |
+| P4.10d · [Independent actions](HISTORY_EVENTS.md#several-issuer-reports-for-one-dividend-history) | Partial. Added annual QQQ checks and provisional VNQ cash comparisons | Confirm actual VNQ ex-dates, missing cash periods, GLD distribution history and complete split ledgers for all ten funds. |
+| P4.10e · [Qualification by ETF](HISTORY_DASHBOARD.md#qualification-by-etf) | Offline progress table with linked blockers, date spans, comparisons and staged price inventory | Refresh from pinned inputs after each delivery. |
+| P4.10f · Live operations | Pending weekday evidence | Check both Treasury captures, comparisons to prior vintages and the encrypted restore. Inspect retry only if publication lags. |
+| P4.10g · Final qualification | Blocked | Re-run [qualification](HISTORY_QUALIFICATION.md) when evidence is complete. Require a separate research decision before using any market inputs. |
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

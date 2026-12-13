@@ -10,6 +10,15 @@ uv run --locked --offline python -m quantlab history dashboard "$SNAPSHOT_SHA256
 
 Choose a new filename in an existing private directory outside the archive, Git and synced folders. Add `--events "$EVENTS_DIR"` for [independent action checks](HISTORY_EVENTS.md) or `--inventory "$INVENTORY_SHA256"` to show a separate staged download. Both are optional. The command can write a page for a blocked dataset. Use `history qualify` for automation and check its exit status.
 
+## Qualification by ETF
+
+Select the ticker in the summary table to open its blockers. The link beside the detailed heading returns to the same fund. On narrow screens each fund has its own labeled list. The suggested next step highlights one issue. Read all the findings before collecting a replacement.
+
+- **Closes** counts sessions with one close for this fund in the snapshot. Staged prices have their own summary below the table. File presence alone says nothing about usable rows.
+- **Cash and splits** describe the date span of each independent ledger. Full covers every requested return date, Partial overlaps only part, Outside misses the requested dates, and Missing means no ledger was provided. A one-close window has no returns and shows N/A. A full span can still contain discrepancies.
+- **Returns checked** includes flagged and partial comparisons. Read the independent action result and dated findings to distinguish a successful check from a disagreement.
+- **Volume** and the **fund result** come directly from qualification. Dataset blockers, such as incompatible retrieval days across funds, can still block a snapshot even if each fund passes.
+
 ## How to investigate
 
 1. The overview names funds missing from the price snapshot. **Qualification and shared gaps** shows the dataset blockers, the longest continuous run of common sessions and all missing intervals. A common return requires an unambiguous close on two adjacent trading days for every fund. A missing close can remove both neighboring returns.

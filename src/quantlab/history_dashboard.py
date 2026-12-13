@@ -122,6 +122,75 @@ def _history(span, *, staged=False):
     {_gaps(span['gaps'])}{_list(exceptions)}"""
 
 
+def _extent(ledger, first_return, last):
+    """Describe the date range only. A complete span can still fail reconciliation."""
+    if first_return is None:
+        return "N/A"
+    if not ledger:
+        return "Missing"
+    if ledger["through"] < first_return or ledger["first"] > last:
+        return "Outside"
+    if ledger["first"] <= first_return and ledger["through"] >= last:
+        return "Full"
+    return "Partial"
+
+
+def _next_step(check, actions, closes, cash, splits, panel):
+    if not panel["expected_returns"]:
+        return "Extend the window"
+    if not closes:
+        return "Obtain price history"
+    if closes < panel["expected_sessions"]:
+        return "Resolve missing closes"
+    if "Actual retrieval time unknown" in check["blockers"]:
+        return "Confirm retrieval time or recapture"
+    if check["price_flags"]:
+        return "Reconcile paired prices"
+    if actions["flags"]:
+        return "Investigate action discrepancies"
+    if cash != "Full" or splits != "Full":
+        missing = [name for name, span in (("cash", cash), ("split", splits)) if span != "Full"]
+        return "Obtain " + " and ".join(missing) + " records"
+    if actions["status"] != "PASS" or actions["returns_checked"] != panel["expected_returns"]:
+        return "Reconcile actions and returns"
+    if check["volume"]["status"] != "PASS":
+        return "Verify share units"
+    if check["blockers"]:
+        return "Review fund blockers"
+    return "Fund checks passed"
+
+
+def _progress(report, index):
+    panel = report["panel"]
+    first_return = next((day for day, i in index.items() if i == 1), None)
+    rows = []
+    for symbol in STARTS:
+        check = report["funds"][symbol]
+        events = report["independent_events"]["funds"][symbol]
+        closes = len(index) - sum(g["sessions"] for g in panel["gaps_by_symbol"][symbol])
+        checked = events.get("overlap_returns_checked", events["returns_checked"])
+        cash, splits = (_extent(events["evidence"].get(k), first_return, report["through"])
+                        for k in ("dividends", "splits"))
+        step = _next_step(check, events, closes, cash, splits, panel)
+        cells = [("Closes", f"{closes:,}"), ("Cash", cash), ("Splits", splits),
+                 ("Returns checked", f"{checked:,}"), ("Volume", _badge(check["volume"]["status"]))]
+        body = "".join(f'<td><span class="mobile">{label}</span>{value}</td>' for label, value in cells)
+        rows.append(f"""<tr id="progress-{symbol}">
+          <th scope="row"><a href="#checks-{symbol}">{symbol}</a></th>{body}
+          <td class="step"><span class="mobile">Next step </span>{step}</td>
+          <td>{_badge(check["status"])}</td></tr>""")
+    return f"""<section class="progress" aria-labelledby="progress">
+      <div class="heading"><h2 id="progress">Qualification by ETF</h2>
+        <strong>{report['funds_passing']} of {len(STARTS)} funds passed</strong></div>
+      <p>Select an ETF for all blockers. Full means independent records span the return window.
+      Of {panel['expected_returns']:,} possible returns per fund, the checked count includes flagged results.</p>
+      <table aria-labelledby="progress">
+        <thead><tr><th>ETF</th><th>Closes</th><th>Cash</th><th>Splits</th><th>Returns checked</th>
+          <th>Volume</th><th>Next step</th><th>Fund</th></tr></thead>
+        <tbody>{"".join(rows)}</tbody>
+      </table></section>"""
+
+
 def _fund(report, symbol, index):
     fund = report["current_assessment"]["funds"][symbol]
     checked = report["funds"][symbol]
@@ -142,7 +211,8 @@ def _fund(report, symbol, index):
       <span class="result"><span class="mobile">Qualification </span>{_badge(checked['status'])}</span>
     </summary>
     <div class="detail">
-      <h3>{symbol} · Qualification</h3>{_list(checked['blockers']) or '<p>No fund blockers.</p>'}
+      <div class="heading"><h3 id="checks-{symbol}" tabindex="-1">{symbol} · Qualification</h3>
+      <a href="#progress-{symbol}">Back to {symbol}</a></div>{_list(checked['blockers']) or '<p>No fund blockers.</p>'}
       {_findings(checked.get('price_flags', []))}
       <div class="pair"><div><h4>Shared window</h4>{_gaps(gaps)}</div>
       <div><h4>Full history</h4>{_history(fund["coverage"])}</div></div>
@@ -231,7 +301,16 @@ def _inventory(inventory):
     if compared:
         summary += (f" · {_count(compared, 'fund')} compared · {_count(differences, 'amount difference')}"
                     f" · {_count(missing, 'unmatched cash date')}")
-    return f"""<section class="inventory"><details>
+    groups = {}
+    for symbol, files in inventory["funds"].items():
+        price_files = (bool(files["raw"]), bool(files["adj"]))
+        label = {(True, True): "Both price files", (True, False): "Raw only",
+                 (False, True): "Adjusted only", (False, False): "No price files"}[price_files]
+        groups.setdefault(label, []).append(symbol)
+    prices = "".join(f'<p><b>{label}</b> · {", ".join(sorted(symbols))}</p>'
+                     for label, symbols in sorted(groups.items()))
+    return f"""<section class="inventory"><div class="staging">
+      <h2>Staged prices</h2><p>Separate delivery · excluded from qualification</p>{prices}</div><details>
       <summary>Separate Marilux downloads · {_count(len(inventory['files']), 'file')}</summary>
       <p><b>{summary}</b></p>{_list(issues)}
       <p>Staging only through {_text(inventory['through'])}. These files have no effect on snapshot coverage
@@ -276,6 +355,11 @@ def render_history_dashboard(report: dict) -> str:
         raise ValueError("Expected a current, bounded historical qualification report")
     if report.get("inventory") and report["inventory"]["through"] != report["through"]:
         raise ValueError("Dashboard requires matching delivery and snapshot cutoffs")
+    checks = report["funds"]
+    if (checks.keys() != STARTS.keys() or events["funds"].keys() != STARTS.keys()
+            or report["funds_passing"] != sum(f["status"] == "PASS" for f in checks.values())
+            or any(f["status"] != ("BLOCKED" if f["blockers"] else "PASS") for f in checks.values())):
+        raise ValueError("Inconsistent fund qualification status or count")
     if report["status"] == "PASS" and (
             report["blockers"] or panel["status"] != "PASS" or events["status"] != "PASS"
             or any(report["funds"][s]["status"] != "PASS" or report["funds"][s]["blockers"]
@@ -284,7 +368,7 @@ def render_history_dashboard(report: dict) -> str:
     first, last = date.fromisoformat(report["start"]), date.fromisoformat(report["through"])
     dates = xnys(first, last).sessions_in_range(first, last)
     index = {day.date().isoformat(): i for i, day in enumerate(dates)}
-    if len(index) != panel["expected_sessions"]:
+    if len(index) != panel["expected_sessions"] or len(index) - 1 != panel["expected_returns"]:
         raise ValueError("Historical dashboard requires a matching XNYS calendar")
     total = len(STARTS)
     passed = sum(check["status"] == "PASS" for check in events["funds"].values())
@@ -327,6 +411,7 @@ def render_history_dashboard(report: dict) -> str:
     <p>A shared return requires two adjacent closes for every ETF. This count measures date coverage alone.</p>
   </details>
 </section>
+{_progress(report, index)}
 {_inventory(report.get('inventory'))}
 <section class="funds" aria-labelledby="coverage">
   <div class="heading"><h2 id="coverage">ETF coverage</h2>

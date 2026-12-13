@@ -47,7 +47,8 @@ p, li, .detail { line-height: 1.6 }
 ul { margin: 5px 0 12px; padding-left: 20px }
 li::marker { color: var(--warning) }
 .prompt { color: var(--ink); padding-bottom: 14px }
-.inventory > details { border: 0 }
+.staging { padding: var(--pad) 0 }
+.staging h2 + p { color: var(--muted); margin: 4px 0 12px }
 .inventory > details > p:last-of-type { margin-bottom: 12px }
 .staged { font-size: 13px }
 .staged summary { color: var(--muted) }
@@ -57,7 +58,20 @@ li::marker { color: var(--warning) }
 .warning { color: var(--warning); font-weight: 600 }
 .staged .findings li, .staged .findings span { display: block }
 .staged b { display: block; color: var(--muted); margin-bottom: 6px }
-.funds { padding-top: var(--pad) }
+.funds, .progress { padding-top: var(--pad) }
+a { color: var(--accent); text-underline-offset: 3px }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+.progress .heading strong { font-size: 15px }
+.progress p { color: var(--muted); margin-bottom: 14px }
+.progress table { border-collapse: collapse; text-align: left; width: 100%; font-size: 13px }
+.progress th, .progress td { padding: 10px 6px }
+.progress thead th { background: var(--bg); color: var(--muted); font-weight: 550 }
+.progress tbody tr { border-top: 1px solid var(--rule); scroll-margin-top: 1rem }
+.progress tr:target, .progress tbody tr:hover { background: var(--bg) }
+.progress a { display: inline-block; font-size: 14px; padding: 5px 8px 5px 0 }
+.progress .step { font-weight: 550 }
+.detail h3 { scroll-margin-top: 1rem }
+.detail h3:target { color: var(--accent) }
 .legend { font-size: 13px; gap: 16px }
 .legend span::before { content: ""; display: inline-block; width: 14px; height: 9px; border-radius: 2px; margin-right: 6px; background: var(--good) }
 .legend span + span::before { background: var(--gap) }
@@ -100,6 +114,16 @@ footer dd { font-family: ui-monospace, monospace; color: var(--ink) }
   .stats { grid-template-columns: repeat(2, 1fr) }
   .stats dd { font-size: 24px }
   .labels { display: none }
+  .progress thead { display: none }
+  .progress table, .progress tbody { display: block }
+  .progress tbody tr { display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: 8px 0 12px }
+  .progress td, .progress th { padding: 3px 0 }
+  .progress tbody th { grid-column: 1 }
+  .progress td:last-child { grid-area: 1 / 2; text-align: right }
+  .progress td:not(:last-child, .step) { grid-column: 1 / -1; display: flex; justify-content: space-between }
+  .progress td.step { display: block; margin-top: 4px }
+  .progress td.step .mobile { margin-right: 6px; font-weight: 400 }
+  .progress a { padding: 10px 12px 10px 0; font-size: 16px }
   .funds > p { margin-bottom: 15px }
   .grid { grid-template-columns: auto 1fr auto 14px; gap: 8px 10px }
   .grid b { grid-column: 1 }

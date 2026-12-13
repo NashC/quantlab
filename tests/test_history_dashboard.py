@@ -98,12 +98,58 @@ class DashboardTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 render_history_dashboard(dict(self.report, **change))
 
+    def test_progress_separates_evidence_span_from_outcome_and_partial_checks(self):
+        report = deepcopy(self.report)
+        events = report["independent_events"]["funds"]["BIL"]
+        events.update(evidence=dict(dividends=dict(first="2007-05-31", through="2007-06-04"),
+                                    splits=dict(first="2007-06-01", through="2007-06-01")),
+                      overlap_returns_checked=1, overlap_first="2007-05-31", overlap_through="2007-06-01")
+        page = render_history_dashboard(report)
+        row = page.split('id="progress-BIL"')[1].split("</tr>")[0]
+        self.assertIn("Cash</span>Full", row)
+        self.assertIn("Splits</span>Partial", row)
+        self.assertIn("Returns checked</span>1", row)
+        self.assertIn("Resolve missing closes", row)
+        self.assertIn("Blocked", row)
+        self.assertIn("0 of 10 funds passed", page)
+        self.assertIn('href="#checks-BIL"', row)
+        events["evidence"]["splits"]["through"] = "2007-05-30"
+        events["evidence"]["splits"]["first"] = "2007-05-30"
+        self.assertIn("Splits</span>Outside", render_history_dashboard(report))
+
+    def test_progress_requires_consistent_fund_outcomes(self):
+        report = deepcopy(self.report)
+        with self.assertRaisesRegex(ValueError, "fund qualification"):
+            render_history_dashboard(dict(report, funds_passing=3))
+        report["funds"]["SPY"]["status"] = "PASS"
+        report["funds_passing"] = 1
+        with self.assertRaisesRegex(ValueError, "fund qualification"):
+            render_history_dashboard(report)
+
+    def test_qualification_summary_for_complete_and_failed_volume_cases(self):
+        from test_history_qualification import END, independent, paired
+
+        for bad in (False, True):
+            with tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp)
+                source = paired(home / "prices", bad_volume=bad)
+                key, _ = capture(home, "Marilux", [source], END)
+                report = qualify(home, key, evidence=independent(home / "evidence"))
+            page = render_history_dashboard(report)
+            self.assertIn(f"{9 if bad else 10} of 10 funds passed", page)
+            self.assertEqual(page.count("Fund checks passed"), 9 if bad else 10)
+            self.assertEqual("Verify share units" in page, bad)
+
     def test_staged_data_cannot_change_qualified_snapshot(self):
         base = render_history_dashboard(self.report)
         staged = render_history_dashboard(dict(self.report, inventory=staged_files()))
         for page in [base, staged]:
             self.assertIn('<dt>ETFs present</dt><dd>2 <small>/ 10', page)
         self.assertIn("Separate Marilux downloads · 2 files", staged)
+        self.assertIn("Raw only</b> · SPY", staged)
+        self.assertIn("No price files</b> · BIL", staged)
+        self.assertEqual(base.split('<section class="progress"')[1].split("</section>")[0],
+                         staged.split('<section class="progress"')[1].split("</section>")[0])
         self.assertIn("Staged file · SPY_raw.csv", staged)
         self.assertIn("1 fund compared · 1 amount difference", staged)
         self.assertIn("c" * 64, staged)
@@ -162,4 +208,6 @@ class DashboardTests(unittest.TestCase):
             report = sample_report(Path(folder), days=("2007-05-30",))
         page = render_history_dashboard(report)
         self.assertIn("No return intervals in the window", page)
+        self.assertIn("Extend the window", page)
+        self.assertIn("Splits</span>N/A", page)
         self.assertIn("<dt>Shared returns</dt><dd>0 <small>/ 0", page)
