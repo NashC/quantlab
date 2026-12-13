@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from quantlab import research_dataset, research_workflow as workflow
+from quantlab import research_dataset, research_workflow as workflow, warehouse_pin
 from quantlab.codec import digest, json_bytes
 from quantlab.history import _writer
 from quantlab.history_coverage import STARTS
@@ -42,15 +42,21 @@ def export(home, key, output, python):
 def arguments(commands):
     actions = commands.add_parser("research", help="Build and study retrospective ETF panels").add_subparsers(
         dest="operation", required=True)
-    for name in ("check", "build"):
+    for name in ("pin", "check", "build"):
         p = actions.add_parser(name)
-        p.add_argument("--snapshot", required=True)
-        p.add_argument("--reference", required=True, action="append")
-        p.add_argument("--events", required=True, type=Path)
         p.add_argument("--symbols", nargs="+", choices=sorted(STARTS), required=True)
         p.add_argument("--start", required=True)
         p.add_argument("--through", required=True)
         p.add_argument("--profile", choices=("buy_and_hold", "periodic"), required=True)
+        if name == "pin":
+            p.add_argument("--warehouse", type=Path, required=True)
+            p.add_argument("--market-python", type=Path, required=True)
+            continue
+        p.add_argument("--snapshot", required=True)
+        source = p.add_mutually_exclusive_group(required=True)
+        source.add_argument("--reference", action="append")
+        source.add_argument("--warehouse-pin", type=Path)
+        p.add_argument("--events", required=True, type=Path)
         p.add_argument("--reference-splits", action="store_true",
                        help="Permit one unflagged full-window EODHD split record if issuer coverage is partial")
         if name == "build":
@@ -70,10 +76,19 @@ def arguments(commands):
 
 def run(args, home):
     op = args.operation
-    if op in ("check", "build"):
+    if op == "pin":
+        result = warehouse_pin.create(home, args.warehouse, args.market_python,
+                                      args.symbols, args.start, args.through, args.profile)
+    elif op in ("check", "build"):
         inputs = dict(snapshot=args.snapshot, references=args.reference, symbols=args.symbols,
                       start=args.start, through=args.through, profile=args.profile,
                       reference_splits=args.reference_splits)
+        if args.warehouse_pin:
+            record = json.loads(_read(args.warehouse_pin), object_pairs_hook=_unique)
+            selection = record["pin"]["selection"]
+            if not isinstance(selection, dict):
+                raise ValueError("Expected a mapping of symbols to warehouse snapshots")
+            inputs.update(warehouse=record, references=warehouse_pin.reference_ids(selection, args.symbols))
         if op == "check":
             report, _, _ = research_dataset.assemble(home, args.events, **inputs)
             result = dict(report=report, status=report["status"],

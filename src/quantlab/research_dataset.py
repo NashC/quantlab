@@ -6,7 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from quantlab import action_corrections, research_actions, research_policy
+from quantlab import action_corrections, research_actions, research_policy, warehouse_pin
 from quantlab.codec import digest, json_bytes
 from quantlab.etf_qualification import _coverage, _index
 from quantlab.history import _blob, verify
@@ -98,14 +98,9 @@ def _reported_windows(symbol, delivery, sessions, warnings):
 
 
 def assemble(home, events, *, snapshot, references, symbols, start, through, profile,
-             reference_splits=False, pins=None):
+             reference_splits=False, pins=None, warehouse=None):
     """Return qualification and private artifacts. Only the publication command may release."""
     symbols = list(panel_symbols(symbols))
-    refs, cutoff = _references(home, references, symbols)
-    scope = _scope(snapshot, refs, symbols)
-    fresh = pins is None
-    if fresh:
-        pins = _current(home, scope)
     objects = home / "history" / "objects"
     primary = verify(home, snapshot, current=True)
     manifests = {snapshot: primary}
@@ -115,6 +110,15 @@ def assemble(home, events, *, snapshot, references, symbols, start, through, pro
             raise ValueError("Use core EODHD reference captures")
     if primary["provider"] != "Marilux":
         raise ValueError("Use a paired Marilux capture as the primary")
+    if warehouse is None:
+        refs, cutoff = _references(home, references, symbols)
+    else:
+        refs = warehouse_pin.resolve(home, warehouse, references, symbols, start, through, profile, manifests)
+        cutoff = min(manifests[key]["through"] for key in references)
+    scope = _scope(snapshot, refs, symbols)
+    fresh = pins is None
+    if fresh:
+        pins = _current(home, scope)
     _, sessions = _window(symbols, date.fromisoformat(start), date.fromisoformat(through),
                           min(cutoff, primary["through"]))
     if (start, through) != (sessions[0], sessions[-1]) or type(reference_splits) is not bool:
@@ -135,6 +139,9 @@ def assemble(home, events, *, snapshot, references, symbols, start, through, pro
             deliveries[key] = json.loads(_blob(objects, source["files"]["receipt.json"]))
             if manifest["issues"]:
                 warnings.append(f"Check flagged responses in reference {key}")
+    if warehouse is not None:
+        blockers.extend(warehouse["pin"]["blockers"])
+        _block_repeated_series({s: bars[key][s] for s, key in refs.items() if bars[key][s]}, checks)
     decisions = {}
     for tip in pins:
         record = action_corrections.replay(home, tip)
@@ -201,6 +208,8 @@ def assemble(home, events, *, snapshot, references, symbols, start, through, pro
     report = research_policy.assess(panel, reference, profile=profile, blockers=blockers, warnings=warnings)
     inputs = dict(snapshot=snapshot, references=sorted(references), symbols=symbols, start=start,
                   through=through, profile=profile, reference_splits=reference_splits, pins=pins)
+    if warehouse is not None:
+        inputs["warehouse"] = warehouse
     values = dict(panel=panel, reference={s: [dict(date=r["date"], close=r["close"],
                   adjusted_close=r["adjusted_close"]) for r in rows] for s, rows in reference.items()})
     files = {k: json_bytes(v) for k, v in values.items()}

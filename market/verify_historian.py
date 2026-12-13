@@ -3,6 +3,7 @@ import argparse
 import collections
 import json
 import sys
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -13,16 +14,42 @@ if __name__ == "__main__":
 from historian import HOME, read, require
 
 
+def _verify_selection(db):
+    # A changed view must not silently reroute a fund to another vintage.
+    queries = {"longest_capture": """
+        SELECT c.ticker,c.snapshot,c.captured,c.batch,c.check_status,c.missing_sessions,c.excluded_quotes,
+               c.research_authorized,min(session) first_session,max(session) last_session,count(*) bars
+        FROM captures c JOIN prices USING(snapshot,ticker) GROUP BY 1,2,3,4,5,6,7,8
+        QUALIFY row_number() OVER (PARTITION BY c.ticker ORDER BY max(session) DESC, min(session),
+                                   c.captured DESC, c.snapshot)=1"""}
+    for table in ("prices", "distributions", "splits"):
+        queries["selected_" + table] = f"""SELECT f.*, a.check_status, a.research_authorized
+             FROM {table} f JOIN longest_capture a USING(snapshot,ticker)"""
+    for view, query in queries.items():
+        expected = db.execute(f"SELECT * FROM ({query}) LIMIT 0").description
+        actual = db.execute(f"SELECT * FROM {view} LIMIT 0").description
+        require(actual == expected, "Changed warehouse selection schema: " + view)
+        diff = db.execute(f"""WITH expected AS ({query})
+            (SELECT * FROM expected EXCEPT ALL SELECT * FROM {view})
+            UNION ALL (SELECT * FROM {view} EXCEPT ALL SELECT * FROM expected) LIMIT 1""").fetchone()
+        require(diff is None, "Changed warehouse selection: " + view)
+
+
 def check(db, history):
-    audit = json.loads(db.execute("SELECT backup_audit FROM verification").fetchone()[0])
+    (raw_audit,), = db.execute("SELECT backup_audit FROM verification").fetchall()
+    audit = json.loads(raw_audit)
     require(audit["backup_integrity"]=="PASS" and audit["batches"], "Missing backup audit")
     expected = {key: batch for batch,item in audit["batches"].items() for key in item["snapshots"]}
+    require(len(expected) == len(audit["batches"]) and all(len(x["snapshots"]) == 1
+            for x in audit["batches"].values()), "Ambiguous backup snapshots")
+    _verify_selection(db)
     observed = set()
     counts = collections.Counter()
     groups = collections.defaultdict(list)
-    for key, ticker, selected, status, authorized, batch, receipt, missing, excluded_count in db.execute("""
+    for (key, ticker, selected, status, authorized, batch, receipt, missing, excluded_count,
+         captured, volume_basis, quality) in db.execute("""
             SELECT c.snapshot, c.ticker, l.ticker IS NOT NULL, c.check_status, c.research_authorized,
-                   c.batch, c.receipt, c.missing_sessions, c.excluded_quotes
+                   c.batch, c.receipt, c.missing_sessions, c.excluded_quotes,c.captured,c.volume_basis,c.quality_json
             FROM captures c LEFT JOIN longest_capture l USING(snapshot,ticker)
             ORDER BY c.ticker, c.snapshot""").fetchall():
         m = read(history/"snapshots",key)
@@ -34,6 +61,13 @@ def check(db, history):
                 and files["receipt.json"]==receipt and missing==fund["coverage"]["missing_sessions"],
                 "Unverified capture")
         delivery = read(history/"objects",receipt)
+        require(m["provider"] == "EODHD" and m["schema"] in (2, 3)
+                and ticker == symbol + ".US" and symbol in source["symbols"]
+                and volume_basis == source["volume_basis"] and json.loads(quality) == fund
+                and captured == datetime.fromisoformat(delivery["completed"]), "Changed capture metadata")
+        if key not in observed:
+            members = db.execute("SELECT ticker FROM captures WHERE snapshot=? ORDER BY ticker", [key]).fetchall()
+            require(members == sorted((s+".US",) for s in source["symbols"]), "Changed snapshot membership")
         observed.add(key)
         counts["fund_captures"] += 1
         skip = set(fund["evidence"].get("excluded_zero_volume",[]))
@@ -52,10 +86,13 @@ def check(db, history):
             original = sorted((x for x in raw if kind!="eod" or x["date"] not in skip),
                               key=lambda x:x["date"])
             endpoint = delivery["files"][name]
-            stored = db.execute("""SELECT response, original_rows, included_rows, flagged
+            stored = db.execute("""SELECT response, original_rows, included_rows, flagged, received,
+                                          requested_from, requested_through
                                    FROM endpoints WHERE snapshot=? AND ticker=? AND kind=?""",
                                 [key,ticker,kind]).fetchall()
-            require(stored==[(files[name],len(raw),len(original),name in delivery["flags"])]
+            require(stored==[(files[name],len(raw),len(original),name in delivery["flags"],
+                              datetime.fromisoformat(endpoint["received"]),
+                              date.fromisoformat(endpoint["first"]),date.fromisoformat(endpoint["through"]))]
                     and endpoint["sha256"]==files[name], "Changed endpoint accounting")
             for row, (day,*values) in zip(original,data,strict=True):
                 require(row["date"]==day.isoformat(),"Changed date")
@@ -66,6 +103,12 @@ def check(db, history):
                     if isinstance(value,Decimal) and isinstance(source_value,str):
                         source_value = Decimal(source_value)
                     require(value==source_value, "Changed field: "+name)
+            if kind == "splits" and data:
+                panel = read(history/"objects", m["normalized_sha256"])[symbol]
+                ratios = db.execute("""SELECT ex_date,new_per_old FROM splits
+                                       WHERE snapshot=? AND ticker=? ORDER BY 1""",[key,ticker]).fetchall()
+                require([(d.isoformat(), r) for d,r in ratios] ==
+                        sorted((r["date"],r["ratio"]) for r in panel["splits"]), "Changed split ratio")
             counts[table] += len(data)
         if selected:
             flags = fund["validation"]["flags"]
@@ -96,5 +139,6 @@ def check(db, history):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path)
-    with duckdb.connect(str(parser.parse_args().database),read_only=True) as db:
+    with duckdb.connect(str(parser.parse_args().database), read_only=True,
+                        config={"enable_external_access": False}) as db:
         print(json.dumps(check(db,HOME/"history"),indent=2))

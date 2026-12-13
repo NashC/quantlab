@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@DIGEST@'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>QuantLab · ETF explorer</title>
+<style>@CSS@</style>
+<header><b>QuantLab &nbsp; / &nbsp; ETF explorer</b><small>Private archive · EODHD</small></header>
+<main>
+<aside>
+<h2>Universe <span id="count"></span></h2>
+<input type="search" id="search" placeholder="Search ticker" aria-label="Search ticker" autocomplete="off">
+<select id="filter" aria-label="Filter funds">
+<option value="all">All ETFs</option><option value="gaps">Missing sessions</option>
+<option value="flags">Validation flags</option><option value="BLOCKED">Blocked</option>
+<option value="REFERENCE_CANDIDATE">Reference candidates</option>
+</select>
+<nav id="list" aria-label="Select an ETF"></nav>
+</aside>
+<article>
+<p id="empty" role="status" hidden>No matching ETFs. Try another ticker or filter.</p>
+<div id="fund" hidden>
+<div class="row"><h1 id="ticker"></h1><span id="status"></span></div>
+<p id="coverage"></p>
+<details id="review"><summary id="risk"></summary><ul id="issues"></ul></details>
+<section>
+<div class="row"><h2>Closing prices</h2><span><b class="raw">━ Raw</b> &nbsp; <b class="adjusted">┅ Adjusted</b></span></div>
+<div class="row controls">
+<label>From <input id="start" type="date"></label>
+<label>Through <input id="end" type="date"></label>
+<button id="reset">Full history</button>
+</div>
+<p id="summary" role="status"></p>
+<div id="plot">
+<svg id="chart" role="img"></svg>
+<input type="range" min="0" step="1" id="cursor" aria-label="Inspect a session">
+<output id="quote" for="cursor"></output>
+</div>
+</section>
+<section>
+<div class="row"><label>Records <select id="kind">
+<option value="prices">Prices</option><option value="cash">Dividends</option>
+<option value="splits">Splits</option><option value="flags">Validation flags</option>
+<option value="gaps">Missing sessions</option><option value="excluded">Excluded quotes</option>
+</select></label>
+<div class="row"><button id="prev">Previous</button><span id="page" role="status"></span><button id="next">Next</button></div></div>
+<div class="scroll" tabindex="0" role="region" aria-label="Historical records"><table id="records"></table></div>
+<p id="note"></p>
+</section>
+<details><summary>Capture provenance · full history</summary>
+<dl id="source"></dl>
+<div class="scroll" tabindex="0" role="region" aria-label="Source endpoints"><table id="endpoints"></table></div>
+<p id="comparison-note"></p>
+<div class="scroll" tabindex="0" role="region" aria-label="Overlapping deliveries"><table id="comparisons"></table></div>
+</details>
+</div>
+<noscript>Enable JavaScript to inspect this offline archive.</noscript>
+</article>
+</main>
+<footer>Research is not authorized. Source verification and reference screening do not grant approval. Keep this file private.</footer>
+<script type="application/json" id="data">@FUNDS@</script>
+<script>@SCRIPT@</script>
+</html>

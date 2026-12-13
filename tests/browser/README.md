@@ -28,6 +28,8 @@ The suite creates temporary files from invented inputs, opens local pages in
 offline Chrome contexts and deletes the temporary pages and downloads on exit.
 No running server, Pi connection, API token or private archive is needed.
 
+The [ETF explorer](../../P13_EXPLORER.md) test uses the market interpreter supplied by `verify.py`. It checks desktop and 320-pixel touch layouts, discontinuous prices, record navigation, empty windows and literal display of untrusted text.
+
 - Desktop at 1360 × 900 and touch emulation at 390 × 844 exercise both dashboard
   themes. The standalone health page has a single theme. Emulation does not test
   hardware, mobile Safari or a screen reader.
