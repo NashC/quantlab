@@ -160,7 +160,10 @@ class AcquisitionTests(unittest.TestCase):
             draft = self.reviewed(chrome=history)
             self.assertNotIn("private", json.dumps(draft))
             self.assertEqual(draft["files"][self.adj.name]["retrieved_at_utc"], "2007-06-01T20:05:00+00:00")
-            db.execute("UPDATE downloads SET end_time=end_time+1 WHERE id=1")
+            db.execute("UPDATE downloads SET start_time=start_time-600000000 WHERE id=1")
+            with self.assertRaisesRegex(ValueError, "session window"):
+                self.reviewed(chrome=history)
+            db.execute("UPDATE downloads SET start_time=end_time-1, end_time=end_time+1 WHERE id=1")
             with self.assertRaisesRegex(ValueError, "differs"):
                 self.write(draft, history)
             db.execute("UPDATE downloads_url_chains SET url='https://marilux.dev.evil.invalid/?private' WHERE id=0")
@@ -169,3 +172,43 @@ class AcquisitionTests(unittest.TestCase):
             db.execute("INSERT INTO downloads SELECT * FROM downloads WHERE id=0")
             with self.assertRaisesRegex(ValueError, "unambiguous"):
                 self.reviewed(chrome=history)
+
+    def test_prepared_capture_verifies_receipt_files_and_clocks_then_replays_offline(self):
+        self.write(self.reviewed())
+        group = self.out / "BIL_SPY"
+        receipt = self.out / "acquisition.json"
+        config = group / "bundle.toml"
+        price = group / self.raw.name
+        for path, change in ((price, lambda b: b + b"changed"),
+                             (config, lambda b: b.replace(b"20:01", b"19:59")),
+                             (receipt, lambda b: b.replace(b"2007-06-01T20:01", b"2007-06-01T20:02"))):
+            original = path.read_bytes()
+            path.write_bytes(change(original))
+            with self.subTest(file=path.name), self.assertRaisesRegex(ValueError, "reviewed acquisition"):
+                capture(self.home, "Marilux", [group], END)
+            path.write_bytes(original)
+        with self.assertRaisesRegex(ValueError, "cutoff"):
+            capture(self.home, "Marilux", [group], date(2007, 6, 4))
+        pending = receipt.with_name("pending.json")
+        receipt.rename(pending)
+        with self.assertRaisesRegex(ValueError, "acquisition.json"):
+            capture(self.home, "Marilux", [group], END)
+        pending.rename(receipt)
+        key, result = capture(self.home, "Marilux", [group], END)
+        sha = result["sources"][0]["files"]["acquisition.json"]
+        receipt.unlink()
+        self.assertEqual(verify(self.home, key), result)
+        (self.home / "history" / "objects" / sha).write_bytes(b"changed receipt")
+        with self.assertRaisesRegex(ValueError, "hash mismatch"):
+            verify(self.home, key)
+
+    def test_shared_gap_is_visible_before_preparation(self):
+        self.raw.unlink()
+        self.adj.unlink()
+        for mode in ("adj", "raw"):
+            name = f"SPY_day_{mode}_2007-05-30_2007-06-01"
+            with ZipFile(self.folder / (name + ".zip"), "w") as z:
+                z.writestr(name + ".csv", "date,open,high,low,close,volume\n"
+                           "2007-05-30,10,10,10,10,100\n2007-06-01,11,11,11,11,100\n")
+        result, _ = scan(self.folder, ["SPY"], END)
+        self.assertIn("missing paired sessions from 2007-05-31", str(result["issues"]))

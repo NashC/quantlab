@@ -52,7 +52,10 @@ def read_sources(provider, folder, issuer=None):
     if provider == "Marilux":
         data = _read(folder / "bundle.toml")
         files = {"bundle.toml": data}
-        for name in _export_names(tomllib.loads(data.decode())):
+        config = tomllib.loads(data.decode())
+        if {"acquisition_sha256", "raw_retrieved_at_utc", "adjusted_retrieved_at_utc"} & config.keys():
+            files["acquisition.json"] = _read(folder.resolve().parent / "acquisition.json")
+        for name in _export_names(config):
             files[name] = _read(folder / name)
         if issuer:
             files.update({name: _read(issuer / name) for name in ISSUER_FILES})
@@ -225,6 +228,8 @@ def _marilux(files, received):
     retrieved = _retrieval_time(config, received)
     raw_name, adj_name = _export_names(config)
     expected = {"bundle.toml", raw_name, adj_name}
+    if "acquisition.json" in files:
+        expected.add("acquisition.json")
     if "distributions.xlsx" in files:
         expected.update(ISSUER_FILES)
     if set(files) != expected:

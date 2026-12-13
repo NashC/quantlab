@@ -144,3 +144,32 @@ class ResolutionTests(unittest.TestCase):
         self.assertEqual(report["outstanding"], [])
         self.assertEqual(report["status"], "FOLLOW_UP")
         self.assertIn("Missing independent splits", markdown(report))
+
+    def test_two_clean_feeds_changing_together_still_report_revision(self):
+        first = self.create(adj=("99", "99"))
+        second = self.create("2", "2", raw=("200", "198"), adj=("198", "198"), previous=first)
+        same = self.create("2.0", "2.00", raw=("200", "198"), adj=("198", "198"), previous=second)
+        result = resolve(self.home, same)
+        self.assertEqual(result["outstanding"], [])
+        self.assertEqual(len(result["revisions"]), 1)
+        change = result["revisions"][0]
+        self.assertEqual(change["previous_review"], first)
+        self.assertEqual(change["review"], second)
+        self.assertEqual(change["independent_terms_effect_bp"], "50")
+        self.assertEqual(set(change["changes"]), {"independent_cash", "reported_cash"})
+        self.assertEqual([r["review_sha256"] for r in result["cases"][DAY]], [first, second, same])
+        self.assertIn("independent cash 1 → 2", markdown(result))
+
+    def test_conditional_revision_effect_is_unavailable(self):
+        first = self.create(adj=("99", "99"))
+        second = self.create("2", "2", raw=("100", "98"), adj=("98", "98"), previous=first, uncovered=True)
+        report = resolve(self.home, second)
+        self.assertIsNone(report["revisions"][0]["independent_terms_effect_bp"])
+        self.assertIn(DAY, report["outstanding"])
+
+    def test_display_does_not_round_a_breach_to_one_basis_point(self):
+        from fractions import Fraction
+        key = self.create(raw=("100", "99"), adj=("100", "100.010000000000000001"))
+        impact = resolve(self.home, key)["cases"][DAY][0]["impact"]
+        self.assertGreater(Fraction(impact["adjusted_minus_economic_bp"]), 1)
+        self.assertEqual(impact["classification"], "unexplained")

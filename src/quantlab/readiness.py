@@ -6,9 +6,10 @@ from html import escape
 from pathlib import Path
 
 from quantlab import registry, study_registration
-from quantlab.codec import json_bytes
+from quantlab.calendar import xnys
+from quantlab.codec import digest, json_bytes
 from quantlab.dashboard import archived
-from quantlab.history import _blob, _directory
+from quantlab.history import _blob, _directory, verify
 from quantlab.history_qualification import qualify
 from quantlab.history_release import verify_release
 
@@ -39,7 +40,7 @@ def _trend(home):
     return state("Check journal", "Verify the freeze and claim records in the original checkout before proceeding.")
 
 
-def _fund(report, symbol):
+def _fund(report, symbol, sessions):
     item = report["funds"][symbol]
     events = report["independent_events"]["funds"][symbol]
     gaps = report["panel"]["gaps_by_symbol"][symbol]
@@ -50,10 +51,16 @@ def _fund(report, symbol):
     actions = []
     if gaps or any("retrieval" in s or "after the cutoff" in s for s in issues):
         actions.append("Use history-acquire for a fresh paired capture with verified download times.")
-    if any("splits" in s for s in events["issues"]):
+    evidence = {k: (v["first"], v["through"]) for k, v in events["evidence"].items()}
+    uncovered = {}
+    for kind in ("dividends", "splits"):
+        span = evidence.get(kind)
+        end = report["through"] if kind == "dividends" else report["current_assessment"]["through"]
+        uncovered[kind] = sum(day <= end and (not span or not span[0] <= day <= span[1]) for day in sessions)
+    if uncovered["splits"]:
         cutoff = report["current_assessment"]["through"]
         actions.append(f"Obtain independent split history through {cutoff}, including periods with no splits.")
-    if any("dividends" in s or "cash gap" in s for s in events["issues"]):
+    if uncovered["dividends"] or any("cash gap" in s for s in events["issues"]):
         actions.append(f"Verify ex-date distributions through {report['through']} with action-evidence.")
     if any("scheduled" in s or "receipt" in s for s in events["issues"]):
         actions.append("Confirm scheduled payouts and review the original action receipts.")
@@ -61,8 +68,8 @@ def _fund(report, symbol):
         actions.append("Compare dated findings with action-review and action-resolution before requalification.")
     if item["status"] != "PASS" and not actions:
         actions.append("Check the original files against the scoped history qualify report and correct the source.")
-    evidence = {k: (v["first"], v["through"]) for k, v in events["evidence"].items()}
     return dict(status=item["status"], issues=issues, gaps=gaps, actions=actions, evidence=evidence,
+                uncovered_sessions=uncovered, overlap_returns_checked=events.get("overlap_returns_checked", 0),
                 volume=item["volume"]["status"], returns_checked=events["returns_checked"],
                 flags=sorted({(entry["date"], entry["reason"]) for entry in flags}))
 
@@ -86,16 +93,32 @@ def assess(home, *, snapshot=None, release=None, registration=None, events=None)
             study["pins"]["registration"] = registration
         else:
             approved = verify_release(home, release, evidence=events)
-        study["pins"]["release"] = release
-        if (approved["first_session"] != study["first"] or approved["last_session"] != study["last"]
-                or not set(study["symbols"]).issubset(approved["symbols"])):
-            study["issues"].append("Release does not match the required dates and funds")
+        study["pins"].update(release=release, snapshot=approved["snapshot_sha256"])
+        if (approved["first_session"], approved["last_session"]) != (study["first"], study["last"]):
+            study["issues"].append(f"Released interval · {approved['first_session']} → {approved['last_session']}")
+        missing = sorted(set(study["symbols"]) - set(approved["symbols"]))
+        if missing:
+            study["issues"].append("Missing from release · " + ", ".join(missing))
+        if study["issues"]:
+            study["checks"]["qualification"] = "Blocked"
+            study["issues"].insert(0, "Release does not match the required dates and funds")
             study["action"] = "Qualify the exact study window and all three funds before requesting approval."
             return output
         snapshot = approved["snapshot_sha256"]
         # Reuse the exact report whose bytes were just checked by verify_release.
         report = json.loads(_blob(_directory(home / "history") / "objects", approved["qualification_sha256"]))
     elif snapshot is not None:
+        # Never shorten the study to fit a stale snapshot. Verify its complete
+        # archive before reporting the cutoff as a recoverable readiness issue.
+        header = json.loads(_blob(_directory(home / "history") / "snapshots", snapshot))
+        if header["through"] < study["last"]:
+            checked = verify(home, snapshot, current=True)
+            study["pins"]["snapshot"] = snapshot
+            study["cutoff"] = checked["through"]
+            study["checks"]["qualification"] = "Blocked"
+            study["issues"].append(f"Capture ends {study['cutoff']} before the required {study['last']} close.")
+            study["action"] = "Select a later complete capture. The original study dates stay fixed."
+            return output
         report = qualify(home, snapshot, evidence=events, symbols=study["symbols"],
                          start=date.fromisoformat(study["first"]), through=date.fromisoformat(study["last"]))
     else:
@@ -105,7 +128,12 @@ def assess(home, *, snapshot=None, release=None, registration=None, events=None)
     study["pins"]["snapshot"] = snapshot
     study["cutoff"] = report["current_assessment"]["through"]
     study["expected_returns"] = report["panel"]["expected_returns"]
-    study["funds"] = {s: _fund(report, s) for s in study["symbols"]}
+    study["pins"]["qualification"] = digest(json_bytes(report))
+    if report["independent_events"]["evidence_sha256"]:
+        study["pins"]["evidence"] = report["independent_events"]["evidence_sha256"]
+    start, cutoff = date.fromisoformat(study["first"]), date.fromisoformat(study["cutoff"])
+    sessions = [s.date().isoformat() for s in xnys(start, cutoff).sessions_in_range(start, cutoff)[1:]]
+    study["funds"] = {s: _fund(report, s, sessions) for s in study["symbols"]}
     study["issues"] = list(report["blockers"])
     if report["current_assessment"]["provider"] != "Marilux":
         study["issues"].append("Study requires paired Marilux prices")
@@ -138,7 +166,11 @@ def _card(symbol, fund, expected):
     for kind in ("dividends", "splits"):
         period = fund["evidence"].get(kind)
         text = "Missing" if not period else " → ".join(dict.fromkeys(period))
-        spans.append(f"<p>{kind.title()} · {escape(text)}</p>")
+        missing = fund["uncovered_sessions"][kind]
+        suffix = f" · {missing:,} uncovered" if missing else ""
+        spans.append(f"<p>{kind.title()} · {escape(text)}{suffix}</p>")
+    overlap = fund["overlap_returns_checked"]
+    detail = f" · {overlap:,} in partial coverage" if overlap else ""
     details = ""
     if gaps or flags:
         counts = " · ".join(f"{n} {label}{'s' if n != 1 else ''}" for n, label in (
@@ -147,7 +179,7 @@ def _card(symbol, fund, expected):
                    f'{_findings(gaps + flags)}</details>')
     return f"""<div class="asset"><div class="heading"><h3>{symbol}</h3>
       <b class="{fund['status']}">{fund['status'].title()}</b></div>
-      <p>{fund['returns_checked']:,} / {expected:,} returns checked</p>
+      <p>{fund['returns_checked']:,} / {expected:,} full-window returns checked{detail}</p>
       <p>Volume · {fund['volume'].title()}</p>
       {''.join(spans)}
       {_findings(fund['issues'])}{details}
@@ -160,6 +192,9 @@ def render(report):
     checks = "".join(f'<div><dt>{k.title()}</dt><dd>{v}</dd></div>' for k, v in study["checks"].items())
     funds = "".join(_card(symbol, entry, study["expected_returns"]) for symbol, entry in study["funds"].items())
     pins = "".join(f'<p>{name.title()} · <code>{escape(key)}</code></p>' for name, key in study["pins"].items())
+    caption = "Selected records"
+    if "cutoff" in study:
+        caption += f" · Capture through {study['cutoff']}"
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
@@ -184,7 +219,7 @@ section>details {{ margin-top:16px }}
 <dl class="steps">{checks}</dl><h4>Next step</h4><p>{escape(study['action'])}</p>
 {_findings(study['issues'])}
 {f'<div class="assets">{funds}</div>' if funds else ''}
-{f'<details><summary>Selected records · Capture through {study["cutoff"]}</summary>{pins}</details>' if pins and funds else ''}
+{f'<details><summary>{caption}</summary>{pins}</details>' if pins else ''}
 </section>
 <section id="trend"><div class="heading"><h2>Weekly trend · v1</h2><h3>{trend['status']}</h3></div>
 <p>{escape(trend['action'])}</p></section>

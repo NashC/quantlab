@@ -172,3 +172,30 @@ class EvidenceTests(unittest.TestCase):
         result = self.audit(start=date(2023, 1, 3))
         self.assertEqual(result["funds"]["IEF"]["dividends"]["status"], "REVIEW")
         self.assertEqual(result["status"], "REVIEW")
+
+    def test_notice_scope_follows_original_bytes_across_renamed_records(self):
+        ex = "2017-11-30"
+        notice = self.entry("BIL", "notice", ex, ex, dict(date=ex, ratio="0.5"))
+        notice["url"] = "https://www.ssga.com/SPDR-Bloomberg-Barclays-1-3-Month-T-Bill-ETF-2017-Form-8937.pdf"
+        copy = self.entry("SPY", "renamed", FIRST, LAST, data=(self.folder / notice["file"]).read_bytes())
+        self.funds["SPY"]["splits"] = copy
+        other = self.base / "historical"
+        other.mkdir()
+        (other / notice["file"]).write_bytes((self.folder / notice["file"]).read_bytes())
+        (other / "evidence.json").write_bytes(json_bytes(dict(schema=1, funds={"BIL": dict(splits=notice)})))
+        with self.assertRaisesRegex(ValueError, "BIL notice"):
+            self.audit(other)
+        self.funds["BIL"]["splits"] = notice
+        with self.assertRaisesRegex(ValueError, "BIL notice"):
+            self.audit()
+
+    def test_covered_but_disputed_sessions_are_not_verified(self):
+        source = self.base / "other"
+        source.mkdir()
+        other = self.entry("IEF", "cash2", FIRST, LAST, dict(date=EX, amount="0.01"))
+        (source / other["file"]).write_bytes((self.folder / other["file"]).read_bytes())
+        (source / "evidence.json").write_bytes(json_bytes(dict(schema=1, funds={"IEF": dict(dividends=other)})))
+        report = self.audit(source)["funds"]["IEF"]["dividends"]
+        self.assertEqual(report["status"], "REVIEW")
+        self.assertEqual(report["uncovered"], [])
+        self.assertEqual(report["unverified"], [dict(kind="leading", first=EX, last=EX, sessions=1)])

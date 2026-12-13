@@ -15,6 +15,12 @@ uv run --locked --offline python -m quantlab action-resolution "$REVIEW_ID"
 3. Check the original amounts, split terms and adjacent prices in the linked review. For cash differences, confirm the share basis, ex-date, cash components and reporting precision. A difference within half a unit of the coarser displayed decimal precision is compatible with rounding. This includes ties and does not establish the source's rule. A one-sided date requires confirmation of the actual payment.
 4. For new evidence, run `action-review record` with `--previous "$REVIEW_ID"` and rerun the commands above with the new ID. Use the same ETF and feeds. The timeline includes the last clean observation before a dispute, when available. Reopened dates return to the queue. An event that disappears from both feeds stays flagged even when revised prices agree.
 
+## Check revisions between deliveries
+
+The `revisions` list compares reported and independent amounts and split ratios from consecutive reviews. It retains numeric changes even when the two sources agree both times. Formatting changes are ignored. Missing values have no numeric delta. The outstanding queue tracks unresolved findings separately.
+
+When both reviews provide covered adjacent returns, `independent_terms_effect_bp` measures the change in reconstructed return from replacing the prior independent cash and split terms with the newer ones. Both calculations use the newer pair of raw closes. This isolates the effect of the revised terms. A missing effect stays unavailable. Check original documents before attributing a change to an error.
+
 ## Interpret the impact
 
 The JSON report retains original flags, the input and evidence IDs for each review, and signed gaps computed from exact fractions before display rounding. All figures describe one adjacent interval in a single delivery. They cannot be summed into a portfolio return.

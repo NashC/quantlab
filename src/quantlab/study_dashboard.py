@@ -187,16 +187,18 @@ def _robustness(stats):
         capture = data[arm]["capture"]
         water = data[arm]["underwater"]
         longest, current = water["longest"], water["current"]
+        recovery = water["median_recovery_days"]
         rows.append([
             label, percent(capture["up"]), percent(capture["down"]), percent(water["fraction_below"]),
             f'{longest["elapsed_days"]:,} days' if longest else "—",
             _peak(longest["peak"]) if longest else "—",
             (longest["recovery"] or "Open") if longest else "—",
             f'{current["elapsed_days"]:,} days' if current else "At high",
+            f'{recovery:,g} days ({water["recovered"]})' if recovery is not None else "—",
         ])
     capture = _table("Daily capture and recovery",
                      ["Portfolio", "Upside", "Downside", "Below high", "Longest spell",
-                      "From peak", "Recovered", "Current spell"], rows)
+                      "From peak", "Recovered", "Current spell", "Median (count)"], rows)
     windows = []
     for n in HORIZONS:
         title = f"{n // 252} year{'s' if n > 252 else ''} · {n:,} intervals"
@@ -204,23 +206,32 @@ def _robustness(stats):
         if sample is None:
             windows.append(f'<p class="sub short">{title} · Unavailable until {n+1:,} closes</p>')
             continue
-        rows = []
+        rows, spreads = [], []
         for arm, label in _NAMES.items():
             r = data[arm]["rolling"][str(n)]
             rows.append([label, percent(r["win_rate"]) if arm != "passive" else "Baseline",
                          f'{r["median_return"]:+.2%}', f'{r["worst_return"]:+.2%}',
                          f'{r["worst_start"]} → {r["worst_end"]}', f'{r["benchmark_same_window"]:+.2%}'])
+            if arm != "passive":
+                spreads.append([label, f'{r["wins"]:,} / {r["ties"]:,} / {r["losses"]:,}',
+                                f'{r["median_excess_return"] * 100:+.2f} pp',
+                                f'{r["worst_excess_return"] * 100:+.2f} pp',
+                                f'{r["worst_excess_start"]} → {r["worst_excess_end"]}',
+                                f'{r["portfolio_at_worst_excess"]:+.2%}', f'{r["benchmark_at_worst_excess"]:+.2%}'])
         table = _table(title, ["Portfolio", "Beat 80/20", "Median", "Worst", "Worst window", "80/20 then"], rows)
+        table += _table(title + " versus 80/20",
+                        ["Versus 80/20", "Wins / ties / losses", "Median gap", "Worst gap",
+                         "Worst gap window", "Portfolio then", "80/20 then"], spreads)
         windows.append(f'<details{" open" if n == 252 else ""}><summary>{title} · '
                        f'{sample["windows"]:,} windows</summary>{table}</details>')
     return f"""<article id="rolling-summary"><h2 class="bar">Rolling comparisons</h2>
-      <p class="sub short">Overlapping close-to-close total returns at 5 bp. Ties do not count as wins. These windows share observations and leave the decision unchanged.</p>
+      <p class="sub short">Overlapping close-to-close total returns at 5 bp. Each gap subtracts 80/20 over the same dates, in percentage points (pp). The worst gap and worst return can occur in different windows. These comparisons leave the decision unchanged.</p>
       {''.join(windows)}
     </article>
     <article><h2 class="bar">Capture and time underwater</h2>
       {capture}
       <p class="sub">Mean daily return relative to 80/20 on its {stats['up_intervals']:,} up and {stats['down_intervals']:,} down days. Flat days excluded. Negative downside capture means a gain on average on down days.</p>
-      <p class="sub short">Below high counts the share of closes below the previous peak, starting with cash. Spells run in calendar days from peak to recovery or cutoff. Open spells may last longer.</p>
+      <p class="sub short">Below high counts the share of closes below the previous peak, starting with cash. Spells run in calendar days from peak to recovery or cutoff. The median and count cover recovered spells only. Open spells may last longer.</p>
     </article>"""
 
 

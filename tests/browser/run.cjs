@@ -524,6 +524,15 @@ async function study(page, activate) {
     return [wins / ref.length, sum(daily) / sum(down)].map(x => (x * 100).toFixed(1) + "%");
   });
   assert.equal(await summary.locator("tbody td").first().innerText(), robust[0]);
+  const relative = await loc("#paths").evaluate(node => {
+    const {dates, paths} = JSON.parse(node.textContent);
+    const [a, b] = paths.map(p => p.wealth);
+    const gaps = a.slice(252).map((end, i) => end / a[i] - b[i+252] / b[i]);
+    const least = Math.min(...gaps), start = gaps.indexOf(least);
+    return [(least * 100).toFixed(2) + " pp", dates[start] + " → " + dates[start+252]];
+  });
+  const spread = loc('table[aria-label="1 year · 252 intervals versus 80/20"] tbody tr').first();
+  assert.deepEqual((await spread.locator("td").allInnerTexts()).slice(2,4), relative);
   const capture = loc('table[aria-label="Daily capture and recovery"]');
   assert.equal(await capture.locator("tbody td").nth(1).innerText(), robust[1]);
   const stress = loc("table[aria-label='Common stress returns']");
@@ -594,6 +603,9 @@ async function check(browser, folder, mobile, light) {
     assert.equal(await page.locator("#treasury h3").first().innerText(), "Blocked");
     assert.equal(await page.locator(".assets .asset").count(), 3);
     assert.match(await page.locator("#trend").innerText(), /Unknown/);
+    assert.match(await page.locator(".assets").innerText(), /Splits · Missing · 1 uncovered/);
+    await activate("#treasury > details summary");
+    assert.match(await page.locator("#treasury > details").innerText(), /Qualification · [a-f0-9]{64}/);
     await activate(".asset details summary");
     assert.match(await page.locator(".asset details").innerText(), /2 missing closes/);
     await audit(page);

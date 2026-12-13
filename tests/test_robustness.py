@@ -77,3 +77,33 @@ class RobustnessTests(unittest.TestCase):
         for value in (0, "NaN", "Infinity", -1):
             with self.assertRaisesRegex(ValueError, "positive"):
                 robustness({"passive": self.path([100, value])})
+
+    def test_worst_relative_return_can_occur_when_portfolio_gains(self):
+        paths = dict(passive=self.path([100] * 252 + [75, 140, 100]),
+                     candidate=self.path([100] * 252 + [80, 115, 100]))
+        row = robustness(paths)["portfolios"]["candidate"]["rolling"]["252"]
+        self.assertEqual(row["worst_return"], D("-.2"))
+        self.assertEqual(row["worst_excess_return"], D("-.25"))
+        self.assertEqual(row["median_excess_return"], 0)
+        self.assertEqual(row["worst_excess_start"], self.days[1])
+        self.assertEqual(row["worst_excess_end"], self.days[253])
+        self.assertEqual(row["portfolio_at_worst_excess"], D(".15"))
+        self.assertEqual(row["benchmark_at_worst_excess"], D(".4"))
+        self.assertEqual((row["wins"], row["ties"], row["losses"]), (1, 1, 1))
+
+    def test_rolling_comparison_preserves_distinctions_below_rounded_precision(self):
+        # Adjacent fractions with consecutive 49-digit denominators.
+        b = 10 ** 48
+        paths = dict(passive=self.path([b+1] * 252 + [2*(b+1)+1]),
+                     candidate=self.path([b] * 252 + [2*b+1]))
+        row = robustness(paths)["portfolios"]["candidate"]["rolling"]["252"]
+        self.assertEqual(row["wins"], 1)
+        self.assertGreater(row["worst_excess_return"], 0)
+
+    def test_recovery_statistics_exclude_open_spells(self):
+        paths = dict(passive=self.path([100, 91, 100, 96, 98, 100, 90, 89]))
+        water = robustness(paths)["portfolios"]["passive"]["underwater"]
+        self.assertEqual(water["recovered"], 2)
+        self.assertEqual(water["median_recovery_days"], D("3.5"))
+        self.assertEqual(water["current"]["closes_below"], 2)
+        self.assertIsNone(water["current"]["recovery"])

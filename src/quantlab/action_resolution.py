@@ -53,7 +53,14 @@ def _impact(row, cash):
     label = "multiple_fits" if len(fits) > 1 else next(iter(fits), "unexplained")
 
     def bp(gap):
-        return format(gap * 10000, ".12g") if gap is not None else None
+        if gap is None:
+            return None
+        scaled = gap * 10000
+        text = format(scaled, ".12g")
+        # Keep a near miss and a breach on opposite sides of the 1 bp threshold.
+        if abs(Fraction(text)) == 1 and abs(scaled) != 1:
+            text = format(scaled, f".{len(str(scaled.denominator)) + 2}g")
+        return text
 
     delta = cash["difference_usd"]
     # A one-sided amount is a sensitivity to including that payment, never a
@@ -105,21 +112,47 @@ def _finding(row, review_id):
                 next_steps=_steps(row, reasons, cash, impact))
 
 
+def _revisions(prior, current):
+    """Revisions to comparable amounts. Missing observations are never zeroes."""
+    changes = {}
+    for field in ("reported_cash", "independent_cash", "reported_split", "independent_split"):
+        before, after = prior[field], current[field]
+        if before is None or after is None or Fraction(before) == Fraction(after):
+            continue
+        changes[field] = dict(before=before, after=after)
+    if (changes and prior["returns"] and current["returns"]
+            and not prior["uncovered"] and not current["uncovered"]):
+        # Reprice only the changed independent terms using the latest raw pair.
+        # The two deliveries can have different prices. Never mix their closes.
+        previous, close = map(Fraction, current["returns"]["raw_closes"])
+
+        def proceeds(row):
+            return Fraction(row["independent_split"] or "1") * (close + Fraction(row["independent_cash"] or "0"))
+
+        if "independent_cash" in changes or "independent_split" in changes:
+            return changes, format(10000 * (proceeds(current) - proceeds(prior)) / previous, ".12g")
+    return changes, None
+
+
 def resolve(home, review_id):
     """Build one timeline per investigated date without pooling delivery vintages."""
     cases = defaultdict(list)
-    chain = []
+    chain, revisions = [], []
     latest = None
     for receipt in _replay_chain(home, review_id):
         chain.append({k: receipt[k] for k in ("review_sha256", "input_sha256", "evidence_sha256",
                                              "observed_at_utc", "through", "status", "source_warnings")})
         chain[-1]["independent_issues"] = receipt["independent_events"]["issues"]
         for day, row in receipt["observations"].items():
-            if row["status"] != "MATCHED":
-                # Keep the last clean amounts when a previously corroborated
-                # action disappears from both feeds or becomes disputed.
-                if day not in cases and latest and day in latest["observations"]:
-                    cases[day].append(_finding(latest["observations"][day], latest["review_sha256"]))
+            old = latest and latest["observations"].get(day)
+            changes, effect = _revisions(old, row) if old else ({}, None)
+            if changes:
+                revisions.append(dict(date=day, previous_review=latest["review_sha256"],
+                                      review=receipt["review_sha256"], changes=changes,
+                                      independent_terms_effect_bp=effect))
+            if row["status"] != "MATCHED" or changes or day in cases:
+                if day not in cases and old:
+                    cases[day].append(_finding(old, latest["review_sha256"]))
                 cases[day].append(_finding(row, receipt["review_sha256"]))
         latest = receipt
     if latest is None:
@@ -137,7 +170,7 @@ def resolve(home, review_id):
                 source_warnings=latest["source_warnings"], independent_status=checks["status"],
                 independent_issues=checks["issues"],
                 other_flags=[flag for flag in checks["flags"] if flag["date"] not in latest["observations"]],
-                outstanding=queue, resolved=resolved, cases=dict(cases),
+                outstanding=queue, resolved=resolved, cases=dict(cases), revisions=revisions,
                 open_by_reason=dict(Counter(reason for entry in current.values() for reason in entry["reasons"])),
                 open_by_status=dict(Counter(entry["status"] for entry in current.values())),
                 open_by_fit=dict(Counter(entry["impact"]["classification"] for entry in current.values()
@@ -157,6 +190,17 @@ def markdown(report):
         lines.append(f"- {issue}")
     for flag in report["other_flags"]:
         lines.append(f'- {flag["date"]} · {flag["reason"]}')
+    if report["revisions"]:
+        lines.extend(["", "## Revised amounts and split ratios", "",
+                      "Each effect reprices the independent terms at the newer raw closes. "
+                      "Check the source vintages even when both feeds now agree.", ""])
+        for revision in report["revisions"]:
+            fields = ", ".join(f"{name.replace('_', ' ')} {v['before']} → {v['after']}"
+                               for name, v in revision["changes"].items())
+            effect = revision["independent_terms_effect_bp"]
+            amount = "unavailable" if effect is None else f"{effect} bp"
+            lines.append(f"- {revision['date']} · {revision['previous_review'][:12]} → "
+                         f"{revision['review'][:12]} · {fields} · effect {amount}")
     for title, dates in (("Outstanding", report["outstanding"]), ("Resolved", report["resolved"])):
         if not dates:
             continue

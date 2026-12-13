@@ -20,11 +20,14 @@ from quantlab.ingest import EXPORT_SETTINGS, _export_rows, _retrieval_time
 from quantlab.records import _sync, now, record
 
 
-def _chrome_times(history, downloads, files):
+def _chrome_times(history, downloads, files, through):
     """Read only matching completed download records. Never retain URLs or profile paths."""
     if history.is_symlink() or not history.is_file():
         raise ValueError("Expected a regular Chrome History database")
     times = {}
+    calendar = xnys(through, through)
+    close = calendar.session_close(through)
+    next_open = calendar.session_open(calendar.next_session(through))
     try:
         with closing(sqlite3.connect(history.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             db.execute("PRAGMA trusted_schema=OFF")
@@ -53,7 +56,11 @@ def _chrome_times(history, downloads, files):
                             or source.netloc not in ("marilux.dev", "www.marilux.dev")):
                         raise ValueError(f"Unconfirmed Marilux origin for {name}")
                 epoch = datetime(1601, 1, 1, tzinfo=UTC)
-                times[name] = (epoch + timedelta(microseconds=end)).isoformat()
+                started = epoch + timedelta(microseconds=start)
+                finished = epoch + timedelta(microseconds=end)
+                if not close <= started <= finished < next_open or finished > now():
+                    raise ValueError(f"Chrome transfer outside the completed session window for {name}")
+                times[name] = finished.isoformat()
     except (sqlite3.Error, OverflowError, AttributeError) as error:
         raise ValueError("Cannot verify Chrome download records") from error
     return times
@@ -119,13 +126,17 @@ def scan(folder, symbols, through, chrome_history=None):
             continue
         coverage[symbol] = dict(first=days[0], last=days[-1], paired=len(days),
                                 missing_since_fund_start=fund["raw"]["missing_sessions"])
+        shared_gaps = [g for g in fund["raw"]["gaps"] if g["kind"] == "internal"]
+        if shared_gaps:
+            gap = shared_gaps[0]
+            issues.append(f"{symbol} missing paired sessions from {gap['first']} through {gap['last']}")
         if days[-1] != through.isoformat():
             issues.append(f"Missing terminal session for {symbol}")
         bars = [dict(date=day, **raw[symbol, day]) for day in days]
         flags = _price_flags(symbol, bars, adj, through.isoformat())
         if flags:
             issues.append(f"{symbol} {flags[0]['reason']} on {flags[0]['date']}")
-    times = _chrome_times(chrome_history, folder, files) if chrome_history else {}
+    times = _chrome_times(chrome_history, folder, files, through) if chrome_history else {}
     receipt = dict(schema=1, purpose="price_acquisition_only", through=through.isoformat(),
                    symbols=list(selected), pairs=pairs, coverage=coverage, issues=issues,
                    files={name: dict(sha256=sha, retrieved_at_utc=times.get(name))
@@ -136,28 +147,27 @@ def scan(folder, symbols, through, chrome_history=None):
     return receipt, files
 
 
-def _validate(draft, receipt):
-    if draft["issues"]:
-        raise ValueError("Resolve delivery issues before preparation. " + " · ".join(draft["issues"]))
+def _timestamps(receipt, observed):
+    if not isinstance(receipt.get("files"), dict) or not all(
+            isinstance(item, dict) for item in receipt["files"].values()):
+        raise ValueError("Expected a reviewed acquisition file list")
+    if receipt["issues"]:
+        raise ValueError("Resolve delivery issues before preparation. " + " · ".join(receipt["issues"]))
     if receipt.get("confirmed_originals_times_and_settings") is not True:
         raise ValueError("Confirm the originals, retrieval times and all export settings")
-    observed = now()
     reviewed = receipt["terms_reviewed_on"]
     if (not isinstance(reviewed, str) or date.fromisoformat(reviewed).isoformat() != reviewed
             or date.fromisoformat(reviewed) > observed.astimezone(NEW_YORK).date()):
         raise ValueError("Supply the actual terms review date")
-    draft.update(confirmed_originals_times_and_settings=True, terms_reviewed_on=reviewed)
-    through = date.fromisoformat(draft["through"])
+    through = date.fromisoformat(receipt["through"])
     calendar = xnys(through, through)
     close = calendar.session_close(through)
     next_open = calendar.session_open(calendar.next_session(through))
     days, stamps = set(), {}
-    for name, entry in draft["files"].items():
-        value = receipt["files"][name]["retrieved_at_utc"]
+    for name, entry in receipt["files"].items():
+        value = entry["retrieved_at_utc"]
         if not isinstance(value, str):
             raise ValueError(f"Actual UTC retrieval timestamp required for {name}")
-        if draft["time_source"] == "owner":
-            entry["retrieved_at_utc"] = value
         stamp = _retrieval_time(dict(retrieved_at_utc=datetime.fromisoformat(value)), observed)
         if not close <= stamp < next_open:
             raise ValueError("Retrieve each export after the cutoff close and before the next open")
@@ -165,6 +175,15 @@ def _validate(draft, receipt):
         days.add(stamp.astimezone(NEW_YORK).date())
     if len(days) != 1:
         raise ValueError("Use one New York retrieval day for all files")
+    return stamps
+
+
+def _validate(draft, receipt):
+    stamps = _timestamps(receipt, now())
+    draft.update(confirmed_originals_times_and_settings=True, terms_reviewed_on=receipt["terms_reviewed_on"])
+    if draft["time_source"] == "owner":
+        for name, entry in draft["files"].items():
+            entry["retrieved_at_utc"] = receipt["files"][name]["retrieved_at_utc"]
     if json_bytes(draft) != json_bytes(receipt):
         raise ValueError("Receipt differs from verified files, retrieval records or required settings")
     return stamps
@@ -180,8 +199,29 @@ def _bundle(pair, files, receipt, stamps):
         lines.append(f"{role}_retrieved_at_utc = {stamps[name].isoformat()}")
     lines.append(f"retrieved_at_utc = {max(stamps[raw], stamps[adj]).isoformat()}")
     lines.append("[settings]")
-    lines.extend(f"{key} = {json.dumps(value)}" for key, value in receipt["settings"].items())
+    lines.extend(f"{key} = {json.dumps(value)}" for key, value in EXPORT_SETTINGS.items())
     return {"bundle.toml": ("\n".join(lines) + "\n").encode(), raw: files[raw], adj: files[adj]}
+
+
+def verify_prepared(files, through, observed):
+    """Recheck the exact completed preparation at import and from archived bytes at replay."""
+    raw = files["acquisition.json"]
+    receipt = _json(raw)
+    if (not isinstance(receipt, dict) or type(receipt.get("schema")) is not int or receipt["schema"] != 1
+            or receipt.get("purpose") != "price_acquisition_only" or receipt["through"] != through.isoformat()
+            or receipt["settings"] != EXPORT_SETTINGS or receipt["time_source"] not in ("chrome", "owner")
+            or raw != json_bytes(receipt)):
+        raise ValueError("Invalid acquisition receipt or mismatched cutoff")
+    stamps = _timestamps(receipt, observed)
+    candidates = [pair for pair in receipt["pairs"] if pair["raw"] in files and pair["adj"] in files]
+    if len(candidates) != 1:
+        raise ValueError("Expected a single reviewed acquisition pair")
+    pair = candidates[0]
+    for name in (pair["raw"], pair["adj"]):
+        if digest(files[name]) != receipt["files"][name]["sha256"]:
+            raise ValueError("Prepared ZIP differs from the reviewed acquisition")
+    if files["bundle.toml"] != _bundle(pair, files, receipt, stamps)["bundle.toml"]:
+        raise ValueError("Prepared bundle differs from the reviewed acquisition")
 
 
 def prepare(folder, receipt_path, out, home, chrome_history=None):
@@ -189,7 +229,8 @@ def prepare(folder, receipt_path, out, home, chrome_history=None):
     draft, files = scan(folder, receipt["symbols"], date.fromisoformat(receipt["through"]), chrome_history)
     stamps = _validate(draft, receipt)
     groups = {"_".join(pair["symbols"]): _bundle(pair, files, receipt, stamps) for pair in draft["pairs"]}
-    _snapshot("Marilux", list(groups.values()), date.fromisoformat(draft["through"]), now())
+    checked = [group | {"acquisition.json": json_bytes(draft)} for group in groups.values()]
+    _snapshot("Marilux", checked, date.fromisoformat(draft["through"]), now())
 
     parent = out.parent.resolve(strict=True)
     if (not out.name or out.name == ".." or parent.is_relative_to(home)

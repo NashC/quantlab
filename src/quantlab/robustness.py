@@ -1,6 +1,7 @@
 """Descriptive comparisons of aligned, verified buy-and-hold ledgers."""
 
 from decimal import Context, Decimal, localcontext
+from fractions import Fraction
 from statistics import median
 
 from quantlab.calendar import xnys
@@ -31,9 +32,11 @@ def _underwater(days, path, cash):
                 days_from_trough=(dates[i] - dates[trough]).days,
             ))
         peak = trough = i
+    durations = [e["elapsed_days"] for e in episodes if e["recovery"] is not None]
     return dict(
         closes_below=total, fraction_below=Decimal(total) / len(path),
-        recovered=sum(e["recovery"] is not None for e in episodes),
+        recovered=len(durations),
+        median_recovery_days=median(map(Decimal, durations)) if durations else None,
         longest=max(episodes, key=lambda e: e["elapsed_days"], default=None),
         current=episodes[-1] if episodes and episodes[-1]["recovery"] is None else None,
     )
@@ -43,17 +46,31 @@ def _returns(path, intervals):
     return [(end - start) / start for start, end in zip(path, path[intervals:])]
 
 
+def _windows(path, intervals):
+    # Compare exact ratios of the recorded balances. Rounding each quotient
+    # first can erase small wins, ties or differences between two minima.
+    return [end / start - 1 for start, end in zip(path, path[intervals:])]
+
+
 def _rolling(days, path, benchmark, intervals):
-    values = _returns(path, intervals)
+    def decimal(x):
+        return Decimal(x.numerator) / x.denominator
+
+    values = _windows(path, intervals)
     if not values:
         return None
+    excess = [r - b for r, b in zip(values, benchmark, strict=True)]
     worst = values.index(min(values))
-    pairs = list(zip(values, benchmark, strict=True))
-    wins = sum(value > ref for value, ref in pairs)
-    return dict(windows=len(values), wins=wins, ties=sum(value == ref for value, ref in pairs),
-                win_rate=Decimal(wins) / len(values), median_return=median(values),
-                worst_return=values[worst], worst_start=days[worst], worst_end=days[worst + intervals],
-                benchmark_same_window=benchmark[worst])
+    relative = excess.index(min(excess))
+    wins, ties = sum(x > 0 for x in excess), excess.count(0)
+    return dict(windows=len(values), wins=wins, ties=ties, losses=len(values) - wins - ties,
+                win_rate=Decimal(wins) / len(values), median_return=decimal(median(values)),
+                worst_return=decimal(values[worst]), worst_start=days[worst], worst_end=days[worst + intervals],
+                benchmark_same_window=decimal(benchmark[worst]),
+                median_excess_return=decimal(median(excess)), worst_excess_return=decimal(excess[relative]),
+                worst_excess_start=days[relative], worst_excess_end=days[relative + intervals],
+                portfolio_at_worst_excess=decimal(values[relative]),
+                benchmark_at_worst_excess=decimal(benchmark[relative]))
 
 
 def robustness(portfolios):
@@ -77,7 +94,8 @@ def robustness(portfolios):
 
     with localcontext(Context(prec=50)):
         ref = paths["passive"]
-        rolling = {n: _returns(ref, n) for n in HORIZONS}
+        balances = {arm: list(map(Fraction, path)) for arm, path in paths.items()}
+        rolling = {n: _windows(balances["passive"], n) for n in HORIZONS}
         daily = _returns(ref, 1)
         groups = {"up": [i for i, r in enumerate(daily) if r > 0],
                   "down": [i for i, r in enumerate(daily) if r < 0]}
@@ -91,7 +109,7 @@ def robustness(portfolios):
                                  if indices else None)
             results[arm] = dict(
                 capture=capture, underwater=_underwater(days, path, benchmark.starting_cash_usd),
-                rolling={str(n): _rolling(days, path, b, n) for n, b in rolling.items()},
+                rolling={str(n): _rolling(days, balances[arm], b, n) for n, b in rolling.items()},
             )
         return dict(benchmark="passive", up_intervals=len(groups["up"]), down_intervals=len(groups["down"]),
                     flat_intervals=len(daily) - sum(map(len, groups.values())), portfolios=results)

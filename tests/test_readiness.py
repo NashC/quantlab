@@ -62,3 +62,30 @@ class ReadinessTests(unittest.TestCase):
             readiness.assess(self.base, snapshot="a", release="b")
         with self.assertRaisesRegex(ValueError, "events"):
             readiness.assess(self.base, registration="a")
+
+    def test_stale_snapshot_is_verified_and_blocked_without_shortening_the_window(self):
+        home = self.base / "archive"
+        exports = paired(self.base / "source", ("SPY", "IEF", "BIL"))
+        key, snapshot = capture(home, "Marilux", [exports], END)
+        report = readiness.assess(home, snapshot=key)
+        self.assertEqual(report["treasury"]["checks"]["qualification"], "Blocked")
+        self.assertIn("Capture ends 2007-05-31", readiness.render(report))
+        self.assertIn(key, readiness.render(report))
+        (home / "history" / "objects" / snapshot["normalized_sha256"]).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "hash mismatch"):
+            readiness.assess(home, snapshot=key)
+
+    def test_later_split_coverage_is_counted_separately_from_cash(self):
+        from datetime import date
+        from quantlab.codec import digest
+        from test_history_qualification import independent
+        home = self.base / "archive"
+        exports = paired(self.base / "source", ("SPY", "IEF", "BIL"),
+                         retrieved="2007-06-01T22:00:00Z", days=(*DAYS, "2007-06-01"))
+        key, _ = capture(home, "Marilux", [exports], date(2007, 6, 1))
+        events = independent(self.base / "events")
+        with patch.object(study_registration, "LAST", DAYS[-1]):
+            study = readiness.assess(home, snapshot=key, events=events)["treasury"]
+        self.assertEqual(study["pins"]["evidence"], digest((events / "evidence.json").read_bytes()))
+        self.assertEqual(study["funds"]["IEF"]["uncovered_sessions"], {"dividends": 0, "splits": 1})
+        self.assertEqual(study["status"], "Blocked")

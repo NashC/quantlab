@@ -93,10 +93,9 @@ def _issuer(folder, symbol, kind, meta, originals):
             or not any(source.hostname == host or source.hostname.endswith("." + host) for host in hosts)):
         raise ValueError(f"Expected a credential-free issuer URL for {symbol}")
     name = meta["file"]
-    notice = "spdr-bloomberg-barclays-1-3-month-t-bill-etf-2017-form-8937.pdf"
     if kind == "dividends":
         expected_suffix = ".xls" if symbol in ("IWM", "EFA", "EEM", "IEF", "TLT") else ".xlsx"
-        if (symbol not in ("VNQ", "GLD") and source.path.lower().endswith(expected_suffix)
+        if (symbol not in ("VNQ", "GLD") and unquote(source.path).lower().endswith(expected_suffix)
                 and not name.lower().endswith(expected_suffix)):
             raise ValueError("Retain the issuer workbook extension for verification")
     if (not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_. -]{0,199}", name)
@@ -112,12 +111,7 @@ def _issuer(folder, symbol, kind, meta, originals):
         raise ValueError("Vanguard VNQ distribution export is only dividend evidence for VNQ")
     if meta["sha256"] != fingerprint:
         raise ValueError("Issuer action evidence hash mismatch")
-    ledger = _ledger(meta, meta["rows"], kind)
-    if notice in (unquote(source.path).lower().split("/")[-1], name.lower()) and not (
-            symbol == "BIL" and kind == "splits" and ledger.first == ledger.through == BIL_SPLIT
-            and Decimal(ledger.rows.get(BIL_SPLIT, "0")) == Decimal("0.5")):
-        raise ValueError("BIL notice supports only the announced reverse split")
-    return ledger
+    return _ledger(meta, meta["rows"], kind)
 
 
 def _periods(folder, symbol, kind, periods, originals):
@@ -159,7 +153,7 @@ def _periods(folder, symbol, kind, periods, originals):
                    review=bool(scheduled), documents=tuple(sources), scheduled_dates=tuple(scheduled))
 
 
-def _document_roles(manifest, funds):
+def _document_roles(manifest, *records):
     """Detect known source reuse by digest, independent of the local filename."""
     files = [entry["files"] for entry in manifest.get("sources", [])]
     provider = {sha for group in files for name, sha in group.items() if name not in ISSUER_FILES}
@@ -167,13 +161,21 @@ def _document_roles(manifest, funds):
     receipts = {group["receipts.json"] for group in files if "receipts.json" in group}
     distributions = {group["distributions.xlsx"] for group in files if "distributions.xlsx" in group}
     cash_only = set(distributions)
-    for symbol, kind, meta in _documents(funds):
-        if kind == "dividends" and (
-                "periods" in funds[symbol][kind]
-                or (_ISSUERS[symbol] == _ISHARES and meta["file"].lower().endswith(".xls"))
-                or (symbol in ("SPY", "BIL", "QQQ") and meta["file"].lower().endswith(".xlsx"))):
-            cash_only.add(meta["sha256"])
-    for symbol, kind, meta in _documents(funds):
+    notice = "spdr-bloomberg-barclays-1-3-month-t-bill-etf-2017-form-8937.pdf"
+    documents = []
+    for funds in records:
+        for symbol, kind, meta in _documents(funds):
+            documents.append((symbol, kind, meta))
+            name = meta["file"].lower()
+            path = unquote(urlsplit(meta["url"]).path).lower().rstrip("/")
+            if notice in (path.split("/")[-1], name):
+                notices.add(meta["sha256"])
+            if kind == "dividends" and (
+                    "periods" in funds[symbol][kind]
+                    or (_ISSUERS[symbol] == _ISHARES and name.endswith(".xls"))
+                    or (symbol in ("SPY", "BIL", "QQQ") and name.endswith(".xlsx"))):
+                cash_only.add(meta["sha256"])
+    for symbol, kind, meta in documents:
         sha = meta["sha256"]
         if sha in provider:
             raise ValueError("Issuer evidence reuses a price provider file")

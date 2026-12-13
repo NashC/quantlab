@@ -93,6 +93,10 @@ def _build(provider, groups, through, observed, *, schema=2):
     panels, sources, issues, evidence = {}, [], [], {}
     seen = set()
     for files in groups:
+        if provider == "Marilux" and "acquisition.json" in files:
+            from quantlab.history_acquisition import verify_prepared
+
+            verify_prepared(files, through, observed)
         series, retrieved, volume, basis, diagnostics = normalize(provider, files, observed)
         if not series or series.keys() & panels.keys():
             raise ValueError("Supply nonempty groups of distinct funds from a single provider")

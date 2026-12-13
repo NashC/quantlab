@@ -7,7 +7,7 @@ from pathlib import Path
 from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.history_coverage import STARTS, _gaps, panel_symbols
-from quantlab.history_events import _KNOWN_SPLITS, _cash_gaps, _read_evidence
+from quantlab.history_events import _KNOWN_SPLITS, _cash_gaps, _document_roles, _read_evidence
 from quantlab.history_sources import _json, _read
 from quantlab.records import now
 
@@ -18,6 +18,7 @@ def _sources(folders, provider):
     if provider not in {"Marilux", "EODHD"} or not folders:
         raise ValueError("Supply evidence folders and a supported price provider")
     documents, responses, sources = set(), set(), {}
+    issuers = []
     for folder in folders:
         source, key, funds = _read_evidence(folder, {"provider": provider})
         if not source or key in sources:
@@ -29,10 +30,16 @@ def _sources(folders, provider):
             responses.add(key)
             responses.update(entry["sha256"] for entry in _json(raw)["files"].values())
         else:
+            raw = _read(folder / "evidence.json")
+            if digest(raw) != key:
+                raise ValueError("Issuer record changed during comparison")
+            issuers.append(_json(raw)["funds"])
             for fund in funds.values():
                 for ledger in fund.values():
                     documents.update(ledger.documents or (ledger.sha256,))
         sources[key] = (source, funds)
+    # Renaming an original in a second folder cannot change its evidentiary role.
+    _document_roles({}, *issuers)
     if responses & documents:
         raise ValueError("Issuer record reuses a supplied EODHD file")
     return sources
@@ -43,6 +50,7 @@ def _audit(symbol, kind, sessions, sources):
     ledgers, reports, covered, complete = {}, {}, set(), set()
     known = _KNOWN_SPLITS.get(symbol, {}) if kind == "splits" else {}
     dates = set(known)
+    clean = set()
     for key, (_, funds) in sources.items():
         ledger = funds.get(symbol, {}).get(kind)
         if not ledger:
@@ -59,6 +67,8 @@ def _audit(symbol, kind, sessions, sources):
                 warnings.extend(_cash_gaps(symbol, left, events, right))
         present = {day for day in sessions if left <= day.isoformat() <= right}
         covered.update(present)
+        if not warnings:
+            clean.update(present)
         if len(present) == len(sessions) and not warnings:
             complete.add(key)
         reports[key] = dict(first=ledger.first, through=ledger.through, ledger_sha256=ledger.sha256,
@@ -77,10 +87,14 @@ def _audit(symbol, kind, sessions, sources):
             conflicts.append(dict(date=day, values=values, known_ratio=known.get(day)))
         elif len({sources[key][0] for key in values if not reports[key]["warnings"]}) > 1:
             corroborated += 1
+    # Report the union of clean, uncontested observations separately. This
+    # never substitutes for a single ledger covering the entire interval.
+    clean.difference_update(date.fromisoformat(row["date"]) for row in conflicts)
     gaps = _gaps(sessions, covered)
     review = conflicts or any(entry["warnings"] for entry in reports.values())
     status = "REVIEW" if review else "COVERED" if complete else "INCOMPLETE"
     return dict(status=status, expected_sessions=len(sessions), uncovered=gaps, sources=reports,
+                unverified=_gaps(sessions, clean),
                 complete_records=sorted(complete), corroborated_events=corroborated, conflicts=conflicts)
 
 
