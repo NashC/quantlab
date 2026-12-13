@@ -31,9 +31,20 @@ MINUTE_LIMIT = 10
 SPACING = timedelta(seconds=6.1)
 # Six calls from the Mac qualification shared the first UTC day's allowance.
 PRIOR_USAGE = {date(2026, 12, 12): 6}
-# One approved Historian backfill. Retain the rule for replay of archived calls.
+# Two separately scoped Historian batches. Keep these rules for archived calls.
 BACKFILL_DAY = date(2026, 12, 13)
-BACKFILL_LIMIT = DAILY_LIMIT + 15
+BACKFILLS = (
+    (18, 33, "historian_backfill"),
+    (33, 60, "historian_inception"),
+)
+
+
+def backfill_window(day, index):
+    if day == BACKFILL_DAY:
+        for start, end, purpose in BACKFILLS:
+            if start <= index < end:
+                return end, purpose
+    return DAILY_LIMIT, None
 
 
 class Reject(Exception):
@@ -120,7 +131,7 @@ def sessions(today, saturday):
 class Quota:
     """A single locked account ledger. Acquire through account() for each job."""
 
-    def __init__(self, root, lock, *, backfill=False):
+    def __init__(self, root, lock, *, backfill=None):
         self.lock = lock
         self.backfill = backfill
         self.calls = root / "calls"
@@ -195,9 +206,9 @@ class Quota:
         day = at.date()
         index = self.counts.get(day, 0)
         extra = index + PRIOR_USAGE.get(day, 0) >= DAILY_LIMIT
+        _, purpose = backfill_window(day, index)
         if (at.utcoffset() != timedelta(0) or path.name != f"{day}-{index:02}"
-                or (extra and (day != BACKFILL_DAY or index >= BACKFILL_LIMIT
-                               or record.get("purpose") != "historian_backfill"))
+                or (extra and (purpose is None or record.get("purpose") != purpose))
                 or (not extra and "purpose" in record)
                 or (self.times and at <= self.times[-1])):
             raise Reject("Invalid quota history")
@@ -221,9 +232,9 @@ class Quota:
         return earliest
 
     def _limit(self, day):
-        # Only unlock the extra tranche after the regular budget is exhausted.
-        if self.backfill and day == BACKFILL_DAY and self.counts.get(day, 0) >= DAILY_LIMIT:
-            return BACKFILL_LIMIT
+        end, purpose = backfill_window(day, self.counts.get(day, 0))
+        if purpose and self.backfill in (purpose, "budget"):
+            return end
         return DAILY_LIMIT
 
     def status(self):
@@ -242,7 +253,7 @@ class Quota:
 
     def _index(self, day):
         index = self.counts.get(day, 0)
-        if index + PRIOR_USAGE.get(day, 0) >= self._limit(day):
+        if self.backfill == "budget" or index + PRIOR_USAGE.get(day, 0) >= self._limit(day):
             raise Reject("Local daily quota exhausted")
         return index
 
@@ -287,7 +298,7 @@ class Quota:
         ensure_directory(self.calls)
         record = {"reserved": clock.isoformat()}
         if index >= DAILY_LIMIT:
-            record["purpose"] = "historian_backfill"
+            record["purpose"] = self.backfill
         body = json.dumps(record, indent=2).encode()
         write(self.calls / f"{day}-{index:02}", body)
         self._record(clock, body)
@@ -302,7 +313,7 @@ class Quota:
 
 
 @contextmanager
-def account(root, *, backfill=False):
+def account(root, *, backfill=None):
     """Serialize jobs with one another and the exporter's shared archive lock."""
     with (root / ".lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

@@ -166,6 +166,13 @@ automatically at midnight UTC. Keep the dated validation rule in the collector,
 Mac backup and market verifiers for future restores, including after downgrade.
 Older verifiers reject the extra reservations.
 
+A separate approval on that same UTC day covers up to 27 additional attempts
+at indices 33 through 59 with purpose `historian_inception`. Only the nine
+[first-close windows](../HISTORY_COVERAGE.md#first-close-targets) before BIL's
+first close qualify, each ending December 11, 2026. The common end date lets us
+compare the original observations for revisions. The earlier five-fund request
+windows cannot spend these slots. Both allowances expire at the same UTC reset.
+
 The weekly transport records backoff on HTTP 429, HTTP 5xx and transient network failures.
 Other jobs using this ledger inherit that delay, even after the final retry, a restart or
 a UTC reset. A delay longer than 180 seconds stops the run immediately. A malformed

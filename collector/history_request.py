@@ -16,6 +16,13 @@ import collect as c
 import daily
 import universe
 
+# Exact first-close targets for the one-time extension. BIL already has full coverage.
+INCEPTION = {
+    "SPY": "1993-01-29", "QQQ": "1999-03-10", "IWM": "2000-05-26",
+    "EFA": "2001-08-17", "TLT": "2002-07-26", "IEF": "2002-07-26",
+    "EEM": "2003-04-11", "VNQ": "2004-09-29", "GLD": "2004-11-18",
+}
+
 
 def _completed(path, purpose, day, count, quota):
     """A stray file must not release capacity reserved for a scheduled collection."""
@@ -98,6 +105,7 @@ def _resume(path, request, previous, quota):
 
 
 def handle(root, request):
+    backfill = "budget"
     if request != "budget":
         batch, previous, symbol, kind, first, through = request.split()
         start, end = date.fromisoformat(first), date.fromisoformat(through)
@@ -105,10 +113,12 @@ def handle(root, request):
                 or symbol not in universe.SYMBOLS or kind not in c.ENDPOINTS
                 or str(start) != first or str(end) != through or not date(1993, 1, 1) <= start < end):
             raise c.Reject("Invalid request")
-    backfill = request == "budget" or (
-        symbol in {"EEM", "EFA", "GLD", "TLT", "VNQ"}
-        and first == "2007-05-30" and through == "2026-12-11"
-    )
+        backfill = None
+        if through == "2026-12-11":
+            if symbol in {"EEM", "EFA", "GLD", "TLT", "VNQ"} and first == "2007-05-30":
+                backfill = "historian_backfill"
+            elif first == INCEPTION.get(symbol):
+                backfill = "historian_inception"
     with c.account(root, backfill=backfill) as quota:
         clock = c.now()
         today = clock.astimezone(c.NY).date()

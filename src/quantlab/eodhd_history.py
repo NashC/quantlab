@@ -62,7 +62,9 @@ def _remote(request):
         raise ValueError(f"EODHD HTTP {info['code']}. Check the plan and quota before resuming")
     if info.get("status") == "budget" and not body:
         remaining, protected, available = (info[k] for k in ("remaining", "protected", "available"))
-        if (not all(type(n) is int and 0 <= n <= 18 for n in (remaining, protected, available))
+        limit = 27 if info["utc_day"] == "2026-12-13" else 18
+        if (not all(type(n) is int and 0 <= n <= limit for n in (remaining, protected, available))
+                or protected > 18
                 or available != max(0, remaining - protected)
                 or info["utc_day"] != str(now().astimezone(UTC).date())
                 or datetime.fromisoformat(info["next_allowed_at"]).utcoffset() != timedelta(0)):

@@ -131,6 +131,19 @@ class HistoricalAcquisitionTests(unittest.TestCase):
             h.preflight(archive, "pilot", self.spec)
         self.ssh.assert_not_called()
 
+    def test_inception_budget_is_bounded_and_expires(self):
+        self.ssh.side_effect = None
+        for day, count in ((13, 27), (13, 28), (14, 19)):
+            self.clock = datetime(2026, 12, day, 12, tzinfo=UTC)
+            info = dict(status="budget", utc_day=str(self.clock.date()), protected=0,
+                        remaining=count, available=count, next_allowed_at=self.clock.isoformat())
+            self.ssh.return_value = subprocess.CompletedProcess(h._SSH, 0, json_bytes(info))
+            if count == 27:
+                self.assertEqual(h._remote("budget")[0]["available"], 27)
+            else:
+                with self.assertRaisesRegex(ValueError, "budget"):
+                    h._remote("budget")
+
     def test_expired_sudo_gives_safe_recovery_instructions(self):
         self.ssh.side_effect = subprocess.CalledProcessError(1, h._SSH,
             stderr=b"sudo: a password is required\nprivate message")

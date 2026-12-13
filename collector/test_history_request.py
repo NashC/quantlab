@@ -67,8 +67,25 @@ class RequestTests(unittest.TestCase):
         self.assertTrue(h.handle(self.root, req)[0]["replayed"])
         self.assertEqual(h.handle(self.root, REQUEST.replace("SPY", "TLT"))[0]["available"], 0)
         self.assertEqual(self.send.call_count, 15)
+        self.assertEqual(h.handle(self.root, "budget")[0]["available"], 27)
+        for bad in ("BIL eod 2007-05-30 2026-12-11", "TLT div 2007-05-30 2026-12-11",
+                    "SPY eod 1993-01-29 2026-12-10", "QQQ splits 1993-01-29 2026-12-11"):
+            self.assertEqual(h.handle(self.root, f"{ID} - {bad}")[0]["available"], 0)
+        with c.account(self.root, backfill="budget") as quota:
+            with self.assertRaisesRegex(c.Reject, "exhausted"):
+                quota.reserve()
+        self.assertEqual(len(h.INCEPTION), 9)
+        for i, (symbol, first) in enumerate(h.INCEPTION.items()):
+            for j, kind in enumerate(c.ENDPOINTS):
+                req = f"{33+3*i+j:032x} - {symbol} {kind} {first} 2026-12-11"
+                self.assertEqual(h.handle(self.root, req)[0]["status"], "ok")
+                self.assertEqual(c.Quota(self.root, None).times[-1], self.clock)
+        self.assertEqual(h.handle(self.root, "budget")[0]["available"], 0)
+        self.assertTrue(h.handle(self.root, req)[0]["replayed"])
+        self.assertEqual(h.handle(self.root, f"{ID} - SPY eod 1993-01-29 2026-12-11")[0]["available"], 0)
+        self.assertEqual(self.send.call_count, 42)
         times = c.Quota(self.root, None).times
-        self.assertEqual(len(times), 33)
+        self.assertEqual(len(times), 60)
         self.assertTrue(all(b - a >= c.SPACING for a, b in zip(times, times[1:])))
         self.clock = self.clock.replace(day=14, hour=0, minute=0, second=0, microsecond=0)
         info, _ = h.handle(self.root, "budget")

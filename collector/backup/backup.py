@@ -188,7 +188,9 @@ def inspect_export(data, folder, *, daily=None):
         record = json.loads(call.read_bytes())
         at = datetime.fromisoformat(record["reserved"])
         # Mirror the one-day Historian allowance before the offline collector replay.
-        extra = day == "2026-12-13" and 18 <= int(index) < 33 and record.get("purpose") == "historian_backfill"
+        extra = day == "2026-12-13" and (
+            18 <= int(index) < 33 and record.get("purpose") == "historian_backfill"
+            or 33 <= int(index) < 60 and record.get("purpose") == "historian_inception")
         require(at.utcoffset() == timedelta(0) and at.date().isoformat() == day
                 and int(index) == counts.get(day, 0) and ((int(index) < 18 and "purpose" not in record) or extra)
                 and (not reservations or at > reservations[-1]), "invalid call history")
