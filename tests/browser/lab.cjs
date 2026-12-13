@@ -29,6 +29,10 @@ async function lab(page, activate, audit, mobile) {
   await check("risk");
   const cards = () => loc(".risk-cards strong").allInnerTexts();
   assert.deepEqual(await cards(), ["1.025×", "12.3%", "29.9%", "89.9%"]);
+  assert.deepEqual(await loc(".risk-matched td").allInnerTexts(),
+    ["119", "0", "0", "0", "0", "0", "880", "0", "1"]);
+  assert.match(await read(".risk-matched"), /-5.72 pp/);
+  assert.match(await read(".risk-matched"), /2.61 pp/);
   await pick("risk-threshold", "10%");
   assert.equal((await cards())[2], "0.0%");
   assert.equal(await loc(".risk-cards b").nth(2).innerText(), "Equal weight 1.4%");
@@ -57,6 +61,11 @@ async function lab(page, activate, audit, mobile) {
   await activate("#tab-macro");
   assert.equal(await read("#macro-cpi strong"), "1.98%");
   assert.equal(await read("#macro-credit strong"), "Missing");
+  assert.equal(await loc("#macro-chart circle[fill=none]").count(), 1);
+  await activate("#macro-history summary");
+  assert.equal(await read("#macro-history tr:last-child td:last-child"), "2024-02-14");
+  await check("macro");
+  await activate("#macro-history summary");
   await activate("#macro-credit");
   await activate("#macro-history summary");
   assert.equal(await loc("#macro-history td:text-is('Missing')").count(), 2);
@@ -66,6 +75,7 @@ async function lab(page, activate, audit, mobile) {
   assert.equal(await read("#macro-credit strong"), "26 bp");
   await pick("macro-decision", "2024-02-16");
   assert.equal(await read("#macro-credit strong"), "24 bp");
+  assert.equal(await read("#macro-history tr:last-child td:last-child"), "2024-02-15");
   assert.equal(await loc("#macro-history td:text-is('Missing')").count(), 1);
   await activate("#macro-jobs");
   assert.match(await read(".macro-review"), /3\.90% → 4\.20%/);
@@ -80,15 +90,73 @@ async function lab(page, activate, audit, mobile) {
   assert.equal(await read("#stats-mean"), "−0.946 bp");
   assert.equal(await read("#stats-holm"), "1.0000");
   assert.equal(await loc("#stats-shrinkage").inputValue(), "1");
+  assert.match(await read("#stats-gaps"), /Return gap −2.33 pp · Drawdown relief \+3.89 pp/);
   await check("stats");
   await activate("footer summary");
   assert.match(await read("#lab-id"), /^[a-f0-9]{64}$/);
   if (mobile) await activate("#tab-allocation");
   else await loc("#tab-stats").press("Home");
   assert.equal(await loc("#alloc-cap").inputValue(), "40");
+  await activate("#tab-stats");
+  await activate("#stats-inspect");
+  await check("allocation");
+  assert.equal(await loc("#alloc-method").inputValue(), "risk_parity");
+  assert.equal(await loc("#alloc-shrink").inputValue(), "100");
+  assert.equal(await loc("#alloc-floor").inputValue(), "0");
+  assert.equal(await loc("#alloc-cap").inputValue(), "60");
+  await pick("alloc-cap", "100");
+  assert.equal(await read("#alloc-share-IEF"), "33.33%");
+  assert.equal(await read("#alloc-sample-IEF"), "27.91%");
+  await pick("alloc-method", "minimum_variance");
+  assert.equal(await read("#alloc-sample-IEF"), "-0.25%");
+  await pick("alloc-method", "equal_weight");
+  await activate("#alloc-risk");
+  assert.match(await read("#risk-pair-summary"), /every path/);
+  assert.equal(await loc(".risk-matched td").nth(4).innerText(), "1000");
+  await activate("#risk-edit");
   await activate("#alloc-reset");
   assert.equal(await read("#alloc-weight-BIL"), "60.00%");
   await check("allocation");
+  if (!mobile && await loc("html").evaluate(el => el.classList.contains("dark"))) {
+    assert.equal(await page.evaluate(checkEverySetting), 756);
+  }
+}
+
+// Independently resolve the expected report by its actual weights. A stale
+// index, misrouted event or stale model after a threshold change must fail.
+function checkEverySetting() {
+  const {allocation, risk} = window.labData;
+  const set = (id, value) => {
+    const node = document.getElementById(id);
+    node.value = value;
+    node.dispatchEvent(new Event("change", {bubbles:true}));
+  };
+  const read = selector => Array.from(document.querySelectorAll(selector), el => el.textContent.trim());
+  const pct = v => (100*v).toFixed(1) + "%";
+  let checked = 0;
+  for (const [key, methods] of Object.entries(allocation.cases)) {
+    const [floor, cap, shrink] = key.split("/");
+    set("alloc-floor", floor);
+    set("alloc-cap", cap);
+    set("alloc-shrink", shrink);
+    for (const [method, fit] of Object.entries(methods)) {
+      set("alloc-method", method);
+      const expected = risk.results.find(row => allocation.symbols.every(s => +row.weights[s] === +fit.weights[s]));
+      for (const [model, summary] of Object.entries(expected.models)) {
+        set("risk-model", model);
+        for (const [threshold, rate] of Object.entries(summary.drawdown_at_least)) {
+          set("risk-threshold", threshold);
+          const values = [summary.terminal_wealth_multiple.p50.toFixed(3) + "×",
+            pct(summary.terminal_loss_frequency), pct(rate), pct(summary.underwater_at_horizon.frequency)];
+          if (read(".risk-cards strong").join() !== values.join() ||
+              read(".risk-matched td").join() !== summary.vs_first.counts.flat().join())
+            throw Error([key, method, model, threshold].join(" "));
+          checked++;
+        }
+      }
+    }
+  }
+  return checked;
 }
 
 module.exports = {lab};

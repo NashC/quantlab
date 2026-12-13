@@ -28,3 +28,4 @@
   #alloc-results th:first-child { width:29% }
   .alloc-row { grid-template-columns:50px minmax(0,1fr) }
 }
+#alloc-results .alloc-shares :is(td,th) { padding-block:7px }

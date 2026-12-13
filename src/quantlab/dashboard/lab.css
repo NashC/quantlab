@@ -51,3 +51,12 @@ body { padding-bottom:0 }
   .risk-settings .lab-controls { width:100% }
   .risk-settings .lab-controls label:first-child { flex-basis:206px }
 }
+.risk-matched { align-items:center }
+.risk-matched p { margin-top:10px }
+.risk-matched > p { grid-column:1 / -1; margin:0 }
+.risk-matched :is(td,th) { padding:9px 5px; white-space:normal }
+.risk-matched tbody th { background:none; color:inherit }
+.risk-matched td:first-of-type { background:var(--tint); color:var(--accent); font-weight:600 }
+@media(max-width:500px) {
+  .risk-matched :is(td,th) { font-size:12px; padding:8px 3px }
+}

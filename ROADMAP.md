@@ -215,11 +215,11 @@ The [integrated walk-forward example](RESEARCH_DEMO.md) uses only invented price
 
 | Track | Implemented | Remaining boundary |
 |---|---|---|
-| P5.5a · Optimizer | Compare 54 combinations of constraints, shrinkage and method. Inspect capital and variance shares. | One synthetic training window. |
-| P5.5b · Risk | Carry the selected weights into two scenario models. Compare drawdowns, open losses and recovery with equal weight. | One fixed horizon and calibration window. |
-| P5.5c · Macro | Replay three decision dates with revisions and missing values. | Invented releases only. |
-| P5.5d · Statistics | Inspect sensitivity, confidence intervals and Holm-adjusted tests for the fixed risk parity family. | One synthetic out-of-sample period. |
-| P5.5e · Verification | Reconstruct block paths and paired intervals independently. Test desktop and mobile Chrome offline. | Mobile coverage uses emulation. |
+| P5.5a · Optimizer | Compare 54 combinations of constraints, shrinkage and method. Compare fitted and sample risk shares at the same weights. | One synthetic training window. |
+| P5.5b · Risk | Carry the selected weights into two scenario models. Count return and drawdown trade-offs against equal weight on matched paths. | One fixed horizon and calibration window. |
+| P5.5c · Macro | Replay three decision dates with input vintages, revisions and missing values. | Invented releases only. |
+| P5.5d · Statistics | Inspect sensitivity, intervals and Holm tests. Load each fixed portfolio in the optimizer. | One synthetic out-of-sample period. |
+| P5.5e · Verification | Reconstruct block paths and paired intervals independently. Check 756 combinations and test desktop and mobile Chrome offline. | Mobile coverage uses emulation. |
 
 Keep the research lab independent of historical qualification. A future historical version needs qualified inputs, a registered comparison and explicit approval for any reserved evaluation.
 

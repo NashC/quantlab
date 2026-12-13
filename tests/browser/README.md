@@ -34,6 +34,8 @@ No running server, Pi connection, API token or private archive is needed.
 - In the research lab, change constraints, carry weights into both risk models,
   inspect missing and revised macro observations and switch statistical intervals.
   Test keyboard tab navigation, touch controls and all four views down to 320 pixels.
+  In desktop dark mode, resolve the expected portfolio by weight and cross-check
+  the displayed risk statistics and matched path counts for all 756 combinations.
 - Edit allocations and schedules in the synthetic portfolio builder. Confirm
   invalid entries hide prior results and block downloads. Inspect both paths
   by touch or mouse and keyboard. Check all four correlation samples, then

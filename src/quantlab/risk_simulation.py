@@ -31,9 +31,12 @@ def _fit_normal(sample):
     return sample[0] + offsets, scale[:, None] * vectors / np.sqrt(len(sample) - 1)
 
 
-def _wealth(draws, weights):
-    # Each sleeve compounds separately. Include entry wealth in every path.
-    growth = np.exp(np.cumsum(draws, axis=1))
+def _growth(draws):
+    # Compound each sleeve only once, before applying any mandate.
+    return np.exp(np.cumsum(draws, axis=1))
+
+
+def _portfolio_wealth(growth, weights):
     wealth = np.einsum("pta,a->pt", growth, weights)
     if not np.isfinite(wealth).all() or np.any(wealth <= 0):
         raise ValueError("Invalid simulated wealth")
@@ -102,26 +105,59 @@ def _summarize(parts):
     )
 
 
+def _paired(parts, control):
+    """Count joint outcomes on matched paths. Positive relief means a shallower loss."""
+    def differences(key):
+        return np.concatenate([a[key] - b[key] for a, b in zip(parts, control, strict=True)])
+
+    gain, relief = differences("terminal"), -differences("loss")
+    # Rows run from higher to lower return. Columns run from smaller to larger loss.
+    def category(delta):
+        return np.where(delta > _TOL, 0, np.where(delta < -_TOL, 2, 1))
+
+    counts = np.bincount(3 * category(gain) + category(relief), minlength=9)
+    return dict(counts=counts.reshape(3, 3).tolist(), return_gap=_quantiles(gain),
+                drawdown_relief=_quantiles(relief))
+
+
 def simulate_risk(
     dataset: ValidatedDataset, weights: Mapping[str, Decimal], *,
     paths: int = 2000, horizon: int = 252, block: int = 21, seed: int = 52,
     first_session: date | None = None, last_session: date | None = None,
 ) -> dict:
     """Fit and simulate two models on the same complete synthetic XNYS window."""
+    return simulate_mandates(dataset, [weights], paths=paths, horizon=horizon, block=block,
+                             seed=seed, first_session=first_session, last_session=last_session)[0]
+
+
+def simulate_mandates(
+    dataset: ValidatedDataset, mandates: list[Mapping[str, Decimal]], *,
+    paths: int, horizon: int, block: int, seed: int,
+    first_session: date | None = None, last_session: date | None = None,
+) -> list[dict]:
+    """Generate each draw once. For multiple mandates, compare each with the first."""
     for name, value, lower, upper in (
         ("paths", paths, 1, 100_000), ("horizon", horizon, 1, 10_000),
         ("block", block, 1, 10_000), ("seed", seed, 0, 2**63 - 1),
     ):
         if type(value) is not int or not lower <= value <= upper:
             raise ValueError(f"Expected {name} integer in [{lower}, {upper}]")
-    symbols, target = ordered_weights(weights)
+    if not isinstance(mandates, list) or not mandates:
+        raise ValueError("Supply at least one mandate")
+    if paths * len(mandates) > 1_000_000 or paths * horizon * len(mandates) > 100_000_000:
+        raise ValueError("Reduce path count, horizon or number of mandates")
+    ordered = [ordered_weights(mandate) for mandate in mandates]
+    symbols = ordered[0][0]
+    if any(names != symbols for names, _ in ordered):
+        raise ValueError("Paired mandates must have identical symbols, including zero weights")
     if paths * horizon * len(symbols) > 100_000_000:
         raise ValueError("Reduce paths, horizon or asset count to at most 100 million simulated asset returns")
     panel = aligned_bars(dataset, symbols, first_session=first_session, last_session=last_session)
     if len(panel) < 3 or block >= len(panel):
         raise ValueError("Expected two or more returns and a block no longer than the sample")
-    allocation = np.array(target, dtype=float)
-    if any(w and not f for w, f in zip(target, allocation, strict=True)):
+    allocations = [np.array(target, dtype=float) for _, target in ordered]
+    if any(w and not f for (_, target), allocation in zip(ordered, allocations, strict=True)
+           for w, f in zip(target, allocation, strict=True)):
         raise ValueError("Weights exceed simulation precision")
     with localcontext(Context(prec=50)):
         gross = np.array([
@@ -134,14 +170,14 @@ def simulate_risk(
     # Fixed stream order and bounded batches for repeatable, low-memory runs.
     streams = np.random.SeedSequence(seed).spawn(2)
     batch = max(1, 250_000 // (horizon * len(symbols)))
-    models = {}
+    models = [{} for _ in ordered]
     try:
         with np.errstate(all="raise"):
             sample = np.log(gross)
             mean, factor = _fit_normal(sample)
             for model, stream in zip(("circular_block", "gaussian_log"), streams, strict=True):
                 rng = np.random.Generator(np.random.PCG64(stream))
-                parts = []
+                batches = [[] for _ in ordered]
                 for start in range(0, paths, batch):
                     count = min(paths - start, batch)
                     if model == "circular_block":
@@ -149,17 +185,24 @@ def simulate_risk(
                     else:
                         shocks = rng.standard_normal((count, horizon, len(factor)))
                         draws = mean + shocks @ factor
-                    parts.append(_measure(_wealth(draws, allocation)))
-                models[model] = _summarize(parts)
+                    growth = _growth(draws)
+                    for parts, allocation in zip(batches, allocations, strict=True):
+                        parts.append(_measure(_portfolio_wealth(growth, allocation)))
+                for result, parts in zip(models, batches, strict=True):
+                    result[model] = _summarize(parts)
+                    if len(ordered) > 1:
+                        result[model]["vs_first"] = _paired(parts, batches[0])
     except (FloatingPointError, np.linalg.LinAlgError) as exc:
         raise ValueError("Scenario calculation exceeded numerical limits") from exc
-    return dict(
+    common = dict(
         data_kind=dataset.manifest.data_kind, snapshot_sha256=dataset.manifest.snapshot_sha256,
         first_session=panel[0][0].session, last_session=panel[-1][0].session,
-        calibration_intervals=len(sample), weights=dict(zip(symbols, target, strict=True)),
+        calibration_intervals=len(sample),
         policy="buy_and_hold_zero_fees", paths_per_model=paths, horizon_sessions=horizon,
-        block_sessions=block, effective_block_sessions=min(block, horizon), seed=seed, rng="PCG64", numpy=np.__version__, models=models,
+        block_sessions=block, effective_block_sessions=min(block, horizon), seed=seed, rng="PCG64", numpy=np.__version__,
     )
+    return [dict(common, weights=dict(zip(symbols, target, strict=True)), models=result)
+            for (_, target), result in zip(ordered, models, strict=True)]
 
 
 def main():

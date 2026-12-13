@@ -8,6 +8,11 @@
     return (Number(value) === 0 ? "" : x < 0 ? "−" : "+") + value;
   }
 
+  function points(value) {
+    const amount = Math.abs(value * 100).toFixed(2);
+    return (Number(amount) === 0 ? "" : value < 0 ? "−" : "+") + amount + " pp";
+  }
+
   // Keep zero and both bands on one fixed axis as the user changes scope.
   function axis(trials) {
     const values = trials.flatMap(t => [t.mean_daily_excess, ...(t.basic_ci || []), ...(t.simultaneous_ci || [])]);
@@ -29,7 +34,7 @@
   }
 
   if (typeof module !== "undefined") {
-    module.exports = {axis, describe};
+    module.exports = {axis, describe, points};
     return;
   }
 
@@ -104,7 +109,10 @@
             <tr><th scope="row">Equal weight</th><td>${asPercent(control.terminal_wealth_multiple - 1)}</td><td>${asPercent(control.maximum_drawdown)}</td></tr>
           </tbody>
         </table>
+        <p id="stats-gaps" class="lab-note" role="status"></p>
         <p class="lab-note">Buy and hold from ${entry} through ${inference.through}, with zero fees. Drawdown shows loss magnitude. The return test cannot establish drawdown protection.</p>
+        <button type="button" class="btn" id="stats-inspect">Load in optimizer →</button>
+        <p class="lab-note">Replaces your optimizer settings with this fixed risk parity case.</p>
       </article>
     </div>
     <p class="lab-note">The dots show the arithmetic mean of ${inference.sessions} daily return differences in basis points (1 bp = 0.01%).
@@ -128,6 +136,10 @@
     find("#stats-raw").textContent = values.raw;
     find("#stats-holm").textContent = values.holm;
     find("#stats-outcome").textContent = values.outcome;
+    find("#stats-gaps").textContent =
+      `Return gap ${points(path.terminal_wealth_multiple - control.terminal_wealth_multiple)} · ` +
+      `Drawdown relief ${points(control.maximum_drawdown - path.maximum_drawdown)}. ` +
+      "Positive relief means a smaller maximum loss. Both differences are in percentage points.";
     find("#stats-name").textContent = "Risk parity · " + percent(trial.parameter);
     find("#stats-return").textContent = asPercent(path.terminal_wealth_multiple - 1);
     find("#stats-drawdown").textContent = asPercent(path.maximum_drawdown);
@@ -147,6 +159,9 @@
     selection.selectedIndex = i;
     update();
   }));
+  find("#stats-inspect").addEventListener("click", () => {
+    document.dispatchEvent(new CustomEvent("lab-inspect-parity", {detail:100 * trials[selection.selectedIndex].parameter}));
+  });
   selection.addEventListener("change", update);
   scope.addEventListener("change", update);
   update();

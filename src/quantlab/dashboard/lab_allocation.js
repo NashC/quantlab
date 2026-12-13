@@ -39,6 +39,18 @@
     </div>`;
   }
 
+  function sampleShares(fit) {
+    const shares = fit.sample_variance_shares;
+    if (!shares) return '<p class="lab-note">Sample variance is too close to zero for reliable risk shares.</p>';
+    const hedge = data.symbols.some(s => shares[s] < 0);
+    return `<table aria-label="Variance shares at the same portfolio weights" class="alloc-shares">
+      <thead><tr><th scope="col">Risk share</th><th scope="col">Fitted</th><th scope="col">Sample</th></tr></thead>
+      <tbody>${data.symbols.map(s => `<tr><th scope="row">${s}</th><td>${percent(fit.variance_shares[s])}</td>
+        <td id="alloc-sample-${s}">${percent(shares[s])}</td></tr>`).join("")}</tbody>
+    </table><p class="lab-note">Sample shares use the original covariances at the same weights.
+      ${hedge ? "A negative share means that holding offsets some of the other holdings’ risk." : ""}</p>`;
+  }
+
   function chart(fit) {
     const rows = data.symbols.map(s => {
       const limit = fit.at_cap.includes(s) ? "At cap" : fit.at_floor.includes(s) ? "At floor" : "";
@@ -56,11 +68,12 @@
     return `<article class="lab-card">
       <h2>Capital and risk</h2>
       <div class="alloc-key lab-note">
-        <span>Target weight</span><span>Variance share</span><span>One third</span>
+        <span>Target weight</span><span>Fitted variance share</span><span>One third</span>
       </div>
       ${rows}
-      <p class="lab-note">${highlight} The largest gap from an equal share of risk is
+      <p class="lab-note">${highlight} The largest gap from an equal share of fitted risk is
         <b>${(100 * fit.max_share_deviation).toFixed(2)} percentage points</b>.</p>
+      ${sampleShares(fit)}
     </article>`;
   }
 
@@ -99,20 +112,24 @@
     }));
   }
 
-  function reset() {
+  function loadParity(shrinkage) {
     get("method").value = "risk_parity";
     get("floor").value = "0";
     get("cap").value = "60";
-    get("shrink").value = "50";
+    get("shrink").value = String(shrinkage);
     update();
   }
 
   root.addEventListener("change", update);
-  get("reset").addEventListener("click", reset);
+  get("reset").addEventListener("click", () => loadParity(50));
+  document.addEventListener("lab-inspect-parity", event => {
+    loadParity(event.detail);
+    document.getElementById("tab-allocation").click();
+  });
   get("risk").addEventListener("click", () => {
     const tab = document.getElementById("tab-risk");
     tab.click();
     tab.focus();
   });
-  reset();
+  loadParity(50);
 })();

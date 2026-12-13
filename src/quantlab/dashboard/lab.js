@@ -63,6 +63,33 @@ window.labData = JSON.parse(document.getElementById("lab-data").textContent);
       <dl>${rows.map(([name,value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl></article>`;
   }
 
+  function matched(pair, n) {
+    const {counts, return_gap, drawdown_relief} = pair;
+    const rows = ["Higher", "Same", "Lower"];
+    const points = x => (100 * x).toFixed(2).replace(/^-0\.00$/, "0.00") + " pp";
+    const summary = counts[1][1] === n
+      ? "Both portfolios had the same return and maximum drawdown on every path."
+      : `${counts[0][0]} of ${n} paths had a higher return and a smaller drawdown.
+         ${counts[2][0]} had a lower return and a smaller drawdown.`;
+    return `<article class="lab-card lab-pair risk-matched">
+      <div><h2>Same paths vs equal weight</h2>
+        <p class="lab-note">Count paths by total return and maximum drawdown.
+          Both portfolios start with the same wealth and face the same asset returns.</p>
+        <p id="risk-pair-summary">${summary}</p>
+      </div>
+      <table aria-label="Paths by total return and drawdown relative to equal weight">
+        <thead><tr><th scope="col">Return</th><th scope="col">Smaller loss</th>
+          <th scope="col">Same loss</th><th scope="col">Larger loss</th></tr></thead>
+        <tbody>${counts.map((row, i) => `<tr><th scope="row">${rows[i]}</th>
+          ${row.map(value => `<td>${value}</td>`).join("")}</tr>`).join("")}</tbody>
+      </table>
+      <p class="lab-note">Median paired return gap <b>${points(return_gap.p50)}</b> ·
+        Median paired drawdown relief <b>${points(drawdown_relief.p50)}</b>.
+        We subtract within each path before taking medians. Positive relief means a smaller drawdown.
+        Both differences are in percentage points.</p>
+    </article>`;
+  }
+
   let mandate;
   function update() {
     const {method, floor, cap, shrinkage} = mandate;
@@ -74,7 +101,7 @@ window.labData = JSON.parse(document.getElementById("lab-data").textContent);
     get("risk-method").textContent = methods[method];
     get("risk-weights").textContent = weights.join(" · ");
     get("risk-spec").textContent = `Fit from ${scenario.first_session} through ${scenario.last_session}.
-      Block length ${scenario.block_sessions} sessions. Seed ${scenario.seed}. Bounds ${pct(floor)} to ${pct(cap)}.
+      ${model === "circular_block" ? "Block length " + scenario.block_sessions + " sessions." : "Independent daily Gaussian draws."} Seed ${scenario.seed}. Bounds ${pct(floor)} to ${pct(cap)}.
       Covariance shrinkage ${pct(shrinkage)}.`;
     const metrics = [
       ["Median final wealth", d => multiple(d.terminal_wealth_multiple.p50)],
@@ -86,6 +113,7 @@ window.labData = JSON.parse(document.getElementById("lab-data").textContent);
       <p class="lab-note">${scenario.paths_per_model.toLocaleString("en-US")} simulated paths · ${scenario.horizon_sessions} sessions each · Buy and hold · Zero fees</p>
       <div class="risk-cards">${metrics.map(([label, read]) => `<article class="lab-card"><span>${label}</span>
         <strong>${read(chosen)}</strong><b>Equal weight ${read(control)}</b></article>`).join("")}</div>
+      ${matched(chosen.vs_first, scenario.paths_per_model)}
       <div class="lab-pair">
         ${band("Ending wealth", "Multiple of the initial investment. Higher means more wealth.",
                chosen.terminal_wealth_multiple, control.terminal_wealth_multiple, multiple)}

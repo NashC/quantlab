@@ -5,13 +5,14 @@ import os
 import subprocess
 import sys
 import unittest
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
 
 from quantlab.dashboard.builder import synthetic_dataset
+from quantlab.risk_simulation import _fit_normal
 
 
 class ResearchLabTests(unittest.TestCase):
@@ -78,19 +79,47 @@ class ResearchLabTests(unittest.TestCase):
         starts = rng.integers(500, size=(1000, 12))
         rows = np.concatenate([(starts[:, [i]] + np.arange(21)) % 500 for i in range(12)], axis=1)
         factors = gross[rows[:, :251]].cumprod(axis=1)
+        self.check_paths(factors, "circular_block")
+
+    def test_reconstruct_gaussian_paths_and_check_calibration(self):
+        # Keep the platform's SVD orientation, but verify the moments and
+        # independently compound the whole Gaussian stream without batching.
+        columns = [[bar.adjusted_close for bar in self.prices.bars
+                    if bar.symbol == symbol and bar.session.year < 2024] for symbol in ("BIL", "IEF", "SPY")]
+        with localcontext(prec=50):
+            logs = np.log(np.array([[float(b / a) for a, b in zip(col, col[1:])] for col in columns]).T.copy())
+        mean, factor = _fit_normal(logs)
+        np.testing.assert_allclose(factor.T @ factor, np.cov(logs.T), rtol=1e-10)
+        np.testing.assert_allclose(mean, logs.mean(axis=0), atol=1e-16, rtol=0)
+        rng = np.random.default_rng(np.random.SeedSequence(52).spawn(2)[1])
+        draws = logs.mean(axis=0) + rng.normal(size=(1000, 251, 3)) @ factor
+        self.check_paths(np.cumprod(np.exp(draws), axis=1), "gaussian_log")
+
+    def check_paths(self, factors, model_name):
+        benchmark = factors.mean(axis=2)
+        high = np.maximum(1, np.maximum.accumulate(benchmark, axis=1))
+        benchmark_loss = (1 - benchmark / high).max(axis=1)
         for scenario in self.data["risk"]["results"]:
-            model = scenario["models"]["circular_block"]
+            model = scenario["models"][model_name]
             wealth = factors @ [float(scenario["weights"][s]) for s in ("BIL", "IEF", "SPY")]
             peak = np.maximum(1, np.maximum.accumulate(wealth, axis=1))
             depth = ((peak - wealth) / peak).max(axis=1)
+            gain = wealth[:, -1] - benchmark[:, -1]
+            relief = benchmark_loss - depth
+            paired = model["vs_first"]
+            bins = [-np.inf, -1e-12, 1e-12, np.inf]
+            expected = np.histogram2d(gain, relief, bins=bins)[0][::-1, ::-1]
+            np.testing.assert_array_equal(paired["counts"], expected)
             self.assertEqual(model["terminal_loss_frequency"], (wealth[:, -1] < 1).mean())
             self.assertEqual(model["underwater_at_horizon"]["paths"], (wealth[:, -1] < peak[:, -1]).sum())
             for level in (1, 2, 5, 10, 20, 30, 50):
                 self.assertEqual(model["drawdown_at_least"][f"{level}%"], (depth >= level / 100).mean())
-            for key, values in [("terminal_wealth_multiple", wealth[:, -1]), ("maximum_drawdown", depth)]:
+            for summary, values in [(model["terminal_wealth_multiple"], wealth[:, -1]),
+                                    (model["maximum_drawdown"], depth),
+                                    (paired["return_gap"], gain), (paired["drawdown_relief"], relief)]:
                 ordered = sorted(values)
                 for label, index in [("p05", 49), ("p50", 499), ("p95", 949)]:
-                    self.assertAlmostEqual(model[key][label], ordered[index], places=12)
+                    self.assertAlmostEqual(summary[label], ordered[index], places=12)
 
     def test_paired_intervals_by_direct_resampling_without_prefix_sums(self):
         demo = self.data["demo"]

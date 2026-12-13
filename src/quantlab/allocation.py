@@ -23,6 +23,7 @@ class Allocation:
     weights: dict[str, Decimal]
     daily_volatility: float
     variance_shares: dict[str, float]
+    sample_variance_shares: dict[str, float] | None
     max_share_deviation: float
     iterations: int
     optimality_gap: float | None
@@ -169,7 +170,15 @@ def _describe(weights, cov, low, high, iterations, parity, sample_cov):
     sample_variance = float(w @ sample_cov @ w)
     if sample_variance < -1e-12 * np.max(sample_cov.diagonal()):
         raise ArithmeticError("Negative sample variance")
+    # A perfect hedge can leave only floating-point cancellation noise. Scale
+    # the cutoff by gross variance terms, so a small, stable risk remains usable.
+    sample_shares = None
+    if sample_variance > 1e-12 * (w @ np.abs(sample_cov) @ w):
+        contributions = w * (sample_cov @ w) / sample_variance
+        if np.isfinite(contributions).all() and abs(contributions.sum() - 1) <= 1e-10:
+            sample_shares = dict(zip(weights, contributions.tolist(), strict=True))
     return Allocation(weights, float(np.sqrt(variance)), dict(zip(weights, shares.tolist(), strict=True)),
+                      sample_shares,
                       float(np.max(abs(shares - 1 / len(w)))), iterations, gap,
                       float(np.sqrt(max(0., sample_variance))), float(1 / (w @ w)),
                       tuple(s for i, s in enumerate(weights) if w[i] == low[i]),

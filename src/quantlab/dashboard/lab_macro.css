@@ -26,3 +26,8 @@
   .macro-options strong { grid-area:1/2/3; align-self:center; font-size:21px }
   .macro-dates { font-size:12px }
 }
+#macro-history :is(th,td) { white-space:normal }
+#macro-history td:last-child { white-space:nowrap }
+@media(max-width:450px) {
+  #macro-history :is(th,td) { padding:8px 2px; font-size:12px }
+}

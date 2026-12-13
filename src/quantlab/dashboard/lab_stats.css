@@ -31,3 +31,5 @@
   .stats-axis,.stats-row { grid-template-columns:64px minmax(0,1fr) 80px; gap:6px; padding:0 6px; font-size:12px }
   #lab-stats th,#lab-stats td { font-size:12px; padding:10px 4px }
 }
+#stats-inspect { margin-top:15px }
+#stats-gaps { color:var(--text) }

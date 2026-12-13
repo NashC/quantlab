@@ -12,7 +12,9 @@ from quantlab.codec import digest, json_bytes
 from quantlab.contracts import DataKind, ValidatedDataset
 from quantlab.fixture import load_fixture
 from quantlab.portfolio import simulate_portfolio
-from quantlab.risk_simulation import _blocks, _fit_normal, _measure, _summarize, _wealth, simulate_risk
+from quantlab.risk_simulation import (
+    _blocks, _fit_normal, _growth, _measure, _paired, _portfolio_wealth, _summarize, simulate_mandates, simulate_risk,
+)
 
 HALF = {"SPY": D(".5"), "BIL": D(".5")}
 
@@ -53,7 +55,7 @@ class RiskSimulationTest(unittest.TestCase):
     def test_sleeves_drift_without_rebalancing(self):
         # Input 0.5/0.5. Resetting daily would end at 2.25 instead of 2.
         draws = np.log([[[2, 1], [1, 2]]])
-        np.testing.assert_allclose(_wealth(draws, [.5, .5]), [[1, 1.5, 2]])
+        np.testing.assert_allclose(_portfolio_wealth(_growth(draws), [.5, .5]), [[1, 1.5, 2]])
 
     def test_earliest_worst_latest_peak_conditioning_and_censoring(self):
         wealth = np.array([
@@ -135,3 +137,26 @@ class RiskSimulationTest(unittest.TestCase):
             simulate_risk(_dataset(data.bars[:2] + data.bars[3:]), HALF, block=1)
         with self.assertRaises(ValueError):
             simulate_risk(replace(data, bars=data.bars[:-1]), HALF, block=1)
+
+    def test_paired_signs_ties_and_differences_before_quantiles(self):
+        base = [dict(terminal=np.array([1., 1.1, 1.2, 1.3]), loss=np.array([.3, .1, .4, .2]))]
+        other = [dict(terminal=np.array([1.05, 1.1, 1., 1.4]), loss=np.array([.1, .1, .5, .3]))]
+        paired = _paired(other, base)
+        self.assertEqual(paired["counts"], [[1, 0, 1], [0, 1, 0], [0, 0, 1]])
+        self.assertAlmostEqual(paired["return_gap"]["p50"], 0)
+        self.assertAlmostEqual(paired["drawdown_relief"]["p50"], -.1)
+
+    def test_shared_draws_preserve_each_standalone_scenario(self):
+        params = dict(paths=25, horizon=9, block=2, seed=4)
+        weights = [HALF, {"SPY": D(0), "BIL": D(1)}]
+        reports = simulate_mandates(_panel(), weights, **params)
+        for i, report in enumerate(reports):
+            for model in report["models"].values():
+                paired = model.pop("vs_first")
+                self.assertEqual(sum(map(sum, paired["counts"])), 25)
+                if not i:
+                    self.assertEqual(paired["counts"][1][1], 25)
+            self.assertEqual(report, simulate_risk(_panel(), weights[i], **params))
+        for mandates in ([], [HALF, {"BIL": D(1)}]):
+            with self.assertRaises(ValueError):
+                simulate_mandates(_panel(), mandates, **params)

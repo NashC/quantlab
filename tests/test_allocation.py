@@ -80,6 +80,10 @@ class AllocationTests(unittest.TestCase):
             for mandate in (fit.equal_weight, fit.minimum_variance, fit.risk_parity):
                 self.assertAlmostEqual(mandate.daily_volatility, sqrt(.02 / 3))
                 self.assertAlmostEqual(mandate.sample_daily_volatility, sigma)
+                if sigma == 0:
+                    self.assertIsNone(mandate.sample_variance_shares)
+                else:
+                    self.assertAlmostEqual(mandate.sample_variance_shares["A"], .5)
                 self.assertAlmostEqual(mandate.effective_holdings, 2)
                 self.assertEqual(mandate.at_floor, ())
                 self.assertEqual(mandate.at_cap, ())

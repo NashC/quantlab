@@ -49,5 +49,25 @@ def build():
         panel = macro._panel(captures, at, local_only=False, history=True)
         if panels:
             panel["changes"] = macro._changes(panels[-1], panel)
+        panel["input_vintages"] = _input_vintages(panel)
         panels.append(panel)
     return dict(synthetic=True, decisions=panels)
+
+
+def _input_vintages(panel):
+    """Latest visible input period start, including explicit missing observations."""
+    obs = panel["observations"]
+    cpi = obs["CPIAUCSL"]
+    inflation = {}
+    for period, current in cpi.items():
+        prior = cpi.get(str(int(period[:4]) - 1) + period[4:])
+        if prior is not None:
+            inflation[period] = max(current["start"], prior["start"])
+    return dict(
+        cpi_yoy_percent=inflation,
+        unemployment_percent={day: row["start"] for day, row in obs["UNRATE"].items()},
+        nonfinancial_cp_90d_a2p2_minus_aa_bp={
+            day: max(obs[macro.A2][day]["start"], obs[macro.AA][day]["start"])
+            for day in obs[macro.A2].keys() & obs[macro.AA].keys()
+        },
+    )

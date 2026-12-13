@@ -1,7 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
-const {axis, describe} = require("../src/quantlab/dashboard/lab_stats.js");
+const {axis, describe, points} = require("../src/quantlab/dashboard/lab_stats.js");
 
 const row = {
   mean_daily_excess: .0001, basic_ci:[.00001, .00018], simultaneous_ci:[-.00019, .00039],
@@ -38,4 +38,10 @@ test("A constant trial retains its mean and has no invented interval or p value"
   assert.equal(view.holm, "Unavailable");
   assert.match(view.outcome, /withheld/);
   assert.equal(axis([flat]).position(0), "50%");
+});
+
+test("Percentage point differences keep direction and suppress negative zero", () => {
+  assert.equal(points(.0123), "+1.23 pp");
+  assert.equal(points(-.0123), "−1.23 pp");
+  assert.equal(points(-1e-14), "0.00 pp");
 });

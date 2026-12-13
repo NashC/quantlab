@@ -61,6 +61,8 @@ class LabAllocationTests(unittest.TestCase):
                 total = sum(contributions.values())
                 self.assertAlmostEqual(fit["daily_volatility"], sqrt(total), places=12)
                 for s, amount in contributions.items():
+                    raw_share = w[s] * sum(w[t] * sample[s, t] for t in names) / raw
+                    self.assertAlmostEqual(fit["sample_variance_shares"][s], raw_share, places=11)
                     self.assertAlmostEqual(fit["variance_shares"][s], amount / total, places=11)
 
     def test_limits_change_the_selected_method(self):

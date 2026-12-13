@@ -53,3 +53,11 @@ The report includes the snapshot hash, selected dates, weights, configuration, N
 `underwater_at_horizon` counts paths ending below their running peak. Its frequency uses all paths. Its depth and age quantiles use only paths with an open loss and are null if none qualify. A path can finish above its starting wealth and below a later peak, even after its deepest drawdown has fully recovered.
 
 `longest_underwater_sessions` counts the longest consecutive run of closes below a running peak on each path, including unfinished runs. A recovered close ends the run and is excluded. The statistic is zero for a path with no loss. It differs from peak-to-recovery time for the deepest episode. `effective_block_sessions` reports the block length actually used when the horizon is shorter than the requested block.
+
+## Matched portfolio comparisons
+
+The [research lab](RESEARCH_LAB.md) uses `simulate_mandates` with equal weight first. Every portfolio must supply the same symbols, including zero-weight positions. Within a model, the simulator draws and compounds the asset paths once per batch, then applies every set of starting weights. The shared calculation limits the product of portfolios and paths to one million and the product of portfolios, paths and sessions to 100 million.
+
+When comparing multiple mandates, each model includes `vs_first`. Its three count rows represent higher, equal and lower total return. The columns represent smaller, equal and larger maximum drawdowns. Each path appears in exactly one cell. Differences within 1e-12 count as ties.
+
+`return_gap` subtracts the first portfolio’s total return from the selected portfolio’s return. `drawdown_relief` subtracts the selected portfolio’s maximum drawdown from the first portfolio’s maximum drawdown. Both use fractions, with positive values favoring the selected portfolio. Quantiles summarize these paired differences. The lab displays medians in percentage points.

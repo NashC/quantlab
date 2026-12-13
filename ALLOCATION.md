@@ -58,3 +58,7 @@ Run `python -m unittest discover -s tests -p test_allocation.py -v` in the locke
 Compare `daily_volatility` under the fitted covariance model to `sample_daily_volatility` at the same target weights under the unshrunk training covariance. Both describe the training sample. A regularized model can assign positive risk to a perfectly hedged training sample or understate the sample risk of two identical exposures. `fitted_condition_number` is the largest fitted eigenvalue divided by the smallest.
 
 Inspect `at_floor` and `at_cap` for binding limits after rounding. Fixed positions appear in both lists. `effective_holdings` is the reciprocal of the sum of squared weights. This measures capital concentration and ignores correlation. Two identical assets at equal weights still count as two holdings.
+
+## Risk shares before and after shrinkage
+
+The [research lab](RESEARCH_LAB.md) shows each asset’s fitted variance share beside `sample_variance_shares`. Both use the same target weights. A negative sample share indicates a hedge in the training window. The sample breakdown returns `null` if the portfolio has no measurable variance or cancellation makes the decomposition unreliable. Sample shares describe the fitting window only.

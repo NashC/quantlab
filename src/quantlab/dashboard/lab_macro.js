@@ -40,8 +40,11 @@
     </div>`;
 
   // Equally spaced observations. Missing rows deliberately break both adjacent segments.
-  function chart(rows, daily) {
+  function chart(rows, daily, changes) {
     const values = rows.filter(([, v]) => v !== null).map(([, v]) => Number(v));
+    const revisions = changes.filter(c => c.kind === "revised" && c.previous !== null &&
+      rows.some(([day]) => day === c.date));
+    for (const c of revisions) values.push(Number(c.previous));
     const step = daily ? 2 : 0.25;
     const low = Math.floor(Math.min(...values) / step) * step;
     const high = Math.max(low + step, Math.ceil(Math.max(...values) / step) * step);
@@ -56,7 +59,13 @@
         `<line x1="${x(i-1)}" x2="${x(i)}" y1="${y(rows[i-1][1])}" y2="${y(v)}" stroke="var(--accent)" stroke-width="2"/>` : "";
       return line + `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="var(--accent)"><title>${label(day, daily)} · ${format(selected, v)}</title></circle>`;
     });
-    return `<svg width="100%" height="188" aria-hidden="true">${ticks.join("")}${marks.join("")}</svg>
+    const previous = revisions.map(c => {
+      const i = rows.findIndex(([day]) => day === c.date);
+      return `<circle cx="${x(i)}" cy="${y(c.previous)}" r="5" fill="none" stroke="var(--spy)" stroke-width="2">
+        <title>Previous · ${format(selected, c.previous)}</title></circle>`;
+    });
+    return `<svg width="100%" height="188" aria-hidden="true">${ticks.join("")}${marks.join("")}${previous.join("")}</svg>
+      ${previous.length ? '<p class="lab-note">○ Previous value at the revised observation</p>' : ""}
       <div class="macro-dates lab-note"><span>${label(rows[0][0], daily)}</span><span>${label(rows.at(-1)[0], daily)}</span></div>
       ${daily ? '<p class="lab-note">One point per reported date · × missing rate</p>' : ""}`;
   }
@@ -106,11 +115,13 @@
     const rows = Object.entries(panel.indicators[key]).slice(-12);
     root.querySelector("#macro-title").textContent = title;
     root.querySelector("#macro-description").textContent = detail;
-    root.querySelector("#macro-chart").innerHTML = chart(rows, daily);
+    root.querySelector("#macro-chart").innerHTML = chart(rows, daily, panel.changes?.indicators[key] || []);
     root.querySelector("#macro-history div").innerHTML = `<table aria-label="${title} history">
-      <thead><tr><th>Period</th><th>${title}</th></tr></thead><tbody>
-      ${rows.map(([day, v]) => `<tr><td>${label(day, daily)}</td><td>${format(selected, v)}</td></tr>`).join("")}
-      </tbody></table>`;
+      <thead><tr><th scope="col">Period</th><th scope="col">${title}</th><th scope="col">Input vintage</th></tr></thead><tbody>
+      ${rows.map(([day, v]) => `<tr><td>${label(day, daily)}</td><td>${format(selected, v)}</td>
+        <td>${panel.input_vintages[key][day] || "Unavailable"}</td></tr>`).join("")}
+      </tbody></table><p class="lab-note">Input vintage is the latest date when a source value for that row took effect.
+      This includes revisions, explicit missing reports and the inflation base year.</p>`;
     root.querySelector(".macro-review").innerHTML = review(panel);
   }
   select.selectedIndex = 1;

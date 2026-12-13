@@ -57,3 +57,12 @@ class MacroExplorerTests(unittest.TestCase):
         restored, = self.third["changes"]["indicators"][CREDIT]
         self.assertEqual(restored["kind"], "restored")
         self.assertIsNone(restored["change"])
+
+    def test_visible_vintage_accounts_for_both_operands(self):
+        for panel in (self.first, self.second, self.third):
+            for dates in panel["input_vintages"].values():
+                self.assertLessEqual(max(dates.values()), panel["vintage"])
+        self.assertEqual(self.first["input_vintages"][CPI]["2024-01-01"], "2024-02-12")
+        self.assertEqual(self.second["input_vintages"][CPI]["2024-01-01"], "2024-02-14")
+        self.assertEqual(self.third["input_vintages"][CREDIT]["2024-02-13"], "2024-02-15")
+        self.assertEqual(self.third["input_vintages"][JOBS]["2023-12-01"], "2024-02-15")
