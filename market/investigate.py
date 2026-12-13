@@ -50,7 +50,8 @@ def follow(captures, reference, ends):
                 returns=cross["returns_checked"], return_gaps=len(cross["return_over_1bp"]),
                 decisions=cross["targets_checked"], changed=len(cross["changed_targets"]),
                 windows=cross["liquidity_windows"], screens=len(cross["changed_liquidity_screen"]),
-                split=split, cash=sum(kind == "cash" for kind, day in observations),
+                split=split, cash=sum(kind == "cash" and item["gap"] is not None
+                                      for (kind, day), item in observations.items()),
                 precision_matches=sum(kind == "cash" and item["rounding"]
                                       for (kind, day), item in observations.items()))
             for (field, day), row in observations.items():
@@ -64,6 +65,15 @@ def follow(captures, reference, ends):
                         "missing event" if row["gap"] is None else
                         "review" if row["flag"] else "within threshold"))
             for (ticker, field, day), item in watch.items():
-                if ticker == symbol and (field, day) not in observations:
+                if ticker != symbol or (field, day) in observations:
+                    continue
+                if (field == "cash" and day in bars and day in reference["bars"][symbol]
+                        and reference.get("complete_cash", True)):
+                    # An extra payment has gone away. The session is still in
+                    # scope and neither feed now has a payment. Keep the trail.
+                    item["revisions"] += int(item["secondary"] is not None)
+                    item.update(secondary=None, gap=None, cash_gap_bp=None, flag=False, rounding=False,
+                                last=capture, samples=item["samples"] + 1, status="withdrawn")
+                else:
                     item["status"] = "split review" if split and field == "volume" else "outside coverage"
     return dict(latest=capture, comparison=comparison, events=[watch[k] for k in sorted(watch)])

@@ -44,8 +44,13 @@ def sensitivity(primary, bars, rows, split):
 
 def read_pair(db, receipt, symbol, calendar):
     params = [receipt, symbol]
-    sources = db.execute("SELECT kind, included_rows FROM sources WHERE receipt=? AND symbol=?", params).fetchall()
-    b.require(sorted(k for k, _ in sources) == sorted(c.ENDPOINTS), "missing or duplicated endpoints")
+    sources = db.execute("""SELECT kind, included_rows, first_session::VARCHAR, through_date::VARCHAR
+                            FROM sources WHERE receipt=? AND symbol=?""", params).fetchall()
+    b.require(sorted(k for k, *_ in sources) == sorted(c.ENDPOINTS), "missing or duplicated endpoints")
+    bounds = {kind: (first, last) for kind, _, first, last in sources}
+    first, last = bounds["eod"]
+    b.require(bounds["div"] == (first, last) and bounds["splits"][0] == first
+              and bounds["splits"][1] >= last, "inconsistent action windows")
     series = db.execute("""SELECT session::VARCHAR, open_price, high, low, close_price, volume, adjusted_close
                            FROM bars WHERE receipt=? AND symbol=? ORDER BY session""", params).fetchall()
     actions = db.execute("""SELECT session::VARCHAR, kind, usd FROM actions
@@ -54,12 +59,37 @@ def read_pair(db, receipt, symbol, calendar):
     cash = {day: value for day, kind, value in actions if kind == "div"}
     splits = {day for day, kind, _ in actions if kind == "splits"}
     b.require(len(bars) == len(series) and len(cash) + len(splits) == len(actions)
-              and dict(sources) == dict(eod=len(bars), div=len(cash), splits=len(splits)),
+              and {k: n for k, n, *_ in sources} == dict(eod=len(bars), div=len(cash), splits=len(splits)),
               "inconsistent endpoint counts")
-    first, last = min(bars, default=None), max(bars, default=None)
-    b.require(bars and list(bars) == [d for d in calendar if first <= d <= last]
-              and cash.keys() <= bars.keys(), "invalid session coverage")
+    b.require(bars and list(bars) == [d for d in calendar if max(first, w.START) <= d <= last]
+              and last == max(bars) and cash.keys() <= bars.keys()
+              and all(max(first, w.START) <= d <= bounds["splits"][1] for d in splits),
+              "invalid session coverage")
     return bars, cash, bool(splits)
+
+
+def followup(flags, rows, bars, split):
+    """Compare each original flag explicitly even after a correction or loss of overlap."""
+    result = []
+    for flag in flags:
+        field, day = flag["field"], flag["day"]
+        row = rows.get((field, day))
+        latest = change = None
+        if day not in bars:
+            status = "outside coverage"
+        elif field == "volume" and split:
+            status = "split review"
+        elif row is None:
+            # Both feeds are now silent on a previously extra cash event.
+            b.require(field == "cash" and flag["primary"] is None, "lost baseline event")
+            status, change = "withdrawn", True
+        else:
+            latest = row["secondary"]
+            change = latest != flag["secondary"]
+            status = "missing event" if row["gap"] is None else "review" if row["flag"] else "within threshold"
+        result.append(dict(field=field, day=day, original=flag["secondary"], latest=latest,
+                           changed_since_baseline=change, status=status))
+    return result
 
 
 def review(root, pin, version):
@@ -74,10 +104,12 @@ def review(root, pin, version):
         (Path(tmp) / "reference.json").write_bytes(w.hashed(pin / "reference.json", digest))
         (Path(tmp) / "reference.sha256").write_text(digest)
         ref, _ = q.reference(Path(tmp), calendar)
+    b.require(ref.get("complete_cash", True), "requires the complete initial cash reference")
     batches = manifest["batches"]
     keys = sorted(batches, key=lambda k: (datetime.fromisoformat(batches[k]["completed"]), k))
     result = dict(manifest=version, snapshot=manifest["snapshot"], reference=digest,
-                  baseline=keys[0], latest=keys[-1], captures=len(keys), checks={})
+                  baseline=keys[0], latest=keys[-1], captures=len(keys), checks={},
+                  followup=None if len(keys) == 1 else {})
     with w.connect(root, version) as db, localcontext(prec=80):
         for key in dict.fromkeys((keys[0], keys[-1])):
             check = dict(receipt=batches[key]["receipt"], completed=batches[key]["completed"], symbols={})
@@ -86,6 +118,9 @@ def review(root, pin, version):
                 bars, cash, split = read_pair(db, check["receipt"], symbol, calendar)
                 cross, rows = w.investigate.findings(symbol, ref, bars, cash, split, ends)
                 flags = [dict(field=field, day=day, **row) for (field, day), row in rows.items() if row["flag"]]
+                if key != keys[0]:
+                    original = result["checks"][keys[0]]["symbols"][symbol]["flags"]
+                    result["followup"][symbol] = followup(original, rows, bars, split)
                 check["symbols"][symbol] = dict(
                     flags=flags, split=split, sessions=cross["sessions"], first=cross["first"], last=cross["last"],
                     returns=cross["returns_checked"], max_return_gap_bp=cross["max_return_gap_bp"]

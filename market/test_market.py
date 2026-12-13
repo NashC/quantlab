@@ -73,6 +73,40 @@ class FollowTests(unittest.TestCase):
         self.assertEqual(second["gap_pct"], 0)
         self.assertFalse(second["changed_screen"])
 
+    def test_withdrawn_extra_payment_is_a_revision_and_can_reappear(self):
+        ref = dict(self.ref, cash={"SPY": {}})
+        captures = [self.capture("first"), self.capture("second", amount=None), self.capture("third", amount=None)]
+        result = investigate.follow(captures, ref, set())
+        flag, = investigate.follow(captures[:1], ref, set())["events"]
+        follow, = discrepancies.followup([flag], {}, self.bars, False)
+        self.assertEqual((follow["changed_since_baseline"], follow["status"]), (True, "withdrawn"))
+        event, = result["events"]
+        self.assertEqual((event["status"], event["revisions"], event["samples"]), ("withdrawn", 1, 3))
+        self.assertIsNone(event["secondary"])
+        self.assertEqual(result["comparison"]["SPY"]["cash"], 0)
+        self.assertEqual(investigate.follow(captures[:1], ref, set())["comparison"]["SPY"]["cash"], 0)
+        captures.append(self.capture("fourth", expired=True))
+        event, = investigate.follow(captures, ref, set())["events"]
+        self.assertEqual((event["status"], event["last"]), ("outside coverage", "third"))
+        captures.append(self.capture("fifth"))
+        event, = investigate.follow(captures, ref, set())["events"]
+        self.assertEqual((event["status"], event["revisions"], event["samples"]), ("missing event", 2, 4))
+
+    def test_followup_retains_flags_and_distinguishes_unknown_from_unchanged(self):
+        first = self.capture("first", 9700)[1]["SPY"]
+        _, before = investigate.findings("SPY", self.ref, *first, set())
+        flags = [dict(day=d, field=f, **v) for (f, d), v in before.items() if v["flag"]]
+        for params, expected in (
+            (dict(volume=9700), {"cash": ("review", False), "volume": ("review", False)}),
+            (dict(amount="1.903516"), {"cash": ("within threshold", True), "volume": ("within threshold", True)}),
+            (dict(split=True, amount=None), {"cash": ("missing event", True), "volume": ("split review", None)}),
+            (dict(expired=True), {"cash": ("outside coverage", None), "volume": ("outside coverage", None)}),
+        ):
+            latest = self.capture("latest", **params)[1]["SPY"]
+            _, rows = investigate.findings("SPY", self.ref, *latest, set())
+            result = discrepancies.followup(flags, rows, latest[0], latest[2])
+            self.assertEqual({r["field"]: (r["status"], r["changed_since_baseline"]) for r in result}, expected)
+
     def test_corrections_missing_events_splits_and_expiry(self):
         captures = [self.capture("first", 9800), self.capture("second", 10000, None)]
         cash, volume = investigate.follow(captures, self.ref, set())["events"]
@@ -178,12 +212,14 @@ class StoreTests(unittest.TestCase):
         version = w.refresh(self.root)
         baseline = discrepancies.review(self.root, self.pin, version)
         self.assertEqual(baseline["captures"], 1)
+        self.assertIsNone(baseline["followup"])
         self.assertEqual(baseline["baseline"], baseline["latest"])
         fixture.daily.run(self.pi.root)
         self.stage()
         second = w.refresh(self.root)
         result = discrepancies.review(self.root, self.pin, second)
         self.assertEqual(result["checks"][result["baseline"]], baseline["checks"][baseline["baseline"]])
+        self.assertEqual(set(result["followup"]), set(c.SYMBOLS))
         latest = result["checks"][result["latest"]]
         self.assertEqual(latest["symbols"]["SPY"]["sessions"], 2)
         self.assertEqual(latest["symbols"]["BIL"]["windows"], 0)
@@ -191,6 +227,16 @@ class StoreTests(unittest.TestCase):
         (self.pin / "reference.json").write_text("{}")
         with self.assertRaises(b.Failure):
             discrepancies.review(self.root, self.pin, second)
+
+    def test_investigation_rejects_truncated_edge_even_when_counts_agree(self):
+        version = w.refresh(self.root)
+        batch, = w.load(self.root, version)["batches"].values()
+        with w.connect(self.root, version) as db:
+            db.execute("CREATE TEMP TABLE altered AS FROM sources")
+            db.execute("UPDATE altered SET through_date='2026-01-05'")
+            db.execute("CREATE OR REPLACE VIEW sources AS FROM altered")
+            with self.assertRaisesRegex(b.Failure, "invalid session coverage"):
+                discrepancies.read_pair(db, batch["receipt"], "SPY", c.CALENDAR.read_text().splitlines())
 
     def test_daily_review_after_a_gap_reaches_only_the_revised_symbol(self):
         fixture.daily.run(self.pi.root)
