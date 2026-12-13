@@ -160,7 +160,7 @@ def markdown(report):
                       "| ETF | Usable raw | Usable adjusted | Pairs | Adjacent returns | Cash matched / compared |",
                       "|---|---:|---:|---:|---:|---:|"])
         notes = []
-        for symbol, fund in delivery["funds"].items():
+        for symbol, fund in sorted(delivery["funds"].items()):
             if not any(fund[k] for k in ("raw", "adj", "dividends")):
                 continue
             raw, adj = [f'{fund[k]["window_usable"]:,}' if fund[k] else "—" for k in ("raw", "adj")]

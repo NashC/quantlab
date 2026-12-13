@@ -62,6 +62,14 @@ class ReconciliationTests(unittest.TestCase):
         self.assertIn("missing independent cash", markdown(report))
         self.assertEqual(len(list((self.home / "history/snapshots").iterdir())), 1)
 
+    def test_markdown_replays_identically_after_json_key_sorting(self):
+        folder = self.delivery("combined", [])
+        for symbol in ("SPY", "BIL"):
+            (folder / f"{symbol}_dividends.csv").write_text(HEADER + CASH)
+        key, _ = stage(self.home, folder, END)
+        report = reconcile(self.home, self.snapshot, [key], evidence=self.events)
+        self.assertEqual(markdown(report), markdown(json.loads(json.dumps(report, sort_keys=True))))
+
     def test_complete_pair_requires_price_and_event_checks(self):
         folder = self.delivery("pair", ["raw", "adj"], shift=True)
         report = reconcile(self.home, self.snapshot, folders=[folder], through=END, evidence=self.events)
