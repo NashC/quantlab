@@ -12,7 +12,7 @@ The study starts at the May 30, 2007 close. The following counts begin the next 
 | IEF | 4,916 | None reported | 0 |
 | SPY | 250 | None confirmed | 4,666 |
 
-[BIL's issuer notice](https://www.ssga.com/library-content/products/fund-docs/etfs/us/tax-documents/SPDR-Bloomberg-Barclays-1-3-Month-T-Bill-ETF-2017-Form-8937.pdf) agrees with the EODHD event. The pilot receipt covers 2,646 earlier and 2,269 later sessions for BIL. Both long IEF receipts cover the entire window. They share one publisher. Both long SPY responses have fund-level warnings. Their empty split arrays cannot close May 31, 2007 through December 12, 2025. The weekly receipt covers December 15, 2025 onward within the study.
+[BIL's issuer notice](https://www.ssga.com/library-content/products/fund-docs/etfs/us/tax-documents/SPDR-Bloomberg-Barclays-1-3-Month-T-Bill-ETF-2017-Form-8937.pdf) agrees with the EODHD event. The pilot receipt covers 2,646 earlier and 2,269 later sessions for BIL. Both long IEF receipts cover the entire window. They share one publisher. Of the 10,082 supported sessions across all three funds, 10,081 rely solely on EODHD. Only the BIL split has both issuer and EODHD support. Both long SPY responses have fund-level warnings. Their empty split arrays cannot close May 31, 2007 through December 12, 2025. The weekly receipt covers December 15, 2025 onward within the study.
 
 The [issuer-only screen](P10_ACTIONS.md) still leaves 14,747 sessions unsupported when checking **EODHD prices**. EODHD can inform checks of **Marilux prices** only if its upstream independence is satisfactory. It cannot verify itself. The counts above describe individual observations across separate records. No single eligible record covers all three funds. The screen also reports 366 cash differences.
 
@@ -49,7 +49,7 @@ Use issuer cash per original share `D`, EODHD unadjusted closes and fractional s
 | November 12 | November 3 ex-date | −0.024610 |
 | November 12 | November 11 nominal date | −0.002232 |
 
-Reject the February comparison for March because the cash would precede the entitlement. A small estimated effect cannot authenticate either event.
+The [decision brief](P11_EVIDENCE.md) recomputes these sensitivities where both vendors agree. It withholds a comparison when prices are missing, a date falls outside the observed sessions or a reported split or distribution intervenes. Reject the February comparison for March because the cash would precede the entitlement. A small estimated effect cannot authenticate either event.
 
 ## Further split evidence
 

@@ -21,18 +21,22 @@ def _runs(fund, prior):
     rows = group["examples"]
     closes = fund["closes"]
     expected = closes["price_returns"]["over_one_bp"] if closes else 0
+    compared = closes["price_returns"]["compared"] if closes else 0
     if (not isinstance(rows, list) or _count(group["count"], len(prior)) != len(rows)
-            or _count(expected, len(prior)) != len(rows)):
+            or _count(expected, compared) != len(rows)):
         raise ValueError("Missing price intervals")
     last, run = None, []
+    split_count = 0
     for row in rows:
         day = row["date"]
         if (day not in prior or row["prior"] != prior[day] or (last and day <= last)
                 or any(not isinstance(row["closes"][k], list) or len(row["closes"][k]) != 2 for k in _SIDES)):
             raise ValueError("Expected chronological, adjacent session pairs")
         ratio = Fraction(1) if row["split"] is None else _price(row["split"])
-        if row["split"] is not None and (ratio == 1 or not fund["adjustments"]["splits"]):
-            raise ValueError("Inconsistent split")
+        if row["split"] is not None:
+            split_count += 1
+            if ratio == 1 or not fund["adjustments"] or split_count > fund["adjustments"]["splits"]:
+                raise ValueError("Inconsistent split")
         returns = {}
         for side in _SIDES:
             opening, closing = map(_price, row["closes"][side])
@@ -71,9 +75,11 @@ def _episode(symbol, run, quotes, used):
         endpoints.append(dict(date=day, prices=prices, observations=observations,
                               material=abs(_price(prices["candidate"]) - _price(prices["reference"])) > _HALF_CENT,
                               common_matches=sorted(common) if observations else None))
+    residual = candidate - reference
     return dict(symbol=symbol, start=first["prior"], through=last["date"], intervals=len(run),
                 peak_date=worst["date"], peak_gap_bp=worst["gap_bp"],
-                compounded_gap_bp=_bp(candidate - reference, 2), endpoints=endpoints)
+                compounded_gap_bp=_bp(residual, 2), cancels=residual == 0,
+                residual_over_one_bp=abs(residual) * 10_000 > 1, endpoints=endpoints)
 
 
 def investigate(audit, diagnostics, quotes=None, additional=None, *, archive=None, gld_workbook=None):
@@ -112,9 +118,27 @@ def investigate(audit, diagnostics, quotes=None, additional=None, *, archive=Non
             observed[point].append(item)
     funds, episodes = {}, []
     for blob in blobs:
-        for symbol, fund in _json(blob)["funds"].items():
+        diagnostic = _json(blob)
+        source = diagnostic["reference"] or {}
+        basis = None
+        if source:
+            if source["provider"] == "Marilux" and "inventory" in source:
+                basis = "Marilux raw inventory"
+                if source["inventory"] != report["inventory"]:
+                    raise ValueError("Staged price inventory differs from audit")
+            elif source["provider"] == "Marilux" and "snapshot" in source:
+                basis = "Marilux paired"
+                if source["snapshot"] != report["marilux_snapshot"]:
+                    raise ValueError("Paired prices differ from audit")
+            elif source["provider"] == "US GLD Historical Archive" and "workbook_sha256" in source:
+                basis = "GLD sponsor"
+                if source["workbook_sha256"] != report["gld_sha256"]:
+                    raise ValueError("Sponsor workbook differs from audit")
+            else:
+                raise ValueError("Unknown price reference")
+        for symbol, fund in diagnostic["funds"].items():
             row = report["funds"][symbol]
-            if (digest(json_bytes(fund)) != row["diagnostic_sha256"]
+            if (basis != row["reference"] or digest(json_bytes(fund)) != row["diagnostic_sha256"]
                     or reviewed["funds"][symbol]["snapshot"] != row["snapshot"]
                     or reviewed["funds"][symbol]["candidate"] != "EODHD"):
                 raise ValueError("Diagnostics differ from audit")
@@ -122,13 +146,18 @@ def investigate(audit, diagnostics, quotes=None, additional=None, *, archive=Non
             episodes.extend(groups)
             material = [p for g in groups for p in g["endpoints"] if p["material"]]
             funds[symbol] = None if fund["closes"] is None else dict(
-                compared=fund["closes"]["price_returns"]["compared"], episodes=len(groups),
+                reference=basis, compared=fund["closes"]["price_returns"]["compared"], expected=len(prior),
+                episodes=len(groups), cancels=sum(g["cancels"] for g in groups),
+                residual_over_one_bp=sum(g["residual_over_one_bp"] for g in groups),
                 intervals=sum(g["intervals"] for g in groups), material=len(material),
                 observed=sum(bool(p["observations"]) for p in material),
                 no_common_match=sum(p["common_matches"] == [] for p in material))
     summary = {k: sum(r[k] for r in funds.values() if r is not None)
-               for k in ("episodes", "intervals", "material", "observed", "no_common_match")}
-    return dict(schema=1, purpose="price_episodes", status="REVIEW", research_authorized=False,
+               for k in ("episodes", "intervals", "material", "observed", "no_common_match", "cancels",
+                         "residual_over_one_bp")}
+    incomplete = sorted(s for s, f in funds.items() if not f or f["compared"] != f["expected"])
+    return dict(schema=2, purpose="price_episodes", status="REVIEW", research_authorized=False,
+                archive_replayed=archive is not None, incomplete_funds=incomplete,
                 source_authentication="unverified", audit_sha256=digest(data), inputs=inputs,
                 start=start, through=through, funds=funds, summary=summary,
                 unused_quotes=sorted(observed.keys() - used),

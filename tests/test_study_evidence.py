@@ -12,8 +12,8 @@ from quantlab.codec import json_bytes
 from quantlab.history import capture
 from quantlab.history_inventory import stage
 from quantlab.history_release import publish_release
-from quantlab.pilot_reconciliation import _events
-from quantlab.study_evidence import _decision, brief, build, main, publish
+from quantlab.pilot_reconciliation import _events, _staged_prices
+from quantlab.study_evidence import _decision, _support, brief, build, main, publish
 from test_history_inventory import CASH, HEADER
 from test_history_qualification import DAYS, END, paired
 
@@ -34,6 +34,59 @@ class ThreeWayTests(unittest.TestCase):
         self.assertEqual(float(path["eodhd"]["issuer_cash_effect_bp"]), 200)
         self.assertEqual(float(path["eodhd"]["adjusted_minus_with_cash_bp"]), 0)
         self.assertEqual(float(path["eodhd"]["adjusted_minus_without_cash_bp"]), 200)
+
+    def test_omission_can_be_masked_by_different_raw_prices(self):
+        def scenario(closes):
+            result = _events(DAYS, self.cash, self.cash, {}, self.panel, staged_closes=closes)
+            return result["exceptions"][DAYS[1]]["omission_scenario"]
+
+        self.assertNotIn("staged", scenario({DAYS[1]: "50"}))
+        staged = scenario(dict(zip(DAYS, ("200", "100"))))["staged"]
+        self.assertEqual(float(staged["raw_gap_bp"]), -200)
+        self.assertEqual(float(staged["with_cash_minus_staged_price_bp"]), 0)
+
+    def test_absolute_and_relative_close_thresholds_are_distinct_and_strict(self):
+        inventory = {"funds": {"IEF": {"raw": {"invalid_bars": []}}}}
+        prices = {"raw": {("IEF", d): {"close": p} for d, p in zip(DAYS, ("100", "40"))}}
+        bars = [dict(date=d, close=p) for d, p in zip(DAYS, ("100.01", "40.005"))]
+        report, _ = _staged_prices("IEF", DAYS, inventory, prices, bars, [])
+        self.assertEqual(report["eodhd"]["over_half_cent"], [DAYS[0]])
+        self.assertEqual(report["eodhd"]["over_one_bp"], [DAYS[1]])
+
+    def test_no_file_is_distinct_from_a_missing_payment(self):
+        result = _events(DAYS, self.cash, self.cash, None, self.panel)
+        self.assertEqual(result["cash"], {"unavailable": 1})
+        self.assertNotIn("omission_scenario", result["exceptions"][DAYS[1]])
+
+    def test_payment_timing_scenarios_use_actual_sessions_and_reject_intervening_actions(self):
+        first, day, early, late = days = (*DAYS, "2007-06-01", "2007-06-04")
+        panel = dict(bars=[dict(date=d, close=p) for d, p in zip(days, ("50", "50", "50", "100"))],
+                     splits=[])
+        third = {day: dict(cash="1", paid=late)}
+
+        def compare(paid):
+            record = {day: dict(cash="1", paid=paid)}
+            return _events(days, record, third, third, panel)["exceptions"][day]
+
+        row = compare(early)
+        self.assertAlmostEqual(float(row["timing_scenario"]["versus_issuer_bp"]), -10000 / 102)
+        for invalid in (first, "2007-06-02"):
+            self.assertIsNone(compare(invalid)["timing_scenario"]["versus_issuer_bp"])
+        for invalid in ("2007-06-31", "20070601", "bad", 123):
+            row = compare(invalid)
+            self.assertEqual(row["payment"], "invalid")
+            self.assertNotIn("timing_scenario", row)
+        panel["splits"].append(dict(date=late, ratio="2"))
+        self.assertIsNone(compare(early)["timing_scenario"]["versus_issuer_bp"])
+
+    def test_repeated_publisher_is_one_witness(self):
+        screen = dict(expected_sessions=5, unverified=[dict(sessions=1)],
+                      split_events=[dict(records=["a", "b", "c"])],
+                      no_split_ranges=[dict(records=["a", "b"], sessions=3)])
+        witnesses = {"a": "EODHD", "b": "EODHD", "c": "issuer"}
+        self.assertEqual(_support(screen, witnesses), dict(both=1, vendor_only=3, issuer_only=0, unsupported=1))
+        with self.assertRaisesRegex(ValueError, "calendar"):
+            _support(dict(screen, expected_sessions=6), witnesses)
 
     def test_original_terms_and_payment_are_distinct(self):
         second = {DAYS[1]: dict(cash="1.01", paid="2007-06-01")}
@@ -90,8 +143,16 @@ class DecisionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "evidence changed"):
             _decision(result["study"], result["reconciliation"], {"sources": {}})
 
-    def test_registration_requires_owner_and_replay_does_not_score(self):
+    def test_unrelated_inventory_cannot_clear_the_diagnostic_review(self):
         (self.staged / "QQQ_dividends.csv").write_text(HEADER + CASH)
+        result = self.report()
+        self.assertEqual(result["decision"]["status"], "REVIEW")
+        self.assertIn("no staged dividend file", brief(result))
+
+    def test_registration_requires_owner_and_replay_does_not_score(self):
+        # Opening-date distributions do not accrue to a position bought at that close.
+        for symbol in study_registration.SYMBOLS:
+            (self.staged / f"{symbol}_dividends.csv").write_text(HEADER + CASH.replace(DAYS[1], DAYS[0]))
         report = self.report()
         self.assertEqual(report["decision"]["status"], "AWAITING_APPROVAL")
         pins = report["study"]["pins"]

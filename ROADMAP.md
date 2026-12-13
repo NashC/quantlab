@@ -285,9 +285,9 @@ The December 13 common-window replay found all 49,170 expected price rows. Of 39
 
 | Track | December 13 findings | Next evidence |
 |---|---|---|
-| P11.1 · [Historical qualification](P11_EVIDENCE.md) | Replayed the legacy pairs and separately checked all 4,917 raw IEF closes. Marilux omits one IEF distribution. | Capture both ZIPs with actual completion times and check IEF’s September 4, 2007 adjusted return. |
-| P11.2 · [Issuer evidence](P11_ISSUER.md) | Combined records cover 10,082 of 14,748 split checks for Marilux. Both BIL payments remain under review. | Seek earlier SPY split history and BIL event notices. Keep issuer-only coverage separate. |
-| P11.3 · [Price episodes](P11_PRICES.md) | Grouped 1,474 daily gaps into 394 episodes and checked their compounded impact. | Verify the disputed EEM and SPY closes and seek dated IEF price evidence. |
+| P11.1 · [Historical qualification](P11_EVIDENCE.md) | Replayed the legacy pairs and separately checked all 4,917 raw IEF closes. The staged Marilux CSV omits one IEF distribution. A raw price gap nearly offsets the modeled cash effect. | Capture both ZIPs with actual completion times and check IEF’s September 4, 2007 adjusted return. |
+| P11.2 · [Issuer evidence](P11_ISSUER.md) | Combined records cover 10,082 of 14,748 split checks for Marilux. Only one has two publishers. Both BIL payments remain under review. | Seek earlier SPY split history and BIL event notices. Keep issuer-only coverage separate. |
+| P11.3 · [Price episodes](P11_PRICES.md) | Of 394 episodes across 1,474 daily price gaps, 73 ended more than 1 bp apart. | Verify the disputed EEM and SPY closes and seek dated IEF price evidence. |
 | P11.4 · [Daily operations](P11_OPERATIONS.md) | Matched the Pi export, restore and warehouse, including 13 tracked observations after updating the Mac checker. | Verify the first two scheduled sessions on December 14 and 15. |
 | P11.5 · [Decision brief](P11_EVIDENCE.md) | Rebuild per-fund checks and review the selected qualification, approval and registration. Current study blocked. | Replay after the new paired delivery. A reviewed dataset and owner registration are required before execution. |
 

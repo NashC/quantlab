@@ -137,7 +137,9 @@ class CommandCenterTests(unittest.TestCase):
     def test_launch_cannot_substitute_a_later_session_or_claim_unobserved_changes(self):
         data = fixture()
         ops = data["operations"]
+        ops["status"] = dict(start="2024-01-13", verified=0, latest=None, failed=[], incomplete=[], missed=[])
         launch = [dict(session=f"2024-01-{day}", primary="waiting", receipt=None, previous=None,
+                       supplement="inactive", symbol=None, supplement_receipt=None,
                        compared_changes=None) for day in (16, 17)]
         ops.update(launch_sessions=launch, launch_comparison_verified=False)
         self.assertIn("First scheduled delivery", render(**data))
@@ -146,6 +148,59 @@ class CommandCenterTests(unittest.TestCase):
                 render(**data)
         ops["launch_comparison_verified"] = True
         with self.assertRaisesRegex(ValueError, "launch comparison"):
+            render(**data)
+
+    def test_rotating_receipt_must_match_day_symbol_and_primary(self):
+        data = fixture()
+        ops = data["operations"]
+        day = "2024-01-16"
+        batch = dict(vintage=day, previous=None, symbols=10, completed=day + "T23:15:00Z",
+                     changed_fields=0, compared=0, receipt="a"*64)
+        extra = dict(vintage=day, previous=None, symbol="IEF", receipt="b"*64, compared=0, changed_fields=0,
+                     daily_receipt_sha256=batch["receipt"], completed=day + "T23:20:00Z")
+        first = dict(session=day, primary="verified", previous=None, receipt=batch["receipt"],
+                     compared_changes=None, supplement="verified", symbol="IEF", supplement_receipt=extra["receipt"])
+        second = dict(session="2024-01-17", primary="waiting", previous=None, receipt=None,
+                      compared_changes=None, supplement="no_primary", symbol=None, supplement_receipt=None)
+        actions = dict(completed={day: "IEF"}, failed=[], missed=[], start=day)
+        ops.update(as_of=day + "T23:21:00Z", first_delivery_verified=True, launch_comparison_verified=False,
+                   daily=[batch], supplements=[extra], launch_sessions=[first, second],
+                   status=dict(start=day, verified=1, latest=day, failed=[], incomplete=[], missed=[], actions=actions))
+        ops["commissioning"]["waiting_for"] = ["revision_comparison"]
+        self.assertIn("Revision comparison", render(**data))
+        for target, change in ((first, dict(symbol="QQQ")), (first, dict(supplement_receipt=None)),
+                               (extra, dict(daily_receipt_sha256="c"*64)), (extra, dict(previous=day)),
+                               (extra, dict(completed=day + "T23:30:00Z")), (ops, dict(supplements=[])),
+                               (batch, dict(completed=day + "T23:14:59Z")), (extra, dict(compared=1)),
+                               (batch, dict(changed_fields=1)), (batch, dict(compared=False)),
+                               (batch, dict(completed=day + "T23:21:00Z"))):
+            with self.subTest(change=change), patch.dict(target, change), self.assertRaises(ValueError):
+                render(**data)
+
+        # A full second primary comparison may finish before its action supplement.
+        tomorrow = second["session"]
+        next_batch = dict(batch, vintage=tomorrow, previous=day, completed=tomorrow + "T23:15:00Z",
+                          compared=14, receipt="c"*64)
+        ops["daily"].append(next_batch)
+        ops["status"].update(verified=2, latest=tomorrow)
+        ops.update(as_of=tomorrow + "T23:21:00Z", launch_comparison_verified=True, revisions_verified=True)
+        second.update(primary="verified", receipt=next_batch["receipt"], previous=day, compared_changes=0,
+                      supplement="pending")
+        state = ops["commissioning"]
+        state.update(pending_action_dates=[tomorrow], waiting_for=["rotating_actions"])
+        self.assertIn("Rotating actions", render(**data))
+        with patch.dict(state, status="VERIFIED", pending_action_dates=[], waiting_for=[]):
+            with self.assertRaisesRegex(ValueError, "pending"):
+                render(**data)
+
+        next_extra = dict(extra, vintage=tomorrow, symbol="QQQ", completed=tomorrow + "T23:20:00Z",
+                          receipt="d"*64, daily_receipt_sha256=next_batch["receipt"])
+        ops["supplements"].append(next_extra)
+        actions["completed"][tomorrow] = next_extra["symbol"]
+        second.update(supplement="verified", symbol="QQQ", supplement_receipt=next_extra["receipt"])
+        state.update(status="VERIFIED", pending_action_dates=[], waiting_for=[])
+        self.assertIn("Local restore only · <b>Verified", render(**data))
+        with patch.dict(second, compared_changes=None), self.assertRaisesRegex(ValueError, "Launch"):
             render(**data)
 
     def test_reports_are_escaped_and_incomplete_metrics_withheld(self):

@@ -109,6 +109,7 @@ def _supplements(folder, daily, actions, now):
         charged = batch["utc_day_charged"]
         b.require(2 <= attempts and total <= charged, "supplemental ledger mismatch")
         results.append(dict(vintage=stamp, symbol=symbol, receipt=c.sha(path.read_bytes()),
+                            daily_receipt_sha256=meta["daily_receipt_sha256"],
                             completed=meta["completed"], attempts=attempts, retries=attempts - 2,
                             primary_and_supplement_attempts=total, other_utc_day_charges=charged - total,
                             previous=meta["previous"], flags=meta["flags"],
@@ -120,7 +121,8 @@ def _supplements(folder, daily, actions, now):
 
 def launch_sessions(status, daily, supplements):
     """Keep scheduled opportunities fixed even if later successful captures compare cleanly."""
-    sessions = [day for day in c.CALENDAR.read_text().splitlines() if day >= status["start"]][:2]
+    dates = w.hashed(c.CALENDAR, c.CALENDAR_SHA256).decode("ascii").splitlines()
+    sessions = [day for day in dates if day >= status["start"]][:2]
     b.require(len(sessions) == 2, "calendar lacks two launch sessions")
     primary = {row["vintage"]: row for row in daily}
     rotating = {row["vintage"]: row for row in supplements}

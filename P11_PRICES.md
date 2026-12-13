@@ -1,6 +1,6 @@
 # P11.3 · Which price disagreements persist?
 
-On December 13, 2026 we replayed the [P9 historical audit](P9_AUDIT.md) diagnostics for May 30, 2007 through December 11, 2026. Consecutive price-return differences above one basis point formed **394 episodes across 1,474 daily intervals**. In 321 episodes the difference in compounded price returns was at most one basis point. In 164 it was exactly zero. A discrepancy inside such an episode can still affect volatility, drawdown, a signal or an execution.
+On December 13, 2026 we replayed the [P9 historical audit](P9_AUDIT.md) diagnostics for May 30, 2007 through December 11, 2026. Consecutive price-return differences above one basis point formed **394 episodes across 1,474 daily intervals**. In 321 episodes the difference in compounded price returns was at most one basis point. Of those, 164 canceled exactly. The other 73 of the 394 episodes ended more than one basis point apart. A discrepancy inside such an episode can still affect volatility, drawdown, a signal or an execution.
 
 ## The largest disagreement
 
@@ -28,7 +28,7 @@ All 14 SPY daily gaps grouped into seven two-session episodes. Each had one clos
 
 The [June 11, 2009 print](https://ufdcimages.uflib.ufl.edu/UF/00/02/83/15/01676/UF00028315_01676.pdf#page=8) of $94.82 and June 12 print of $95.08 support the positive move. That day's gap is +73.82 bp on raw prices and +73.81 bp on adjusted prices. The last two web histories are particularly weak evidence because their supplier may overlap the candidate.
 
-IEF's October 20–22, 2008 episode ends at zero after gaps of +42.03 and −42.08 bp. None of its 43 material closes in flagged intervals has an observation in these tables. Seek the October 21 listing close first. BIL has no daily price-return gap above 1 bp. The [two payment disputes](P10_ACTIONS.md) remain separate.
+IEF's October 20–22, 2008 episode ends at zero after gaps of +42.03 and −42.08 bp. Two of the 23 IEF episodes end more than 1 bp apart, on January 18 and January 31, 2008. The threshold can separate offsetting episodes. None of the 43 IEF closes differing by more than half a cent within flagged intervals has a supplemental observation here. Across the full window, 45 closes exceed half a cent, including two outside these intervals. The comparison uses the staged raw file and cannot establish adjusted returns. Seek the October 21 listing close first. BIL has no daily price-return gap above 1 bp. The [two payment disputes](P10_ACTIONS.md) remain separate.
 
 Outside the pilot, [a Bloomberg-based quarterly table filed with the SEC](https://www.sec.gov/Archives/edgar/data/83246/000114420418055382/tv505507_424b2.htm) reports $38.91 for QQQ at September 30, 2008. This supports EODHD on the prior endpoint of the +111.19 bp October 1 gap. The second endpoint remains open.
 
@@ -45,7 +45,7 @@ uv run --locked --offline python -m quantlab.price_episodes \
   > "$PRIVATE_DIR/price-episodes.json"
 ```
 
-The report checks the audit's per-fund diagnostic hashes and snapshot IDs, chronological pairs, counts, prices and daily gaps. It measures EODHD minus reference using both raw paths and the same candidate splits, excluding cash. Each episode starts at the previous session's close. Compounding uses the endpoint ratio multiplied by the intervening split ratios. An independent decimal product of daily gross returns matched all 394 episodes within 0.0000001 bp.
+The report checks the audit's per-fund diagnostic hashes, reference types and source identifiers, chronological pairs, counts, prices and daily gaps. It measures EODHD minus reference using both raw paths and the same candidate splits, excluding cash. Each episode starts at the previous session's close. Compounding uses the endpoint ratio multiplied by the intervening split ratios. An independent decimal product of daily gross returns matched all 394 episodes within 0.0000001 bp.
 
 Only explicitly supplied prices count. There is no inference from signed changes. Among 1,053 closes differing by more than half a cent in flagged intervals, 40 have observations. An empty `common_matches` means no feed agrees with every observation within half a cent. Null means no evidence on that date. A null fund has no reference. GLD has only partial coverage. See [P10 impact](P10_IMPACT.md) for full-window metrics where available.
 

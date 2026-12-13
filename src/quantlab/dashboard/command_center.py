@@ -3,7 +3,7 @@
 import argparse
 import os
 import re
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, DecimalException
 from html import escape
 from pathlib import Path
@@ -134,6 +134,87 @@ def _tile(label, number, detail):
     return f"<article><small>{label}</small><strong>{number}</strong><span>{detail}</span></article>"
 
 
+def _receipt_time(row, day, earliest, when, endpoints):
+    completed = datetime.fromisoformat(row["completed"])
+    deadline = datetime.combine(day, time(23, 50), UTC)
+    if (completed.utcoffset() != timedelta(0) or not earliest <= completed < deadline or completed > when
+            or not re.fullmatch("[a-f0-9]{64}", row["receipt"])
+            or not _count(row["compared"], endpoints)
+            or type(row["changed_fields"]) is not int or row["changed_fields"] < 0
+            or row["previous"] is None and (row["compared"] or row["changed_fields"])):
+        raise ValueError("Invalid launch receipt, comparison or completion time")
+    return completed
+
+
+def _check_launch(report, when):
+    """Reconcile launch summaries against the actual primary and rotating action receipts."""
+    status, state = report["status"], report["commissioning"]
+    first, second = report["launch_sessions"]
+    start = date.fromisoformat(status["start"])
+    local = when.astimezone(NEW_YORK)
+    if not start.isoformat() == status["start"] <= local.date().isoformat():
+        raise ValueError("Invalid launch start")
+    cal = xnys(start, local.date())
+    opening = cal.date_to_session(start, direction="next")
+    dates = [opening.date().isoformat(), cal.next_session(opening).date().isoformat()]
+    if dates != [first["session"], second["session"]] or dates[0] != report["first_scheduled_session"]:
+        raise ValueError("Unexpected launch calendar")
+    daily = {r["vintage"]: r for r in report["daily"]}
+    extras = {r["vintage"]: r for r in report["supplements"]}
+    actions = status.get("actions")
+    if (type(status["verified"]) is not int or status["verified"] != len(daily) or status["latest"] != max(daily, default=None)
+            or not extras.keys() <= daily.keys() or list(extras) != sorted(extras)
+            or len(extras) != len(report["supplements"])
+            or {d: row["symbol"] for d, row in extras.items()} != (actions or {}).get("completed", {})):
+        raise ValueError("Inconsistent launch inventory")
+    prior = {}
+    for day, batch in daily.items():
+        session = date.fromisoformat(day)
+        if session.isoformat() != day or day < dates[0] or not cal.is_session(day):
+            raise ValueError("Invalid daily session")
+        earliest = datetime.combine(session, time(18, 15), NEW_YORK)
+        stamp = _receipt_time(batch, session, earliest, when, 14)
+        extra = extras.get(day)
+        if extra:
+            _receipt_time(extra, session, stamp, when, 2)
+            if (day < actions["start"] or extra["daily_receipt_sha256"] != batch["receipt"]
+                    or extra["previous"] != prior.get(extra["symbol"])):
+                raise ValueError("Invalid rotating action receipt")
+            prior[extra["symbol"]] = day
+    pending = []
+    if actions:
+        pending = [day for day in daily if day >= actions["start"] and day not in extras
+                   and day not in actions["failed"] + actions["missed"]]
+    failed = any(status[k] for k in ("failed", "missed", "incomplete"))
+    if (pending != state["pending_action_dates"] or bool(pending) != ("rotating_actions" in state["waiting_for"])
+            or state["status"] != "ATTENTION" and (failed or actions and (actions["failed"] or actions["missed"]))):
+        raise ValueError("Inconsistent launch failures or pending actions")
+    for point in (first, second):
+        day = point["session"]
+        batch, extra = daily.get(day), extras.get(day)
+        capture = next((k for k in ("missed", "failed", "incomplete") if day in status[k]),
+                       "verified" if batch else "waiting")
+        if not actions or day < actions["start"]:
+            supplement = "inactive"
+        elif not batch:
+            supplement = "no_primary"
+        else:
+            supplement = next((k for k in ("missed", "failed") if day in actions[k]),
+                              "verified" if extra else "pending")
+        changes = (batch["changed_fields"] if batch and batch["previous"] is not None
+                   and batch["compared"] == 14 else None)
+        expected = dict(session=day, primary=capture, receipt=batch["receipt"] if batch else None,
+                        previous=batch["previous"] if batch else None, compared_changes=changes,
+                        supplement=supplement, symbol=extra["symbol"] if extra else None,
+                        supplement_receipt=extra["receipt"] if extra else None)
+        if json_bytes(point) != json_bytes(expected):
+            raise ValueError("Launch does not match delivery history")
+    compared = (report["first_delivery_verified"] and second["previous"] == first["session"]
+                and second["compared_changes"] is not None)
+    if report["launch_comparison_verified"] is not compared or state["status"] == "VERIFIED" and not compared:
+        raise ValueError("Inconsistent launch comparison")
+
+
 def delivery_checks(report):
     """Validate internal consistency before displaying a dated delivery observation."""
     state = report["commissioning"]
@@ -165,29 +246,11 @@ def delivery_checks(report):
             or status == "VERIFIED" and not all(checks.values())
             or status != "ATTENTION" and not (checks["Monitor"] and checks["Pages"])):
         raise ValueError("Inconsistent commissioning report")
-    if "launch_sessions" in report or "launch_comparison_verified" in report:
-        first, second = report["launch_sessions"]
-        opening = date.fromisoformat(report["first_scheduled_session"])
-        calendar = xnys(opening, opening)
-        scheduled = [opening.isoformat(), calendar.next_session(opening).date().isoformat()]
-        if [first["session"], second["session"]] != scheduled:
-            raise ValueError("Unexpected launch calendar")
-        for point in (first, second):
-            batch = next((r for r in daily if r["vintage"] == point["session"]), None)
-            changes = (batch["changed_fields"] if batch and batch["previous"] is not None
-                       and batch["compared"] == 14 else None)
-            if ((point["primary"] == "verified") != bool(batch)
-                    or point["receipt"] != (batch["receipt"] if batch else None)
-                    or point["previous"] != (batch["previous"] if batch else None)
-                    or point["compared_changes"] != changes):
-                raise ValueError("Launch does not match delivery history")
-        compared = (checks["First session"] and second["previous"] == first["session"]
-                    and second["compared_changes"] is not None)
-        if report["launch_comparison_verified"] is not compared or status == "VERIFIED" and not compared:
-            raise ValueError("Inconsistent launch comparison")
     when = datetime.fromisoformat(report["as_of"])
     if when.tzinfo is None:
         raise ValueError("Delivery check needs a timestamp with offset")
+    if "launch_sessions" in report or "launch_comparison_verified" in report:
+        _check_launch(report, when)
     return when, live, checks
 
 

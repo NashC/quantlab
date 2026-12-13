@@ -194,6 +194,7 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(extra["completed"][str(self.pi.clock.date())], symbol)
             supplement = report["supplements"][-1]
             self.assertEqual(supplement["symbol"], symbol)
+            self.assertEqual(supplement["daily_receipt_sha256"], report["daily"][-1]["receipt"])
             launch = report["launch_sessions"][day - 5]
             self.assertEqual(launch["primary"], "verified")
             self.assertEqual(launch["supplement"], "verified")

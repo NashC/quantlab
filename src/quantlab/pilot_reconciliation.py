@@ -47,16 +47,49 @@ def _omission(previous, day, cash, ratio, bars):
                 adjusted_minus_without_cash_bp=_bp(adjusted - price))
 
 
-def _events(sessions, issuer, eodhd, marilux, panel, paired=()):
+def valid_date(value):
+    try:
+        return date.fromisoformat(value).isoformat() == value
+    except (TypeError, ValueError):
+        return False
+
+
+def _timing_scenario(day, sources, bars, sessions, other_actions):
+    """One-payment share sensitivity only, with a common ex-date entitlement."""
+    if not all(sources.values()):
+        return None
+    paid = sources["eodhd"]["paid"]
+    declared = sources["issuer"]["paid"]
+    if (paid != sources["marilux"]["paid"] or paid == declared
+            or not valid_date(paid) or not valid_date(declared)
+            or paid < day or paid not in sessions or paid not in bars or day not in bars):
+        return None
+    cash = Fraction(sources["issuer"]["cash"])
+
+    def relative(base):
+        if (base < day or base not in sessions or base not in bars
+                or any(day < d <= max(base, paid) for d in other_actions)):
+            return None
+        return _bp((1 + cash / Fraction(bars[paid]["close"])) /
+                   (1 + cash / Fraction(bars[base]["close"])) - 1)
+
+    return dict(vendor_date=paid, versus_ex_bp=relative(day), versus_issuer_bp=relative(declared))
+
+
+def _events(sessions, issuer, eodhd, marilux, panel, paired=(), staged_closes=None):
     """Compare original cash per new share. A missing row never becomes zero."""
     prior = {b: a for a, b in pairwise(sessions)}
     bars = {row["date"]: row for row in panel["bars"]}
     paired_bars = {row["date"]: row for row in paired}
     ratios = {row["date"]: Fraction(row["ratio"]) for row in panel["splits"]}
+    staged = marilux is not None
+    marilux = marilux or {}
+    event_dates = issuer.keys() | eodhd.keys() | marilux.keys()
+    session_set = set(sessions)
     amounts, timing = Counter(), Counter()
     exceptions = {}
     worst = None
-    for day in sorted(issuer.keys() | eodhd.keys() | marilux.keys()):
+    for day in sorted(event_dates):
         if not sessions[0] < day <= sessions[-1]:
             continue
         sources = {"issuer": issuer.get(day), "eodhd": eodhd.get(day), "marilux": marilux.get(day)}
@@ -64,8 +97,10 @@ def _events(sessions, issuer, eodhd, marilux, panel, paired=()):
         dates = [row["paid"] if row else None for row in sources.values()]
         value = _agreement(*cash)
         payment = _agreement(*dates)
-        if any(t is not None and (not isinstance(t, str) or t < day) for t in dates):
+        if any(t is not None and (not valid_date(t) or t < day) for t in dates):
             payment = "invalid"
+        if not staged:
+            value = payment = "unavailable"
         amounts[value] += 1
         timing[payment] += 1
         if value == payment == "all":
@@ -81,11 +116,23 @@ def _events(sessions, issuer, eodhd, marilux, panel, paired=()):
                 worst = gap, day
         exceptions[day] = dict(sources=sources, amount=value, payment=payment,
                                conditional_cash_range_bp=_bp(gap) if gap is not None else None)
-        if sources["issuer"] and sources["eodhd"] and not sources["marilux"]:
+        if payment in ("invalid", "eodhd_marilux"):
+            scenario = _timing_scenario(day, sources, bars, session_set, event_dates | ratios.keys())
+            if scenario:
+                exceptions[day]["timing_scenario"] = scenario
+        if staged and sources["issuer"] and sources["eodhd"] and not sources["marilux"]:
             exceptions[day]["omission_scenario"] = dict(
                 previous=previous, provider_ratio=str(ratio),
                 eodhd=_omission(previous, day, cash[0], ratio, bars),
                 paired=_omission(previous, day, cash[0], ratio, paired_bars))
+            if staged_closes and previous in staged_closes and day in staged_closes and previous in bars and day in bars:
+                # Keep each price path intact. This tests how offsetting discrepancies can mask an omission.
+                base = Fraction(bars[previous]["close"])
+                gap = ratio * (Fraction(bars[day]["close"]) / base
+                               - Fraction(staged_closes[day]) / Fraction(staged_closes[previous]))
+                exceptions[day]["omission_scenario"]["staged"] = dict(
+                    prior_close=staged_closes[previous], close=staged_closes[day],
+                    raw_gap_bp=_bp(gap), with_cash_minus_staged_price_bp=_bp(gap + ratio * cash[0] / base))
     return dict(ex_dates=sum(amounts.values()), cash=dict(amounts), payment=dict(timing),
                 exceptions=exceptions, largest_conditional_cash_range=(
                     dict(date=worst[1], bp=_bp(worst[0])) if worst else None))
@@ -94,7 +141,7 @@ def _events(sessions, issuer, eodhd, marilux, panel, paired=()):
 def _staged_prices(symbol, sessions, inventory, prices, eodhd, paired):
     info = inventory["funds"][symbol]["raw"]
     if info is None:
-        return None
+        return None, {}
     invalid = set(info["invalid_bars"])
     staged = [dict(date=d, close=row["close"]) for (ticker, d), row in sorted(prices["raw"].items())
               if ticker == symbol and sessions[0] <= d <= sessions[-1] and d not in invalid]
@@ -105,10 +152,17 @@ def _staged_prices(symbol, sessions, inventory, prices, eodhd, paired):
         result = verify_series(current, staged, sessions=sessions, fields={"close": "exact"},
                                all_differences=True)
         field = result["fields"]["close"]
+        material = [row["date"] for row in field["examples"]
+                    if abs(Fraction(row["candidate"]) - Fraction(row["reference"])) > Fraction(1, 200)]
+        relative = [row["date"] for row in field["examples"]
+                    if abs(Fraction(row["candidate"]) / Fraction(row["reference"]) - 1) * 10_000 > 1]
         return dict(status=result["status"], compared=field["compared"], differences=field["differences"],
-                    dates=[row["date"] for row in field["examples"]], coverage=result["coverage"])
+                    over_half_cent=material, over_one_bp=relative,
+                    dates=[row["date"] for row in field["examples"]],
+                    coverage=result["coverage"])
 
-    return dict(invalid=sorted(invalid.intersection(sessions)), eodhd=compare(eodhd), paired=compare(paired))
+    result = dict(invalid=sorted(invalid.intersection(sessions)), eodhd=compare(eodhd), paired=compare(paired))
+    return result, {r["date"]: r["close"] for r in staged}
 
 
 def reconcile(home, *, batch, eodhd_snapshot, marilux_snapshot, issuer, inventory, start, through, capture_through):
@@ -148,20 +202,20 @@ def reconcile(home, *, batch, eodhd_snapshot, marilux_snapshot, issuer, inventor
         # _replay validated the original CSV header, dates, amounts and uniqueness.
         rows = csv.DictReader(StringIO(staged[filename].decode("utf-8-sig"))) if filename in staged else ()
         marilux = {r["ex_date"]: dict(cash=amounts[symbol][r["ex_date"]], paid=r["pay_date"]) for r in rows}
-        events = _events(sessions, original, eodhd, marilux, provider[symbol],
-                         paired.get(symbol, {}).get("bars", []))
+        paired_bars = paired.get(symbol, {}).get("bars", [])
+        reference, closes = _staged_prices(symbol, sessions, manifest, prices, provider[symbol]["bars"], paired_bars)
+        events = _events(sessions, original, eodhd, marilux if filename in staged else None, provider[symbol],
+                         paired_bars, closes)
         flags = actions["funds"][symbol]["payments"]
         if set(flags["amount_differences"]) != {
             d for d in original.keys() & eodhd.keys() if Fraction(original[d]["cash"]) != Fraction(eodhd[d]["cash"])
         }:
             raise ValueError("Original payment evidence differs from action audit")
-        reference = _staged_prices(symbol, sessions, manifest, prices, provider[symbol]["bars"],
-                                   paired.get(symbol, {}).get("bars", []))
         funds[symbol] = dict(paired=fund, distributions=events, staged_cash_file=filename in staged,
                              receipt_sha256=links["receipt.json"],
                              staged_raw=reference, payment_issues=flags["issues"],
                              split_gaps=actions["funds"][symbol]["splits"]["issuer_unverified"])
-    return dict(schema=1, purpose="pilot_reconciliation", research_authorized=False,
+    return dict(schema=2, purpose="pilot_reconciliation", research_authorized=False,
                 start=sessions[0], through=sessions[-1], capture_through=check["capture_through"],
                 inventory=inventory, inventory_through=manifest["through"], issuer_sha256=key,
                 eodhd_snapshot=eodhd_snapshot, marilux_snapshot=marilux_snapshot,

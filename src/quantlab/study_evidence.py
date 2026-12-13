@@ -12,8 +12,24 @@ from quantlab.calendar import NEW_YORK
 from quantlab.codec import digest, json_bytes
 from quantlab.dashboard.command_center import delivery_checks
 from quantlab.history_sources import _json, _read
-from quantlab.pilot_reconciliation import reconcile
+from quantlab.pilot_reconciliation import reconcile, valid_date
 from quantlab.price_episodes import investigate
+
+
+def _support(screen, sources):
+    """Partition the supplied split evidence by publisher, not receipt count."""
+    counts = dict(issuer_only=0, vendor_only=0, both=0,
+                  unsupported=sum(g["sessions"] for g in screen["unverified"]))
+    groups = {frozenset(["issuer"]): "issuer_only", frozenset(["EODHD"]): "vendor_only",
+              frozenset(["issuer", "EODHD"]): "both"}
+    for span in [*screen["split_events"], *screen["no_split_ranges"]]:
+        group = groups.get(frozenset(sources[key] for key in span["records"]))
+        if not group:
+            raise ValueError("Unknown split witness")
+        counts[group] += span.get("sessions", 1)
+    if sum(counts.values()) != screen["expected_sessions"]:
+        raise ValueError("Split support does not cover the requested calendar")
+    return counts
 
 
 def _decision(study, review, splits, individual=None):
@@ -29,13 +45,19 @@ def _decision(study, review, splits, individual=None):
     if review["action_status"] != "CHECKED":
         findings.append("Review original cash amounts, payment dates and independent split coverage.")
     for symbol, fund in review["funds"].items():
-        if fund["distributions"]["exceptions"]:
+        if not fund["staged_cash_file"]:
+            findings.append(f"{symbol} needs the original Marilux dividend CSV for three-source review.")
+        elif fund["distributions"]["exceptions"]:
             findings.append(f"{symbol} has unmatched distribution terms across the three sources.")
         raw = fund["staged_raw"]
         if raw and (raw["invalid"] or any(raw[k]["status"] != "AGREE" for k in ("eodhd", "paired"))):
             findings.append(f"{symbol} needs a separate check of the staged raw prices.")
-        if splits["funds"][symbol]["splits"]["conflicts"]:
-            findings.append(f"{symbol} has conflicting split terms.")
+        extra = splits["funds"][symbol]
+        for kind in ("splits", "dividends"):
+            if extra[kind]["conflicts"]:
+                findings.append(f"{symbol} has conflicting {kind} across the supplied records.")
+        if extra["splits"]["unverified"]:
+            findings.append(f"{symbol} lacks split evidence through the requested capture cutoff.")
     if study["checks"]["qualification"] != "Passed":
         status = "BLOCKED"
     elif findings:
@@ -53,7 +75,7 @@ def _decision(study, review, splits, individual=None):
     if not capture:
         action = "Obtain one reviewed SPY, IEF and BIL capture with both ZIP times and complete session coverage."
     elif status == "REVIEW":
-        action = "Review the conflicting evidence before relying on the selected study inputs."
+        action = findings[0]
     else:
         action = study["action"]
     return dict(status=status, next_step=action, diagnostic_findings=findings)
@@ -62,9 +84,12 @@ def _decision(study, review, splits, individual=None):
 def _delivery(path):
     raw = _read(path)
     report = _json(raw)
+    if "launch_sessions" not in report or "launch_comparison_verified" not in report:
+        raise ValueError("Use a current delivery report with both scheduled launch sessions")
     when, live, _ = delivery_checks(report)
     return dict(sha256=digest(raw), as_of=when.astimezone(NEW_YORK).isoformat(), live=live,
                 snapshot=report["snapshot"], manifest=report["manifest"],
+                launch=report["launch_sessions"], launch_compared=report["launch_comparison_verified"],
                 status=report["commissioning"]["status"], waiting=report["commissioning"]["waiting_for"],
                 problems=report["commissioning"]["problems"])
 
@@ -83,7 +108,7 @@ def _prices(home, review, audit, diagnostics, quotes, additional, gld_workbook):
             or any(report["funds"][s]["snapshot"] != review["eodhd_snapshot"] for s in review["funds"])):
         raise ValueError("Price investigation does not match the selected pilot")
     return dict(sha256=digest(json_bytes(episodes)), audit_sha256=digest(raw),
-                summary=episodes["summary"], funds=episodes["funds"])
+                summary=episodes["summary"], funds=episodes["funds"], incomplete=episodes["incomplete_funds"])
 
 
 def build(home, *, extra_events=(), release=None, registration=None, operations=None,
@@ -109,10 +134,12 @@ def build(home, *, extra_events=(), release=None, registration=None, operations=
                       funds={s: {k: f[k] for k in ("status", "blockers", "corrections")}
                              for s, f in individual["funds"].items()})
     decision = _decision(study, review, splits, checks)
-    return dict(schema=1, purpose="treasury_evidence_review", research_authorized=False,
+    return dict(schema=2, purpose="treasury_evidence_review", research_authorized=False,
                 protocol_sha256=digest(json_bytes(rules)), study=study, decision=decision,
                 reconciliation=review, split_screen_sha256=digest(json_bytes(splits)),
                 split_sources=splits["sources"],
+                split_support={s: _support(row["splits"], splits["sources"]) for s, row in splits["funds"].items()},
+                cash_conflicts={s: row["dividends"]["conflicts"] for s, row in splits["funds"].items()},
                 split_screen={s: row["splits"] for s, row in splits["funds"].items()},
                 operations=_delivery(operations) if operations else None,
                 individual=checks, prices=_prices(home, review, audit, diagnostics, quotes, additional, gld_workbook))
@@ -153,17 +180,37 @@ def brief(result):
         if raw:
             side = raw["eodhd"]
             lines.append(f"- {s} has {side['differences']:,} exact close differences across "
-                         f"{side['compared']:,} staged comparisons with EODHD. The staged prices remain separate.")
+                         f"{side['compared']:,} staged comparisons with EODHD. "
+                         f"{len(side['over_half_cent']):,} exceed half a cent and {len(side['over_one_bp']):,} exceed 1 bp "
+                         "of the staged close.")
     if result["prices"]:
         summary = result["prices"]["summary"]
-        lines.extend(["", f"The wider price review grouped {summary['intervals']:,} daily gaps into "
-                      f"{summary['episodes']:,} episodes. {summary['observed']:,} of {summary['material']:,} "
-                      "material closes had supplemental observations. Public quotes require source review."])
+        lines.extend(["", "## Raw price returns", "",
+                      f"The wider review grouped {summary['intervals']:,} daily price-return gaps over 1 bp into "
+                      f"{summary['episodes']:,} episodes. {summary['cancels']:,} canceled exactly and "
+                      f"{summary['residual_over_one_bp']:,} ended more than 1 bp apart. "
+                      f"{summary['observed']:,} of {summary['material']:,} material closes had supplemental "
+                      "observations. Public quotes require source review."])
+        if result["prices"]["incomplete"]:
+            lines.append("Incomplete or absent references for " + ", ".join(result["prices"]["incomplete"]) + ".")
+        lines.extend(["", "| ETF | Reference for EODHD | Compared intervals | Episodes | Ended over 1 bp apart | Material closes with quotes |",
+                      "|---|---|---:|---:|---:|---:|"])
+        for s in funds:
+            f = result["prices"]["funds"][s]
+            if f is None or not f["compared"]:
+                lines.append(f"| {s} | — | — | — | — | — |")
+            else:
+                coverage = f"{f['observed']} of {f['material']}" if f['material'] else "—"
+                lines.append(f"| {s} | {f['reference']} | {f['compared']:,} of {f['expected']:,} | {f['episodes']} | "
+                             f"{f['residual_over_one_bp']} | {coverage} |")
     lines.extend(["", "## Original cash per share", "",
                   "| ETF | Ex-dates | All agree | Issuer + Marilux only | Issuer + EODHD only | Both vendors only | All differ | Missing |",
                   "|---|---:|---:|---:|---:|---:|---:|---:|"])
     for s, row in funds.items():
         events = row["distributions"]
+        if not row["staged_cash_file"]:
+            lines.append(f"| {s} | {events['ex_dates']} | — | — | — | — | — | No file |")
+            continue
         counts = [events["cash"].get(k, 0) for k in
                   ("all", "issuer_marilux", "issuer_eodhd", "eodhd_marilux", "all_different", "missing")]
         lines.append(f"| {s} | {events['ex_dates']} | " + " | ".join(map(str, counts)) + " |")
@@ -171,15 +218,30 @@ def brief(result):
                   "", "### Payment dates and missing distributions", ""])
     issues = []
     for s, row in funds.items():
+        if not row["staged_cash_file"]:
+            issues.append(f"- {s} has no staged dividend file. Three-source comparison unavailable.")
         for day, event in row["distributions"]["exceptions"].items():
+            if event["amount"] == "unavailable" and day not in row["payment_issues"]:
+                continue
             if event["payment"] == "all" and event["amount"] != "missing":
                 continue
             terms = []
             for label in ("issuer", "eodhd", "marilux"):
                 value = event["sources"][label]
-                terms.append((value["paid"] or "unknown") if value else "no row")
+                if not value:
+                    terms.append("no file" if label == "marilux" and not row["staged_cash_file"] else "no row")
+                else:
+                    paid = value["paid"]
+                    terms.append(paid if valid_date(paid) else "unknown" if paid is None else "invalid date")
             issues.append(f"- **{s} · {day}** — Payable dates in issuer, EODHD and Marilux order are "
                           + ", ".join(terms) + ".")
+            timing = event.get("timing_scenario")
+            if timing and timing["versus_ex_bp"] is not None:
+                delta = timing["versus_issuer_bp"]
+                detail = (f"The change versus the issuer date is {float(delta):+.6f} bp." if delta is not None
+                          else "The issuer date cannot serve as a valid comparison.")
+                issues.append(f"  Reinvesting on {timing['vendor_date']} changes fractional shares by "
+                              f"{float(timing['versus_ex_bp']):+.6f} bp versus the ex-date. " + detail)
             scenario = event.get("omission_scenario")
             if scenario and scenario["eodhd"]:
                 effect = scenario["eodhd"]["issuer_cash_effect_bp"]
@@ -188,22 +250,32 @@ def brief(result):
                               f"using EODHD closes and share terms. EODHD’s adjusted return differs from the "
                               f"with-cash estimate by {float(residual):+.3f} bp. Marilux’s cash file alone "
                               "cannot establish the treatment in its adjusted prices.")
+                if "staged" in scenario:
+                    staged = scenario["staged"]
+                    issues.append(f"  EODHD minus staged Marilux is {float(staged['raw_gap_bp']):+.2f} bp "
+                                  "on price alone. Adding issuer cash only to the EODHD side gives "
+                                  f"{float(staged['with_cash_minus_staged_price_bp']):+.2f} bp.")
                 if scenario["paired"]:
                     paired = scenario["paired"]
                     issues.append(f"  The paired adjusted return differs from the with-cash calculation by "
                                   f"{paired['adjusted_minus_with_cash_bp']} bp and the without-cash calculation "
                                   f"by {paired['adjusted_minus_without_cash_bp']} bp.")
     lines.extend(issues or ["No unmatched payment dates in the observed records."])
+    if any("timing_scenario" in event for row in funds.values()
+           for event in row["distributions"]["exceptions"].values()):
+        lines.extend(["", "Timing estimates use one distribution, issuer cash and EODHD closes. "
+                      "They assume fractional shares, unchanged share units and no fees, interest or taxes. "
+                      "They cannot establish the actual payment date."])
     lines.extend(["", "## Split coverage", "",
-                  "| ETF | Issuer gaps through study end | Gaps across supplied sources through requested cutoff |",
-                  "|---|---:|---:|"])
-    for s, row in funds.items():
-        screen = result["split_screen"][s]
-        a = sum(g["sessions"] for g in row["split_gaps"])
-        b = sum(g["sessions"] for g in screen["unverified"])
-        lines.append(f"| {s} | {a:,} | {b:,} |")
-    lines.extend(["", "Counts are uncovered fund-sessions. EODHD can check Marilux but cannot independently "
-                  "validate itself. Combined coverage cannot replace a single qualified release.",
+                  f"Each session after entry through {review['capture_through']} counts once per ETF. "
+                  "Multiple receipts from the same publisher count as one source.", "",
+                  "| ETF | Issuer only | EODHD only | Both | Unsupported |",
+                  "|---|---:|---:|---:|---:|"])
+    for s, counts in result["split_support"].items():
+        columns = [counts[k] for k in ("issuer_only", "vendor_only", "both", "unsupported")]
+        lines.append(f"| {s} | " + " | ".join(f"{n:,}" for n in columns) + " |")
+    lines.extend(["", "EODHD can check Marilux but cannot independently validate itself. "
+                  "Combined coverage cannot replace a single qualified release.",
                   "", "## Follow-up", ""])
     tasks = [task for fund in study["funds"].values() for task in fund["actions"]]
     if review["action_summary"]["payment_conflicts"]:
@@ -212,13 +284,23 @@ def brief(result):
         tasks.append("Separate differences in reporting precision from omitted distributions.")
     tasks.extend(review["review_notes"])
     lines.extend([f"- {task}" for task in dict.fromkeys(tasks)] or [decision["next_step"]])
-    lines.extend(["", "The accompanying evidence.json retains the full list of qualification findings."])
+    findings = decision["diagnostic_findings"]
+    if findings:
+        lines.extend(["", f"See `decision.diagnostic_findings` in evidence.json for all {len(findings)} "
+                      "open findings, including source warnings and per-fund checks."])
     ops = result["operations"]
     if ops:
         scope = "Pi export and local restore" if ops["live"] else "Local restore only"
         lines.extend(["", "## Daily operations", "", f"{scope} · {ops['as_of']} · **{ops['status']}**",
                       "", "This dated observation is separate from historical eligibility."])
         lines.extend("- " + name.replace("_", " ").capitalize() for name in ops["problems"] + ops["waiting"])
+        if ops["launch"]:
+            for point in ops["launch"]:
+                count = point["compared_changes"]
+                changes = "no complete comparison" if count is None else f"{count:,} revised fields"
+                supplement = point["supplement"].replace("_", " ")
+                label = point["symbol"] or "actions"
+                lines.append(f"- {point['session']} · prices {point['primary']} · {label} {supplement} · {changes}")
     lines.extend(["", "## Replay", "", f"Evidence report SHA-256 `{digest(json_bytes(result))}`",
                   "", "Keep the accompanying evidence.json with this brief. Recheck both against the original inputs."])
     return "\n".join(lines) + "\n"
