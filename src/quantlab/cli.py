@@ -15,7 +15,7 @@ from zipfile import BadZipFile
 
 from quantlab import (
     action_evidence, action_resolution, action_review, history, history_acquisition, market_study,
-    paper, portfolio_study, readiness, reference, release,
+    paper, portfolio_study, readiness, reference, release, return_reconstruction,
 )
 from quantlab.codec import digest, json_bytes
 from quantlab.contracts import DataKind, Stage
@@ -332,6 +332,7 @@ def main() -> None:
     action_resolution.arguments(commands)
     readiness.arguments(commands)
     action_review.arguments(commands)
+    return_reconstruction.arguments(commands)
     market_study.arguments(commands)
     portfolio_study.arguments(commands)
     reference.arguments(commands)
@@ -389,6 +390,7 @@ def main() -> None:
         "history-acquire": history_acquisition.run, "action-evidence": action_evidence.run,
         "action-resolution": action_resolution.run, "readiness": readiness.run,
         "action-review": action_review.run, "market-study": market_study.run,
+        "return-reconstruction": return_reconstruction.run,
         "reference": reference.run, "history": history.run, "portfolio-study": portfolio_study.run,
         "dashboard": dashboard, "register": _register, "fixture": _run, "prepare-development": _prepare, "develop": _run,
         "freeze": release.freeze, "evaluate": release.release, "observe": paper.observe,

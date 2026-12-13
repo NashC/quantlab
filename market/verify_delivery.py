@@ -1,0 +1,142 @@
+"""Read-only commissioning check from a fresh collector restore to the published warehouse."""
+import argparse
+import json
+import os
+import sys
+import tempfile
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import warehouse as w
+import health
+
+b, c = w.b, w.c
+
+
+def compare_pi(expected):
+    # Use the same bounded, read-only export as the backup. No provider requests.
+    command = ("/usr/bin/nc -d -U -w 120 /run/quantlab-export.sock"
+               f" | /usr/bin/head -c {b.MAX_EXPORT + 1}")
+    payload = b.run([*b.SSH, b.HOST, command], timeout=155, label="Pi export")
+    b.require(0 < len(payload) <= b.MAX_EXPORT and c.sha(payload) == expected,
+              "Pi export differs from the checkpoint, check the next backup")
+
+
+def compare_rows(db, cadence, stamp, rows):
+    """Check full rows in both directions, including empty and withdrawn payments."""
+    for table, schema in w.SCHEMA.items():
+        db.execute(f"CREATE OR REPLACE TEMP TABLE expected AS SELECT unnest(?::STRUCT({schema})[], "
+                   "recursive := true)", [rows[table]])
+        delta = db.execute(f"""WITH actual AS (FROM {table}_at(?, ?))
+            SELECT count(*) FROM (
+                (FROM actual EXCEPT ALL FROM expected) UNION ALL
+                (FROM expected EXCEPT ALL FROM actual))""", [cadence, stamp]).fetchone()[0]
+        b.require(not delta, f"{cadence} {table} cutoff replay mismatch")
+
+
+def replay(db, folder, batches, cadence, now):
+    prefix = "days/" if cadence == "daily" else "weeks/"
+    previous = {table: [] for table in w.SCHEMA}
+    last = None
+    captures = []
+    for key, batch in sorted(batches.items()):
+        if not key.startswith(prefix):
+            continue
+        path = folder / key
+        meta = c.read(path)
+        stamp = datetime.fromisoformat(meta["completed"])
+        b.require(batch["completed"] == meta["completed"] and stamp <= now
+                  and (last is None or last < stamp), "inconsistent completion time")
+        rows, _, coverage = w.extract(path.parent, cadence)
+        b.require(batch.get("coverage", {}) == coverage, "revision summary differs from receipt")
+        b.require(all(batch["tables"][k]["rows"] == len(v) for k, v in rows.items()),
+                  "manifest row count differs from receipt")
+        compare_rows(db, cadence, stamp - timedelta(microseconds=1), previous)
+        compare_rows(db, cadence, stamp, rows)
+        previous, last = rows, stamp
+        item = dict(vintage=path.parent.name, receipt=batch["receipt"], completed=meta["completed"],
+                    rows={name: len(values) for name, values in rows.items()})
+        if cadence == "daily":
+            files = meta["files"]
+            used = sum(len(f["attempts"]) for f in files.values())
+            day = stamp.astimezone(UTC).date()
+            charged = len(list((folder / "calls").glob(f"{day}-*"))) + c.PRIOR_USAGE.get(day, 0)
+            b.require(len(w.universe.PLAN) <= used <= charged <= c.DAILY_LIMIT, "daily ledger mismatch")
+            symbols = {r["symbol"] for r in rows["bars"] if r["session"] == item["vintage"]}
+            b.require(symbols == set(w.universe.SYMBOLS), "incomplete closing session")
+            revisions = [f["revision"] for f in files.values()]
+            item.update(symbols=len(symbols), attempts=used, retries=used - len(w.universe.PLAN),
+                        utc_day_charged=charged, previous=meta["previous"], flags=meta["flags"],
+                        compared=sum(r["status"] == "compared" for r in revisions),
+                        changed_fields=sum(len(r["changes"]) for r in revisions))
+        captures.append(item)
+    compare_rows(db, cadence, now, previous)
+    return captures
+
+
+def verify(root=w.ROOT, *, live=False, now=None):
+    now = now or datetime.now(UTC)
+    point = w.checkpoint()
+    version = (root / "CURRENT").read_text().strip()
+    manifest = w.load(root, version)
+    b.require(all(manifest[k] == point[k] for k in ("digest", "snapshot", "through"))
+              and manifest["calendar"] == c.CALENDAR_SHA256, "warehouse behind or inconsistent")
+    if live:
+        compare_pi(point["digest"])
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / "verified"
+        restored = b.restored_evidence(point["snapshot"], point["digest"], folder)
+        b.require(all(restored[k] == point[k] for k in ("history", "through", "quota")),
+                  "restore differs from checkpoint")
+        # The missing-session list can advance with the clock between backup and replay.
+        b.require(all(restored["daily"][k] == point["daily"][k] for k in
+                      ("verified", "latest", "failed", "incomplete", "review", "start")),
+                  "daily summary differs from restore")
+        receipts = {key: value for key, value in restored["history"].items() if key.endswith("/receipt.json")}
+        batches = manifest["batches"]
+        b.require(receipts == {k: v["receipt"] for k, v in batches.items()}, "receipt inventory mismatch")
+        with w.connect(root, version) as db:
+            weekly = replay(db, folder, batches, "weekly", now)
+            daily = replay(db, folder, batches, "daily", now)
+    status = health.daily_quality.status(restored, now)
+    b.require(status.get("ok") is True, "invalid daily status")
+    b.require((root / "CURRENT").read_text().strip() == version and w.checkpoint() == point,
+              "checkpoint changed during replay")
+    return dict(as_of=now.isoformat(), snapshot=point["snapshot"], manifest=version,
+                pi_export_matched=True if live else None, weekly=weekly, daily=daily,
+                status=status, first_delivery_verified=bool(daily),
+                revisions_verified=len(daily) >= 2 and daily[1]["compared"] == len(w.universe.PLAN))
+
+
+def published(report, root=w.ROOT):
+    job = c.read(b.BASE / "status.json")["collector"]
+    now = datetime.fromisoformat(report["as_of"])
+    b.require(job["snapshot"] == report["snapshot"] and job["daily"] == report["status"]
+              and health.fresh(job, now, 100), "backup status stale or inconsistent")
+    state, block = health.daily_coverage(w.load(root, report["manifest"]), job, job["daily"]["status"],
+                                        "Verified", now)
+    report["pages_match"] = all(block in (root / name).read_text() for name in ("health.html", "dashboard.html"))
+    report["coverage"] = state
+    report["monitor_ok"] = health.alerts.report(now) == "OK"
+
+
+def main():
+    os.umask(0o077)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compare-pi", action="store_true", help="Also compare a fresh Pi export over SSH")
+    args = parser.parse_args()
+    report = verify(live=args.compare_pi)
+    published(report)
+    print(json.dumps(report, indent=2, sort_keys=True))
+    status = report["status"]
+    if (not report["pages_match"] or not report["monitor_ok"] or report["coverage"] == "Attention"
+            or any(status[k] for k in ("failed", "missed", "incomplete"))):
+        return 1
+    return 0 if report["revisions_verified"] else 2
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (b.Failure, KeyError, OSError, ValueError, TypeError) as error:
+        sys.exit(str(error) if isinstance(error, b.Failure) else "Cannot verify delivery. Check the private inputs.")

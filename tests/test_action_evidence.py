@@ -122,7 +122,12 @@ class EvidenceTests(unittest.TestCase):
         notice["url"] = "https://www.ssga.com/SPDR-Bloomberg-Barclays-1-3-Month-T-Bill-ETF-2017-Form-8937.pdf"
         splits = [notice, self.entry("BIL", "later", end, end)]
         self.funds = {"BIL": dict(splits=dict(periods=splits), dividends=self.entry("BIL", "cash", start, end))}
-        self.assertEqual(self.audit(**params)["status"], "COVERED")
+        report = self.audit(**params)
+        self.assertEqual(report["status"], "COVERED")
+        support = report["funds"]["BIL"]["splits"]
+        records = list(report["sources"])
+        self.assertEqual(support["split_events"], [dict(date=ex, new_per_old="0.50", records=records)])
+        self.assertEqual(support["no_split_ranges"], [dict(first=end, last=end, sessions=1, records=records)])
         notice["first"] = start
         with self.assertRaisesRegex(ValueError, "BIL notice"):
             self.audit(**params)
@@ -130,6 +135,32 @@ class EvidenceTests(unittest.TestCase):
         result = self.audit(**params)
         self.assertEqual(result["status"], "REVIEW")
         self.assertEqual(result["funds"]["BIL"]["splits"]["conflicts"][0]["date"], ex)
+        self.assertEqual(result["funds"]["BIL"]["splits"]["split_events"], [])
+        self.assertEqual(result["funds"]["BIL"]["splits"]["no_split_ranges"][0]["first"], end)
+
+    def test_split_support_clips_to_sessions_and_separates_witnesses_and_gaps(self):
+        self.funds = {"IEF": dict(splits=self.entry("IEF", "a", FIRST, "2024-01-11",
+                                  dict(date=FIRST, ratio="2"), dict(date="2024-01-09", ratio="3")))}
+        other = self.base / "other"
+        other.mkdir()
+        second = self.entry("IEF", "b", "2024-01-05", "2024-01-10", dict(date="2024-01-09", ratio="3.0"),
+                            dict(date="2024-01-10", ratio="2"))
+        (self.folder / second["file"]).rename(other / second["file"])
+        (other / "evidence.json").write_bytes(json_bytes(dict(schema=1, funds={"IEF": dict(splits=second)})))
+        report = self.audit(other, symbols=["IEF"], split_through=date(2024, 1, 12))
+        split = report["funds"]["IEF"]["splits"]
+        issuer = digest((self.folder / "evidence.json").read_bytes())
+        both = sorted(report["sources"])
+        self.assertEqual(split["no_split_ranges"], [
+            dict(first=EX, last=LAST, sessions=2, records=[issuer]),
+            dict(first="2024-01-05", last="2024-01-08", sessions=2, records=both),
+            dict(first="2024-01-11", last="2024-01-11", sessions=1, records=[issuer]),
+        ])
+        self.assertEqual([item["date"] for item in split["split_events"]], ["2024-01-09"])
+        self.assertEqual(split["split_events"][0]["records"], both)
+        self.assertEqual([item["first"] for item in split["unverified"]], ["2024-01-10", "2024-01-12"])
+        self.assertEqual(report, audit_evidence([other, self.folder], symbols=["IEF"], start=START,
+                                               through=END, split_through=date(2024, 1, 12)))
 
     def test_compare_exact_amounts_and_omissions_only_inside_overlap(self):
         feed = self.base / "secondary"
@@ -166,6 +197,8 @@ class EvidenceTests(unittest.TestCase):
         result = self.audit(feed, symbols=["QQQ"])
         self.assertEqual(result["status"], "REVIEW")
         self.assertFalse(result["complete_records"])
+        self.assertEqual(result["funds"]["QQQ"]["splits"]["split_events"], [])
+        self.assertEqual(result["funds"]["QQQ"]["splits"]["no_split_ranges"], [])
 
     def test_spacing_review_applies_even_with_one_contiguous_record(self):
         self.funds["IEF"]["dividends"]["first"] = "2023-01-03"

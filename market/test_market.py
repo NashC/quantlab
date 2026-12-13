@@ -11,6 +11,7 @@ import warehouse as w
 import health
 import investigate
 import discrepancies
+import verify_delivery
 import test_daily_backup as fixture
 
 b, c = w.b, w.c
@@ -143,11 +144,46 @@ class StoreTests(unittest.TestCase):
         raw = self.pi.export()
         self.restic.return_value = raw
         history, daily = self.pi.inspect()
-        state = dict(history=history, daily=daily, snapshot=c.sha(raw), digest=c.sha(raw),
+        state = dict(history=history, daily=daily, quota=c.read(self.pi.root / ".quota.json"),
+                     snapshot=c.sha(raw), digest=c.sha(raw),
                      through="2026-01-03", verified_ids=[c.sha(raw)])
         state["replay_checksum"] = b.replay_checksum(state)
         b.save(b.BASE / "collector.json", state)
         b.save(b.BASE / "status.json", dict(collector=dict(ok=True, snapshot=state["snapshot"])))
+
+    def test_delivery_replay_waits_for_evidence_and_checks_live_digest(self):
+        w.refresh(self.root)
+        report = verify_delivery.verify(self.root)
+        self.assertFalse(report["first_delivery_verified"])
+        self.assertIsNone(report["pi_export_matched"])
+        self.assertEqual(report["daily"], [])
+        with patch.object(b, "run", return_value=b"newer export"):
+            with self.assertRaisesRegex(b.Failure, "Pi export differs"):
+                verify_delivery.verify(self.root, live=True)
+        fixture.daily.run(self.pi.root)
+        self.stage()
+        with self.assertRaisesRegex(b.Failure, "warehouse behind"):
+            verify_delivery.verify(self.root)
+        w.refresh(self.root)
+        report = verify_delivery.verify(self.root)
+        self.assertTrue(report["first_delivery_verified"])
+        self.assertFalse(report["revisions_verified"])
+        self.assertEqual(report["daily"][0]["attempts"], 14)
+        self.assertEqual(report["daily"][0]["symbols"], 10)
+
+    def test_delivery_rejects_rehashed_but_incorrect_warehouse(self):
+        fixture.daily.run(self.pi.root)
+        self.stage()
+        manifest = w.load(self.root, w.refresh(self.root))
+        weekly, daily = (manifest["batches"][k] for k in (
+            "weeks/2026-01-03/receipt.json", "days/2026-01-05/receipt.json"))
+        daily["tables"]["bars"]["sha256"] = weekly["tables"]["bars"]["sha256"]
+        data = json.dumps(manifest).encode()
+        version = c.sha(data)
+        w.publish(self.root / (version + ".json"), data)
+        (self.root / "CURRENT").write_text(version)
+        with self.assertRaisesRegex(b.Failure, "cutoff replay mismatch"):
+            verify_delivery.verify(self.root)
 
     def test_real_replay_point_in_time_no_stitching(self):
         first = w.refresh(self.root)
@@ -171,6 +207,10 @@ class StoreTests(unittest.TestCase):
         self.stage()
         third = w.refresh(self.root)
         self.assertNotEqual(second, third)
+        replay = verify_delivery.verify(self.root)
+        self.assertTrue(replay["revisions_verified"])
+        self.assertEqual([d["changed_fields"] for d in replay["daily"]], [0, 2])
+        self.assertEqual([d["rows"]["actions"] for d in replay["daily"]], [1, 0])
         daily = w.load(self.root)["batches"]
         self.assertNotIn("coverage", daily["weeks/2026-01-03/receipt.json"])
         initial = daily["days/2026-01-05/receipt.json"]["coverage"]
@@ -255,6 +295,11 @@ class StoreTests(unittest.TestCase):
         self.stage()
         manifest = w.load(self.root, w.refresh(self.root))
         checked = self.pi.clock.replace(minute=40)
+        replay = verify_delivery.verify(self.root)
+        self.assertTrue(replay["revisions_verified"])
+        self.assertEqual(replay["daily"][1]["previous"], "2026-01-05")
+        self.assertEqual(replay["daily"][1]["changed_fields"], 1)
+        self.assertIn("2026-01-06", replay["status"]["missed"])
         # The restore subprocess used the wall clock. Recompute its gap list
         # at the fixture's export time, before later sessions could be due.
         point = w.checkpoint()

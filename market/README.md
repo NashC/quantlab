@@ -150,6 +150,21 @@ Dropbox. The derived cache and HTML are plaintext, owner-only, and reproducible.
 They are outside both encrypted backup sets. Preserve the original vault and
 comparison evidence. Rerun the installer after changing the collector verifier.
 
+## Verify delivery from the Pi
+
+Run this from the repository root after the scheduled backup and page refresh. The installed market environment supplies DuckDB. The Mac needs access to the existing collector Keychain item.
+
+```sh
+umask 077
+base="$HOME/Library/Application Support/QuantLab"
+work=$(mktemp -d "$HOME/.quantlab/history/delivery-XXXXXXXX") || exit 1
+"$base/MarketTools/venv/bin/python" -B market/verify_delivery.py --compare-pi > "$work/report.json"
+```
+
+The optional `--compare-pi` requests a fresh, bounded export over SSH and matches its digest to the checkpoint. Omitting it leaves `pi_export_matched` null. Neither mode starts a collector, changes the warehouse or contacts EODHD. The verifier restores the exact encrypted snapshot to a temporary directory and replays receipts, indexes, reservations and revisions. It checks every row returned by all three warehouse queries one microsecond before each completion, at completion and at the audit time. It compares the daily coverage block on both pages and reads the alert monitor.
+
+Exit 2 means more observations are needed. Expect `WAITING` before the first session. After the first capture check ten symbols, 14 sources, attempts, retries and the UTC budget. After the second, require 14 compared endpoints and inspect changed fields even if the count is zero. Exit 0 means the delivery and revision checks passed. Review flags still require investigation. Exit 1 indicates an error or operational issue such as a missing session or a stale page. A newer Pi export can simply be ahead of the Mac. Check the service timestamps and allow the scheduled backup and refresh to catch up. Follow [O1–O3](../ROADMAP.md#live-collection-checks) for the separate timer and service checks.
+
 ## Query one version
 
 ```sh

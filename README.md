@@ -10,6 +10,8 @@ Preview the [four-portfolio decision dashboard](STUDY_DASHBOARD.md) on invented 
 
 Open [research readiness](READINESS.md) to see the next step for each experiment. [Prepare historical downloads](HISTORY_ACQUISITION.md), [audit independent evidence](EVIDENCE.md) and [track unresolved adjustments](ACTION_RESOLUTION.md) before approving a dataset. The study dashboard includes [rolling returns, daily capture and time underwater](STUDY_DASHBOARD.md#robustness-diagnostics).
 
+For SPY, IEF and BIL, review [split history](SPLIT_HISTORY.md), [independent return reconstruction](RETURN_RECONSTRUCTION.md) and [additional evidence sources](PROVIDER_OPTIONS.md). [Verify delivery from the Pi](market/README.md#verify-delivery-from-the-pi) separately from historical qualification.
+
 ## Explore reference data
 
 [Import and verify private reference data](REFERENCE.md) for Treasury rates, volatility indices, ETF NAV and net issuance, or daily Fama–French exposures. The [scheduled reference checks](REFERENCE.md#scheduled-checks-and-encrypted-recovery) run on the Mac, independently of the frozen study and Pi ETF collector.

@@ -182,6 +182,18 @@ The separate ten-fund acquisition and operations checks continue. The [study](PO
 | P4.14d · [Readiness](READINESS.md) | Replay the selected evidence, approval or registration. Check the trend journal separately. | Resolve blockers before approval. Verify the exact registration before running. |
 | P4.14e · [Robustness](STUDY_DASHBOARD.md#robustness-diagnostics) | Report rolling comparisons, daily capture and recovery using the same holdings and costs. | Read these descriptive metrics alongside the fixed decision after replay. |
 
+### P4.15 · Historical evidence and live delivery
+
+| Track | Checked December 13, 2026 | Remaining evidence |
+|---|---|---|
+| P4.15a · [Price acquisition](HISTORY_ACQUISITION.md) | The signed-in console had zero free exports and no existing three-fund pair. IEF raw prices are in the staged five-fund ZIP. | Obtain one timestamped SPY, IEF and BIL delivery with both adjustments. Use the latest completed session for capture. Preserve the December 11 study cutoff. |
+| P4.15b · [Split history](SPLIT_HISTORY.md) | The verified weekly receipt supports 250 sessions without reported splits for SPY and BIL. The issuer confirms one BIL reverse split. | Obtain explicit coverage for the remaining intervals and through any later capture date. |
+| P4.15c · [Reconstruction](RETURN_RECONSTRUCTION.md) | Reconstructed 250 adjacent returns for each of SPY and BIL. Investigated five SPY and nine IEF cases using the available originals. | Compare the IEF September 2007 payment with fresh paired prices. Resolve source disagreements and missing split intervals before full compounding. |
+| P4.15d · [Providers](PROVIDER_OPTIONS.md) | Free cross-checks corroborate the 14 payment dates. Historical action coverage and long-term retention remain the selection criteria. | Confirm coverage, lineage and treatment of empty responses before considering a purchase. |
+| P4.15e · [Delivery verification](market/README.md#verify-delivery-from-the-pi) | Matched the live Pi export to a fresh encrypted restore, weekly warehouse rows, both pages and the monitor. Tested corrections and removed payments on synthetic captures. | Complete O1 and O2 on the first scheduled daily receipt and O3 on the second successful receipt. |
+
+Keep all reports private. None of the five tracks authorizes portfolio scoring.
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |

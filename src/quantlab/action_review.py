@@ -44,7 +44,7 @@ def _documents(folder, source, expected):
     return files
 
 
-def _inputs(home, kind, key, symbol, folder):
+def _inputs(home, kind, key, symbol, folder, *, raw_closes=None):
     """Load one vintage. Never pair prices or attach cash across deliveries."""
     objects = home / "history" / "objects"
     if kind == "snapshot":
@@ -71,6 +71,12 @@ def _inputs(home, kind, key, symbol, folder):
         if not any(staged[mode] for mode in ("raw", "adj", "dividends")):
             raise ValueError("ETF absent from delivery")
         raw, adjusted = prices["raw"], prices["adj"]
+        # A raw-only delivery can support cash sensitivities. Keep it out of
+        # the paired bars used for provider adjustment checks.
+        if raw_closes is not None:
+            rejected = set((staged["raw"] or {}).get("invalid_bars", []))
+            raw_closes.update({day: row["close"] for (ticker, day), row in raw.items()
+                               if ticker == symbol and day not in rejected})
         invalid = {d for mode in ("raw", "adj") for d in (staged[mode] or {}).get("invalid_bars", [])}
         bars = [dict(date=day, **raw[ticker, day], adjusted_close=adjusted[ticker, day]["close"])
                 for ticker, day in sorted(raw.keys() & adjusted.keys()) if ticker == symbol and day not in invalid]
@@ -82,6 +88,8 @@ def _inputs(home, kind, key, symbol, folder):
             warnings.append("Unexpected trading dates")
     else:
         raise ValueError("Expected one snapshot or inventory")
+    if raw_closes is not None and kind == "snapshot":
+        raw_closes.update({row["date"]: row["close"] for row in panel["bars"]})
     return manifest, panel, sources, flags, warnings
 
 

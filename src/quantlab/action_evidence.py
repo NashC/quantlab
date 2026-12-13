@@ -2,6 +2,7 @@
 
 from datetime import date
 from decimal import Decimal
+from itertools import groupby
 from pathlib import Path
 
 from quantlab.calendar import NEW_YORK, xnys
@@ -43,6 +44,32 @@ def _sources(folders, provider):
     if responses & documents:
         raise ValueError("Issuer record reuses a supplied EODHD file")
     return sources
+
+
+def _split_support(sessions, clean, ledgers, reports):
+    """Partition supported sessions by the exact records backing each claim."""
+    eligible = sorted(key for key in ledgers if not reports[key]["warnings"])
+
+    def witnesses(day):
+        if day not in clean:
+            return ()
+        stamp = day.isoformat()
+        return tuple(key for key in eligible if ledgers[key].first <= stamp <= ledgers[key].through)
+
+    events, quiet = [], []
+    for keys, days in groupby(sessions, witnesses):
+        if not keys:
+            continue
+        # Conflicts (including an event opposite an explicit absence) were
+        # removed from clean, so all witnesses agree on the share terms.
+        rows = ledgers[keys[0]].rows
+        for event, run in groupby((day.isoformat() for day in days), rows.__contains__):
+            dates = list(run)
+            if event:
+                events.extend(dict(date=day, new_per_old=rows[day], records=list(keys)) for day in dates)
+            else:
+                quiet.append(dict(first=dates[0], last=dates[-1], sessions=len(dates), records=list(keys)))
+    return dict(split_events=events, no_split_ranges=quiet)
 
 
 def _audit(symbol, kind, sessions, sources):
@@ -93,9 +120,11 @@ def _audit(symbol, kind, sessions, sources):
     gaps = _gaps(sessions, covered)
     review = conflicts or any(entry["warnings"] for entry in reports.values())
     status = "REVIEW" if review else "COVERED" if complete else "INCOMPLETE"
+    support = _split_support(sessions, clean, ledgers, reports) if kind == "splits" else {}
     return dict(status=status, expected_sessions=len(sessions), uncovered=gaps, sources=reports,
                 unverified=_gaps(sessions, clean),
-                complete_records=sorted(complete), corroborated_events=corroborated, conflicts=conflicts)
+                complete_records=sorted(complete), corroborated_events=corroborated, conflicts=conflicts,
+                **support)
 
 
 def audit_evidence(folders, *, start, through, split_through=None, symbols=_PRIORITY, provider="Marilux"):
