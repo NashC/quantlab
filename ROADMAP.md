@@ -4,59 +4,69 @@
 
 Can replacing 20 percentage points of SPY with intermediate Treasuries cushion losses enough to justify any lost growth? Compare **60% SPY / 20% IEF / 20% BIL** with **80% SPY / 20% BIL**, starting with the [proposed Treasury study](PORTFOLIO_STUDY.md). A well-supported decision to keep the passive baseline counts as success.
 
-[Next sprint](#p15-research-workflow) · [Research agenda](RESEARCH_AGENDA.md) · [Live checks](#live-collection-checks) · [Development history](DEVELOPMENT_HISTORY.md) · [Verification](#verify-the-combined-build-offline)
+[First decision](#from-evidence-to-the-first-result) · [P15](#p15-research-workflow) · [Research agenda](RESEARCH_AGENDA.md) · [Live checks](#live-collection-checks) · [Development history](DEVELOPMENT_HISTORY.md) · [Verification](#verify-the-combined-build-offline)
 
 ## Current handoff
 
-| Track | Evidence | Next action |
+**Both studies are blocked as of December 14.** The [December 13 snapshot](P14_OPERATIONS.md) has all 4,917 expected closes per fund. The Data session’s local Wave 1 review identified missing transfer records, incomplete split evidence and unresolved distributions. Neither the Treasury comparison (Q1) nor the fixed SPY/BIL comparison (Q2) has an approved release. Keep the existing files.
+
+| Priority | Next action | Finish when |
 |---|---|---|
-| Study | The [December 13 snapshot](P14_OPERATIONS.md) contains all 4,917 expected closes per fund from May 30, 2007 through December 11, 2026. All three funds remain blocked. | Review retrieval times, corporate actions and share units. Report eligibility separately for each proposed study. |
-| Engineering | Portfolio construction, comparison, stress tests and [independent replay](P13_STUDY.md) exist. The full Treasury rehearsal used invented prices. | Verify and integrate the P14 review at `cf8a9c4`. Verify the combined revision again when Data Wave 1 lands. Reuse the existing engines in P15. |
-| Operations | Weekly recovery has been demonstrated. The first two scheduled daily deliveries still need live evidence. | Verify [O1–O3](#live-collection-checks) on December 14–15 and check backup protection for new research receipts. |
-| Original experiment | `trend-v1` is archived. Its private journal, frozen checkout and protected records retain their original rules. | Preserve replay and recovery. The retrospective studies have separate approvals and cannot reopen the protected period. |
+| 1 · Research inputs | Follow the [two study paths](#from-evidence-to-the-first-result). Address evidence shared by both first. | Each question has a reviewable report or a specific reason to wait for new evidence. |
+| 2 · Engineering | Verify and integrate the P14 review at `cf8a9c4` and Data Wave 1 on a clean combined revision. Start P15 fixtures separately. | The [offline suite](#verify-the-combined-build-offline) passes, platform skips are accounted for and both study paths retain their own checks. |
+| 3 · Scheduled operations | In parallel, check the [December 14–15 deliveries](#live-collection-checks) and version 3 backup protection. | Collection, recovery, publication and revisions each have dated evidence. Preserve missed or failed checks. |
+
+**The first study can use the existing commands after approval and registration.** The new interface, worldwide archive and live Pi checks can progress independently. If both studies stay blocked after the evidence review, pause repeated downloads and optional interface work. Record what would change that decision.
 
 ## Who works where
 
-- **Data session — Wave 1 in progress.** Use `DATA_ROADMAP.md` to coordinate transfer evidence, split coverage, distribution reconciliation and study readiness. Return a dated report per scope with input IDs, checks, blockers, required evidence and retry conditions.
+- **Data session.** Maintain the checks in `DATA_ROADMAP.md`. Wave 1 has a local combined review in `STUDY_REVIEW.md`. Publish dated results for each scope, with evidence IDs, outstanding issues and the conditions for a retry.
 - **Research session — P15 proposed.** Own the workspace, experiment design, integration, results and live verification. Read the Data session’s reports. Keep qualification rules in the data tools and all portfolio arithmetic in the existing engines.
 - **Owner.** Review data rights and the exact release, record the prior and previous trials, register the study and decide whether to run. No new spending, external publication or capital allocation is authorized.
 
 Across both sessions, target **35%** of development effort for research and experiment execution, **25%** for data qualification, **15%** for risk and portfolio analytics, **15%** for the interface and **10%** for operations. Review the split after the first and third studies. Preserve the owner’s three-hour weekly budget, with at most two additional hours for exceptions. Drop optional work first.
 
-## P15 research workflow
-
-**Start in parallel on synthetic fixtures.** First agree on one example each for blocked, eligible for review, registered, failed replay and confirmed states. Carry the workflow, fund list, window, evidence IDs, software revision and status through every view. Give the integrator ownership of shared interfaces. Keep sensitive receipts, credentials and historical outputs outside Git.
-
-| Priority | Work to build | Evidence required to finish |
-|---|---|---|
-| **P15.1 · Research workspace** | Connect the [registry](REGISTRY.md), [command center](P10_COMMAND_CENTER.md) and study pages in a private offline workspace. | Open a study from the index, trace it to the exact inputs and return without losing selection. Blocked studies show the next action. Test desktop and mobile offline. |
-| **P15.2 · Experiment designer** | Draft a question, benchmark, costs, dates, weights and rebalance schedule using the [existing configuration](RESEARCH_ENGINE.md). Keep the Treasury protocol fixed. | Export a draft that round-trips through the existing validator. Reject invalid weights, dates and unsupported schedules. Editing a draft cannot change a registration or grant approval. |
-| **P15.3 · Historical integration** | Route each verified release to its matching runner. Expose holdings, costs and returns to portfolio analytics. Keep [simulated stresses](STRESS.md) distinct from historical episodes. | Replay both workflows on fixtures. Reject incompatible release types, altered inputs, unregistered runs and double-counted distributions. Reconcile every ledger with independent calculations. |
-| **P15.4 · Results and comparison** | Extend the [decision dashboard](STUDY_DASHBOARD.md) with comparable runs, contribution analysis and a one-page research report. | Trace growth, drawdown, recovery and fees to the saved ledger. Flag incompatible periods and assumptions. Withhold decisions until replay succeeds. Reproduce the registered decision from unrounded inputs. |
-| **P15.5 · Operational reliability** | Verify Pi collection through Mac restore, warehouse, alerts and pages. Upgrade the installed backup helper from protection version 2 to 3 for general research receipts. | Preserve the prior checkpoint, rehearse rollback and prove a restored research receipt matches its original. Record [O1–O3](#live-collection-checks), including any missed launch dates, separately from offline tests. |
-
-**Integration order.** P15.1, P15.2 and P15.4 can use the shared examples while P15.3 verifies both runners. Join the designer and workspace to P15.3, then verify P15.4 against the resulting ledgers. P15.5 follows the live schedule independently. Run the [combined suite](#verify-the-combined-build-offline) on a clean revision before integration.
-
-**Two separate milestones.** Engineering is ready when the complete synthetic workflow passes and live operations have a documented status. Keep P15.5 open until live evidence and the restore drill pass. The research milestone requires an approved dataset, registered study, authorized run and matching offline replay. A demo or a blocked report leaves the research milestone open.
-
 ## From evidence to the first result
 
-1. **Use the existing capture first.** Resolve the two unknown transfer completion times, explicit split coverage through the capture cutoff and [19 amount differences plus one missing IEF payment](P14_ACTIONS.md). Check share units again once split evidence is available. Prioritize the September 4, 2007 IEF omission separately from the disputed close. Keep all originals.
-2. **Check both research paths.** Run [scoped qualification](HISTORY_QUALIFICATION.md#qualify-a-study-window) and [Treasury preflight](P13_STUDY.md#add-a-private-preflight) on the same inputs. Assess a separate [SPY/BIL allocation study](RESEARCH.md) using reconstructed returns and its own reference checks. Shared evidence gaps can block both. A diagnostic correction or [research grade](RESEARCH_GRADES.md) cannot authorize either study.
-3. **If blocked, choose a specific remedy.** Record the exact gap, affected use and evidence that would justify retrying. Request a replacement pair only when it can address a documented failure and the acquisition planner permits it. Never splice deliveries. If the evidence is exhausted, park that study. Evaluate a targeted alternative source or a separately specified reconstructed-return study before spending more time on the same files.
-4. **If eligible, seek owner review.** Follow the [Treasury workflow](MARKET_STUDY.md) or the [general workflow](RESEARCH.md#register-and-run) end to end. Verify the approved release, registration and authorization before execution. Confirm the Treasury decision and all eight ledgers offline, or replay the general study against its own registration. Preserve negative results and stop interpretation on a mismatch.
+Refresh the combined review when the evidence, policy or checks change. Read `routes.treasury` and `routes.fixed_spy_bil` separately. An overall exit 2 can mean just one study is blocked. A missing or invalid report leaves readiness unknown. Inspect the underlying qualification **and** additional review holds before sending a study for owner review.
+
+| Scope | Evidence to resolve | Route to a result |
+|---|---|---|
+| **Shared first** | Seek both original ZIP completion times and independent SPY split coverage. The six-record review still leaves 4,666 SPY sessions unsupported. Verify BIL’s reverse split and share units. | Use the [shared inventory](HISTORY_ACQUISITION.md) before a replacement. Record which gaps a new pair could fix. Never infer completion from file dates or combine deliveries. |
+| **Q1 · Treasury substitution** | Reconcile the [September 4, 2007 IEF omission](P14_ACTIONS.md) separately from the disputed close. The other 19 amount differences fit printed precision. Supplementary split records help prioritize work. The primary evidence must cover all three funds through capture. | Match [scoped qualification](HISTORY_QUALIFICATION.md#qualify-a-study-window) to [preflight](P13_STUDY.md#add-a-private-preflight). Use one approved adjusted-price release, then [register, execute and confirm](P10_COMMAND_CENTER.md#decision-workflow) all eight ledgers and the decision. |
+| **Q2 · Fixed SPY/BIL** | Recheck the distinct EODHD reference findings after split verification, including 40 SPY and eight BIL dividend flags. Review SPY price discrepancies and the receipt flag. IEF is outside this scope. | Use the [general workflow](RESEARCH.md) with reconstructed returns. Qualify, approve and verify a separate buy-and-hold release, register the [Q2 plan](RESEARCH_AGENDA.md#q2-draft-for-owner-review), run and replay both price paths. Only this route can use `--reference-splits`. |
+
+**Decision rules.** If both qualify, start with Q1. If only Q2 qualifies, proceed with Q2 independently. For either study, `OWNER_REVIEW` invites review only. Verify the exact data approval, registration and owner decision to run. An action correction, synthetic result or [research grade](RESEARCH_GRADES.md) cannot grant approval.
+
+If evidence is exhausted, log the affected study, date, missing record and retry condition. Reopen on new evidence or a relevant verified fix. A different provider or return convention requires a separately specified study when it changes the protocol. Preserve the original question and failed checks.
+
+## P15 research workflow
+
+**Start with P15.3 and P15.5.** P15.3 supplies shared examples so P15.1, P15.2 and P15.4 can work in parallel. Use the existing validators and reports. The first demonstration should trace a blocked study to its evidence and a synthetic study through replay. Defer extra charts and cross-study ranking.
+
+| Priority | First deliverable | Acceptance test |
+|---|---|---|
+| **P15.1 · Workspace** | Link the [registry](REGISTRY.md), combined review and [command center](P10_COMMAND_CENTER.md) in one offline index. | With Q1 blocked and Q2 eligible for review, show different next actions. Open the right evidence and return to the same selection on desktop and mobile. |
+| **P15.2 · Designer** | Export the [Q2 example](RESEARCH_AGENDA.md#q2-draft-for-owner-review) as an editable draft. Keep Q1 fixed. | Round-trip through the [configuration validator](RESEARCH_ENGINE.md). Check scope, dates and schedules against the release. Reject invalid weights and attempts to edit an existing registration. |
+| **P15.3 · Integration** | Connect both runners to the workspace. Supply examples for missing evidence, blocked, owner review, registered, replay failed, review pending and completed studies. | Reject a swapped release, wrong window, changed input or unregistered execution. Reconcile each ledger independently. Test that dividends are credited exactly once. |
+| **P15.4 · Results** | Produce a one-page [decision report](STUDY_DASHBOARD.md) from verified ledgers, showing growth, drawdown, recovery, costs and limitations. | Reproduce Q1’s decision at full precision. Show both Q2 paths. Suppress conclusions after replay failure or unresolved `REVIEW`. Prevent direct ranking across incompatible return conventions. |
+| **P15.5 · Reliability** | Verify [O1–O3](#live-collection-checks) and upgrade the Mac backup helper from protection version 2 to 3 for [general research receipts](RESEARCH.md#register-and-run). | Preserve the prior checkpoint, rehearse rollback and match a restored receipt and its referenced objects to the originals. Record live evidence separately from fixture results. |
+
+**Integration check.** The integrator joins the workspace and designer to P15.3, then checks P15.4 against the resulting ledgers. Every handoff identifies the workflow, scope, evidence digest, revision and status. Reject stale or mismatched inputs. Run the combined suite on a clean checkout. Keep receipts, credentials and outputs private.
+
+Track three outcomes independently. The interface passes when both synthetic workflows pass. P15.5 remains open until the live and restore checks are resolved. A research question counts only under the [study completion rules](RESEARCH_AGENDA.md#what-counts-as-progress).
 
 ## P16–P20 priorities
 
 | Phase | Development focus | When to proceed |
 |---|---|---|
-| **P16 · Foundational studies** | Work through the [ten questions](RESEARCH_AGENDA.md), starting with Treasury substitution and fixed equity exposure. | Deliver one confirmed study, then three, then ten. After each checkpoint review decisions changed, manual effort, cost and repeat blockers. Prioritize the next study’s scope. Advance later methods when their prerequisites are ready. |
+| **P16 · Foundational studies** | Start with Q1–Q2, then qualify one additional exposure at a time. The [ten questions](RESEARCH_AGENDA.md) span P16–P18. | Review value and effort after one, three and ten completed studies. Start P17 or P18 when the next question needs them. |
 | **P17 · Portfolio intelligence** | Explain results with attribution, factor exposures, stress correlations, drawdown decomposition, marginal risk and historical versus simulated outcomes. | Extend an existing report when an actual result raises an unanswered question. Require dated factor or macro vintages for time-sensitive analysis. |
 | **P18 · Systematic strategies** | Test relative momentum, sector rotation, volatility targeting, carry, defensive rules and combinations against passive controls. | Require a registered benchmark, historical availability, an eligible universe, execution delays, costs, walk-forward tests and a plan for multiple trials. |
 | **P19 · Prospective validation** | Track paper holdings, scheduled signals, orders, cash, slippage, drift and deterioration. | Require a separate prospective decision, frozen schedule, risk limits, replay and recovery drills. Keep historical and paper records separate. |
 | **P20 · Advanced research** | Retain company forecasts and valuation, global equities, futures, options, tax-aware optimization, machine learning and alternative data as conditional projects. | Start only for a named decision with suitable data, rights and a baseline. Live execution requires its own risk review and explicit authorization. |
 
-**Keep routine collection running.** Maintain the [worldwide archive](WORLD_MAINTENANCE.md), dated active and delisted directories, source files, receipts and revisions within existing quota and storage limits. Preserve the 50 GiB free-space floor plus restore and growth margins. Defer broad ETF qualification, new subscriptions and additional infrastructure until a specific study or recurring failure requires them.
+**Background collection.** Preserve dated directories, originals, receipts and revisions. The [recurring worldwide job](HISTORIAN.md#recurring-acquisition) opens December 14 at 19:00 Eastern. Check its December 15 UTC checkpoint and [restore coverage](WORLD_MAINTENANCE.md) separately from the ten-ETF feed. Preserve scheduled quota and 50 GiB free plus restore and growth margins. Review remaining coverage and costs before the earlier of policy expiry and January 10, 2027 UTC. The acquisition cutoff says nothing about billing or renewal.
 
 ## Live collection checks
 
@@ -64,11 +74,15 @@ All times below are New York local unless marked UTC. Use existing receipts and 
 
 | ID | When | Evidence required to close |
 |---|---|---|
-| **O1 · Capture** | First scheduled daily session, Monday 14 December 2026 from 18:15 | One completed receipt and index, ten distinct ETF bar series through the expected session and four additional action responses for SPY/BIL. Reconcile the 14 primary calls, two supplemental calls and any retries to the shared ledger and local 18/day budget. Empty action responses are valid. |
+| **O1 · Capture** | First scheduled daily session, Monday 14 December 2026 from 18:15 | One completed receipt and index, ten distinct ETF bar series through the expected session and four additional action responses for SPY/BIL. Match the 14 planned primary calls, separate supplement and actual retries to the shared quota ledger for that UTC day. Empty action responses are valid. |
 | **O2 · Recovery and delivery** | After O1, at the first successful Mac refresh | Match the restored receipt hash to the Pi evidence. Confirm the verified collector snapshot matches the warehouse manifest. Query [the same manifest](market/README.md#query-one-version) using `sources_at` and `bars_at` with daily cutoffs just before and at completion. Expect zero daily sources before the first receipt, then 14 from that single receipt and ten symbols on the session. Confirm status, alerts and both pages reflect the same coverage. |
 | **O3 · Revisions** | After the second successful daily capture | Compare overlapping observations to the previous complete daily receipt, even across a gap. Confirm the earlier cutoff still returns the original values. Record revision counts including zero. Use a synthetic correction and a removed payment to prove detection if live data is unchanged. |
 
-**Check both services.** Follow the [launch checklist](P11_OPERATIONS.md) and [live export comparison](market/README.md#verify-delivery-from-the-pi) after the scheduled refreshes, targeting 19:55 Eastern on December 14 and 15. Check the 18:20 [action supplement](collector/README.md#rotating-action-supplement) separately. Expect IEF first, then QQQ if IEF completed. Match its primary receipt and separate charges. Keep supplements outside the 14 daily warehouse sources. Confirm all 14 primary comparisons on day two and record any missed launch separately. Verify the full rotation and first same-fund revision when due.
+**Live verification.** At 19:55 Eastern on December 14 and 15, check the [timer and service timestamps](P11_OPERATIONS.md) and [compare the Pi export](market/README.md#verify-delivery-from-the-pi) to the Mac restore. Save each report separately. On the second check, use `--previous-live` with the first report to confirm receipt continuity.
+
+- **December 14.** Expect the first daily baseline and the 18:20 [IEF supplement](collector/README.md#rotating-action-supplement). `WAITING` for revisions is normal. A null change count means no completed comparison. Zero means all checks ran without changes.
+- **December 15.** Expect 14 primary comparisons and QQQ if IEF completed. Keep the two supplemental calls separate from warehouse sources. Require live scope, `VERIFIED` and a verified launch comparison to mark the launch successful. A later pair can demonstrate recovery while the original miss stays recorded.
+- **Ongoing.** Review flagged observations even after successful delivery. Check all eight supplemental funds over the rotation, then two action comparisons on each fund’s next receipt. Track these separately from the two-day launch.
 
 **Failure handling.** The Mac backs up at minute 35, checks alerts at 10 and 40 and refreshes pages at 45 while logged in. Allow catch-up on wake. A session missing at 18:35 may still arrive before 23:50 UTC. Distinguish a late Mac check from a missing Pi receipt. Preserve failed or interrupted attempts, never restart a started batch and never backfill a missed decision. A verified backup can contain a failed collection. Keep the incident open until the affected layer passes and retain any historical gaps.
 
@@ -78,7 +92,7 @@ All times below are New York local unless marked UTC. Use existing receipts and 
 
 ## Archived weekly experiment
 
-The [frozen protocol](PROTOCOL.md) and original private authority records govern replay. These historical links preserve the original design references.
+Keep `trend-v1` archived. The [frozen protocol](PROTOCOL.md) and original private authority records govern replay. These historical links preserve the original design references.
 
 ### Weekend dependencies
 
