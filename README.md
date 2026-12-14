@@ -6,6 +6,8 @@ The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICA
 
 ## Run a configurable historical study
 
+[Check the 47-ETF universe](ETF_UNIVERSE.md) and [grade an exact research window](RESEARCH_GRADES.md). For the Treasury comparison, [measure the missing IEF payment separately from price uncertainty](IEF_RECONSTRUCTION.md). A grade never authorizes a study.
+
 [Check which study inputs are usable](STUDY_ACCEPTANCE.md) and [review the five disputed dividend-date closes](DIVIDEND_CLOSES.md) before choosing a historical dataset.
 
 [Screen the local warehouse and pin references](P13_WAREHOUSE.md) or [explore ETF history offline](P13_EXPLORER.md). Each selected delivery keeps its own prices, dividends, splits and provenance.
@@ -29,6 +31,8 @@ For SPY, IEF and BIL, review [split history](SPLIT_HISTORY.md), [independent ret
 [Import and verify private reference data](REFERENCE.md) for Treasury rates, volatility indices, ETF NAV and net issuance, or daily Fama–French exposures. The [scheduled reference checks](REFERENCE.md#scheduled-checks-and-encrypted-recovery) run on the Mac, independently of the frozen study and Pi ETF collector.
 
 ## Audit historical ETF data
+
+[Monitor the hourly Mac refresh and restore verification](WORLD_MAINTENANCE.md). The offline worker tracks pending receipts, capacity, the downloader checkpoint and coverage of the last verified archive.
 
 [Build and replay the worldwide DuckDB database](WORLD_DATABASE.md) from the saved EODHD responses. Use its [quality queue](WORLD_SCREEN.md) to investigate incomplete histories, identity conflicts and adjustment anomalies.
 

@@ -1,0 +1,120 @@
+import fcntl
+import json
+import tempfile
+import unittest
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+from quantlab import world_monitor as m
+
+
+class MaintenanceTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.clock = datetime(2026, 12, 15, 4, 50, tzinfo=UTC)
+        self.enterContext(patch.object(m.h, "now", return_value=self.clock))
+        self.enterContext(patch.object(m, "BASE", self.root / "state"))
+        self.enterContext(patch.object(m.resume, "BASE", self.root))
+        self.data = dict(vintage=m.VINTAGE, starts="2026-12-15T00:00:00+00:00", state="quota_stop",
+                         requested=9000, updated=self.clock.isoformat(), deferred={})
+        self.checkpoint = self.root / "2026-12-15.json"
+        self.checkpoint.write_text(json.dumps(self.data))
+        self.db = dict(responses=2, prefix_sha256="b"*64, caught_up=True, verified=True)
+        self.report = dict(database=self.db, acquisition=dict(quiet=True),
+                           last_received=(self.clock-timedelta(minutes=12)).isoformat(),
+                           backups={name: dict(checked=self.clock.isoformat(), snapshot="a"*64)
+                                    for name in ("research", "collector")})
+        self.enterContext(patch.object(m.h, "_backup_status", return_value=self.report["backups"]))
+        self.audit = self.enterContext(patch.object(m, "reconcile", return_value=dict(
+            backup_integrity="PASS", reserved_units_matched=2,
+            archives={m.VINTAGE: dict(verified_prefix=m.prefix(self.db))})))
+
+    def test_collection_windows_and_stops(self):
+        state, issues = m.acquisition(self.clock)
+        self.assertEqual((state["local_headroom"], state["quiet"], issues), (45000, True, []))
+        for status, expected in [("provider_stop", ["collection_stopped"]), ("downloading", ["collection_stale"])]:
+            self.checkpoint.write_text(json.dumps(dict(self.data, state=status)))
+            self.assertEqual(m.acquisition(self.clock+timedelta(hours=2))[1], expected)
+        self.assertFalse(m.acquisition(self.clock)[0]["quiet"])
+        self.checkpoint.unlink()
+        self.assertEqual(m.acquisition(self.clock)[1], ["missing_run"])
+        self.assertEqual(m.acquisition(self.clock.replace(hour=0))[1], [])
+        self.assertEqual(m.acquisition(self.clock.replace(year=2028))[1], [])
+        (self.root / "daily.finished").touch()
+        self.assertTrue(m.acquisition(self.clock)[0]["quiet"])
+
+    def test_bad_checkpoint(self):
+        for changes in [dict(requested=54001), dict(vintage="2025-12-12"), dict(requested=False)]:
+            self.checkpoint.write_text(json.dumps(dict(self.data, **changes)))
+            with self.assertRaises(ValueError):
+                m.acquisition(self.clock)
+
+    def test_never_audit_an_active_or_unrestored_prefix(self):
+        self.report["acquisition"]["quiet"] = False
+        self.assertEqual(m.certify(self.report, None), "acquiring")
+        self.report["acquisition"]["quiet"] = True
+        self.db["caught_up"] = False
+        self.assertEqual(m.certify(self.report, None), "acquiring")
+        self.db["caught_up"] = True
+        self.report["backups"]["collector"]["checked"] = (self.clock-timedelta(hours=1)).isoformat()
+        self.assertEqual(m.certify(self.report, None), "awaiting_backup")
+        self.audit.assert_not_called()
+
+    def test_audit_then_replay_and_reuse_only_matching_prefix(self):
+        with patch.object(m.world, "refresh", return_value=self.db) as refresh:
+            self.assertEqual(m.certify(self.report, None), "verified")
+            refresh.assert_called_once_with(m.SOURCE, m.OUTPUT, verify=True)
+            prior = self.report["last_verified"]
+            self.assertEqual(m.certify(self.report, prior), "previously_verified")
+            self.audit.assert_called_once()
+            self.db["prefix_sha256"] = "c"*64
+            with self.assertRaisesRegex(ValueError, "prefix"):
+                m.certify(self.report, prior)
+            self.assertEqual(self.audit.call_count, 2)
+
+    def test_replay_race_and_rollover(self):
+        with patch.object(m.world, "refresh", return_value=dict(self.db, caught_up=False)):
+            with self.assertRaisesRegex(ValueError, "changed"):
+                m.certify(self.report, None)
+        self.assertNotIn("last_verified", self.report)
+        with patch.object(m.h, "now", return_value=self.clock.replace(hour=23)):
+            self.assertEqual(m.certify(self.report, None), "deferred")
+
+    def test_real_incremental_refresh_and_restored_prefix(self):
+        source = self.root / (m.VINTAGE + ".sqlite")
+        db = m.h.connection(source, create=True)
+        self.addCleanup(db.close)
+        for i, (job, rows) in enumerate([("exchanges", [dict(Code="US")]), ("active US", [dict(Code="ABC")])]):
+            raw = json.dumps(rows).encode()
+            stamp = (self.clock-timedelta(minutes=20-i)).isoformat()
+            m.h.save(db, job, dict(status="ok", job=job, sha256=m.h.digest(raw), reserved=stamp, received=stamp), raw)
+        self.audit.return_value["archives"][m.VINTAGE]["verified_prefix"] = m.h.verify(db)
+        with (patch.object(m, "SOURCE", source), patch.object(m, "OUTPUT", self.root / "cache.duckdb"),
+              patch.object(m.h, "_backup_status", return_value=self.report["backups"]),
+              patch.object(m.world, "room"), patch.object(m.h, "capacity", return_value={"restore_bytes": 0})):
+            report = m.run()
+            self.assertEqual(report["verification"], "verified", report)
+            self.assertEqual(report["queue"], dict(known_addresses=1, history_endpoints_remaining=3,
+                                                    pending_directories=3))
+            self.assertFalse(report["research_authorized"])
+            self.assertEqual(m.run()["verification"], "previously_verified")
+            self.audit.assert_called_once()
+
+    def test_deduplicate_retry_recover_and_preserve_privacy(self):
+        with patch.object(m, "notify", side_effect=[OSError, None, None]) as notify, patch.object(
+                m, "maintain", side_effect=[ValueError("private details")]*3 + [None, ValueError("again")]):
+            self.assertTrue(m.run(alerts=True)["notification_failed"])
+            self.assertEqual(m.run(alerts=True)["sent"], ["checkpoint"])
+            m.run(alerts=True)
+            self.assertEqual(notify.call_count, 2)
+            self.assertEqual(m.run(alerts=True)["sent"], [])
+            m.run(alerts=True)
+            self.assertEqual(notify.call_count, 3)
+        status = m.BASE / "status.json"
+        self.assertEqual(status.stat().st_mode & 0o077, 0)
+        self.assertNotIn("again", status.read_text())
+        with (m.BASE / "maintenance.lock").open("r") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with self.assertRaises(BlockingIOError):
+                m.run()
