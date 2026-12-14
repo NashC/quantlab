@@ -35,7 +35,9 @@ Keep the existing SQLite archive, DuckDB projection and Python checks. Add two p
 
 ## First batch report
 
-The [report command](WORLD_SCREEN.md#batch-quality-report) reproduces these counts from a read-only projection. It reports candidate session gaps and classifies unmatched action dates. The maintenance worker can publish a private snapshot after a verified refresh. Adjustment and large-move priorities use the existing screen findings. Review examples before choosing a cleaning rule.
+The [report command](WORLD_SCREEN.md#batch-quality-report) reproduces these counts from a read-only projection. It reports candidate session gaps and classifies unmatched action dates. The maintenance worker can publish a private snapshot after a verified refresh. Adjustment and large-move priorities use the existing screen findings.
+
+The [first audit](WORLD_BATCH_AUDIT.md) reviewed all 12 sampled histories. Dated listing and liquidation evidence supports excluding 520 bars across AQGX, CTRU, DVXV and FEMA from the derived trading input. The export keeps both sets of rows for verification and replay. Review unmatched action dates next, starting with the remaining EFAS and CGCV examples.
 
 **Baseline from the December 14 morning archive.** Use vintage `2026-12-13`, screen v2, 8,784 receipts, source SHA-256 prefix `b9eda460490b`. Filter [`quality_queue`](WORLD_SCREEN.md) to both `screen_status='REVIEW'` and `severity='REVIEW'`. Count distinct market and code pairs per group. Keep all reasons for diagnosis. The third column counts each address only at its first matching group in this order.
 
@@ -102,6 +104,8 @@ The 332,084 directory entries yielded 332,055 distinct addressable pairs. That l
 If the forecast slips, diagnose missed windows, retries, provider limits, disk space and backup delays first. Keep the included quota, cutoff, 50 GiB free-space floor and restore margins intact. Preserve unresolved endpoints in the queue. Quarantine individual data issues while unrelated acquisition continues. A shared integrity or safety failure follows the [collector’s stop rules](HISTORIAN.md#recurring-acquisition).
 
 ## Futures and options pilots
+
+The [free VIX futures pilot](WORLD_BATCH_AUDIT.md#free-vix-futures-pilot) reproduced a settlement-based transition from the November to December 2026 contract using public Cboe files. In ten matched observations, the saved FinzData closes agreed with Cboe settlement. Two volumes and one open-interest value differed. Keep volume-based roll selection out of the pilot.
 
 **Use existing or free samples first.** Before a purchase, name the study and missing fields, check retention and backup rights, identify upstream sources and compare total cost per usable contract history or chain-day. Record coverage, storage and manual review time. Hold bulk orders and intraday expansion. No new spending is authorized.
 
