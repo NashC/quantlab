@@ -264,11 +264,15 @@ To add or refresh only the monitor on an existing installation run
 backups, also unload `local.quantlab.alerts` with launchctl as above and pause
 the daily check in Codex Scheduled. Re-enable both when resuming.
 
-## Restore and replay a general study
+<a id="restore-and-replay-a-general-study"></a>
+
+## Restore and replay a study
 
 Version 3 also protects final `history/research/<sha256>` release, registration and result receipts. Their referenced files under `history/objects` remain protected. See [the upgrade record](../../P15_OPERATIONS.md) for the isolated rollback rehearsal and live restore evidence.
 
-After a [general study](../../RESEARCH.md#register-and-run) has reached a successful research backup, use its original clean checkout and locked research environment. Set `STUDY` to the full result receipt ID. From the repository root, run between scheduled backups and keep the output private.
+Before scoring, preserve the clean study commit and lockfile in the private recovery archive. Store a verified Git bundle under a new `~/.quantlab/recovery/` directory and record the commit, lockfile hash, Python version and environment recorded by the runner. The frozen experiment's original bundle records its own revision. For the Treasury study, keep the original issuer manifest and all documents it names in an evidence folder under `~/.quantlab` so the research backup includes them.
+
+After the study enters a successful research backup, use its original clean checkout and locked research environment. Set `STUDY` to the full result receipt ID. From the repository root, run between scheduled backups and keep the output private. This command verifies [general research](../../RESEARCH.md#register-and-run).
 
 ```sh
 umask 077
@@ -278,9 +282,16 @@ uv run --locked --offline python -I -B collector/backup/audit_research.py \
   "${STUDY:?}" > "$work/report.json"
 ```
 
-The [audit](audit_research.py) requires version 3, a successful matching checkpoint and unchanged protected originals. It restores the exact snapshot from the Pi to temporary private storage, compares the full file inventory, replays both price paths with trusted checkout code, then rechecks the originals and checkpoint. The audit estimates space from the selected snapshot and reserves an additional 1 GiB. New files added since that backup can stay in the live archive. A concurrent checkpoint update requires another check. Investigate any missing or changed original before continuing.
+For the [Treasury substitution study](../../MARKET_STUDY.md#execute-and-verify), pass the original evidence folder's path relative to the backed-up archive. Use a fresh report filename.
 
-`restore=VERIFIED` describes recovery only. The original `study_status` survives replay, including `REVIEW`. This check cannot approve, register or run a new study.
+```sh
+uv run --locked --offline python -I -B collector/backup/audit_research.py \
+  "${STUDY:?}" --treasury-events "${ISSUER_ARCHIVE_PATH:?}" > "$work/treasury-report.json"
+```
+
+The [audit](audit_research.py) requires version 3, a successful matching checkpoint and unchanged protected originals. It restores the selected snapshot from the Pi to temporary private storage, compares the full file inventory and verifies the study with trusted checkout code. General research replays both price paths. Treasury confirmation uses the issuer evidence in the restore and cross-checks all eight ledgers and the decision. The audit rechecks the originals and checkpoint at the end. The audit estimates space from the selected snapshot and reserves an additional 1 GiB. New files added since that backup can stay in the live archive. A concurrent checkpoint update requires another check. Investigate any missing or changed original before continuing.
+
+`restore=VERIFIED` records an exact recovery. For general research, the original `study_status` survives replay, including `REVIEW`. This check cannot approve, register or run a new study.
 
 ## Recover without altering live state
 

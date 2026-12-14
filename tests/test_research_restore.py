@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import test_market_study as treasury_fixtures
 import test_research_workflow as fixtures
 from quantlab import research_workflow as workflow
 from quantlab.codec import json_bytes
@@ -16,16 +17,8 @@ from quantlab.codec import json_bytes
 
 @unittest.skipUnless(shutil.which("restic"), "optional local Restic binary")
 class ResearchRestoreTests(unittest.TestCase):
-    def test_general_study_replays_only_from_verified_protected_restore(self):
+    def verified_backup(self, fixture, treasury_events=None):
         self.addCleanup(os.umask, os.umask(0o077))
-        fixture = fixtures.WorkflowTests()
-        self.addCleanup(fixture.doCleanups)
-        fixture.setUp()
-        dataset = fixture.build()
-        reg = workflow.register(fixture.home, json_bytes(fixture.plan(dataset)))
-        result = workflow.execute(fixture.home, reg["registration_sha256"])
-        study = result["study_sha256"]
-
         source = Path(__file__).resolve().parents[1] / "collector" / "backup"
         self.enterContext(patch.dict(sys.modules))
         self.enterContext(patch.object(sys, "path", [str(source), *sys.path]))
@@ -37,6 +30,8 @@ class ResearchRestoreTests(unittest.TestCase):
         base.mkdir()
         lab, authority = home / ".quantlab", home / ".authority"
         shutil.copytree(fixture.home / "history", lab / "history")
+        if treasury_events is not None:
+            shutil.copytree(fixture.events, lab / treasury_events)
         (lab / "runs").mkdir()
         recovery = lab / "recovery/v1"
         recovery.mkdir(parents=True)
@@ -65,6 +60,18 @@ class ResearchRestoreTests(unittest.TestCase):
                                                       restored=checkpoint["restored"])))
         (base / "research.pending").unlink()
         local("research", "check", "--read-data")
+        return audit, lab, checkpoint
+
+    def test_general_study_replays_only_from_verified_protected_restore(self):
+        fixture = fixtures.WorkflowTests()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        dataset = fixture.build()
+        reg = workflow.register(fixture.home, json_bytes(fixture.plan(dataset)))
+        result = workflow.execute(fixture.home, reg["registration_sha256"])
+        study = result["study_sha256"]
+        audit, lab, checkpoint = self.verified_backup(fixture)
+        b, base = audit.b, audit.b.BASE
         (lab / "history/objects" / "later-object").write_bytes(b"New since this backup")
         with patch.object(workflow, "execute", wraps=workflow.execute) as replay:
             report = audit.audit(study)
@@ -96,3 +103,38 @@ class ResearchRestoreTests(unittest.TestCase):
         b.save(base / "research.json", dict(checkpoint, protection_version=2))
         with self.assertRaisesRegex(b.Failure, "refresh research backup"):
             audit.audit(study)
+
+    def test_treasury_study_confirms_with_original_issuer_evidence_from_the_restore(self):
+        from quantlab import market_study, study_workflow
+
+        fixture = treasury_fixtures.MarketStudyTests()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        revision = {"dirty": False, "commit": "fixture"}
+        self.enterContext(patch.object(market_study, "_provenance", return_value=revision))
+        self.enterContext(patch.object(study_workflow, "_provenance", return_value=revision))
+        execution = study_workflow.workflow(fixture.home, fixture.events, registration=fixture._register(), execute=True)
+        study = execution["pins"]["study"]
+        relative_events = Path("history/issuer-fixture")
+        audit, lab, checkpoint = self.verified_backup(fixture, relative_events)
+        (lab / relative_events / "evidence.json").write_bytes(b"Changed after backup")
+
+        with patch.object(study_workflow, "workflow", wraps=study_workflow.workflow) as replay:
+            report = audit.audit(study, treasury_events=relative_events)
+        restored, events = replay.call_args.args
+        self.assertTrue(restored.is_relative_to(audit.b.BASE))
+        self.assertEqual(events, restored / relative_events)
+        self.assertEqual(replay.call_args.kwargs, {"study": study})
+        self.assertFalse(restored.exists())
+        self.assertEqual((report["restore"], report["study_status"], report["ledgers"]), ("VERIFIED", "VERIFIED", 8))
+        self.assertEqual(report["snapshot"], checkpoint["snapshot"])
+        self.assertFalse(report["research_authorized"])
+
+        with self.assertRaisesRegex(audit.b.Failure, "study not protected"):
+            audit.audit(study)
+        with self.assertRaisesRegex(audit.b.Failure, "relative to the QuantLab archive"):
+            audit.audit(study, treasury_events=fixture.events)
+        with self.assertRaisesRegex(audit.b.Failure, "relative to the QuantLab archive"):
+            audit.audit(study, treasury_events=Path("../issuer-fixture"))
+        with self.assertRaises((OSError, ValueError)):
+            audit.audit(study, treasury_events=Path("history/missing-issuer-fixture"))
