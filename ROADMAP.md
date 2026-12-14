@@ -313,6 +313,16 @@ The [retrospective engine](RESEARCH.md) and [Treasury protocol](MARKET_STUDY.md)
 | P13.4 · [ETF explorer](P13_EXPLORER.md) | The offline page shows 562 missing fund sessions, 905 flags and nine comparisons across overlapping deliveries. | Refresh on a new verified warehouse vintage. |
 | P13.5 · [Treasury readiness](P13_STUDY.md) | Eight synthetic ledgers and 24 crisis attribution and recovery cases checked independently. Private preflight remains blocked. | Recheck the paired release, then seek owner review only if qualification passes. |
 
+### P14 · Research data integrity and study operations
+
+| Track | December 13 findings | Next evidence |
+|---|---|---|
+| P14.1 · [Paired snapshot](P14_OPERATIONS.md) | Imported and replayed the three-fund pair. All 4,917 sessions present. All funds blocked. | Recover original completion evidence and resolve action gaps. |
+| P14.2 · [Disputed closes](P14_PRICES.md) | Two IEF closes favor EODHD at published precision. Three SPY closes remain ambiguous. | Seek authenticated venue records for IEF first. |
+| P14.3 · [Corporate actions](P14_ACTIONS.md) | Only the September 2007 IEF distribution permits an unchanged adjustment factor. | Resolve SPY split coverage and both 2008 BIL payment notices. |
+| P14.4 · [Rebalancing uncertainty](P14_UNCERTAINTY.md) | Isolated two IEF resets that account for most of the monthly terminal spread ceiling. | Repeat with any verified quote or action changes. |
+| P14.5 · [Operations dashboard](P14_OPERATIONS.md) | Combined the dated restore audit, warehouse screen and study findings. | Verify the next live export after the writer releases its lock and check December 14–15 commissioning. |
+
 ## Who works where
 
 | Role | Write area for this sprint | Handoff |
