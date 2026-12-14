@@ -6,15 +6,16 @@ import tomllib
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
-from quantlab.calendar import xnys
+from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.history import _blob, _directory, _writer, verify
-from quantlab.history_acquisition import plan
+from quantlab.history_acquisition import plan, scan
 from quantlab.history_coverage import STARTS, _gaps, panel_symbols
 from quantlab.history_inventory import _replay
 from quantlab.history_qualification import _adjusted_export, _price_flags
 from quantlab.history_sources import _json, _label, _members
 from quantlab.ingest import _export_names, _export_rows
+from quantlab.pilot_refresh import _receipts
 from quantlab.records import now, record
 
 _REQUESTS = "acquisition-requests"
@@ -99,13 +100,45 @@ def _timestamp(text):
     return stamp
 
 
+def _valid_replacement(data):
+    if not isinstance(data, dict) or set(data) != {"snapshot", "audit_sha256", "audit_through", "overlap_ids"}:
+        return False
+    try:
+        through = date.fromisoformat(data["audit_through"]).isoformat()
+    except (TypeError, ValueError):
+        return False
+    keys = data["overlap_ids"]
+    return (isinstance(keys, list) and data["snapshot"] in keys and through == data["audit_through"]
+            and all(isinstance(k, str) and re.fullmatch("[0-9a-f]{64}", k) for k in [*keys, data["audit_sha256"]])
+            and keys == sorted(set(keys)))
+
+
+def _bind_replacement(audit, requested):
+    error = "Supply the complete saved Marilux provenance report for --replace-unreceipted"
+    if (not isinstance(audit, dict) or audit.get("purpose") != "marilux_provenance"
+            or type(audit.get("schema")) is not int or audit["schema"] != 1
+            or not isinstance(audit.get("replacement"), dict) or not isinstance(audit.get("files"), dict)
+            or not isinstance(audit.get("blockers"), list) or not isinstance(audit.get("symbols"), list)
+            or not isinstance(audit.get("group_symbols"), list)):
+        raise ValueError(error)
+    if (audit["symbols"] != requested["symbols"] or audit["group_symbols"] != requested["symbols"]
+            or audit.get("start") != requested["start"]):
+        raise ValueError("Replacement requires the full original group and audited start")
+    binding = dict(snapshot=audit.get("snapshot"), audit_sha256=digest(json_bytes(audit)),
+                   audit_through=audit.get("through"), overlap_ids=audit["replacement"].get("overlap_ids"))
+    if not _valid_replacement(binding):
+        raise ValueError(error)
+    return binding
+
+
 def _open(root):
     requests, closed = {}, {}
     for key in _keys(root, _REQUESTS):
         row = _json(_blob(root / _REQUESTS, key))
         if row["kind"] == "request":
-            if (set(row) != {"kind", "symbols", "start", "through", "plan_sha256",
+            if (set(row) - {"replacement"} != {"kind", "symbols", "start", "through", "plan_sha256",
                              "verification_reason", "created_utc"}
+                    or "replacement" in row and not _valid_replacement(row["replacement"])
                     or not isinstance(row["symbols"], list)
                     or not 1 <= len(row["symbols"]) <= 5
                     or list(panel_symbols(row["symbols"])) != row["symbols"]
@@ -185,6 +218,107 @@ def inventory(home, symbols, start, through):
                 research_authorized=False, download_authorized=False)
 
 
+def _overlap_ids(report):
+    return sorted({r["id"] for f in report["funds"].values() for r in f["sources"]
+                   if r["provider"] == "Marilux" and (r["raw"] or r["adjusted"])})
+
+
+def provenance(home, snapshot, symbols, start, through, *, downloads=None, chrome_history=None):
+    """Audit one paired source against all deliveries in the shared archive, without changing it."""
+    report = inventory(home, symbols, start, through)
+    return _provenance(home, snapshot, report, downloads, chrome_history)
+
+
+def _provenance(home, snapshot, report, downloads=None, chrome_history=None, *, own_request=None):
+    root = home / "history"
+    selected = sorted(report["funds"])
+    # inventory has replayed every relevant snapshot and staged delivery. Pin originals
+    # by BOTH filename and complete ZIP digest, never by equivalent CSVs or observations.
+    manifest = _json(_blob(root / "snapshots", snapshot))
+    groups = [s for s in manifest["sources"] if set(selected) <= set(s["symbols"])]
+    if manifest["provider"] != "Marilux" or len(groups) != 1:
+        raise ValueError("Select symbols from a single Marilux source group")
+    group, cutoff = groups[0], manifest["through"]
+    config = tomllib.loads(_blob(root / "objects", group["files"]["bundle.toml"]).decode())
+    names = _export_names(config)
+    originals = {name: group["files"][name] for name in names}
+    matched = []
+    observed = dict.fromkeys(names, datetime.fromisoformat(manifest["observed_at_utc"]))
+    staged = {r["id"] for f in report["funds"].values() for r in f["sources"] if r["origin"] == "inventory"}
+    for key in sorted(staged):
+        delivery = _json(_blob(root / "inventories", key))
+        if delivery["through"] != cutoff:
+            continue
+        if originals.items() <= delivery["files"].items():
+            matched.append(key)
+        # A partial staging can disprove a later browser timestamp for that
+        # file. It cannot supply its mate or date the other transfer.
+        for name, sha in originals.items():
+            if delivery["files"].get(name) == sha:
+                observed[name] = min(observed[name], datetime.fromisoformat(delivery["observed_at_utc"]))
+
+    receipt_id = group["files"].get("acquisition.json")
+    receipt = _json(_blob(root / "objects", receipt_id)) if receipt_id else None
+    files = {name: dict(sha256=sha, retrieved_at_utc=None) for name, sha in originals.items()}
+    status, blockers = "BLOCKED", []
+    if receipt:
+        # Legacy unplanned receipts also need the group and coverage checks
+        # used by the research builder, beyond validating the ZIP digests.
+        _receipts(root / "objects", manifest)
+        status = "RECEIPTED"
+        files = {name: receipt["files"][name] for name in names}
+    if (chrome_history is None) != (downloads is None):
+        raise ValueError("Supply both --downloads and --chrome-history for an original transfer check")
+    if chrome_history is not None:
+        draft, _ = scan(downloads, group["symbols"], date.fromisoformat(cutoff), chrome_history)
+        if draft["issues"] or {k: v["sha256"] for k, v in draft["files"].items()} != originals:
+            raise ValueError("Original downloads differ from the archived pair or failed scanning")
+        times = {k: datetime.fromisoformat(v["retrieved_at_utc"]) for k, v in draft["files"].items()}
+        if (any(times[k] > observed[k] for k in names) or len({t.astimezone(NEW_YORK).date() for t in times.values()}) != 1
+                or receipt and any(times[k] != datetime.fromisoformat(files[k]["retrieved_at_utc"]) for k in names)):
+            raise ValueError("Transfer records conflict with the archive or span multiple New York days")
+        if not receipt:
+            files, status = draft["files"], "RECOVERABLE"
+    if not receipt:
+        blockers.append("Missing reviewed acquisition receipt for the original pair")
+        blockers.extend(f"Missing actual UTC completion for {name}" for name in names
+                        if files[name]["retrieved_at_utc"] is None)
+    if snapshot not in report["common_comparison_ids"]:
+        blockers.append("No complete paired comparison in the selected snapshot for this window")
+
+    alternatives = sorted(set(report["common_comparison_ids"]) - {snapshot, *matched})
+    reservations = sorted({k for f in report["funds"].values() for k in f["open_requests"] if k != own_request})
+    reasons = []
+    if status != "BLOCKED":
+        reasons.append("Review the available receipt or transfer evidence")
+    if alternatives:
+        reasons.append("Inspect other complete deliveries before requesting another pair")
+    if reservations:
+        reasons.append("Overlapping request already open")
+    if selected != group["symbols"] or snapshot not in report["common_comparison_ids"]:
+        reasons.append("Replacement requires the full group and a complete original comparison")
+    if receipt:
+        action = "Use the archived receipt for provenance. Check price and action evidence separately."
+    elif status == "RECOVERABLE":
+        action = "Review and prepare the original pair with the matched Chrome records. Preserve the earlier snapshot."
+    elif reasons:
+        action = reasons[0]
+    else:
+        action = ("Seek original transfer records. If unavailable, review other blockers before planning "
+                  "a free replacement. A new receipt cannot resolve missing corporate actions.")
+    return dict(schema=1, purpose="marilux_provenance", snapshot=snapshot, symbols=selected,
+                start=report["start"], through=report["through"], capture_through=cutoff,
+                group_symbols=group["symbols"], files=files, matched_inventory_ids=matched,
+                settings=config["settings"], bundle_sha256=group["files"]["bundle.toml"],
+                acquisition_sha256=receipt_id,
+                time_source=receipt["time_source"] if receipt else ("chrome" if status == "RECOVERABLE" else None),
+                terms_reviewed_on=receipt["terms_reviewed_on"] if receipt else None,
+                status=status, blockers=blockers, next_action=action,
+                replacement=dict(eligible=not reasons, blockers=reasons, alternative_ids=alternatives,
+                                 open_requests=reservations, overlap_ids=_overlap_ids(report)),
+                research_authorized=False, download_authorized=False)
+
+
 def _scope(requested):
     symbols = requested["symbols"]
     start, through = (date.fromisoformat(requested[k]) for k in ("start", "through"))
@@ -193,19 +327,44 @@ def _scope(requested):
     return symbols, start, through
 
 
-def reserve(home, requested, reason):
+def _check_replacement(home, requested, report, replacement, own_request=None):
+    """Replay the original decision, then check for new conflicts out to the fresh cutoff."""
+    through = replacement["audit_through"]
+    if not requested["start"] <= through <= requested["through"]:
+        return False
+    if any(set(f["open_requests"]) - {own_request} for f in report["funds"].values()):
+        return False
+    if _overlap_ids(report) != replacement["overlap_ids"]:
+        return False
+    scope = report if requested["through"] == through else inventory(
+        home, requested["symbols"], date.fromisoformat(requested["start"]), date.fromisoformat(through))
+    current = _provenance(home, replacement["snapshot"], scope, own_request=own_request)
+    return (digest(json_bytes(current)) == replacement["audit_sha256"]
+            and current["replacement"]["eligible"] and requested["through"] >= current["capture_through"]
+            and current["replacement"]["overlap_ids"] == replacement["overlap_ids"]
+            and datetime.fromisoformat(requested["close_utc"]) <= now()
+            < datetime.fromisoformat(requested["next_open_utc"]))
+
+
+def reserve(home, requested, reason, *, replace_unreceipted=None):
     """Serialize planning with archive publication and concurrent sessions on the same home."""
     symbols, start, through = _scope(requested)
+    replacement = None if replace_unreceipted is None else _bind_replacement(replace_unreceipted, requested)
     _directory(home / "history")
     with _writer(home, _REQUESTS) as folder:
         report = inventory(home, symbols, start, through)
-        if any(f["marilux"] != "NO_COMPARISON" for f in report["funds"].values()):
-            return None, report
         if not isinstance(reason, str) or not reason.strip():
             return None, report
         entry = dict(kind="request", symbols=symbols, start=requested["start"], through=requested["through"],
                      plan_sha256=digest(json_bytes(requested)), verification_reason=reason.strip(),
                      created_utc=now().isoformat())
+        if replacement is None:
+            if any(f["marilux"] != "NO_COMPARISON" for f in report["funds"].values()):
+                return None, report
+        else:
+            if not _check_replacement(home, requested, report, replacement):
+                return None, report
+            entry["replacement"] = replacement
         key = digest(json_bytes(entry))
         record(folder / key, entry)
         return key, report
@@ -221,11 +380,18 @@ def check_request(home, key, requested):
                 requested[k] != entry[k] for k in ("symbols", "start", "through")):
             raise ValueError("Expected an open request and its original plan")
         report = inventory(home, symbols, start, through)
-        overlaps = [s for s, f in report["funds"].items()
-                    if f["open_requests"] != [key] or any(r["provider"] == "Marilux"
-                        and (r["raw"] or r["adjusted"]) for r in f["sources"])]
-        return dict(request=key, status="BLOCKED" if overlaps else "OPEN", overlaps=overlaps,
-                    inventory=report, research_authorized=False, download_authorized=False)
+        replacement = entry.get("replacement")
+        if replacement:
+            overlaps = [] if _check_replacement(home, requested, report, replacement, key) else list(symbols)
+        else:
+            overlaps = [s for s, f in report["funds"].items()
+                        if f["open_requests"] != [key] or any(r["provider"] == "Marilux"
+                            and (r["raw"] or r["adjusted"]) for r in f["sources"])]
+        result = dict(request=key, status="BLOCKED" if overlaps else "OPEN", overlaps=overlaps,
+                      inventory=report, research_authorized=False, download_authorized=False)
+        if replacement:
+            result["replacement"] = replacement
+        return result
 
 
 def close_request(home, key):

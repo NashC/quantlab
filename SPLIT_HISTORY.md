@@ -1,6 +1,45 @@
 # Split history for the SPY, IEF and BIL study
 
-## Evidence reviewed on December 13, 2026
+## Current review · December 14, 2026
+
+**The remaining gap in the multi-source review is SPY from May 31, 2007 through December 12, 2025.** Replaying the [December 13 price snapshot](P14_OPERATIONS.md) with six evidence directories reproduced the [earlier long-history findings](P11_ISSUER.md). The opening May 30, 2007 close sets the baseline. The capture and study both end December 11, 2026.
+
+| Fund | Sessions with no split reported | Supported split events | Sessions still unverified | Sessions lacking issuer support |
+|---|---:|---:|---:|---:|
+| SPY | 250 | 0 | 4,666 | 4,916 |
+| IEF | 4,916 | 0 | 0 | 4,916 |
+| BIL | 4,915 | 1 | 0 | 4,915 |
+
+Both long SPY receipts flag `SPY-eod.json`. Their empty split arrays cannot establish absence. Review the five flagged return gaps in each receipt or seek an explicit dated SPY trust-unit split history from an independent source. Repeating the paired price export alone leaves this gap open. A short supplement may narrow the investigation. Qualification still needs a complete eligible record.
+
+Of the 10,082 supported fund-sessions, 10,081 rely entirely on EODHD. Only the November 30, 2017 BIL event has both issuer and vendor support. Confirm upstream independence before relying on a vendor comparison. The issuer-only check still lacks support for 14,747 sessions. No single unflagged split record covers all three funds.
+
+### Generate targeted requests offline
+
+Set `SNAPSHOT` to the original three-fund Marilux snapshot ID, `ISSUERS` to the reviewed issuer folder and `WEEK` and `IEF_RECEIPT` to the short original deliveries described below. Use an existing private output directory outside the checkout and archive. The command replays the capture, reads the originals and prints JSON. When a snapshot is supplied, it rejects reuse of archived provider files and extracted ZIP members as issuer evidence, even under different names. It makes no downloads or archive changes.
+
+```sh
+umask 077
+base="$QL_HOME/providers/eodhd/historical"
+uv run --locked --offline python -B -m quantlab.split_review \
+  --home "$QL_HOME" --snapshot "$SNAPSHOT" --provider Marilux \
+  --symbols SPY IEF BIL --start 2007-05-30 --through 2026-12-11 \
+  --events "$ISSUERS" --events "$WEEK" --events "$IEF_RECEIPT" \
+  --events "$base/pilot-20261211/delivery" \
+  --events "$base/inception-spy-20261211/delivery" \
+  --events "$base/inception-ief-20261211/delivery" > "$OUT/split-review.json"
+```
+
+Expect `BLOCKED` and exit 2 for these inputs. `COVERED` and exit 0 indicate a common candidate for split coverage only. Treat an error or missing report as a failed check. A flagged alternate stays visible under the fund's source warnings even if an uncontested clean record covers every date. Any contradictory event, including one in a flagged source, requires review. Cash differences remain separate.
+
+- Inspect `funds.<symbol>.requests` for consecutive XNYS sessions with missing evidence, flagged-only support or a conflict. For flagged intervals, follow the receipt IDs into the fund's `sources` to see the flagged response names. `known_checks` compares documented ratios with the original ledgers. A known ratio alone cannot fill a missing event.
+- `publisher_support` counts each session once, even across multiple receipts from one vendor. `unverified_sessions` counts uncovered, disputed and flagged-only sessions. `issuer_unverified_sessions` also includes vendor-only support.
+- `study_complete_records` lists per-fund candidates through the study end. `complete_records` extends through the actual capture cutoff. Check `capture_extension` requests for later share-unit changes. For planning before capture, omit `--snapshot` and specify `--split-through` if later than the study end. With a snapshot, any supplied cutoff must match it exactly.
+- When every day is supported across partial records, a `single_record` request still calls for one complete ledger. When each fund has a complete record but none covers the whole panel, top-level `requests` calls for a `panel_record`. Never splice deliveries.
+
+Recheck the chosen evidence with [scoped qualification](HISTORY_QUALIFICATION.md#qualify-a-study-window). The separate [general research workflow](RESEARCH.md) can check a complete reference split ledger per fund under its own rules. Neither the review nor the reference option authorizes the Treasury study.
+
+## Earlier review with short receipts · December 13, 2026
 
 **All three full histories remain incomplete.** The opening close on May 30, 2007 is the baseline. Each fund needs evidence for 4,916 subsequent trading sessions through December 11, 2026. Two EODHD receipts and one issuer notice support 751 fund-session observations, including 750 with no split reported. The table counts distinct sessions within each fund.
 

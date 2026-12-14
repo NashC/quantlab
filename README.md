@@ -6,6 +6,8 @@ The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICA
 
 ## Run a configurable historical study
 
+Use the [data roadmap](DATA_ROADMAP.md) to plan research. [Review SPY/IEF/BIL and the SPY/BIL fallback together](STUDY_REVIEW.md) to see which evidence to obtain next.
+
 [Check the 47-ETF universe](ETF_UNIVERSE.md) and [grade an exact research window](RESEARCH_GRADES.md). For the Treasury comparison, [measure the missing IEF payment separately from price uncertainty](IEF_RECONSTRUCTION.md). A grade never authorizes a study.
 
 [Check which study inputs are usable](STUDY_ACCEPTANCE.md) and [review the five disputed dividend-date closes](DIVIDEND_CLOSES.md) before choosing a historical dataset.

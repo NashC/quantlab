@@ -4,6 +4,8 @@
 
 [Roadmap](ROADMAP.md) · [Risk and research choices](DESIGN.md) · [Validation and replay](PROTOCOL.md)
 
+For current ETF research priorities and future data features, see the [historical data roadmap](DATA_ROADMAP.md). The original collection plan follows below.
+
 ## Reference data
 
 Use the [private reference tools](REFERENCE.md) for a named diagnostic question. Keep each vintage separate and preserve the source units and rights. [Alpaca Basic](ALPACA.md) remains deferred pending archive rights. The [Mac reference checks](REFERENCE.md#scheduled-checks-and-encrypted-recovery) automate the Treasury pair at no additional cost.

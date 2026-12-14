@@ -332,9 +332,14 @@ def arguments(commands):
     actions = commands.add_parser("history-acquire", help="Prepare reviewed historical price downloads").add_subparsers(
         dest="operation", required=True)
     audit = actions.add_parser("inventory", help="Check EODHD and Marilux coverage before requesting any files")
-    audit.add_argument("--start", required=True, type=date.fromisoformat)
-    audit.add_argument("--through", required=True, type=date.fromisoformat)
-    audit.add_argument("--symbols", nargs="+", choices=sorted(STARTS))
+    provenance = actions.add_parser("provenance", help="Check original paired export receipts without importing")
+    provenance.add_argument("snapshot")
+    provenance.add_argument("--downloads", type=Path, help="Check original files against a Chrome transfer record")
+    provenance.add_argument("--chrome-history", type=Path, help="Opt in to matching local Chrome download records")
+    for cmd in (audit, provenance):
+        cmd.add_argument("--start", required=True, type=date.fromisoformat)
+        cmd.add_argument("--through", required=True, type=date.fromisoformat)
+        cmd.add_argument("--symbols", nargs="+", required=cmd is provenance, choices=sorted(STARTS))
     close = actions.add_parser("close-request", help="Retire a completed or abandoned verification request")
     close.add_argument("id")
     check = actions.add_parser("check-request", help="Recheck a saved plan against current archive coverage")
@@ -342,6 +347,8 @@ def arguments(commands):
     check.add_argument("--plan", required=True, type=Path)
     request = actions.add_parser("plan", help="Check for repeats before planning a targeted verification pair")
     request.add_argument("--verification-reason", help="Reserve an uncovered comparison for this specific question")
+    request.add_argument("--replace-unreceipted", type=Path, metavar="AUDIT",
+                         help="After exhausting transfer evidence, name the saved provenance report")
     request.add_argument("--start", required=True, type=date.fromisoformat)
     inspect = actions.add_parser("scan", help="Identify matched daily ZIPs and print a JSON review template")
     for cmd in (request, inspect):
@@ -361,6 +368,12 @@ def run(args, home):
 
     if args.operation == "inventory":
         print(json_bytes(acquisition_inventory.inventory(home, args.symbols, args.start, args.through)).decode(), end="")
+    elif args.operation == "provenance":
+        report = acquisition_inventory.provenance(home, args.snapshot, args.symbols, args.start, args.through,
+                                                  downloads=args.downloads, chrome_history=args.chrome_history)
+        print(json_bytes(report).decode(), end="")
+        if report["blockers"]:
+            raise SystemExit(2)
     elif args.operation == "close-request":
         print(json_bytes(acquisition_inventory.close_request(home, args.id)).decode(), end="")
     elif args.operation == "check-request":
@@ -370,19 +383,25 @@ def run(args, home):
             raise SystemExit(2)
     elif args.operation == "plan":
         requested = plan(args.symbols, args.start, args.through)
+        if args.replace_unreceipted and (home is None or not args.verification_reason):
+            raise ValueError("Set QL_HOME and give a --verification-reason for a replacement")
         if home is None:
             requested.update(purpose="calendar_preview", download_authorized=False)
             print("Calendar preview only. Set QL_HOME to check the archive before any request.", file=sys.stderr)
         else:
             if args.verification_reason:
-                key, report = acquisition_inventory.reserve(home, requested, args.verification_reason)
+                replacement = _json(_read(args.replace_unreceipted)) if args.replace_unreceipted else None
+                if args.replace_unreceipted and not isinstance(replacement, dict):
+                    raise ValueError("Supply the complete saved provenance report")
+                key, report = acquisition_inventory.reserve(home, requested, args.verification_reason,
+                                                            replace_unreceipted=replacement)
             else:
                 key = None
                 report = acquisition_inventory.inventory(home, args.symbols, args.start, args.through)
             if not key:
                 print(json_bytes(report).decode(), end="")
-                print("No request created. Review coverage and open requests. Only uncovered comparisons "
-                      "with a --verification-reason can be reserved.", file=sys.stderr)
+                print("No request created. Review coverage, open requests and the verification reason. "
+                      "Replacements require an eligible audit and the current transfer window.", file=sys.stderr)
                 raise SystemExit(2)
             print(f"Verification request {key}", file=sys.stderr)
         print(json.dumps(requested, indent=2, sort_keys=True))
