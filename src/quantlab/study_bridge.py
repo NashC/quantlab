@@ -2,6 +2,7 @@
 
 import json
 import re
+from decimal import Decimal, localcontext
 
 from quantlab import study_registration as rules
 from quantlab.codec import digest, json_bytes
@@ -33,6 +34,25 @@ def scope(question):
     return dict(symbols=list(rules.SYMBOLS) if question == "Q1" else ["BIL", "SPY"],
                 start=rules.FIRST, through=rules.LAST, profile="buy_and_hold",
                 convention="adjusted" if question == "Q1" else "reconstructed")
+
+
+def comparison_gap(rows, candidate, baseline):
+    with localcontext(prec=110):
+        return tuple(Decimal(rows[baseline][metric]) - Decimal(rows[candidate][metric])
+                     for metric in ("max_drawdown", "cagr"))
+
+
+def q2_direction_changes(result):
+    primary, reference = (comparison_gap(result[path], "spy60", "spy80")
+                          for path in ("summary", "reference"))
+    return [metric for metric, a, b in zip(("drawdown relief", "growth cost"), primary, reference, strict=True)
+            if a.compare(0) != b.compare(0)]
+
+
+def _q2_status(result):
+    if result["status"] not in ("COMPLETE", "REVIEW"):
+        raise ValueError("Unknown SPY/BIL receipt status")
+    return "REVIEW" if result["status"] == "REVIEW" or q2_direction_changes(result) else "COMPLETE"
 
 
 def _card(question, status, *, revision, pins, issues=(), result=None, synthetic=False, window=None):
@@ -74,9 +94,8 @@ def validate_card(card):
     if result is not None:
         if (digest(json_bytes(result)) != pins["study"] or result["registration_sha256"] != pins["registration"]
                 or (q == "Q1" and result["release"]["release_sha256"] != pins["release"])
-                or (q == "Q2" and (result["dataset_sha256"] != pins["release"] or result["status"] != status))):
+                or (q == "Q2" and (result["dataset_sha256"] != pins["release"] or _q2_status(result) != status))):
             raise ValueError("Result differs from the selected study")
-
 
 
 def _review(home, bundle, events, extra_events):
@@ -161,7 +180,7 @@ def _replay(home, events, q, pins):
     if (replay.pop("study_sha256") != study or json_bytes(result) != json_bytes(replay)
             or len(result["ledgers"]) != 8 or result["status"] not in ("COMPLETE", "REVIEW")):
         raise ValueError("Incomplete SPY/BIL verification")
-    return result["status"], result
+    return _q2_status(result), result
 
 
 def cards(home, *, bundle=None, events=None, extra_events=(), selections=None):
@@ -194,8 +213,12 @@ def cards(home, *, bundle=None, events=None, extra_events=(), selections=None):
             if "study" in pins:
                 try:
                     status, result = _replay(home, events, q, pins)
+                    if status == "REVIEW":
+                        changes = q2_direction_changes(result)
+                        if changes:
+                            issues = ["Price paths disagree on " + " and ".join(changes) + " versus 80% SPY."]
                 except (ArithmeticError, KeyError, IndexError, OSError, TypeError, ValueError):
-                    status = "REPLAY_FAILED"
+                    status, result = "REPLAY_FAILED", None
                     issues = ["Recheck the selected study ID, original environment and saved ledger hashes."]
         output.append(_card(q, status, revision=revision["commit"], pins=pins, issues=issues, result=result))
     if _provenance() != revision:

@@ -30,6 +30,10 @@ async function checkDesigner(page, open, audit, mobile) {
   assert.deepEqual(original.portfolios.spy60.weights, {SPY:"0.6", BIL:"0.4"});
   assert.deepEqual(original.portfolios.spy100.weights, {SPY:"1"});
   assert.equal(original.fee_bp, "5");
+  await page.fill("#fee_bp", "0005.0000");
+  await page.fill("#slippage_bp", "0.00");
+  assert.match(await page.locator("#feedback").innerText(), /Q2 proposal/);
+  assert.deepEqual(await download(), original);
   for (const value of ["", "-1", "30.4", "80", "101"]) {
     await page.fill("#mix1", value);
     assert.ok(await save.isDisabled());

@@ -41,6 +41,16 @@ async function main() {
         await page.locator("summary").click();
         assert.equal(await page.locator("details a").getAttribute("href"), q + ".json");
         await audit(page);
+        if (mobile) {
+          const scroll = page.locator(".scroll").first();
+          assert.ok(await page.locator(".scroll-note").first().isVisible());
+          assert.ok(await scroll.evaluate(node => {
+            const weight = node.querySelector("tbody th");
+            const before = weight.getBoundingClientRect().left;
+            node.scrollLeft = node.scrollWidth;
+            return node.scrollLeft > 0 && Math.abs(weight.getBoundingClientRect().left - before) < 1;
+          }));
+        }
         await page.locator("header a").click();
         assert.ok(page.url().endsWith("/index.html#" + q));
         await open(q + ".html","review");

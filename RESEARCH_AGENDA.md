@@ -66,7 +66,7 @@ Start with Q1 or Q2 as evidence permits. If Q3–Q5 need additional histories, m
 |---|---|---|
 | Blocked, missing evidence, synthetic rehearsal or failed replay | Failed check and condition for retry | No |
 | General runner returns `REVIEW`, even on an exact replay | Investigate sensitivity, benchmark ranking or trade direction differences. Preserve both paths. | No |
-| Q1 confirmed, or Q2 returns `COMPLETE` with an exact replay | Record the decision and limitations. A valid rejection counts. | Once per distinct question |
+| Q1 confirmed, or Q2 returns `COMPLETE` with an exact replay and both price paths agree on the direction of each primary gap | Record the decision and limitations. A valid rejection counts. | Once per distinct question |
 
 - **After one study**, recover the recorded inputs, revision and environment from a private backup and reproduce the result offline. Record what the owner learned and whether the passive alternative remains preferable.
 - **After three studies**, compare hands-on review time, new source requests, incremental spend, evidence reused and recurring blockers. Automate the most costly repeated step.

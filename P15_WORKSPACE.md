@@ -61,6 +61,6 @@ workspace "${inputs[@]}" --q2-release "$DATASET" --q2-registration "$Q2_REG" \
   --q2-study "$Q2_STUDY" --out "$WORK/equity"
 ```
 
-`handoff.json` preserves the evidence and result fingerprints. Verified result pages link to the original receipt bytes. Use the receipt’s ledger IDs with the original replay commands. Failed replay withholds the result. A Q2 `REVIEW` shows both paths for diagnosis and withholds a conclusion. Opposite directions in either primary gap leave the trade-off unresolved. Q1 uses the exact 5 bp decision and keeps 15 bp separate. Q1 adjusted returns and Q2 reconstructed returns cannot be ranked against each other.
+`handoff.json` preserves the evidence and result fingerprints. Verified result pages link to the original receipt bytes. Use the receipt’s ledger IDs with the original replay commands. Failed replay withholds the result. A Q2 `REVIEW` shows both paths for diagnosis and withholds a conclusion. The workspace also reports `REVIEW` if the paths disagree on a primary gap's direction, including a tie on only one path. The original receipt retains the general runner’s status. Q1 uses the exact 5 bp decision and keeps 15 bp separate. Q1 adjusted returns and Q2 reconstructed returns cannot be ranked against each other.
 
 Keep the private originals and the locked code for replay. Follow [P15.5 recovery and delivery](P15_OPERATIONS.md) after the first live general receipt enters backup.

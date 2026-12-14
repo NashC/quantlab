@@ -106,6 +106,15 @@ const fields = selector => Array.from(form.querySelectorAll(selector));
 const weights = fields(".mix input"), terms = fields(".assumption input");
 const save = document.querySelector("#save"), feedback = document.querySelector("#feedback");
 const preview = document.querySelector("#preview");
+function canonicalAmount(value) {
+  const [dollars, decimals = ""] = value.split(".");
+  const fraction = decimals.replace(/0+$/, "");
+  return String(Number(dollars)) + (fraction ? "." + fraction : "");
+}
+function costUnits(value) {
+  const [whole, fraction = ""] = value.split(".");
+  return Number(whole) * 10000 + Number(fraction.padEnd(4, "0"));
+}
 function update() {
   const config = {...base.config, portfolios:{}};
   let error = "";
@@ -135,17 +144,17 @@ function update() {
   terms.forEach(field => {
     field.removeAttribute("aria-invalid");
     const value = field.value;
-    variant ||= value !== field.defaultValue;
     if (field.id === "rolling_sessions") {
       if (!/^[1-9]\d{0,5}$/.test(value)) return invalid(field, "Use a positive whole rolling length up to six digits.");
       config[field.id] = Number(value);
     } else {
       if (!/^\d{1,10}(\.\d{1,4})?$/.test(value) || (field.id === "starting_cash_usd" && !Number(value)))
         return invalid(field, "Enter positive cash and nonnegative costs with up to four decimal places.");
-      config[field.id] = value;
+      config[field.id] = canonicalAmount(value);
     }
+    variant ||= config[field.id] !== base.config[field.id];
   });
-  if (Number(config.fee_bp) + Number(config.slippage_bp) >= 10000)
+  if (costUnits(config.fee_bp) + costUnits(config.slippage_bp) >= 100000000)
     invalid(document.querySelector("#fee_bp"), "Combined fees and slippage must be below 10,000 bp.");
   save.disabled = Boolean(error);
   feedback.classList.toggle("warning", Boolean(error || variant));

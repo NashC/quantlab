@@ -34,11 +34,12 @@ def audit(study):
 
     b.require(re.fullmatch("[0-9a-f]{64}", study), "expected a complete study ID")
     checkpoint = _checkpoint(study)
-    entries = b.manifest(b.HOME, b.ROOTS)
-    b.require(b.protected_files(entries) == checkpoint["authority"], "protected originals changed")
-    required = sum((b.HOME / path).stat().st_size for path in entries)
-    b.require(shutil.disk_usage(b.BASE).free > required + b.GIB, "low space for restore")
+    b.protect_history(checkpoint["authority"], b.protected_files(b.manifest(b.HOME, b.ROOTS)))
     b.inventory("research", checkpoint)
+    stats = json.loads(b.restic("research", "stats", checkpoint["snapshot"], "--mode", "restore-size", "--json"))
+    required = stats["total_size"]
+    b.require(type(required) is int and required >= 0, "invalid snapshot restore size")
+    b.require(shutil.disk_usage(b.BASE).free > required + b.GIB, "low space for restore")
     with tempfile.TemporaryDirectory(prefix="study-check-", dir=b.BASE) as tmp:
         restored = b.restore_research(checkpoint["snapshot"], Path(tmp))
         b.require(b.fingerprint(restored) == checkpoint["digest"] and len(restored) == checkpoint["files"]
@@ -46,8 +47,8 @@ def audit(study):
         # Only trusted checkout code runs. Verify the original mandate, inputs and both sets
         # of ledgers from the restore, even when the archive's newer decisions have changed.
         result = research_workflow.execute(Path(tmp) / b.LAB.relative_to("/"), study, replay=True)
-    b.require(b.protected_files(b.manifest(b.HOME, b.ROOTS)) == checkpoint["authority"]
-              and _checkpoint(study) == checkpoint, "originals or checkpoint changed during audit")
+    b.protect_history(checkpoint["authority"], b.protected_files(b.manifest(b.HOME, b.ROOTS)))
+    b.require(_checkpoint(study) == checkpoint, "checkpoint changed during audit")
     return dict(restore="VERIFIED", snapshot=checkpoint["snapshot"], checked_at_utc=b.stamp(),
                 study_sha256=study, study_status=result["status"], ledgers=len(result["ledgers"]),
                 protected_files=len(checkpoint["authority"]), research_authorized=False)

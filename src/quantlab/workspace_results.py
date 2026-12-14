@@ -1,19 +1,14 @@
 """One question per page, derived only from an in-process verified handoff."""
 
-from decimal import Decimal, localcontext
+from decimal import Decimal
 from html import escape
 from pathlib import Path
 
-from quantlab.study_bridge import validate_card
+from quantlab.study_bridge import comparison_gap, q2_direction_changes, validate_card
 
 _TITLES = {"Q1": "Treasury substitution", "Q2": "Equity exposure"}
 _ARMS = {"candidate": "60 / 20 / 20", "passive": "80 / 0 / 20", "defensive": "60 / 0 / 40", "equity": "100 / 0 / 0"}
 _MIXES = {"spy40": "40 / 60", "spy60": "60 / 40", "spy80": "80 / 20", "spy100": "100 / 0"}
-
-
-def _delta(rows, name, benchmark):
-    with localcontext(prec=110):
-        return tuple(Decimal(rows[benchmark][k]) - Decimal(rows[name][k]) for k in ("max_drawdown", "cagr"))
 
 
 def _headline(card):
@@ -21,7 +16,7 @@ def _headline(card):
     if not result:
         return "No score", card["next_step"]
     if card["question"] == "Q1":
-        relief, cost = _delta(result["results"]["5"]["portfolios"], "candidate", "passive")
+        relief, cost = comparison_gap(result["results"]["5"]["portfolios"], "candidate", "passive")
         decision = result["decision"]
         passed = relief >= Decimal(".05") and cost <= Decimal(".01")
         if ((relief, cost) != (Decimal(decision["drawdown_relief"]), Decimal(decision["growth_cost"]))
@@ -31,11 +26,14 @@ def _headline(card):
                 "The primary comparison needs at least 5 pp of loss relief at no more than 1 pp of annual "
                 "growth cost. Only the 5 bp case decides. The test uses unrounded values.")
     if card["status"] == "REVIEW":
+        notes = []
+        changes = q2_direction_changes(result)
+        if changes:
+            notes.append("The price paths disagree on " + " and ".join(changes) + " for 60% versus 80% SPY.")
         flagged = [label for k, label in _MIXES.items() if result["sensitivity"][k]["review"]]
-        return "Decision withheld", "Investigate the price sensitivity flags for " + ", ".join(flagged) + "."
-    a, b = (_delta(result[k], "spy60", "spy80") for k in ("summary", "reference"))
-    if any(x.compare(0) != y.compare(0) for x, y in zip(a, b, strict=True)):
-        return "Trade-off unresolved", "The two price paths disagree on the direction of a primary difference."
+        if flagged:
+            notes.append("Investigate the price sensitivity flags for " + ", ".join(flagged) + ".")
+        return "Decision withheld", " ".join(notes)
     return "Descriptive comparison", "Compare 60% with 80% SPY on both price paths. No allocation rule was set."
 
 
@@ -55,7 +53,7 @@ def _table(title, rows, *, drawdowns=None):
     lines = []
     for key, label in labels.items():
         row = rows[key]
-        relief, cost = _delta(rows, key, base)
+        relief, cost = comparison_gap(rows, key, base)
         difference = ("—", "—") if key == base else (f"{relief*100:+.3f}", f"{cost*100:+.3f}")
         dd = drawdowns[key] if treasury else row["drawdown"]
         amounts = (f"${Decimal(row['ending_wealth_usd']):,.2f}", f"{Decimal(row['cagr']):.3%}",
@@ -66,7 +64,8 @@ def _table(title, rows, *, drawdowns=None):
     head = ("SPY / IEF / BIL" if treasury else "SPY / BIL", "Ending wealth", "CAGR", "Max loss",
             "Recovery", "Cost", "Relief (pp)", "Growth cost (pp)")
     columns = "".join(f'<th scope="col">{k}</th>' for k in head)
-    return f"""<section><h2>{title}</h2><div class="scroll" role="region" aria-label="{title}" tabindex="0">
+    return f"""<section><h2>{title}</h2><p class="scroll-note">Scroll across to see all metrics.</p>
+    <div class="scroll" role="region" aria-label="{title}" tabindex="0">
     <table><thead><tr>{columns}</tr></thead><tbody>{''.join(lines)}</tbody></table></div></section>"""
 
 
@@ -100,9 +99,12 @@ def render(card):
     section{{padding:var(--pad)}} h2{{margin-bottom:10px}} .scroll{{overflow:auto}}
     table{{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap}}
     th,td{{padding:11px 8px;border-bottom:1px solid var(--rule)}} th:first-child{{text-align:left}}
-    thead th{{color:var(--muted);font-size:13px}} .call{{border-left:4px solid var(--accent)}}
+    thead th{{color:var(--muted);font-size:13px}}
+    th:first-child{{position:sticky;left:0;background:var(--panel)}}
+    .scroll-note{{display:none;color:var(--muted);font-size:13px}}
+    @media(max-width:850px){{.scroll-note{{display:block}}}} .call{{border-left:4px solid var(--accent)}}
     .flag{{color:var(--warning)}} footer{{margin:18px 0}} h1{{margin-bottom:6px}}
-    @media print{{main{{width:100%;margin:0}} table{{font-size:9px}} th,td,thead th{{font-size:9px;padding:4px}}
+    @media print{{.scroll-note{{display:none}} main{{width:100%;margin:0}} table{{font-size:9px}} th,td,thead th{{font-size:9px;padding:4px}}
     section{{break-inside:avoid;margin:10px 0;padding:8px}} .scroll{{overflow:visible}}}}
     </style></head><body><main>
     <header><div class="brand"><strong>QuantLab</strong><a href="index.html#{question}">Back to workspace</a></div>

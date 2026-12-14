@@ -278,7 +278,7 @@ uv run --locked --offline python -I -B collector/backup/audit_research.py \
   "${STUDY:?}" > "$work/report.json"
 ```
 
-The [audit](audit_research.py) requires version 3, a successful matching checkpoint and unchanged protected originals. It restores the exact snapshot from the Pi to temporary private storage, compares the full file inventory, replays both price paths with trusted checkout code, then rechecks the originals and checkpoint. Allow space for the restore plus 1 GiB. A changed archive or concurrent backup requires another check after the next successful backup. Investigate any missing or changed original before continuing.
+The [audit](audit_research.py) requires version 3, a successful matching checkpoint and unchanged protected originals. It restores the exact snapshot from the Pi to temporary private storage, compares the full file inventory, replays both price paths with trusted checkout code, then rechecks the originals and checkpoint. The audit estimates space from the selected snapshot and reserves an additional 1 GiB. New files added since that backup can stay in the live archive. A concurrent checkpoint update requires another check. Investigate any missing or changed original before continuing.
 
 `restore=VERIFIED` describes recovery only. The original `study_status` survives replay, including `REVIEW`. This check cannot approve, register or run a new study.
 

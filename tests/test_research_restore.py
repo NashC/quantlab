@@ -65,6 +65,7 @@ class ResearchRestoreTests(unittest.TestCase):
                                                       restored=checkpoint["restored"])))
         (base / "research.pending").unlink()
         local("research", "check", "--read-data")
+        (lab / "history/objects" / "later-object").write_bytes(b"New since this backup")
         with patch.object(workflow, "execute", wraps=workflow.execute) as replay:
             report = audit.audit(study)
         restored, key = replay.call_args.args
@@ -81,9 +82,13 @@ class ResearchRestoreTests(unittest.TestCase):
                      lab / "history/objects" / result["ledgers"]["reference/mix"]):
             original = path.read_bytes()
             path.write_bytes(b"tampered")
-            with self.assertRaisesRegex(b.Failure, "protected originals changed"):
+            with self.assertRaisesRegex(b.Failure, "saved history lost or changed"):
                 audit.audit(study)
             path.write_bytes(original)
+
+        with patch.object(audit.shutil, "disk_usage", return_value=shutil._ntuple_diskusage(0, 0, b.GIB)):
+            with self.assertRaisesRegex(b.Failure, "low space for restore"):
+                audit.audit(study)
 
         with patch.object(b, "restore_research", return_value={}), \
                 self.assertRaisesRegex(b.Failure, "restored inventory mismatch"):

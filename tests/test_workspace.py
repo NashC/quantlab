@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from quantlab import research_engine, study_bridge, study_review, workspace, workspace_examples as examples
 from quantlab import workspace_results as results
-from quantlab.codec import digest
+from quantlab.codec import digest, json_bytes
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -48,7 +48,31 @@ class WorkspaceTests(unittest.TestCase):
         card["result"]["reference"]["spy60"]["max_drawdown"] = "1"
         with self.assertRaises(ValueError):
             results.render(card)
-        self.assertIn("unresolved", results._headline(card)[0])
+
+    def test_q2_reviews_direction_change_below_engine_threshold(self):
+        card = examples.completed("Q2")
+        receipt = card["result"]
+        receipt["summary"]["spy80"]["max_drawdown"] = "0.08000001"
+        receipt["summary"]["spy60"]["max_drawdown"] = "0.08"
+        receipt["reference"]["spy80"]["max_drawdown"] = "0.07999999"
+        receipt["reference"]["spy60"]["max_drawdown"] = "0.08"
+        self.assertEqual(receipt["status"], "COMPLETE")
+        self.assertEqual(study_bridge.q2_direction_changes(receipt), ["drawdown relief"])
+        pins = card["pins"] | {"study": digest(json_bytes(receipt))}
+        with patch("quantlab.research_workflow._read", return_value=receipt), patch(
+            "quantlab.research_workflow.execute", return_value={"study_sha256": pins["study"], **receipt}
+        ):
+            status, verified = study_bridge._replay(self.home, None, "Q2", pins)
+        self.assertEqual(status, "REVIEW")
+        with self.assertRaises(ValueError):
+            study_bridge._card("Q2", "COMPLETE", revision="synthetic", pins=pins, result=verified, synthetic=True)
+        warning = study_bridge._card("Q2", "REVIEW", revision="synthetic", pins=pins, result=verified, synthetic=True)
+        output = results.render(warning)
+        self.assertIn("Decision withheld", output)
+        self.assertIn("disagree on drawdown relief", output)
+        self.assertEqual(warning["result"]["status"], "COMPLETE")
+        receipt["reference"]["spy80"]["max_drawdown"] = "0.08"
+        self.assertEqual(study_bridge.q2_direction_changes(receipt), ["drawdown relief"])
 
     def test_review_and_failed_replay_withhold_conclusions(self):
         self.assertEqual(workspace.export(self.home, self.out, demo="review"),
