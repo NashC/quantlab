@@ -19,6 +19,12 @@ from quantlab import historian as h
 from quantlab.world_screen import SCREEN_VERSION, _number, screen
 
 SCHEMA = 2
+ALL_ZERO_BAR_RULE_VERSION = 1
+ALL_ZERO_BAR = " AND ".join(f"{field}=0" for field in (
+    "open_price", "high", "low", "close_price", "adjusted_close", "volume",
+))
+CLEAN_PRICE_VIEW = f"""CREATE VIEW world_clean_prices AS
+    SELECT * FROM world_prices WHERE ({ALL_ZERO_BAR}) IS NOT TRUE"""
 DEFAULT = Path.home() / "Library/Application Support/QuantLab/Market/Historian"
 TABLES = {"eod": "prices", "div": "distributions", "splits": "splits"}
 IMMUTABLE = ("receipts", "listings", *TABLES.values(), "rejects")
@@ -72,6 +78,7 @@ def initialize(db, vintage):
         db.execute(f"""CREATE VIEW world_{table} AS
             SELECT r.market,r.code,t.*,r.sha256,r.received,c.screen_status,c.research_authorized
             FROM {table} t JOIN receipts r USING(id) JOIN coverage c USING(market,code)""")
+    db.execute(CLEAN_PRICE_VIEW)
     db.execute("INSERT INTO checkpoint VALUES (?,?,?,0,?,?)",
                [vintage, SCHEMA, SCREEN_VERSION, hashlib.sha256().hexdigest(), table_checks(db)])
     db.commit()
@@ -89,7 +96,17 @@ def check_schema(db):
 
     with duckdb.connect() as clean:
         initialize(clean, "template")
-        h.require(definitions(db) == definitions(clean), "Unexpected database tables or views")
+        expected = definitions(clean)
+        clean_view, = clean.execute("""
+            SELECT sql FROM duckdb_views() WHERE schema_name='main' AND view_name='world_clean_prices'
+        """).fetchall()
+        actual = definitions(db)
+        if actual == expected:
+            return True
+        # Legacy v2 files remain readable alongside projections with the additive view.
+        h.require(actual == [definition for definition in expected if definition != clean_view],
+                  "Unexpected database tables or views")
+        return False
 
 
 def append(db, table, rows):
@@ -354,13 +371,14 @@ def _replay_rows(db, source, after, target, hasher, catalog):
     h.require(table_checks(db) == saved[5], "Checkpoint checks differ from replay")
 
 
-def refresh(source_path, output, *, limit=None, verify=False, replay_base=None):
+def refresh(source_path, output, *, limit=None, verify=False, replay_base=None, install_clean_view=False):
     """The monitor may supply a key from its last independent projection replay.
 
     Reuse requires an exact starting checkpoint match and the normal full source
     prefix and table checks. A mismatch leaves verified false for full fallback.
     """
     h.require(not verify or replay_base is None, "Full replay cannot skip receipts")
+    h.require(not verify or not install_clean_view, "Read-only replay cannot install the cleaned price view")
     h.require(limit is None or limit > 0, "Limit must be positive")
     h.require(not verify or limit is None, "Verification always covers the full loaded prefix")
     vintage = source_path.stem
@@ -382,8 +400,9 @@ def refresh(source_path, output, *, limit=None, verify=False, replay_base=None):
             if create:
                 output.chmod(0o600)
                 initialize(db, vintage)
+                has_clean_prices = True
             else:
-                check_schema(db)
+                has_clean_prices = check_schema(db)
             (saved,) = db.execute("SELECT * FROM checkpoint").fetchall()
             h.require(saved[:3] == (vintage, SCHEMA, SCREEN_VERSION), "Vintage or version changed, rebuild separately")
             prior = saved[3]
@@ -422,6 +441,8 @@ def refresh(source_path, output, *, limit=None, verify=False, replay_base=None):
                         batch, histories, size = defaultdict(list), {}, 0
             if resume_replay and target > prior:
                 _replay_rows(db, source, prior, target, previous_hash, catalog)
+            if install_clean_view and not has_clean_prices:
+                db.execute(CLEAN_PRICE_VIEW)
             report = summary(db)
             (checkpoint,) = db.execute("SELECT * FROM checkpoint").fetchall()
             if verify or resume_replay:
@@ -438,18 +459,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("vintage", type=date.fromisoformat)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--install-clean-view", action="store_true",
+                        help="Add the cleaned price view to an explicitly selected existing projection")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--limit", type=int, help="Maximum new responses for one bounded refresh")
     mode.add_argument("--verify", action="store_true", help="Read-only replay of every loaded receipt and finding")
     mode.add_argument("--follow", action="store_true", help="Refresh on new receipts every five minutes until stopped")
     args = parser.parse_args()
+    if args.install_clean_view and (args.out is None or args.verify):
+        parser.error("--install-clean-view needs --out and a write refresh")
     os.umask(0o077)
     output = args.out or DEFAULT / f"world-{args.vintage}-v{SCHEMA}.duckdb"
     if not args.verify:
         output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = h.ROOT / f"{args.vintage}.sqlite"
     while True:
-        report = refresh(path, output, limit=args.limit, verify=args.verify)
+        report = refresh(path, output, limit=args.limit, verify=args.verify,
+                         install_clean_view=args.install_clean_view)
         print(json.dumps(report, indent=2), flush=True)
         if not args.follow:
             break

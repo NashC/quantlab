@@ -25,6 +25,12 @@ The action-date coverage table accounts for every normalized action. It distingu
 
 Exit 0 identifies a verified projection caught up to the source at inspection. Exit 2 returns a partial or unverified report with its reason. Exit 1 indicates a failed run, including a database lock conflict. Try again after the maintenance writer releases the database. Keep the JSON and snapshots outside Git.
 
+### All-zero bars in the cleaned price view
+
+The batch report counts bars whose open, high, low, close, adjusted close, and volume are all exactly zero. It reports affected addresses, receipt and ordinal examples, dates left without a price, and any dividends or splits on those dates. With `--previous`, it also counts exclusions on the new receipts. A valid bar on the same date still supplies a price for that date.
+
+Query `world_clean_prices` in new projections for normalized prices with the all-zero bars excluded. To add the view to an existing version 2 projection, run `quantlab.world_database` with `--out PATH --install-clean-view` on an independent working copy. The cleaned dataset can also read existing version 2 files directly. The raw receipt and `world_prices` retain the source row. The cleaned dataset records each exclusion with its original receipt, ordinal, row digest and provider payload digest. It leaves affected sessions missing and retains corporate actions. A positive price with zero volume remains available. Other raw screening blocks continue to require review.
+
 ### New venue coverage
 
 Compare two quality snapshots of the same vintage with a projection matching the later checkpoint. The check includes non-US addresses touched by new history receipts after the baseline. It includes each selected address's loaded history so its action dates can be compared with its price coverage.

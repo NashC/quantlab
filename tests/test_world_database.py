@@ -217,6 +217,30 @@ class WorldDatabaseTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "tables or views"):
                 self.refresh(verify=verify)
 
+    def test_clean_price_view_explicitly_upgrades_legacy_v2_without_changing_raw_rows(self):
+        self.save("eod US ABC", [dict(self.bar, volume=0),
+                                dict(self.bar, date="2026-01-01", open=0, high=0, low=0,
+                                     close=0, adjusted_close=0, volume=0),
+                                dict(self.bar, date="2026-01-02")])
+        self.refresh()
+        before = self.refresh(verify=True)["projection_key"]
+        with duckdb.connect(str(self.output)) as db:
+            db.execute("DROP VIEW world_clean_prices")
+        self.assertEqual(self.refresh(verify=True)["projection_key"], before)
+        self.assertEqual(self.refresh()["added"], 0)
+        self.assertEqual(self.query("SELECT count(*) FROM duckdb_views() WHERE view_name='world_clean_prices'"), [(0,)])
+        with self.assertRaisesRegex(ValueError, "Read-only replay cannot install"):
+            self.refresh(verify=True, install_clean_view=True)
+        self.assertEqual(self.refresh(install_clean_view=True)["added"], 0)
+        self.assertEqual(self.query("SELECT ordinal, volume FROM world_clean_prices ORDER BY ordinal"),
+                         [(0, Decimal(0)), (2, Decimal(500))])
+        self.assertEqual(self.query("SELECT ordinal FROM world_prices ORDER BY ordinal"), [(0,), (1,), (2,)])
+        self.assertEqual(self.refresh(verify=True)["projection_key"], before)
+        with duckdb.connect(str(self.output)) as db:
+            db.execute("CREATE OR REPLACE VIEW world_clean_prices AS SELECT * FROM world_prices")
+        with self.assertRaisesRegex(ValueError, "tables or views"):
+            self.refresh(verify=True)
+
     def test_unbound_history_cannot_enter_cache(self):
         self.save("eod US UNKNOWN", [])
         with self.assertRaisesRegex(ValueError, "directory entry"):

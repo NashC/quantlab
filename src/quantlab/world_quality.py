@@ -155,6 +155,50 @@ def screen_findings(db):
     return groups, priorities
 
 
+def all_zero_price_bars(db, prior_count):
+    """Report the same exact exclusions as the cleaned price view."""
+    # Intake flags every exact all-zero bar as price_range. Use receipt metadata
+    # to restrict the scan without changing the normalized or raw source rows.
+    db.execute(f"""
+        CREATE TEMP TABLE all_zero_bars AS
+        SELECT p.id,p.ordinal,p.session,r.market,r.code
+        FROM prices p JOIN receipts r USING(id)
+        WHERE json_extract(r.issues,'$.price_range')::BIGINT>0 AND ({world.ALL_ZERO_BAR}) IS TRUE
+    """)
+    count, addresses, added = db.execute("""
+        SELECT count(*),count(DISTINCT (market,code)),count(*) FILTER (WHERE id>?) FROM all_zero_bars
+    """, [prior_count]).fetchone()
+    missing, dividends, splits = db.execute(f"""
+        WITH missing_dates AS (
+            SELECT DISTINCT z.id,z.market,z.code,z.session FROM all_zero_bars z
+            WHERE NOT EXISTS (
+                SELECT 1 FROM prices p WHERE p.id=z.id AND p.session=z.session
+                  AND ({world.ALL_ZERO_BAR}) IS NOT TRUE
+            )
+        ), affected_actions AS (
+            SELECT r.kind,e.id,e.ex_date FROM distributions e JOIN receipts r USING(id)
+            UNION ALL
+            SELECT r.kind,e.id,e.ex_date FROM splits e JOIN receipts r USING(id)
+        )
+        SELECT (SELECT count(*) FROM missing_dates),
+               count(*) FILTER (WHERE a.kind='div'),count(*) FILTER (WHERE a.kind='splits')
+        FROM missing_dates d JOIN receipts r USING(market,code)
+        JOIN affected_actions a ON a.id=r.id AND a.ex_date=d.session
+    """).fetchone()
+    return dict(rule_version=world.ALL_ZERO_BAR_RULE_VERSION, price_rows=count, addresses=addresses,
+                dates_left_missing=missing, new_price_rows=added if prior_count is not None else None,
+                actions_on_missing_dates=dict(dividends=dividends, splits=splits),
+                groups=rows(db, """
+                    SELECT z.market,a.asset_class,a.population,count(*) AS price_rows,
+                           count(DISTINCT z.code) AS addresses
+                    FROM all_zero_bars z JOIN addresses a USING(market,code)
+                    GROUP BY ALL ORDER BY ALL
+                """), examples=rows(db, """
+                    SELECT market,code,id AS receipt,ordinal,session FROM all_zero_bars
+                    ORDER BY (id>?) DESC NULLS LAST,id,ordinal LIMIT ?
+                """, [prior_count, EXAMPLES]))
+
+
 def session_tables(db, *, scoped=False):
     """Prepare diagnostics for the addresses relation, restricting large scans when scoped."""
     price_scope = "JOIN receipts r USING(id) JOIN addresses a USING(market,code)" if scoped else ""
@@ -431,6 +475,8 @@ def build(database, source, *, proof=None, seed=DEFAULT_SEED, previous=None, reu
         if (reuse and prior_report and prior_report["report_version"] == VERSION
                 and prior_report["checkpoint"]["projection_key"] == key
                 and prior_report["calendar"]["library_version"] == exchange_calendars.__version__
+                and prior_report.get("all_zero_price_bars", {}).get("rule_version") == world.ALL_ZERO_BAR_RULE_VERSION
+                and "actions_on_missing_dates" in prior_report["all_zero_price_bars"]
                 and prior_report["audit_sample"]["seed"] == seed):
             return dict(prior_report, **state), previous["index"]
 
@@ -441,6 +487,7 @@ def build(database, source, *, proof=None, seed=DEFAULT_SEED, previous=None, reu
                   "Saved history lacks an addressable listing")
         directory = directory_summary(db, pending_directories)
         findings, priorities = screen_findings(db)
+        zero_bars = all_zero_price_bars(db, prior_count)
         diagnostics = session_diagnostics(db)
         index = address_index(db)
         changes = compare(previous, checkpoint, index, prior_digest)
@@ -451,7 +498,8 @@ def build(database, source, *, proof=None, seed=DEFAULT_SEED, previous=None, reu
                           mapped_us_venues=VENUES, first_supported=CALENDAR_START, last_supported=CALENDAR_END,
                           window="observed price span with unknown listing boundaries"),
             directory=directory, screen_findings=findings, review_priorities=priorities,
-            diagnostics=diagnostics, audit_sample=dict(seed=seed, addresses=audit_sample(db, seed)), changes=changes,
+            diagnostics=diagnostics, all_zero_price_bars=zero_bars,
+            audit_sample=dict(seed=seed, addresses=audit_sample(db, seed)), changes=changes,
         )
     return report, index
 
@@ -529,6 +577,15 @@ def markdown(report):
     ])
     for row in report["review_priorities"]:
         lines.append(f"| {row['check'].replace('_', ' ').title()} | {row['matching']:,} | {row['newly_covered']:,} |")
+    zero_bars = report.get("all_zero_price_bars")
+    if zero_bars is not None:
+        lines.extend(["", f"The cleaned price view excludes **{zero_bars['price_rows']:,}** all-zero bars "
+                      f"across **{zero_bars['addresses']:,}** addresses, leaving "
+                      f"**{zero_bars['dates_left_missing']:,}** price dates missing."])
+        actions = zero_bars.get("actions_on_missing_dates", {})
+        if any(actions.values()):
+            lines.append(f"The source retains **{actions['dividends']:,} dividends** and "
+                         f"**{actions['splits']:,} splits** on those dates.")
     lines.extend(["", "| Calendar diagnostic | Addresses |", "|---|---:|"])
     for key in ("tested", "unknown", "addresses_with_session_gaps", "addresses_with_off_calendar_bars"):
         lines.append(f"| {key.replace('_', ' ').title()} | {sum(row[key] for row in tested):,} |")

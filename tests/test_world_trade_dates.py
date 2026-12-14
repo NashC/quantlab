@@ -1,5 +1,7 @@
+import json
 import unittest
 from datetime import date, timedelta
+from decimal import Decimal
 from unittest.mock import patch
 
 import duckdb
@@ -109,3 +111,11 @@ class TradingDatesTests(unittest.TestCase):
         self.assertIsNone(trade_dates.classify(date(2024, 2, 20), emfm))
         self.assertIsNone(trade_dates.classify(date(2024, 5, 17), emfm))
         self.assertEqual(trade_dates.classify(date(2024, 5, 20), emfm), "after_last_trade")
+
+    def test_reopened_snapshot_does_not_revise_an_unchanged_price_proposal(self):
+        price = dict(receipt=1, ordinal=3, session=date(2024, 9, 27), close_price=Decimal("22.51"),
+                     reason="after_last_trade")
+        current = dict(histories=[dict(market="US", code="BNE", excluded_prices=[price], evidence_sha256="hash")],
+                       candidates=[], skipped_rules=[])
+        published = json.loads(json_bytes(current))
+        self.assertFalse(any(trade_dates.preview_changes(published, current).values()))

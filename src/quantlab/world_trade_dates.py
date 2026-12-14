@@ -58,6 +58,11 @@ BATCH_RULES = (
     TradingDates("ASHX", "Xtrackers MSCI China A Inclusion Equity ETF", "US2330515238",
                  None, date(2024, 3, 13),
                  ("https://www.sec.gov/Archives/edgar/data/1503123/000008805324000103/st_prosaistkr24-10.htm",)),
+    TradingDates("BNE", "Blue Horizon BNE ETF", "US26922B3033",
+                 date(2020, 12, 8), date(2024, 9, 26),
+                 ("https://nasdaqtrader.com/content/newsalerts/2020/infocircular/BNEcircular.pdf",
+                  "https://www.sec.gov/Archives/edgar/data/1540305/000139834422013065/fp0077250_ncsrs.htm",
+                  "https://www.sec.gov/Archives/edgar/data/1540305/000089418924005007/bne-liquidationstickerx082.htm")),
     TradingDates("BSCO", "Invesco BulletShares 2024 Corporate Bond ETF", "US46138J8412",
                  None, date(2024, 12, 13), (INVESCO_2024,)),
     TradingDates("BSJO", "Invesco BulletShares 2024 High Yield Corporate Bond ETF", "US46138J8339",
@@ -97,6 +102,7 @@ BATCH_RULES = (
 BATCH_INPUTS = {
     "AQGX": ("NYSE ARCA", "f54a6d3152aa45833a5ea9494b0f6e6a5dac9973f3e7f79321ea066e71147af8"),
     "ASHX": ("NYSE ARCA", "7594330649f4f87c9df16f8b6ddeefacda173556133a1904214eaab8be311bcb"),
+    "BNE": ("NYSE ARCA", "007f0adaf805f0f1d42c292a79a49e21b8b53ac7cce585b73f69fe78f19b9d2b"),
     "BSCO": ("NASDAQ", "e668617de866f0a181af016c5ecebf967a478f382a239d8802162d0391fa073d"),
     "BSJO": ("NASDAQ", "1f3c867d9e6ae40f701d007bf2aed2af8c59fea849c44c6b33dddcb29288a310"),
     "BSMO": ("NASDAQ", "00a617169e2f4876bd83e1f74cab636e00b6559470d143617bd8fb53ee38a5f1"),
@@ -205,8 +211,8 @@ def boundary_candidates(db, histories):
                                              c["code"], c["receipt"]))
 
 
-def batch_preview(db, quality):
-    """Require a verified checkpoint and preview exact dated changes within it."""
+def verified_checkpoint(db, quality):
+    """Bind a replay-verified quality report to the projection being read."""
     world_database.check_schema(db)
     (saved,) = db.execute("SELECT * FROM checkpoint").fetchall()
     vintage, schema, screen, responses, source_hash, table_checks = saved
@@ -220,11 +226,18 @@ def batch_preview(db, quality):
                       and all(quality_checkpoint.get(key) == value for key, value in checkpoint.items()),
                       "Batch preview requires a matching replay-verified quality snapshot")
     historian.require(table_checks == world_database.table_checks(db), "Projection table checks failed")
-    codes = {rule.code for rule in BATCH_RULES}
-    historian.require(len(codes) == len(BATCH_RULES) and codes == BATCH_INPUTS.keys(),
+    return checkpoint
+
+
+def reviewed_histories(db, *, codes=None):
+    """Resolve reviewed trading-date rules for all histories or explicit US codes."""
+    registered = {rule.code for rule in BATCH_RULES}
+    historian.require(len(registered) == len(BATCH_RULES) and registered == BATCH_INPUTS.keys(),
                       "Batch rules and reviewed inputs must match uniquely")
     histories, skipped = [], []
     for rule in sorted(BATCH_RULES, key=lambda entry: entry.code):
+        if codes is not None and rule.code not in codes:
+            continue
         historian.require(rule.sources and (rule.first_trade is None or rule.first_trade <= rule.last_trade),
                           f"Invalid reviewed trading dates or sources for {rule.code}")
         identity = db.execute("""
@@ -253,6 +266,13 @@ def batch_preview(db, quality):
         evidence = dict(**asdict(rule), market="US", venue=venue)
         history["evidence_sha256"] = digest(json_bytes(evidence))
         histories.append(history)
+    return histories, skipped
+
+
+def batch_preview(db, quality):
+    """Require a verified checkpoint and preview exact dated changes within it."""
+    checkpoint = verified_checkpoint(db, quality)
+    histories, skipped = reviewed_histories(db)
     candidates = boundary_candidates(db, histories)
     candidate_codes = {c["code"] for c in candidates}
     proposed_codes = {h["code"] for h in histories if h["excluded_rows"]}
@@ -275,7 +295,7 @@ def _proposals(preview):
             key = (history["market"], history["code"], price["receipt"], price["ordinal"])
             expected = {field: value for field, value in price.items() if field != "reason"}
             proposals[key] = dict(market=history["market"], code=history["code"], receipt=price["receipt"],
-                                  ordinal=price["ordinal"], session=price["session"], reason=price["reason"],
+                                  ordinal=price["ordinal"], session=str(price["session"]), reason=price["reason"],
                                   expected_sha256=digest(json_bytes(expected)),
                                   evidence_sha256=history["evidence_sha256"])
     return proposals
