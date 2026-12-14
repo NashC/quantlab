@@ -25,10 +25,10 @@ class RefreshTests(unittest.TestCase):
         self.home = self.pilot.home
         self.secondary = self.pilot.snapshot()
 
-    def delivery(self, cutoff=END):
+    def delivery(self, cutoff=END, *, groups=(("BIL", "SPY"), ("IEF",))):
         folder = self.home / "downloads"
         folder.mkdir()
-        for group in (("BIL", "SPY"), ("IEF",)):
+        for group in groups:
             for mode in ("raw", "adj"):
                 suffix = f"_day_{mode}_{DAYS[0]}_{cutoff}"
                 with ZipFile(folder / ("_".join(group) + suffix + ".zip"), "w") as z:

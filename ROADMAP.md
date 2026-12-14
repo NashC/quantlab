@@ -44,7 +44,7 @@ If evidence is exhausted, log the affected study, date, missing record and retry
 
 ## P15 research workflow
 
-**Start with P15.3 and P15.5.** P15.3 supplies shared examples so P15.1, P15.2 and P15.4 can work in parallel. Use the existing validators and reports. The first demonstration should trace a blocked study to its evidence and a synthetic study through replay. Defer extra charts and cross-study ranking.
+The [offline workspace](P15_WORKSPACE.md) connects P15.1–P15.4 through shared examples and verified Wave 1 reports. The first demonstration follows a blocked study to its evidence and checks both synthetic workflows through replay. The [version 3 backup and restore rehearsal](P15_OPERATIONS.md) is complete. Live delivery and the first real general-study restore remain open. Defer extra charts and cross-study ranking.
 
 | Priority | First deliverable | Acceptance test |
 |---|---|---|

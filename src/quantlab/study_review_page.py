@@ -17,7 +17,7 @@ def _table(headings, rows):
             f'<tbody>{body}</tbody></table></div>')
 
 
-def _route(label, route):
+def _route(label, route, workspace):
     status = route["status"]
     color = "blocked" if status == "BLOCKED" else "pass"
     issues = [item["reason"] + (" · " + ", ".join(item["dates"]) if item["dates"] else "")
@@ -25,14 +25,17 @@ def _route(label, route):
     issues.extend("Additional review · " + hold for hold in route["review_holds"])
     details = ("<details><summary>Evidence to review</summary><ul>" +
                "".join(f"<li>{escape(line)}</li>" for line in issues) + "</ul></details>") if issues else ""
-    return f"""<article><div class="heading"><h3>{label}</h3>
+    question = label[:2]
+    anchor = f' id="{question}"' if workspace else ""
+    back = f'<a href="index.html#{question}">Back to {question}</a>' if workspace else ""
+    return f"""<article{anchor}><div class="heading"><h3>{label}</h3>
       <span class="state {color}">{escape(status.replace('_', ' '))}</span></div>
       <p>Data qualification · {escape(route['qualification_status'])}</p>
       <p>Review items · {', '.join(map(str, route['priority_ids'])) or 'None'}</p>
-      <p>{escape(route['next_step'])}</p>{details}</article>"""
+      <p>{escape(route['next_step'])}</p>{details}{back}</article>"""
 
 
-def render(result):
+def render(result, *, workspace=False):
     css = Path(__file__).with_name("history_dashboard.css").read_text()
     panel = result["treasury"]["panel"]
     treasury = result["treasury_preflight"]
@@ -77,8 +80,8 @@ def render(result):
     <body><main><header><div class="brand"><strong>QuantLab</strong> Private research · Offline review</div>
     <h1>ETF study readiness</h1><p>{escape(treasury['first'])} to {escape(treasury['last'])} ·
     {panel['common_sessions']:,} of {panel['expected_sessions']:,} shared sessions · No historical score or approval</p>
-    </header><section class="pair">{_route("Q1 · SPY / IEF / BIL", result['routes']['treasury'])}
-    {_route("Q2 · Fixed SPY / BIL", result['routes']['fixed_spy_bil'])}</section>
+    </header><section class="pair">{_route("Q1 · SPY / IEF / BIL", result['routes']['treasury'], workspace)}
+    {_route("Q2 · Fixed SPY / BIL", result['routes']['fixed_spy_bil'], workspace)}</section>
     <section><h2>What to check first</h2>{queue}
     <p>Open each study above for every qualification finding. Priority reflects evidence needs and exposure.</p></section>
     <section><h2>Split coverage through {escape(treasury['cutoff'])}</h2>

@@ -278,13 +278,12 @@ def _write_new(path, data):
         os.link(tmp.name, path)
 
 
-def _bundle(folder, result, revision):
-    """Publish private scoped reports. Write the checksum list last as the completion marker."""
+def bundle_files(result, revision, observed):
+    """Reproduce the exact private review handoff for publication or read-only verification."""
     raw = json_bytes(result)
     files = {"review.json": raw, "Study-review.html": render(result).encode(),
              "provenance.json": json_bytes(result["provenance"])}
     checkout = {k: revision[k] for k in ("commit", "dirty", "code_sha256", "lock_sha256", "python")}
-    observed = now()
     for question, name in (("Q1", "treasury"), ("Q2", "fixed_spy_bil")):
         route = result["routes"][name]
         check = result[name]
@@ -300,11 +299,20 @@ def _bundle(folder, result, revision):
                        diagnostic_sources=result["splits"]["sources"], historical_decision=None, registration=None,
                        check=check, follow_up=tasks, **route)
         files[question + ".json"] = json_bytes(handoff)
+    return files
+
+
+def checksums(files):
+    return "".join(f"{digest(files[key])}  {key}\n" for key in sorted(files)).encode()
+
+
+def _bundle(folder, result, revision):
+    """Publish private scoped reports. Write the checksum list last as the completion marker."""
+    files = bundle_files(result, revision, now())
     folder.mkdir(mode=0o700)
     for name, data in files.items():
         _write_new(folder / name, data)
-    checksums = "".join(f"{digest(files[key])}  {key}\n" for key in sorted(files))
-    _write_new(folder / "SHA256SUMS", checksums.encode())
+    _write_new(folder / "SHA256SUMS", checksums(files))
 
 
 def main():
