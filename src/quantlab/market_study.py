@@ -159,17 +159,10 @@ def demo() -> str:
                             {}, _scenarios(dataset, rules))
 
 
-def _build(home, registration_id, evidence, *, archived=None):
+def _comparison(dataset, registered, release):
+    """Package the same eight ledgers and dashboard for the synthetic rehearsal and registered run."""
     from quantlab.study_dashboard import decision, diagnostics, render_dashboard
 
-    revision = _provenance()
-    if archived is not None and archived["provenance"] != revision:
-        raise ValueError("Use the original study revision and environment for replay")
-    registered, release = verified_inputs(home, registration_id, evidence)
-    if archived is not None and (registered["protocol_sha256"] != archived["protocol_sha256"]
-                                 or json_bytes(release) != json_bytes(archived["release"])):
-        raise ValueError("Study protocol or release differs from the archived receipt")
-    dataset = _market_dataset(home, registered, release)
     scenarios = _scenarios(dataset, registered)
     files = {"dashboard": render_dashboard(registered, release, scenarios).encode()}
     results = {}
@@ -186,12 +179,25 @@ def _build(home, registration_id, evidence, *, archived=None):
             )
         results[fee] = dict(portfolios=summaries, diagnostics=diagnostics(portfolios),
                             robustness=robustness(portfolios), crisis_replay=crisis_replay(portfolios))
+    return files, results, decision(registered, scenarios)
+
+
+def _build(home, registration_id, evidence, *, archived=None):
+    revision = _provenance()
+    if archived is not None and archived["provenance"] != revision:
+        raise ValueError("Use the original study revision and environment for replay")
+    registered, release = verified_inputs(home, registration_id, evidence)
+    if archived is not None and (registered["protocol_sha256"] != archived["protocol_sha256"]
+                                 or json_bytes(release) != json_bytes(archived["release"])):
+        raise ValueError("Study protocol or release differs from the archived receipt")
+    dataset = _market_dataset(home, registered, release)
+    files, results, outcome = _comparison(dataset, registered, release)
     if _provenance() != revision:
         raise ValueError("Study environment changed during calculation")
     receipt = dict(
         schema_version=1, purpose="registered_market_study", registration_sha256=registration_id,
         protocol_sha256=registered["protocol_sha256"], release=release, provenance=revision,
-        dataset=dataset.manifest, results=results, decision=decision(registered, scenarios),
+        dataset=dataset.manifest, results=results, decision=outcome,
         dashboard_sha256=digest(files["dashboard"]),
     )
     return receipt, files

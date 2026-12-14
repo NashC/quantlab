@@ -6,9 +6,13 @@ The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICA
 
 ## Run a configurable historical study
 
+[Screen the local warehouse and pin references](P13_WAREHOUSE.md) or [explore ETF history offline](P13_EXPLORER.md). Each selected delivery keeps its own prices, dividends, splits and provenance.
+
 [Build and verify a private ETF dataset](RESEARCH.md), choose a [qualification profile](RESEARCH_POLICY.md) and register a [portfolio comparison](RESEARCH_ENGINE.md). The workflow reconstructs [total returns](RESEARCH_ACTIONS.md), compares two raw price histories and replays both portfolios and their ledgers.
 
 ## Compare equity, bills and intermediate Treasuries
+
+[Rehearse all eight ledgers and check readiness](P13_STUDY.md) before requesting a run. [Reconstruct the vendor adjustments](P13_ACTIONS.md) to distinguish discount conventions from unresolved event evidence.
 
 [Build the private study brief](P11_EVIDENCE.md) to review price coverage, three-source distributions, independent split gaps, live delivery evidence and owner decisions together. [Investigate price differences](P11_PRICES.md) across consecutive sessions before attributing a discrepancy to one feed.
 
@@ -23,6 +27,8 @@ For SPY, IEF and BIL, review [split history](SPLIT_HISTORY.md), [independent ret
 [Import and verify private reference data](REFERENCE.md) for Treasury rates, volatility indices, ETF NAV and net issuance, or daily Fama–French exposures. The [scheduled reference checks](REFERENCE.md#scheduled-checks-and-encrypted-recovery) run on the Mac, independently of the frozen study and Pi ETF collector.
 
 ## Audit historical ETF data
+
+Use EODHD for routine collection. [Check the shared price inventory](HISTORY_ACQUISITION.md#check-the-shared-inventory) before considering a targeted Marilux comparison. This sourcing choice leaves the registered study and qualification rules intact.
 
 [Record versioned action corrections](ACTION_CORRECTIONS.md) and [assess individual ETFs](ETF_QUALIFICATION.md) before combining funds. Review the [distribution findings](DISTRIBUTION_EVIDENCE.md) and [closing-price evidence](CLOSE_EVIDENCE.md) for unresolved dates.
 

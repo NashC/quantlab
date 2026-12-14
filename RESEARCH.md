@@ -4,6 +4,8 @@ Use `quantlab research` for fixed allocations with buy-and-hold or periodic reba
 
 ## Check a proposed study window
 
+For a local DuckDB warehouse, [pin one complete reference per ETF](P13_WAREHOUSE.md) and substitute `--warehouse-pin "$work/pin.json"` for the explicit reference arguments below. This handles overlapping deliveries without joining observations from different snapshots.
+
 Choose instruments, dates and [qualification profile](RESEARCH_POLICY.md) before inspecting results. Use one [prepared Marilux snapshot](HISTORY_ACQUISITION.md) with both reviewed ZIP completion times and [issuer evidence](HISTORY_EVENTS.md) for the cash and split ledgers. Use a different provider for raw close comparisons. Repeat `--reference` for disjoint EODHD captures. Keep input IDs, receipts and outputs private. No command here makes vendor requests.
 
 Set the three input variables below to the private snapshot IDs and issuer folder. Use a fresh private working directory outside the checkout and cloud sync.

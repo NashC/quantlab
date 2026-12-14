@@ -86,7 +86,11 @@ def crisis_replay(portfolios: dict[str, PortfolioResult]) -> dict:
     windows = {name: (date.fromisoformat(a), date.fromisoformat(b))
                for name, (a, b) in STRESS_WINDOWS.items()}
     if base.data_kind is DataKind.SYNTHETIC:
-        windows = {"Synthetic example": (dates[0], dates[min(63, len(dates) - 1)])}
+        # Exercise the protocol windows when the invented path spans them all.
+        if windows and all(a in dates and b in dates for a, b in windows.values()):
+            windows = {f"Synthetic · {name}": span for name, span in windows.items()}
+        else:
+            windows = {"Synthetic example": (dates[0], dates[min(63, len(dates) - 1)])}
     result = {}
     with localcontext(Context(prec=50)):
         for name, (start, end) in windows.items():

@@ -50,7 +50,7 @@ def _fund(report, symbol, sessions):
     issues = list(dict.fromkeys([*item["blockers"], *events["issues"]]))
     actions = []
     if gaps or any("retrieval" in s or "after the cutoff" in s for s in issues):
-        actions.append("Use history-acquire for a fresh paired capture with verified download times.")
+        actions.append("Check history-acquire inventory for an existing pair and verify its download times.")
     evidence = {k: (v["first"], v["through"]) for k, v in events["evidence"].items()}
     uncovered = {}
     for kind in ("dividends", "splits"):
