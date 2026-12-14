@@ -5,7 +5,7 @@ from unittest.mock import patch
 from fractions import Fraction as F
 from itertools import product
 
-from quantlab.close_uncertainty import _adjustments, _bp, _fund, _summary, _pair, widths
+from quantlab.close_uncertainty import _adjustments, _bp, _cash_review, _drawdown_width, _fund, _summary, _pair, widths
 
 
 class CloseUncertaintyTests(unittest.TestCase):
@@ -20,6 +20,19 @@ class CloseUncertaintyTests(unittest.TestCase):
                                issuer_reinvested_return_bp="100.000000")])
         self.assertEqual(out["max_other_backward_gap_bp"], "0.000000")
         self.assertFalse(_adjustments(rows, {}, {})["backward_exceptions_above_one_bp"])
+
+    def test_cash_bound_keeps_offsetting_changes_and_omissions_separate(self):
+        a, b, c = self.days[1:4]
+        issuer = {a: F(1), b: F(2), c: F(3)}
+        prices = dict.fromkeys(self.days, F(100))
+        result = _cash_review(issuer, {b: F(1), a: F(2)}, prices)
+        self.assertEqual(result["missing_dates"], [c])
+        self.assertEqual(result["different_dates"], [a, b])
+        self.assertEqual(result["shared_dates_relative_bound_bp"], _bp(F(102, 101)**2 - 1))
+        self.assertEqual(_cash_review(issuer, issuer, prices)["shared_dates_relative_bound_bp"], "0.000000")
+        self.assertIsNone(_cash_review(issuer, {}, prices)["shared_dates_relative_bound_bp"])
+        with self.assertRaisesRegex(ValueError, "Unexpected"):
+            _cash_review(issuer, {self.days[-1]: F(10)}, prices)
 
     def test_pair_rejects_multiple_groups_or_failed_scan(self):
         with patch("quantlab.close_uncertainty._replay") as replay, patch("quantlab.close_uncertainty._inspect") as scan:
@@ -52,7 +65,18 @@ class CloseUncertaintyTests(unittest.TestCase):
         self.assertEqual(ratios, [max(values) / min(values) for values in zip(*paths)])
         report = _summary(self.days, ratios)
         self.assertGreaterEqual(F(report["drawdown_change_bound_bp"]), 10000 * (max(losses) - min(losses)))
+        width = F(_drawdown_width(self.days, left, right, cash, {self.days[2]: F(1, 2)}))
+        self.assertGreaterEqual(width, 10000 * (max(losses) - min(losses)))
+        self.assertLess(width, F(report["drawdown_change_bound_bp"]))
         self.assertEqual(report["terminal_relative_bp"], _bp(ratios[-1] - 1))
+
+    def test_disputed_intermediate_mark_cannot_move_a_later_deeper_loss(self):
+        left = dict(zip(self.days, [100, 96, 150, 75, 85]))
+        right = dict(left)
+        right[self.days[1]] = 80
+        self.assertEqual(_drawdown_width(self.days, left, right, {}, {}), "0.000000")
+        right[self.days[3]] = 90
+        self.assertEqual(_drawdown_width(self.days, left, right, {}, {}), "666.666667")
 
     def test_price_only_gap_cancels_but_reinvestment_gap_persists(self):
         base = dict.fromkeys(self.days, 100)

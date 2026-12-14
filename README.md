@@ -6,6 +6,8 @@ The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICA
 
 ## Run a configurable historical study
 
+[Check which study inputs are usable](STUDY_ACCEPTANCE.md) and [review the five disputed dividend-date closes](DIVIDEND_CLOSES.md) before choosing a historical dataset.
+
 [Screen the local warehouse and pin references](P13_WAREHOUSE.md) or [explore ETF history offline](P13_EXPLORER.md). Each selected delivery keeps its own prices, dividends, splits and provenance.
 
 [Build and verify a private ETF dataset](RESEARCH.md), choose a [qualification profile](RESEARCH_POLICY.md) and register a [portfolio comparison](RESEARCH_ENGINE.md). The workflow reconstructs [total returns](RESEARCH_ACTIONS.md), compares two raw price histories and replays both portfolios and their ledgers.
@@ -27,6 +29,8 @@ For SPY, IEF and BIL, review [split history](SPLIT_HISTORY.md), [independent ret
 [Import and verify private reference data](REFERENCE.md) for Treasury rates, volatility indices, ETF NAV and net issuance, or daily Fama–French exposures. The [scheduled reference checks](REFERENCE.md#scheduled-checks-and-encrypted-recovery) run on the Mac, independently of the frozen study and Pi ETF collector.
 
 ## Audit historical ETF data
+
+[Build and replay the worldwide DuckDB database](WORLD_DATABASE.md) from the saved EODHD responses. Use its [quality queue](WORLD_SCREEN.md) to investigate incomplete histories, identity conflicts and adjustment anomalies.
 
 Use EODHD for routine collection. [Check the shared price inventory](HISTORY_ACQUISITION.md#check-the-shared-inventory) before considering a targeted Marilux comparison. This sourcing choice leaves the registered study and qualification rules intact.
 

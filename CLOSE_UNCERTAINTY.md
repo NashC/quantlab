@@ -12,6 +12,8 @@ Across 4,917 closes per fund from May 30, 2007 through December 11, 2026, **five
 
 For **any fixed long-only mix** of the three funds, feed choice under this model changes terminal value by at most 0.222868 bp relative to the lower value. That says little about risk estimates. The conservative bound on a change in maximum drawdown is 115.390931 bp, or about 1.15 percentage points. This is a ceiling, not an observed drawdown difference. Neither bound applies to periodic trading, signal rules, payment-date reinvestment, alternative action terms or vendor-adjusted prices.
 
+The [dividend-date evidence review](DIVIDEND_CLOSES.md) finds three SPY differences below cent precision and two IEF closes supported by secondary sources. The [study acceptance report](STUDY_ACCEPTANCE.md) separates the ending-value and drawdown tests.
+
 ## New paired capture after the December 13 allowance reset
 
 The two original three-fund ZIPs passed the acquisition scan. Both cover all 5,852 requested sessions for SPY and IEF and 4,917 for BIL through December 11. Over the common study window they reproduce the disputed raw-close counts and conditional bounds above. The adjustment comparison below uses each fund's own Marilux raw path, reported EODHD split terms and issuer cash. The previous report used a raw-only staging record for IEF.
@@ -59,3 +61,17 @@ uv run --locked --offline python -B -m quantlab.close_uncertainty \
 Expect exit 2 and a complete report with `qualification_status=BLOCKED` for these inputs. A processing failure without a report leaves diagnostics unavailable. Even a future passing research check supplies no study approval here. The [registration and release requirements](MARKET_STUDY.md) remain separate.
 
 To replay the newer staging diagnostic, add `--paired-inventory "$NEW_PRICE_INVENTORY"` while keeping the earlier dividend inventory. The two ZIPs supply all three price pairs. The qualification status and blockers describe the selected snapshot. The staged comparison always exits 2 and cannot grant a release. Schema 3 marks the staged pair unqualified and adds signed daily effects for missing distributions. These effects round to the nearest millionth of a basis point. The bounds still round upward.
+
+## Tighter drawdown check for one fund
+
+Schema 4 adds `single_fund_drawdown_change_bound_bp` to each fund without changing the general portfolio ceiling. The offline replay gives **0.000000 bp** for each of BIL, IEF and SPY, conditional on the same ex-date reinvestment, cash and split terms. Comparing only the two complete vendor paths would miss combinations of disputed quotes. The check bounds every combination and reports only the possible change in maximum drawdown.
+
+Express the running peak as its dollar value divided by shares held after reinvestment. Start at the opening quote. At each later close divide that prior peak per share by the new-to-old split ratio to obtain P. For price C and cash D per new share, the loss is the positive part of `1 − (C + D) / P`. The next peak per share is `max(C, P × C / (C + D))`. This update increases with both P and C. Carry the smallest and largest possible peaks using the lower and higher closing quotes respectively. A high current price with the smaller prior peak bounds today's loss from below. A low price with the larger peak bounds it from above. The difference between the two running maximum losses bounds the change in worst drawdown. The five-session test enumerates all 32 paths with cash and a reverse split.
+
+A mixed portfolio can peak on a different date from any constituent. Its uncertainty cannot be inferred by averaging the three individual bounds.
+
+## Cash amounts and split evidence
+
+Schema 5 retains the net EODHD comparison and adds `cash_comparison` for EODHD and the staged Marilux distribution file separately. For each matched ex-date, divide the EODHD close plus the larger amount by the same close plus the smaller amount. Multiply those exact ratios, subtract one and convert to basis points, rounding upward. This bounds the relative spread from choosing either amount on each matched day, including errors that cancel in a net comparison. Missing dates have separate omission scenarios. Review [the observed differences](STUDY_ACCEPTANCE.md#separate-amount-discrepancies-from-absent-cash) with the relevant prices and provenance.
+
+Every issuer-covered split interval is checked against the assumed EODHD terms, including dates with no reported action. A disagreement stops the calculation. Uncovered or provisional sessions remain in `issuer_split_gaps`. This calculation uses only the specified issuer folder.

@@ -28,6 +28,8 @@ The builder reconciles the [original deliveries](EODHD_HISTORY.md) with both bac
 
 ## Check the worldwide archive
 
+[Refresh the worldwide analysis database](WORLD_DATABASE.md) to normalize saved histories and [screen incoming data](WORLD_SCREEN.md). This offline process leaves the SQLite writer and quota untouched.
+
 The vintage identifies a resumable run spanning multiple days. It does not claim that all listings existed on the starting date. Keep the vintage unchanged when continuing an acquisition. These checks do not spend quota.
 
 ```sh

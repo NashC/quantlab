@@ -17,6 +17,7 @@ from quantlab.ief_evidence import _staged
 from quantlab.research_dataset import assemble, check_current
 from quantlab.research_policy import _closes
 from quantlab.study_registration import FIRST, LAST, SYMBOLS
+from quantlab.treasury_actions import _split_coverage
 
 
 def _bp(delta):
@@ -70,6 +71,25 @@ def _summary(days, ratios):
                 drawdown_change_bound_bp=_bp(1 - 1 / (a * b)))
 
 
+def _drawdown_width(days, left, right, cash, splits):
+    """Bound the spread of one fund's worst loss, after validation by _fund and widths."""
+    # Express the running peak in dollars per share held after reinvestment.
+    # Its update increases with both its previous value and the new quote.
+    # Thus the all-low and all-high histories bracket every prior peak.
+    low_peak, high_peak = sorted((Fraction(left[days[0]]), Fraction(right[days[0]])))
+    lower = upper = Fraction(0)
+    for day in days[1:]:
+        low, high = sorted((Fraction(left[day]), Fraction(right[day])))
+        amount, split = Fraction(cash.get(day, 0)), Fraction(splits.get(day, 1))
+        low_peak /= split
+        high_peak /= split
+        lower = max(lower, 1 - (high + amount) / low_peak)
+        upper = max(upper, 1 - (low + amount) / high_peak)
+        low_peak = max(low, low_peak * low / (low + amount))
+        high_peak = max(high, high_peak * high / (high + amount))
+    return _bp(upper - lower)
+
+
 def _adjustments(rows, cash, splits):
     """Compare the reported adjusted return with two conventions on its own raw path."""
     if all(row.get("adjusted_close") is None for row in rows):
@@ -104,6 +124,23 @@ def _adjustments(rows, cash, splits):
                 backward_exceptions_above_one_bp=exceptions, max_other_backward_gap_bp=_bp(regular_max))
 
 
+def _cash_review(issuer, observed, closes):
+    """Bound the effect of reported amounts on a common raw path, without netting offsets."""
+    missing = sorted(issuer.keys() - observed.keys())
+    different = []
+    span = Fraction(1)
+    for day, value in sorted(observed.items()):
+        if day not in issuer or day not in closes or value <= 0:
+            raise ValueError("Unexpected cash observation")
+        if issuer[day] != value:
+            low, high = sorted((issuer[day], value))
+            close = Fraction(closes[day])
+            span *= (close + high) / (close + low)
+            different.append(day)
+    return dict(compared=len(observed), missing_dates=missing, different_dates=different,
+                shared_dates_relative_bound_bp=_bp(span - 1) if observed else None)
+
+
 def _fund(days, primary, reference, issuer, vendor, staged, splits=None):
     left, right = _closes(primary), _closes(reference)
     splits = splits or {}
@@ -132,6 +169,9 @@ def _fund(days, primary, reference, issuer, vendor, staged, splits=None):
                               primary_without_cash_minus_reference_with_cash_bp=_signed_bp(quote + omission))
         cash_ratio *= (right[d] + vendor[d]) / (right[d] + amount)
     return ratios, dict(conditional_price_bounds=_summary(days, ratios), different_closes=len(gaps),
+                        cash_comparison=dict(eodhd=_cash_review(issuer, vendor, right),
+                                             staged=_cash_review(issuer, staged, right)),
+                        single_fund_drawdown_change_bound_bp=_drawdown_width(days, left, right, issuer, splits),
                         terminal_sensitive_dates=lasting, issuer_ex_dates=len(issuer),
                         vendor_cash_only_relative_bp=_bp(max(cash_ratio, 1 / cash_ratio) - 1),
                         staged_missing_cash_if_omitted_bp=omissions, conditional_daily_effects=effects)
@@ -191,15 +231,16 @@ def investigate(home, snapshot, reference, inventory, events, paired_inventory=N
         cash = window(ledger.rows)
         reported = window({r["date"]: r["amount"] for r in vendor[symbol]["dividends"]})
         splits = window({r["date"]: r["ratio"] for r in vendor[symbol]["splits"]})
+        coverage = _split_coverage(days, splits, ledgers[symbol].get("splits"), symbol)
         ratios, summary = _fund(days, primary, values["reference"][symbol], cash, reported,
                                 window(dividends[symbol]), splits)
-        funds[symbol] = dict(summary, raw_source=source, provisional_cash=ledger.provisional(days[1], LAST),
+        funds[symbol] = dict(summary, **coverage, raw_source=source, provisional_cash=ledger.provisional(days[1], LAST),
                              assumed_eodhd_splits={d: str(r) for d, r in splits.items()},
                              eodhd_adjustments=_adjustments(values["reference"][symbol], cash, splits),
                              marilux_adjustments=_adjustments(primary, cash, splits))
         paths.append(ratios)
     check_current(home, report)
-    return dict(schema=3, status="DIAGNOSTIC_ONLY", research_authorized=False,
+    return dict(schema=5, status="DIAGNOSTIC_ONLY", research_authorized=False,
                 paired_inventory_status="UNQUALIFIED" if paired_inventory else None,
                 paired_inventory=paired_inventory, qualification_applies_to_snapshot_only=True,
                 assumptions="Common splits, issuer ex-date cash reinvested, each raw close from either feed",
