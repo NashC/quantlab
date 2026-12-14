@@ -26,6 +26,13 @@ EXPIRES = date(2027, 1, 10)
 LIMIT = 54000
 GROUP = 300
 DONE = {"quota_stop", "run_limit", "eligible_queue_finished", "provider_stop", "stopped"}
+# One first-window cohort for comparing coverage across three new venues.
+# Each address must still match the archived active directory before dispatch.
+VENUE_SAMPLE = (
+    ("LSE", "VUSA", "IE00B3XXRP09"), ("LSE", "VWRL", "IE00B3RBWM25"), ("LSE", "SHEL", "GB00BP6MXD84"),
+    ("TO", "XIU", "CA46428D1087"), ("TO", "XIC", "CA46430J1012"), ("TO", "RY", "CA7800871021"),
+    ("XETRA", "EUNL", "IE00B4L5Y983"), ("XETRA", "EXS1", "DE0005933931"), ("XETRA", "SAP", "DE0007164600"),
+)
 SSH = (*h._SSH[:1], "-oServerAliveInterval=20", "-oServerAliveCountMax=4", *h._SSH[1:-3],
        "/usr/bin/nc", "-N", "-w", "425", "-U", "/run/quantlab-historian.sock")
 
@@ -84,14 +91,42 @@ def initial(day):
                 deferred=deferred, verified=verified, requested=0, histories=0, directories=0, group=GROUP, refusals=0)
 
 
-def pending(db, progress):
+def sample_jobs(db, day, progress):
+    if day != FIRST or not progress["pilot_verified"]:
+        return ()
+    pending_sample = []
+    for market, code, isin in VENUE_SAMPLE:
+        identity = db.execute("""
+            SELECT population,venue,isin,supported FROM listings WHERE market=? AND code=?
+        """, [market, code]).fetchall()
+        if identity != [("active", market, isin, 1)]:
+            continue
+        for kind in h.KINDS:
+            job = f"{kind} {market} {code}"
+            if job not in progress["deferred"] and not db.execute(
+                    "SELECT 1 FROM responses WHERE job=?", [job]).fetchone():
+                pending_sample.append(job)
+    return tuple(pending_sample)
+
+
+def pending(db, progress, sample=()):
+    priority = set(sample)
+    inserted = False
     for job in h.jobs(db):
-        if job.split()[1] != "MONEY" and job not in progress["deferred"]:
+        kind, market, *_ = job.split()
+        if market == "MONEY" or job in progress["deferred"]:
+            continue
+        if not inserted and kind in h.KINDS:
+            yield from sample
+            inserted = True
+        if job not in priority:
             yield job
 
 
 def download(db, day, progress, log):
-    queue = pending(db, progress)
+    sample = sample_jobs(db, day, progress)
+    priority = set(sample)
+    queue = pending(db, progress, sample)
     for job in queue:
         left = LIMIT - progress["requested"]
         if left <= 0:
@@ -101,7 +136,10 @@ def download(db, day, progress, log):
         is_pilot = history and not progress["pilot_verified"]
         if history:
             n = min(left, 3 if is_pilot else progress["group"])
+            if job in priority:
+                n = min(n, len(priority))
             group.extend(islice(queue, n-1))
+            priority.difference_update(group)
             if is_pilot:
                 h.require(len(group) == 3 and job.startswith("eod US "), "Expected a complete US pilot")
         clock = h.now()

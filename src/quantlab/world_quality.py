@@ -155,11 +155,13 @@ def screen_findings(db):
     return groups, priorities
 
 
-def session_diagnostics(db):
-    db.execute("""
+def session_tables(db, *, scoped=False):
+    """Prepare diagnostics for the addresses relation, restricting large scans when scoped."""
+    price_scope = "JOIN receipts r USING(id) JOIN addresses a USING(market,code)" if scoped else ""
+    db.execute(f"""
         CREATE TEMP TABLE price_spans AS
-        SELECT id,min(session) AS first_session,max(session) AS last_session
-        FROM prices GROUP BY id""")
+        SELECT p.id,min(session) AS first_session,max(session) AS last_session
+        FROM prices p {price_scope} GROUP BY p.id""")
     db.execute("""
         CREATE TEMP TABLE calendar_inputs AS
         SELECT r.id,a.market,a.code,p.first_session,p.last_session,
@@ -198,7 +200,8 @@ def session_diagnostics(db):
         CREATE TEMP TABLE unmatched_actions(market VARCHAR,code VARCHAR,id BIGINT,ordinal INTEGER,
                                             ex_date DATE,kind VARCHAR,timing VARCHAR)
     """)
-    db.execute("""
+    action_scope = "JOIN addresses a USING(market,code)" if scoped else ""
+    db.execute(f"""
         CREATE TEMP TABLE dated_actions AS
         WITH events AS (
             SELECT id,ordinal,ex_date FROM distributions
@@ -210,7 +213,7 @@ def session_diagnostics(db):
                     WHEN b.id IS NULL THEN 'no_normalized_prices'
                     WHEN e.ex_date<b.first_session OR e.ex_date>b.last_session THEN 'outside_price_span'
                     ELSE 'inside_price_span' END AS coverage
-        FROM events e JOIN receipts r USING(id)
+        FROM events e JOIN receipts r USING(id) {action_scope}
         LEFT JOIN receipts p ON p.market=r.market AND p.code=r.code AND p.kind='eod'
         LEFT JOIN price_spans b ON b.id=p.id
         ORDER BY p.id
@@ -233,6 +236,10 @@ def session_diagnostics(db):
         FROM prices p JOIN calendar_scope USING(id) LEFT JOIN sessions s USING(session)
         GROUP BY p.id
     """)
+
+
+def session_diagnostics(db):
+    session_tables(db)
     return dict(
         session_coverage=rows(db, """
             WITH missing AS (
@@ -327,13 +334,15 @@ def address_index(db):
         WHERE a.endpoints>0 ORDER BY a.market,a.code""").fetchall()
 
 
-def receipt_lineage(db, prior_count=None):
+def receipt_lineage(db, prior_count=None, *, through=None):
     """Hash ordered receipt metadata without opening the archived payloads."""
     fingerprint = hashlib.sha256()
     prior_digest = fingerprint.hexdigest() if prior_count == 0 else None
-    result = db.execute("""
-        SELECT id,job,sha256,source_rows,intake_state,issues,reserved,received FROM receipts ORDER BY id
-    """)
+    predicate = "WHERE id<=?" if through is not None else ""
+    result = db.execute(f"""
+        SELECT id,job,sha256,source_rows,intake_state,issues,reserved,received
+        FROM receipts {predicate} ORDER BY id
+    """, [through] if through is not None else [])
     while page := result.fetchmany(4096):
         for receipt in page:
             fingerprint.update(json_bytes(receipt))

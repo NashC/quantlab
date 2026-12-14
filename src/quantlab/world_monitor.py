@@ -17,7 +17,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from quantlab import historian as h, historian_daily as daily, historian_resume as resume
-from quantlab import world_database as world, world_quality
+from quantlab import world_database as world, world_quality, world_trade_dates
 from quantlab.codec import digest, json_bytes
 from quantlab.records import _sync
 
@@ -194,7 +194,98 @@ def publish_quality(proof):
                   projection_lag_receipts=report["projection_lag_receipts"])
     if reset:
         status["comparison_reset"] = reset
+    return status, report
+
+
+def publish_venue_coverage(quality):
+    from quantlab import world_venue_coverage
+
+    baseline_path = BASE / "venue-coverage-baseline.json.gz"
+    path = BASE / "venue-coverage.json.gz"
+    first_path = BASE / "venue-coverage-first.json.gz"
+    if baseline_path.exists() or baseline_path.is_symlink():
+        baseline = world_quality.read_snapshot(baseline_path)["report"]
+    else:
+        world_quality.write_snapshot(baseline_path, quality, [])
+        baseline = quality
+    try:
+        saved = world_quality.read_snapshot(path)["report"] if path.exists() else {}
+    except world_quality.InvalidSnapshot:
+        saved = {}
+    current = quality["checkpoint"]
+    previous = baseline["checkpoint"]
+    if saved.get("checkpoint") != current or saved.get("baseline_checkpoint") != previous:
+        coverage = world_venue_coverage.build(OUTPUT, previous=baseline, current=quality)
+        saved = dict(report_version=1, checkpoint=current, baseline_checkpoint=previous, coverage=coverage)
+        world_quality.write_snapshot(path, saved, [], replace=True)
+    if saved["coverage"]["state"] == "reported" and not first_path.exists():
+        world_quality.write_snapshot(first_path, saved, [])
+    status = dict(file=path.name, state=saved["coverage"]["state"], checkpoint=current,
+                  baseline_checkpoint=previous, projection_lag_receipts=quality["projection_lag_receipts"])
+    if first_path.exists():
+        first = world_quality.read_snapshot(first_path)["report"]
+        h.require(first["baseline_checkpoint"] == previous and first["checkpoint"]["responses"] <= current["responses"]
+                  and first["coverage"]["state"] == "reported", "First venue coverage does not match this baseline")
+        status.update(first_file=first_path.name, first_checkpoint=first["checkpoint"])
     return status
+
+
+def replace_json(path, value):
+    h.require(not path.is_symlink(), "Unexpected maintenance report link")
+    with NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        temporary = Path(tmp.name)
+        try:
+            tmp.write(json.dumps(value, indent=2, sort_keys=True).encode())
+            tmp.flush()
+            os.fsync(tmp.fileno())
+            os.replace(temporary, path)
+            _sync(path.parent)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def publish_window(report):
+    from quantlab import historian_window
+
+    day = h.now().date()
+    if not historian_window.FIRST_WINDOW <= day < daily.EXPIRES:
+        return dict(state="outside_term")
+    path = BASE / f"acquisition-window-{day}.json"
+    previous = BASE / f"acquisition-window-{day-timedelta(days=1)}.json"
+    window = historian_window.report(day, maintenance=report, source=SOURCE, database=OUTPUT)
+    try:
+        baseline = historian_window.read_json(previous, optional=True)
+        window["storage"]["change"] = historian_window.storage_delta(baseline, window)
+    except (OSError, ValueError, KeyError, TypeError):
+        # Bad storage history must not suppress current receipt or recovery counts.
+        window["storage"]["change"] = dict(state="baseline_invalid")
+    replace_json(path, window)
+    return dict(file=path.name, utc_day=str(day), state=window["window"]["phase"],
+                saved=window["saved"]["receipts"], complete_histories=window["saved"]["complete_histories"],
+                pending_import=window["recovery"]["pending_import"], pending_restore=window["recovery"]["pending_restore"],
+                required_per_day=window["queue"]["required_per_day"])
+
+
+def run_diagnostic(report, name, publish):
+    try:
+        report[name] = publish()
+    except Exception as exc:
+        report[name] = dict(state="unavailable", error=type(exc).__name__)
+        report["issues"].append(name)
+
+
+def publish_diagnostics(report):
+    run_diagnostic(report, "acquisition_window", lambda: publish_window(report))
+    try:
+        report["batch_quality"], quality = publish_quality(report["database"])
+    except Exception as exc:
+        # Replay and restore results remain valid for their own checkpoint.
+        report["batch_quality"] = dict(state="unavailable", error=type(exc).__name__)
+        report["issues"].append("batch_quality")
+        return
+    run_diagnostic(report, "cleaning_preview",
+                   lambda: world_trade_dates.publish_preview(OUTPUT, quality, BASE / "trading-date-preview.json.gz"))
+    run_diagnostic(report, "venue_coverage", lambda: publish_venue_coverage(quality))
 
 
 def run(*, alerts=False):
@@ -220,12 +311,7 @@ def run(*, alerts=False):
             report["issues"].append(report["stage"])
             report["error"] = type(exc).__name__
         if report["stage"] == "complete" and "error" not in report:
-            try:
-                report["batch_quality"] = publish_quality(report["database"])
-            except Exception as exc:
-                # The restore and replay results are still valid for their prefix.
-                report["batch_quality"] = dict(state="unavailable", error=type(exc).__name__)
-                report["issues"].append("batch_quality")
+            publish_diagnostics(report)
         issues = sorted(set(report["issues"]))
         report["issues"] = issues
         prior_sent = previous.get("sent", []) if isinstance(previous, dict) else []
@@ -240,12 +326,7 @@ def run(*, alerts=False):
                 report["notification_failed"] = True
         report["finished"] = h.now().isoformat()
         report["verification_digest"] = _seal(report)
-        with NamedTemporaryFile(dir=BASE, delete=False) as tmp:
-            tmp.write(json.dumps(report, indent=2, sort_keys=True).encode())
-            tmp.flush()
-            os.fsync(tmp.fileno())
-        os.replace(tmp.name, path)
-        _sync(BASE)
+        replace_json(path, report)
         return report
 
 

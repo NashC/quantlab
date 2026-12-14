@@ -25,6 +25,17 @@ The action-date coverage table accounts for every normalized action. It distingu
 
 Exit 0 identifies a verified projection caught up to the source at inspection. Exit 2 returns a partial or unverified report with its reason. Exit 1 indicates a failed run, including a database lock conflict. Try again after the maintenance writer releases the database. Keep the JSON and snapshots outside Git.
 
+### New venue coverage
+
+Compare two quality snapshots of the same vintage with a projection matching the later checkpoint. The check includes non-US addresses touched by new history receipts after the baseline. It includes each selected address's loaded history so its action dates can be compared with its price coverage.
+
+```sh
+uv run --offline --locked python -B -m quantlab.world_venue_coverage \
+  --previous "$BASELINE_QUALITY" --current "$CURRENT_QUALITY"
+```
+
+The [maintenance worker](WORLD_MAINTENANCE.md#inspect-the-last-run) maintains the baseline and latest assessment automatically. Group the results by market, directory venue and asset class. For a venue without a supported calendar, action-date coverage is still useful and the calendar counts stay unknown. Use the observed mix to choose a venue calendar to validate.
+
 ## Manual queries
 
 ```sql

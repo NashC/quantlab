@@ -74,6 +74,22 @@ The quality command exits 2 if the archive has more receipts than the replayed p
 
 The first checkpoint produced **1,215** proposed exclusions and **10,378** retained rows across nine reviewed histories. The review list found leading or trailing runs of reported zero volume at 425 delisted US ETF addresses with an unambiguous directory entry and at least one positive-volume bar. Preview version 2 ranks by rows still outstanding after matching reviewed exclusions to each receipt and side. It leaves **419 histories** for follow-up, including 416 without a proposal and three with an unresolved leading edge. Use those observations to locate dated filings. They do not establish listing dates, explain gaps or authorize exclusions.
 
+### Global X group review
+
+The common Global X notice supports the February 16, 2024 last trading day for CHIE, CHII, CHIK, CHIM, CHIR, CHIS and CHIX. The December 11, 2018 opening notice also supports the first trading day of CHIK, CHIR and CHIS. CHIR's verified reverse split connects the earlier directory identity with the later liquidation identity. The preview applies venue boundaries and preserves the recorded share units. [Liquidation filing](https://www.sec.gov/Archives/edgar/data/1432353/000143235324000014/a497-internationalfundsrel.htm) · [NYSE opening notice](https://www.nyse.com/publicdocs/nyse/markets/nyse/rule-interpretations/2018/NYSE-RB-18-136.pdf) · [CHIR reverse split](https://infomemo.theocc.com/infomemos?number=51483)
+
+EMFM used the amended May 17, 2024 NYSE Arca closing date. The superseded February date would have tagged 63 earlier observations, including 53 with positive volume. CHIC and CHIU remain open for venue and ticker-continuity review. [Amended filing](https://www.sec.gov/Archives/edgar/data/1432353/000143235324000327/ck0001432353-20231031.htm) · [OCC confirmation](https://infomemo.theocc.com/infomemos?number=54631)
+
+The eight completed evidence reviews add **81 proposals** across the same first checkpoint. The revised preview has **1,296 proposed exclusions across 17 histories** and **412 histories with unresolved boundary rows**. Liquidation distributions remain in their original action records.
+
+To inspect the automatic preview and its latest diff, use the private output from [maintenance](WORLD_MAINTENANCE.md#inspect-the-last-run).
+
+```sh
+maintenance="$HOME/Library/Application Support/QuantLab/Market/Historian/maintenance"
+uv run --offline --locked python -B -m quantlab.world_trade_dates \
+  --read-published "$maintenance/trading-date-preview.json.gz"
+```
+
 ## Free VIX futures pilot
 
 Use the November 2026 VIX contract (VXX26) and adjacent December 2026 contract (VXZ26) around their November 17 transition. The Cboe files retain session, last trade, daily settlement, volume and open interest. Use the published contract calendar and specification to interpret the November 18 final settlement for the expiring contract. [Cboe historical files](https://www.cboe.com/markets/us/futures/market-statistics/historical-data/futures/) · [Contract specification](https://www.cboe.com/tradable_products/vix/vix_futures/specifications)

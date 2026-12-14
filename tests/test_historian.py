@@ -1,10 +1,12 @@
 import json
 import tempfile
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 from quantlab import historian as h
+from quantlab import historian_daily as daily
 
 
 class WorldTests(unittest.TestCase):
@@ -98,6 +100,30 @@ class WorldTests(unittest.TestCase):
             self.assertEqual(h.summary(self.db)["catalogue_pending"],2)
             self.assertEqual(h.acquire(self.db,20),2)
         h.verify(self.db)
+
+    def test_first_daily_window_prioritizes_a_verified_venue_sample_in_its_own_group(self):
+        def directories(job):
+            meta, body = self.remote(job)
+            if job == "active LSE":
+                body = json.dumps([dict(Code="AAA", Exchange="LSE", Isin="US123", Type="ETF")]).encode()
+                meta["sha256"] = h.digest(body)
+            return meta, body
+
+        with patch.object(h, "request", side_effect=directories):
+            h.acquire(self.db, 20)
+        progress = dict(pilot_verified=True, deferred={"div LSE AAA": 404}, requested=0, group=300)
+        with patch.object(daily, "VENUE_SAMPLE", (("LSE", "AAA", "US123"),)):
+            sample = daily.sample_jobs(self.db, daily.FIRST, progress)
+            self.assertEqual(sample, ("eod LSE AAA", "splits LSE AAA"))
+            self.assertEqual(daily.sample_jobs(self.db, daily.FIRST+timedelta(days=1), progress), ())
+            self.assertEqual(daily.sample_jobs(self.db, daily.FIRST, dict(progress, pilot_verified=False)), ())
+            with (patch.object(h, "now", return_value=datetime.fromisoformat("2026-12-15T00:10:00+00:00")),
+                  patch.object(daily.resume, "ensure_ready"),
+                  patch.object(daily, "exchange", return_value=(dict(status="budget"), b"")) as request):
+                self.assertEqual(daily.download(self.db, daily.FIRST, progress, lambda _: None), "quota_stop")
+            request.assert_called_once_with(dict(day=str(daily.FIRST), jobs=list(sample)))
+            self.assertEqual(progress["requested"], len(sample))
+            self.assertFalse(next(daily.pending(self.db, progress)).startswith("eod LSE "))
 
     def test_full_restore_and_floor_reserved(self):
         with patch.object(h.shutil,"disk_usage") as usage:
