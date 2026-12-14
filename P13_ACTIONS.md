@@ -34,7 +34,7 @@ For each interval between declared events, intersect the possible adjustment fac
 All 446 intervals have a common factor. None of the 443 boundaries permits an unchanged factor across both intervals. Local bounds test one event at a time. The full reconstruction additionally tests the joint path and terminal anchor.
 
 - **SPY** · All five flagged dates admit the issuer amount and exclude zero cash under the no-split assumption. The original return flags remain visible. A model built from this publisher’s quotes cannot fill the [4,666 unsupported split sessions](P11_ISSUER.md).
-- **IEF** · September 4, 2007 implies approximately $0.33359752 to $0.33360818, consistent with both $0.333602 and $0.33360. The missing staged row still needs the [Marilux pair check](P12_PRICES.md).
+- **IEF** · September 4, 2007 implies approximately $0.33359752 to $0.33360818, consistent with both $0.333602 and $0.33360. The [Marilux pair check](P12_PRICES.md#paired-follow-up) found an adjusted move within 0.0063 bp of price only. The two providers disagree on the raw close as well.
 - **BIL** · Both disputed 2008 ex-dates admit the issuer cash. On November 3 the interval of approximately $0.04716554 to $0.04717804 admits the restored $0.047175 and excludes the reported $0.04718. The reverse split boundary admits zero cash with one new share per two old. Neither calculation determines a payable date. March’s issuer date precedes entitlement, and November 11 versus 12 still needs [event-specific evidence](P12_ISSUER.md).
 
 Preserve the original fields in the warehouse. Continue using reviewed issuer terms in independent economic reconstructions. A close fit to one publisher's rounded quotes cannot authorize a correction or an investment study.

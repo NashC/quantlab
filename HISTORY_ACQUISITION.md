@@ -12,7 +12,11 @@ uv run --locked --offline python -m quantlab history-acquire inventory \
   --start 2003-09-10 --through 2026-12-11
 ```
 
-The read-only report covers the ten core ETFs by default. Use `--symbols` for a subset. It replays staged deliveries and relevant snapshots, checks original hashes, and counts paired XNYS dates inside each delivery. Look at `sources` for the IDs, missing ranges, review status and individual CSV hashes. Repeated CSVs remain identifiable across different ZIP names and groups. `eodhd_complete` describes coverage only. Review flags and research restrictions still apply.
+The read-only report covers the ten core ETFs by default. Use `--symbols` for a subset. It replays staged deliveries and relevant snapshots, checks original hashes and counts paired XNYS dates inside each delivery. Repeated CSVs remain identifiable across ZIP names and groups. Schema 2 separates three questions.
+
+- **What is already on disk?** Each fund's `unarchived` ranges show which raw and adjusted sessions appear in no archived Marilux delivery. A flagged row still counts as present. Inspect the original before considering any new export.
+- **Which files can be reviewed together?** `comparison_ids` lists complete Marilux pairs for one ETF. `common_comparison_ids` lists single records covering every requested ETF. Staged ZIPs must agree on tickers, ranges and sessions. An inconsistent adjustment or missing terminal anchor prevents a reuse recommendation. See `sources` for individual flags.
+- **Can the study run?** This inventory confers no approval. `eodhd_complete` describes session coverage only. A complete pair can still have unresolved cash, split, price or provenance issues.
 
 | Marilux result | Next step |
 |---|---|
@@ -36,7 +40,16 @@ uv run --locked --offline python -m quantlab history-acquire plan \
   --verification-reason "Check September 4 TLT cash against the issuer workbook" > "$PLAN_DIR/plan.json"
 ```
 
-After staging the files or abandoning a request, run `uv run --locked --offline python -m quantlab history-acquire close-request "$REQUEST_ID"`. This records the closure and keeps previous records. A reservation grants no permission to download or pay. Without `QL_HOME`, an unreserved calendar preview remains available for testing. A historical cutoff can support a diagnostic but cannot satisfy a fresh transfer window retroactively. For a qualifying capture verify both completion times on the same New York date, session definition, terms and volume basis.
+Before using the reservation, set `REQUEST_ID` to the ID printed by the planner. Check the saved plan again in case another session has since staged either file.
+
+```sh
+uv run --locked --offline python -m quantlab history-acquire check-request \
+  "$REQUEST_ID" --plan "$PLAN_DIR/plan.json"
+```
+
+`OPEN` means no archived overlap was found at check time. `BLOCKED` exits 2 and lists the affected tickers. An altered plan or closed request exits 1. After staging the files or abandoning a request, run `uv run --locked --offline python -m quantlab history-acquire close-request "$REQUEST_ID"`. This records the closure and keeps previous records. A reservation grants no permission to download or pay.
+
+Without `QL_HOME`, a calendar preview remains available for testing. It cannot serve as a saved plan. A historical cutoff can support a diagnostic but cannot satisfy a fresh transfer window retroactively. For a qualifying capture verify both completion times on the same New York date, session definition, terms and volume basis.
 
 For this single group, include `--plan "$PLAN_DIR/plan.json"` on **both** scan and prepare. This rejects an otherwise complete pair with a different requested start, ticker grouping, calendar or cutoff. A mismatch exits 1. If scan finds price issues it returns the diagnostic draft and exits 2 before checking the plan. Keep the original plan beside the receipt. When scan succeeds with a plan, the draft carries the SHA-256 of its canonical JSON. Preparing that draft requires the matching plan. Adding a plan at preparation also binds a previously unplanned draft. Import and replay rebuild coverage from the ZIP bytes and recompute the plan identity using the calendar. Older unplanned receipts remain replayable. For disjoint groups use the ordinary scan without a plan.
 

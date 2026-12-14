@@ -1,6 +1,10 @@
-# P12.3 · IEF closing prices and the September 2007 distribution
+# P12.3 · Checking IEF’s September 2007 distribution
 
-**December 13, 2026 · REVIEW.** All 45 disputed IEF closes match a second published series on the EODHD side within half a cent. None match staged Marilux. The archived three-fund pair now supplies the missing adjustment comparison. Keep the raw inputs and [study block](P11_EVIDENCE.md) intact. Source lineage and listing-venue evidence remain open.
+In the [paired follow-up](#paired-follow-up), the adjusted return was within 0.0063 bp of the price-only return. The original raw-only analysis remains below for comparison.
+
+## Initial review
+
+**December 13, 2026 · REVIEW.** All 45 disputed IEF closes match a second published series on the EODHD side within half a cent. None match staged Marilux. The public history also shows an adjustment consistent with a September 4 distribution. Keep the raw inputs and [study block](P11_EVIDENCE.md) intact. We still need the paired Marilux adjustment, source lineage and listing-venue evidence.
 
 ## Where the evidence agrees and where it does not
 
@@ -18,7 +22,7 @@ The [iShares workbook](https://www.ishares.com/us/products/239456/) records $0.3
 |---|---:|---:|---:|---:|
 | Yahoo archive | −58.2360 | −18.5876 | −18.6094 | −0.0218 |
 | EODHD | −58.2363 | −18.5878 | −18.6726 | −0.0847 |
-| Staged Marilux | −16.6389 | +23.0095 | −16.6327 | −39.6422 |
+| Staged Marilux | −16.6389 | +23.0095 | Unavailable | Unavailable |
 
 ### Distinguish reinvestment from backward adjustment
 
@@ -28,7 +32,17 @@ The [iShares workbook](https://www.ishares.com/us/products/239456/) records $0.3
 |---|---:|---:|
 | Yahoo archive | −18.6616 | +0.0522 |
 | EODHD | −18.6618 | −0.0107 |
-| Staged Marilux | +23.1011 | −39.7338 |
+| Staged Marilux | +23.1011 | Unavailable |
+
+## Paired follow-up
+
+The original three-fund ZIPs through December 11 supply both prices for the same sessions. The adjusted IEF move on September 4, 2007 was **−16.6327 bp**.
+
+| Assumption | Expected return, bp | Adjusted minus expected, bp |
+|---|---:|---:|
+| Price only | −16.6389 | +0.0062 |
+| Reinvest issuer cash at the close | +23.0095 | −39.6422 |
+| Discount the prior close | +23.1011 | −39.7338 |
 
 The $0.35 difference in raw closes nearly offsets the distribution. The new IEF raw CSV is byte-identical to the previously staged one. The paired adjustment differs from the price-only return by +0.0062 bp. Under the no-simultaneous-split assumption, only the price-only scenario fits within one basis point. This is consistent with an omitted adjustment. It cannot establish the underlying trade or justify correcting either source.
 

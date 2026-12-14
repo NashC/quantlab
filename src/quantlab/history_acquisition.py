@@ -10,7 +10,6 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from quantlab import acquisition_inventory
 from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.history import _build as _snapshot, _directory
@@ -338,6 +337,9 @@ def arguments(commands):
     audit.add_argument("--symbols", nargs="+", choices=sorted(STARTS))
     close = actions.add_parser("close-request", help="Retire a completed or abandoned verification request")
     close.add_argument("id")
+    check = actions.add_parser("check-request", help="Recheck a saved plan against current archive coverage")
+    check.add_argument("id")
+    check.add_argument("--plan", required=True, type=Path)
     request = actions.add_parser("plan", help="Check for repeats before planning a targeted verification pair")
     request.add_argument("--verification-reason", help="Reserve an uncovered comparison for this specific question")
     request.add_argument("--start", required=True, type=date.fromisoformat)
@@ -355,13 +357,21 @@ def arguments(commands):
 
 
 def run(args, home):
+    from quantlab import acquisition_inventory
+
     if args.operation == "inventory":
         print(json_bytes(acquisition_inventory.inventory(home, args.symbols, args.start, args.through)).decode(), end="")
     elif args.operation == "close-request":
         print(json_bytes(acquisition_inventory.close_request(home, args.id)).decode(), end="")
+    elif args.operation == "check-request":
+        result = acquisition_inventory.check_request(home, args.id, _json(_read(args.plan)))
+        print(json_bytes(result).decode(), end="")
+        if result["status"] == "BLOCKED":
+            raise SystemExit(2)
     elif args.operation == "plan":
         requested = plan(args.symbols, args.start, args.through)
         if home is None:
+            requested.update(purpose="calendar_preview", download_authorized=False)
             print("Calendar preview only. Set QL_HOME to check the archive before any request.", file=sys.stderr)
         else:
             if args.verification_reason:

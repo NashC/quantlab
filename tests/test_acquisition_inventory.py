@@ -116,3 +116,91 @@ class InventoryTests(unittest.TestCase):
         key, = report["funds"]["SPY"]["open_requests"]
         self.assertIn(key, message)
         self.assertEqual((self.home / "history/acquisition-requests" / key).stat().st_mode & 0o777, 0o600)
+
+    def test_preview_cannot_stand_in_for_a_reserved_plan(self):
+        from quantlab.history_acquisition import _check_plan
+
+        with patch.dict(os.environ, QL_HOME=""), redirect_stdout(StringIO()) as output, \
+                redirect_stderr(StringIO()), patch("sys.argv", ["quantlab", "history-acquire", "plan", *self.scope]):
+            main()
+        preview = json.loads(output.getvalue())
+        self.assertEqual(preview["purpose"], "calendar_preview")
+        self.assertFalse(preview["download_authorized"])
+        with self.assertRaisesRegex(ValueError, "original plan"):
+            catalog.reserve(self.home, preview, "preview")
+        with self.assertRaisesRegex(ValueError, "Plan differs"):
+            _check_plan(preview, self.f.reviewed())
+
+    def test_recheck_blocks_changed_closed_and_newly_covered_requests(self):
+        requested, message = self.cli("plan", *self.scope, "--verification-reason", "cash review")
+        key = message.split()[-1]
+        path = self.f.base / "plan.json"
+        path.write_text(json.dumps(requested))
+        args = ["check-request", key, "--plan", str(path)]
+        check, _ = self.cli(*args)
+        self.assertEqual(check["status"], "OPEN")
+        self.assertFalse(check["download_authorized"])
+        with self.assertRaisesRegex(ValueError, "original plan"):
+            catalog.check_request(self.home, key, dict(requested, through="2007-06-04"))
+        self.f.adj.unlink()
+        stage(self.home, self.f.folder, LAST)
+        check, _ = self.cli(*args, code=2)
+        self.assertEqual(check["status"], "BLOCKED")
+        self.assertEqual(check["overlaps"], ["BIL", "SPY"])
+        self.assertFalse(check["inventory"]["common_comparison_ids"])
+        catalog.close_request(self.home, key)
+        with self.assertRaisesRegex(ValueError, "open request"):
+            catalog.check_request(self.home, key, requested)
+
+    def test_bad_anchor_is_present_but_not_recommended_for_reuse(self):
+        self.f.export("adj", change=1)
+        stage(self.home, self.f.folder, LAST)
+        report, _ = self.cli("inventory", *self.scope)
+        self.assertEqual(report["common_comparison_ids"], [])
+        for item in report["funds"].values():
+            self.assertEqual(item["marilux"], "REVIEW_OVERLAP")
+            self.assertEqual(item["unarchived"], {"raw": [], "adjusted": []})
+            self.assertEqual(item["sources"][0]["adjustment_flags"][0]["reason"], "terminal_anchor_mismatch")
+
+    def test_content_addressed_request_still_needs_a_valid_plan_digest(self):
+        key, _ = catalog.reserve(self.home, plan(["SPY"], FIRST, LAST), "cash")
+        folder = self.home / "history/acquisition-requests"
+        row = json.loads((folder / key).read_bytes())
+        row["plan_sha256"] = "invalid"
+        catalog.record(folder / catalog.digest(catalog.json_bytes(row)), row)
+        with self.assertRaisesRegex(ValueError, "Invalid verification request"):
+            catalog.inventory(self.home, ["SPY"], FIRST, LAST)
+
+    def test_orphaned_closure_cannot_silently_release_a_request(self):
+        key, _ = catalog.reserve(self.home, plan(["SPY"], FIRST, LAST), "cash")
+        catalog.close_request(self.home, key)
+        (self.home / "history/acquisition-requests" / key).unlink()
+        with self.assertRaisesRegex(ValueError, "Unmatched"):
+            catalog.reserve(self.home, plan(["SPY"], FIRST, LAST), "retry")
+
+    def test_added_session_is_reported_without_opening_a_full_history_request(self):
+        key, _ = stage(self.home, self.f.folder, LAST)
+        report, _ = self.cli("inventory", *self.scope)
+        self.assertEqual(report["common_comparison_ids"], [key])
+        later = date(2007, 6, 4)
+        denied, extended = catalog.reserve(self.home, plan(["SPY", "BIL"], FIRST, later), "new close")
+        self.assertIsNone(denied)
+        self.assertEqual(extended["funds"]["BIL"]["unarchived"]["raw"][0]["sessions"], 1)
+        self.assertTrue(catalog.reserve(self.home, plan(["SPY", "BIL"], later, later), "new close")[0])
+
+    def test_no_single_delivery_and_next_session_gap_are_explicit(self):
+        f = self.f
+        f.raw.unlink()
+        f.adj.unlink()
+        for symbol in ("BIL", "SPY"):
+            paths = [f.export(mode, (symbol,)) for mode in ("raw", "adj")]
+            stage(self.home, f.folder, LAST)
+            for p in paths:
+                p.unlink()
+        report, _ = self.cli("inventory", *self.scope)
+        self.assertEqual(report["common_comparison_ids"], [])
+        self.assertTrue(all(f["comparison_ids"] for f in report["funds"].values()))
+        later = catalog.inventory(self.home, ["BIL", "SPY"], FIRST, date(2007, 6, 4))
+        for fund in later["funds"].values():
+            for gaps in fund["unarchived"].values():
+                self.assertEqual(gaps, [dict(first="2007-06-04", last="2007-06-04", sessions=1, kind="trailing")])
