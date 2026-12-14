@@ -43,6 +43,12 @@ The [engine](RESEARCH_ENGINE.md) takes the dates and eligible symbols from the v
 
 </details>
 
+## Treasury-reserve fallback
+
+**Question.** How much extra annualized growth and maximum drawdown would a 20% allocation to intermediate Treasury notes add to a Treasury bill reserve? Compare **80% BIL / 20% IEF** with **100% BIL**. Use buy and hold, $10,000 starting cash and a 5 bp entry fee with zero additional slippage in both paths. Report full-precision candidate-minus-baseline growth and drawdown magnitude in percentage points and show both paths. Resolve any disagreement in the direction of either contrast before counting the study. This draft describes a trade-off. Any proposed allocation change requires the owner's decision criteria before scoring.
+
+**Fixed scope.** January 3, 2022 through December 11, 2026 covers the rate-hiking cycle and the subsequent period available in the retained capture. The choice was made before scoring. Interpret it as a recent rate-cycle study. The same [buy-and-hold version 1 policy](RESEARCH_POLICY.md) returned 1,241 sessions and two blocker lines, both for the original raw/adjusted pair's missing receipt. The scoped cash, adjustment and raw-price checks cleared. The mechanical split checks used archived EODHD records for both funds. Confirm the source lineage of those action records and review data rights before approving. Recheck the exact scope with the new receipt, then use the [general runner](RESEARCH.md#register-and-run) if eligible. Keep the window and benchmark fixed when retrying.
+
 ## Ten questions in priority order
 
 | ID | Question | Comparison and next dependency |
@@ -58,7 +64,23 @@ The [engine](RESEARCH_ENGINE.md) takes the dates and eligible symbols from the v
 | Q9 | Does minimum variance survive estimation error? | Freeze windows, covariance methods and constraints. Compare with simple controls on the same walk-forward periods and report turnover and weight instability. |
 | Q10 | Does volatility targeting reduce downside after trading costs? | Compare with fixed exposure. Require a separately approved signal workflow, dated inputs, next eligible fills, realistic costs and a record of all trials. |
 
-Start with Q1 or Q2 as evidence permits. If Q3–Q5 need additional histories, move Q6 forward only after a separate [periodic qualification](RESEARCH_POLICY.md) passes. Q8–Q10 need historical fitting and execution support in P17–P18. The fixed-weight runner cannot test adaptive allocations. The [47-fund inventory](ETF_UNIVERSE.md) is retrospective and cannot establish a historically investable universe.
+Start with the first eligible original question or the fallback. If Q3–Q5 need additional histories, move Q6 forward only after a separate [periodic qualification](RESEARCH_POLICY.md) passes. Q8–Q10 need historical fitting and execution support in P17–P18. The [47-fund inventory](ETF_UNIVERSE.md) is retrospective. Use dated listings and availability records before admitting instruments to a historical signal universe.
+
+### Match one exposure at a time
+
+Use the same window, return construction, cost assumptions and eligible release for each candidate and its controls. The archive screen for May 30, 2007 through December 11, 2026 found EODHD price coverage for each proposed fund and no complete common Marilux pair for any of these three comparisons. Work the data gate for the next study before choosing the following one. The example 60/20/20 control below is a proposed research comparison. Freeze the control before scoring each experiment and document why it fits the decision. For Q4 and Q5, the same funding swaps can start from a qualified 80% SPY / 20% BIL baseline if that is the relevant control.
+
+| Study | Proposed candidate and matched comparator | Question for follow-up analysis |
+|---|---|---|
+| Q3 · Duration | Replace 20% IEF with 20% TLT in 60% SPY / 20% IEF / 20% BIL. | If losses differ, separate Treasury and equity contributions over the same crisis dates. |
+| Q4 · Gold | Fund 10 percentage points of GLD from the control's bill sleeve. Hold stock and Treasury note weights fixed. | Investigate whether the gold sleeve contributed during the drawdowns that drove the difference. |
+| Q5 · International equity | Fund 15 percentage points of EFA from the control's SPY sleeve. Hold total equity and defensive weights fixed. Prespecify any EEM extension separately. | If loss relief varies, examine matched episodes and the sensitivity of stock correlations across them. |
+
+### Validate systematic rules and paper observation
+
+Start with one rule after there is a reproduced, relevant passive control. Specify observations and their availability times, eligible universe, lookback, decision schedule, benchmark, cost scenarios and stop criteria before reading held-out outcomes. Compare a signal to a fixed allocation on the same scoring windows. When a rule reduces exposure, freeze a matched static allocation using only the training window or a preset target before scoring the fold. Hold the passive benchmark fixed. Record which observations informed the match. Use the existing [walk-forward tests](tests/test_walk_forward.py) and [execution checks](tests/test_execution.py) to verify that fits see only prior data, new holdings earn returns only after eligible fills and commissions, spread and slippage are charged to the right leg. Choose nearby parameters and cost and delay assumptions before scoring. Compare net growth, drawdown, turnover and allocation stability by fold and on the linked out-of-sample path. Log every trial. Reassess any threshold breach or dependence on a single fold before advancing.
+
+After historical replay and separate owner approval, freeze the rule and paper observation schedule. Retain decision and input timestamps, planned and observed fills, cash, cost, drift and missing or revised observations. Define the review horizon, risk limits and pause conditions before starting. Record a missed decision if a required input is stale or missing and follow the frozen holdings rule. Require an isolated recovery drill and a paper review before making another decision. The archived trend experiment keeps its original records.
 
 ## What counts as progress
 
@@ -66,10 +88,10 @@ Start with Q1 or Q2 as evidence permits. If Q3–Q5 need additional histories, m
 |---|---|---|
 | Blocked, missing evidence, synthetic rehearsal or failed replay | Failed check and condition for retry | No |
 | General runner returns `REVIEW`, even on an exact replay | Investigate sensitivity, benchmark ranking or trade direction differences. Preserve both paths. | No |
-| Q1 confirmed, or Q2 returns `COMPLETE` with an exact replay | Record the decision and limitations. A valid rejection counts. | Once per distinct question |
+| Q1 confirmed, or the general runner returns `COMPLETE` for Q2 or the reserve study with an exact replay and price paths that agree on the direction of each primary gap | Record the decision and limitations. A valid rejection counts. | Once per distinct question |
 
-- **After one study**, recover the recorded inputs, revision and environment from a private backup and reproduce the result offline. Record what the owner learned and whether the passive alternative remains preferable.
-- **After three studies**, compare hands-on review time, new source requests, incremental spend, evidence reused and recurring blockers. Automate the most costly repeated step.
+- **After one study**, restore an encrypted checkpoint to a private location, verify the selected receipt and its inputs against the originals, then reproduce the result using the recorded code and locked environment. Use the [encrypted recovery audit](collector/backup/README.md#restore-and-replay-a-study) for either runner. For Q1, it verifies the restored issuer evidence and all eight ledgers and independently checks the decision. Record what the owner learned and whether the passive alternative remains preferable.
+- **For the first three distinct studies**, record hands-on minutes per person for acquisition, evidence review, qualification, owner review and registration, run review, and restore verification. Track compute time and time waiting for evidence or approvals separately. Record requests, spend and reusable evidence. Record each attempt with its outcome and link to the evidence. After the third completion, total hands-on effort by stage and count how many distinct studies used each step. Automate the highest-cost repeated step and rerun its evidence checks on the recorded cases.
 - **After ten studies**, review all outcomes together, including negative findings. Decide which questions justify prospective observation, further research or closure.
 
 Apply equivalent completion checks to later studies. Keep fee variants, parameter sweeps and reruns together. A repeat on the same historical sample supplies no new out-of-sample evidence.

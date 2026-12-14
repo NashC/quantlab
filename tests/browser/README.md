@@ -28,6 +28,8 @@ The suite creates temporary files from invented inputs, opens local pages in
 offline Chrome contexts and deletes the temporary pages and downloads on exit.
 No running server, Pi connection, API token or private archive is needed.
 
+The [research workspace](../../P15_WORKSPACE.md) checks question selection, evidence navigation, draft export through the Python validator, review holds and both result pages at 1360, 390 and 320 pixels in light and dark modes. Run just this group with the same environment and `node tests/browser/research_workspace.cjs`.
+
 The [ETF explorer](../../P13_EXPLORER.md) test uses the market interpreter supplied by `verify.py`. It checks desktop and 320-pixel touch layouts, discontinuous prices, record navigation, empty windows and literal display of untrusted text.
 
 - Desktop at 1360 × 900 and touch emulation at 390 × 844 exercise both dashboard

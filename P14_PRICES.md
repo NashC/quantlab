@@ -35,6 +35,12 @@ For every schedule, compare consecutive XNYS sessions and flag the first close o
 
 The two IEF dates above are the only disputed monthly resets that also carry a distribution. The largest disputed SPY reset is January 3, 2012 at −0.392157 bp. See the [conditional calculation](P14_UNCERTAINTY.md) for how much uncertainty remains after isolating the two IEF dates.
 
+## Source checks
+
+The signed comparison here and the [dividend review](DIVIDEND_CLOSES.md) use the same secondary transcriptions. Agreement between the reports does not add an independent observation. The dividend review rounds its unsigned reinvestment bound upward. The signed comparison retains the direction of the difference.
+
+The ex-date, paired adjustment, dividend and rebalancing checks compare issuer file hashes against their staged inputs. A renamed provider file or an extracted CSV from a price ZIP cannot serve as independent issuer evidence. Different hashes alone cannot establish independent data suppliers.
+
 ## Offline replay
 
 The [diagnostic](src/quantlab/exdate_prices.py) checks the pinned public CSV, replays the EODHD pilot and paired ZIP inventory, and compares the verified issuer ex-date set with the pilot. The comparison also requires the exact study-period split coverage and the expected pilot split terms for all three funds. A missing BIL reverse split or an unexpected SPY or IEF split stops the comparison. All supplied distribution amounts must be positive, including on days when the two closes agree. It uses exact fractions before decimal display. It does not retrieve websites or authenticate the two manual transcriptions. Review those against the linked tables. Keep the result outside Git.

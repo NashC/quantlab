@@ -6,6 +6,8 @@ The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICA
 
 ## Run a configurable historical study
 
+[Open the research workspace](P15_WORKSPACE.md) to inspect Q1 and Q2 separately, edit a draft or review an existing study. Try the offline examples first. See [backup and delivery status](P15_OPERATIONS.md).
+
 Use the [data roadmap](DATA_ROADMAP.md) to plan research. [Review SPY/IEF/BIL and the SPY/BIL fallback together](STUDY_REVIEW.md) to see which evidence to obtain next.
 
 [Check the 47-ETF universe](ETF_UNIVERSE.md) and [grade an exact research window](RESEARCH_GRADES.md). For the Treasury comparison, [measure the missing IEF payment separately from price uncertainty](IEF_RECONSTRUCTION.md). A grade never authorizes a study.

@@ -10,7 +10,7 @@ from quantlab import etf_qualification, readiness, study_registration
 from quantlab.action_evidence import audit_evidence
 from quantlab.calendar import NEW_YORK
 from quantlab.codec import digest, json_bytes
-from quantlab.dashboard.command_center import delivery_checks
+from quantlab.delivery import delivery_checks, review_findings
 from quantlab.history_sources import _json, _read
 from quantlab.pilot_reconciliation import reconcile, valid_date
 from quantlab.price_episodes import investigate
@@ -84,14 +84,16 @@ def _decision(study, review, splits, individual=None):
 def _delivery(path):
     raw = _read(path)
     report = _json(raw)
-    if "launch_sessions" not in report or "launch_comparison_verified" not in report:
-        raise ValueError("Use a current delivery report with both scheduled launch sessions")
     when, live, _ = delivery_checks(report)
-    return dict(sha256=digest(raw), as_of=when.astimezone(NEW_YORK).isoformat(), live=live,
-                snapshot=report["snapshot"], manifest=report["manifest"],
-                launch=report["launch_sessions"], launch_compared=report["launch_comparison_verified"],
-                status=report["commissioning"]["status"], waiting=report["commissioning"]["waiting_for"],
-                problems=report["commissioning"]["problems"])
+    result = dict(sha256=digest(raw), as_of=when.astimezone(NEW_YORK).isoformat(), live=live,
+                  snapshot=report["snapshot"], manifest=report["manifest"],
+                  launch=report["launch_sessions"], launch_compared=report["launch_comparison_verified"],
+                  status=report["commissioning"]["status"], waiting=report["commissioning"]["waiting_for"],
+                  problems=report["commissioning"]["problems"])
+    findings = review_findings(report)
+    if findings:
+        result["reviews"] = findings
+    return result
 
 
 def _prices(home, review, audit, diagnostics, quotes, additional, gld_workbook):
@@ -294,6 +296,7 @@ def brief(result):
         lines.extend(["", "## Daily operations", "", f"{scope} · {ops['as_of']} · **{ops['status']}**",
                       "", "This dated observation is separate from historical eligibility."])
         lines.extend("- " + name.replace("_", " ").capitalize() for name in ops["problems"] + ops["waiting"])
+        lines.extend("- " + note for note in ops.get("reviews", []))
         if ops["launch"]:
             for point in ops["launch"]:
                 count = point["compared_changes"]
