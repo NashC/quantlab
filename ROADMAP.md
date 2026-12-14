@@ -321,7 +321,7 @@ The [retrospective engine](RESEARCH.md) and [Treasury protocol](MARKET_STUDY.md)
 | P14.2 · [Disputed closes](P14_PRICES.md) | Two IEF closes favor EODHD at published precision. Three SPY closes remain ambiguous. | Seek authenticated venue records for IEF first. |
 | P14.3 · [Corporate actions](P14_ACTIONS.md) | Only the September 2007 IEF distribution permits an unchanged adjustment factor. | Resolve SPY split coverage and both 2008 BIL payment notices. |
 | P14.4 · [Rebalancing uncertainty](P14_UNCERTAINTY.md) | Isolated two IEF resets that account for most of the monthly terminal spread ceiling. | Repeat with any verified quote or action changes. |
-| P14.5 · [Operations dashboard](P14_OPERATIONS.md) | Combined the dated restore audit, warehouse screen and study findings. | Verify the next live export after the writer releases its lock and check December 14–15 commissioning. |
+| P14.5 · [Operations dashboard](P14_OPERATIONS.md) | Matched the live Pi export to encrypted recovery, warehouse and both pages. Checked the original capture notes. | Check December 14–15 scheduled receipts and revision comparisons. |
 
 ## Who works where
 

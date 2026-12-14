@@ -24,6 +24,12 @@ Expect exit 2 with a complete JSON report marked `REVIEW` and `research_authoriz
 
 The last column uses every quoted close between successive events to constrain a common adjustment factor. All 446 blocks admit such a factor. A difference at one boundary can affect many earlier closes. Seven of the eight dates have a staged cash entry differing from the issuer by at most $0.000039. The eighth is missing entirely.
 
+### Amount differences and missing observations
+
+The schema 2 report preserves the recorded cash separately from the modeled zero in the absence scenario. Of 442 issuer distributions, **19** have a different recorded amount and **one** is absent from the staged CSV. For 12 of the 19 differences both values fit the implied cash interval. The other seven favor the staged amount under this model. The dashboard lists four BIL dates, nine IEF dates and seven SPY dates. It counts a missing row with a conflicting adjustment once.
+
+To flag an omitted adjustment, the issuer event must lack a staged cash row, have no simultaneous split and admit an unchanged factor while excluding issuer cash. The surrounding blocks must be consistent and the entire staged path must fit to within half a quoted step. Only IEF on September 4, 2007 passes all those checks.
+
 ## IEF · September 4, 2007
 
 Only this date among 443 event boundaries admits an unchanged factor. Assuming no split, the two surrounding blocks imply approximately **−$0.00003173 to +$0.00002217** per share under the discount model. The negative endpoint reflects rounding uncertainty. Zero fits, while the [iShares workbook](https://www.ishares.com/us/products/239456/) amount of $0.333602 lies far outside the interval. The separate [EODHD reconstruction](P13_ACTIONS.md) admits that amount.

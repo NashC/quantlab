@@ -11,7 +11,7 @@ from quantlab.close_uncertainty import _pair
 from quantlab.codec import digest, json_bytes
 from quantlab.history import _blob
 from quantlab.history_compare import _load, _window
-from quantlab.history_events import _read_evidence
+from quantlab.history_events import _KNOWN_SPLITS, _read_evidence
 from quantlab.history_sources import _json, _read
 from quantlab.ief_evidence import _PUBLIC, _SOURCE, _matches, _public
 from quantlab.portfolio import Rebalance, _period
@@ -41,6 +41,8 @@ def _fund(symbol, days, left, right, cash, public):
     a, b = _closes(left), _closes(right)
     if list(a) != days or list(b) != days or not cash.keys() <= set(days[1:]):
         raise ValueError("Require matching sessions and in-window ex-dates")
+    for amount in cash.values():
+        _price(amount)
     gaps = [d for d in days if a[d] != b[d]]
     events = []
     for day in gaps:
@@ -71,11 +73,24 @@ def _fund(symbol, days, left, right, cash, public):
                  raw_marilux_over_eodhd_bp=_number((b[d] / a[d] - 1) * 10000)) for d in disputed]
     if symbol == "IEF":
         transfer = "2007-08-31"
+        if transfer not in days[:-1]:
+            raise ValueError("IEF comparison requires the listing transfer and next session")
         result.update(transfer_session=transfer, next_session=days[days.index(transfer) + 1],
                       disagreements_through_transfer=sum(d <= transfer for d in gaps),
                       first_disagreement=gaps[0] if gaps else None,
                       disagreements_through_2008=sum(d < "2009-01-01" for d in gaps))
     return result
+
+
+def _check_splits(symbol, panel, cover):
+    # The pinned IEF series is split-adjusted. A later split could restate
+    # earlier levels. Accept only the exact pilot interval and split terms.
+    rows = panel["splits"]
+    ratios = {r["date"]: Fraction(r["ratio"]) for r in rows}
+    if (not cover or cover["first"] != FIRST or cover["through"] != LAST
+            or panel["actions"] != "EODHD reported" or len(rows) != len(ratios)
+            or ratios != _KNOWN_SPLITS.get(symbol, {})):
+        raise ValueError(f"Review {symbol} split basis before comparing quotes")
 
 
 def investigate(home, eodhd_snapshot, inventory, issuer, public):
@@ -96,9 +111,7 @@ def investigate(home, eodhd_snapshot, inventory, issuer, public):
             raise ValueError(f"Review missing or provisional {symbol} cash")
         panel = panels[symbol]
         cover = source["prices"][symbol]["split_coverage"]
-        if (not cover or cover["first"] > FIRST or cover["through"] < LAST
-                or panel["actions"] != "EODHD reported" or (symbol == "IEF" and panel["splits"])):
-            raise ValueError(f"Review {symbol} split basis before comparing quotes")
+        _check_splits(symbol, panel, cover)
         cash = {d: v for d, v in ledger.rows.items() if FIRST < d <= LAST}
         if cash.keys() != {r["date"] for r in panel["dividends"]}:
             raise ValueError(f"Reconcile missing {symbol} ex-dates")

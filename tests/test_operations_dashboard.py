@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from quantlab.codec import json_bytes
+from quantlab.codec import digest, json_bytes
 from quantlab.dashboard import operations as page
 from quantlab.study_registration import FIRST, LAST, SYMBOLS
 from test_command_center import fixture
@@ -53,12 +53,55 @@ class OperationsTests(unittest.TestCase):
             self.assertNotIn(text, html)
 
     def test_missing_cash_is_explicit(self):
-        item = dict(staged_missing=["2007-09-04"], issuer_cash_excluded=["2007-09-04"], inconsistent_blocks=[])
+        finding = dict(staged=None, issuer="0.33", supports_omitted_adjustment=True)
+        item = dict(cash_findings={"2007-09-04": finding}, issuer_cash_excluded=["2007-09-04"],
+                    reconstruction=dict(staged_omitting_absent=dict(outside=0)), inconsistent_blocks=[])
         actions = dict(paired_inventory="1" * 64, dividend_inventory="2" * 64,
                        funds={s: item for s in SYMBOLS})
         html = page.render(*sample(), "0" * 64, actions)
         self.assertIn("2007-09-04 · Dividend absent", html)
-        self.assertIn("2007-09-04 · Adjustments exclude issuer cash", html)
+        self.assertEqual(html.count("Adjustment findings (1)"), 3)
+        self.assertIn("Prices support an omitted adjustment", html)
+        item["reconstruction"]["staged_omitting_absent"]["outside"] = 21
+        self.assertIn("21 adjusted closes outside", page.render(*sample(), "0" * 64, actions))
+
+    def test_capture_notes_bind_settings_original_bytes_and_inventory(self):
+        files = {"raw.zip": b"raw", "adj.zip": b"adj"}
+        bundle = dict(raw_file="raw.zip", adjusted_file="adj.zip", source_url="source",
+                      terms_reference="terms reviewed 2026-12-13", settings={"session": "regular"})
+        entries = {k: dict(marilux_origin_checked=True, sha256=digest(v), bytes=len(v)) for k,v in files.items()}
+        notes = dict(inventory="i", terms="terms", terms_reviewed_on="2026-12-13",
+                     source_page="source", observed_settings=bundle["settings"], delivery=entries)
+        page._check_notes(notes, "i", bundle, files)
+        for bad in (dict(notes, inventory="wrong"), dict(notes, observed_settings={}),
+                    dict(notes, delivery={**entries, "raw.zip": dict(entries["raw.zip"], bytes=4)})):
+            with self.assertRaises(ValueError):
+                page._check_notes(bad, "i", bundle, files)
+        with self.assertRaises(ValueError):
+            page._check_notes(notes, "i", bundle, {**files, "adj.zip": b"bad"})
+
+    def test_live_observation_needs_fingerprints_and_consistent_receipt_counts(self):
+        d = sample()[-1]
+        d["commissioning"]["scope"] = "live"
+        d.update(pi_export_matched=True, launch_comparison_verified=False,
+                 status=dict(start="2024-01-13", verified=0, latest=None, ok=True, review={},
+                             failed=[], missed=[], incomplete=[]),
+                 weekly=[dict(completed="2024-01-12T23:00:00Z")],
+                 continuity=dict(previous_as_of="2024-01-13T08:00:00Z", previous_sha256="1"*64,
+                                 retained=dict(weekly=1, daily=0, supplements=0)),
+                 launch_sessions=[dict(session=day, primary="waiting", receipt=None, previous=None,
+                                       compared_changes=None, supplement="inactive", symbol=None,
+                                       supplement_receipt=None) for day in ("2024-01-16", "2024-01-17")])
+        with self.assertRaisesRegex(ValueError, "fingerprints"):
+            page._check_delivery(d)
+        d.update(manifest="2"*64, snapshot="3"*64, export_sha256="4"*64, comparison_sha256="5"*64)
+        page._check_delivery(d)
+        d["continuity"]["retained"]["weekly"] = 0
+        with self.assertRaisesRegex(ValueError, "continuity"):
+            page._check_delivery(d)
+        d["status"]["review"]["2024-01-16"] = ["BIL"]
+        with self.assertRaisesRegex(ValueError, "review dates"):
+            page._check_delivery(d)
 
     def test_inconsistent_delivery_cannot_be_presented_as_success(self):
         screen, review, study, delivery = sample()

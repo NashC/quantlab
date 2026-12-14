@@ -71,6 +71,36 @@ class RebalanceBoundsTests(unittest.TestCase):
                                                "cumulative_turnover", "sum_of_fee_fractions"), strict=True):
                     self.assertGreaterEqual(F(out[key + "_change_bound_bp"]), 10000 * (max(values) - min(values)))
 
+    def test_terminal_envelope_matches_exhaustive_shared_boundary_choices(self):
+        # Brute force each quote path and every possible sequence of single
+        # sleeves. This is the relaxed upper envelope, not a trading rule.
+        choices = [list(product(*[sorted({a[d], b[d]}) for d in self.days]))
+                   for a, b, _, _ in self.funds.values()]
+        for frequency, switches in ((Rebalance.MONTHLY, {1, 3}), (Rebalance.QUARTERLY, {1}),
+                                    (Rebalance.BUY_AND_HOLD, set())):
+            maximum = F(1)
+            for sleeves in product(range(2), repeat=1 + len(switches)):
+                outcomes = []
+                for quotes in product(*choices):
+                    value, segment = F(1), 0
+                    for i, day in enumerate(self.days[1:], 1):
+                        j = sleeves[segment]
+                        _, _, cash, splits = list(self.funds.values())[j]
+                        value *= splits.get(day, 1) * F(quotes[j][i] + cash.get(day, 0), quotes[j][i-1])
+                        segment += i in switches
+                    outcomes.append(value)
+                maximum = max(maximum, max(outcomes) / min(outcomes))
+            rounded_up = F(-(-(maximum - 1) * 10**10 // 1), 10**6)
+            self.assertEqual(F(_bounds(self.days, self.funds, frequency, 5)["terminal_relative_bp"]), rounded_up)
+
+    def test_single_sleeve_reset_cannot_create_a_second_price_choice(self):
+        a = dict.fromkeys(self.days, 100)
+        b = {**a, self.days[1]: 150}
+        for cash, expected in (({}, "0.000000"), ({self.days[1]: 10}, "312.500000")):
+            result = _bounds(self.days, {"X": (a, b, cash, {})}, Rebalance.MONTHLY, 5)
+            self.assertEqual(result["terminal_relative_bp"], expected)
+            self.assertEqual(F(result["cumulative_turnover_change_bound_bp"]), 0)
+
     def test_identical_quotes_zero_even_with_fees(self):
         funds = {k: (a, a, c, s) for k, (a, _, c, s) in self.funds.items()}
         for f in Rebalance:

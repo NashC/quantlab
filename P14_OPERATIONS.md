@@ -32,17 +32,17 @@ Both qualification and readiness should return exit 2 with a complete blocked re
 
 ## P14.5 · Build the private dashboard
 
-Use a dated, complete JSON report from [delivery verification](market/README.md#verify-delivery-from-the-pi) for `DELIVERY`. The dashboard validates its internal consistency and displays the observation time and scope. It does not contact the Pi, refresh the backup or authenticate the supplied report. The December 13 local restore replay matched the monitor and both pages. Two attempts to read the live export returned empty during a historian run. The Pi timers were active. Retry a live comparison outside the writer window after the next successful checkpoint. The first scheduled daily delivery and revision comparison remain pending.
+Use a dated, complete JSON report from [delivery verification](market/README.md#verify-delivery-from-the-pi) for `DELIVERY`. The dashboard validates its internal consistency and displays the observation time and scope. It does not contact the Pi, refresh the backup or authenticate the supplied report. On December 13 at 20:36 Eastern the live Pi export matched the encrypted restore after the hourly checkpoint and an early refresh of the installed market pages during the historian break. The monitor and both pages passed. One earlier weekly receipt was retained unchanged. The report correctly showed `WAITING`. A successful live recovery is only an observation at that time. The first scheduled daily delivery and revision comparison remain pending.
 
 ```sh
 uv run --locked --offline python -B -m quantlab.dashboard.operations \
   --warehouse "$warehouse" --market-python "$market" --snapshot "$SNAPSHOT" \
-  --events "$ISSUERS" --operations "$DELIVERY" \
+  --events "$ISSUERS" --operations "$DELIVERY" --capture-notes "$CAPTURE_NOTES" \
   --paired-inventory "$NEW_PRICE_INVENTORY" --dividend-inventory "$MARILUX_INVENTORY_SHA256" \
   --out "$out/QuantLab-P14.html"
 ```
 
-The [page generator](src/quantlab/dashboard/operations.py) rechecks the warehouse and derives the three reference IDs from the same read. It repeats qualification and compares the issuer digest across the study, retrospective check and optional staged adjustment review. Both staged ZIP filenames and hashes must match the imported snapshot. Omit both inventory options to withhold the adjustment review. A changed reference, issuer mismatch, incompatible capture or inconsistent delivery report stops publication. The page is a private, read-only HTML file with no remote assets. Successful page generation does not authorize research.
+The [page generator](src/quantlab/dashboard/operations.py) rechecks the warehouse and derives the three reference IDs from the same read. It repeats qualification and compares the issuer digest across the study, retrospective check and optional staged adjustment review. Both staged ZIP filenames and hashes must match the imported snapshot. The optional `--capture-notes` input is the original private acquisition note. The check compares its inventory ID, source page, dated terms reference, settings, origin checks, byte counts and both digests to archived objects. It supplies no completion timestamps. Omit that option and both inventories to withhold the adjustment review. A delivery report must include valid snapshot, manifest, comparison and export fingerprints and the launch evidence. When a prior live check is supplied, retained receipt counts must match completion times. A changed reference, issuer mismatch, incompatible capture or inconsistent delivery report stops publication. The page is a private, read-only HTML file with no remote assets. Successful page generation does not authorize research.
 
 ## What to resolve first
 

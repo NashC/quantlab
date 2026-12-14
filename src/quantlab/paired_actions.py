@@ -46,9 +46,27 @@ def _compare(days, bars, issuer, staged, splits):
     scenarios = dict(issuer=issuer, staged_omitting_absent=staged)
     result = _invert(quotes, splits, scenarios)
     events = result["events"]
+    reconstruction = {k: _rebuild(quotes, splits, amounts) for k, amounts in scenarios.items()}
+    # Keep observed amounts separate from the scenario that applies zero
+    # discount when an entry is missing. Classify using exact fractions.
+    findings = {}
+    for day in sorted(issuer):
+        if staged.get(day) == issuer[day]:
+            continue
+        event = events[day]
+        compatible = event.get("compatible", {})
+        supports_omission = (
+            day in missing and day not in splits and event.get("no_action_compatible") is True
+            and compatible.get("issuer") is False and not result["inconsistent_blocks"]
+            and reconstruction["staged_omitting_absent"]["outside"] == 0)
+        findings[day] = dict(issuer=_number(issuer[day]),
+                             staged=_number(staged[day]) if day in staged else None,
+                             issuer_compatible=compatible.get("issuer"),
+                             staged_compatible=compatible.get("staged_omitting_absent") if day in staged else None,
+                             supports_omitted_adjustment=supports_omission)
     return dict(sessions=len(days), issuer_ex_dates=len(issuer), staged_ex_dates=len(staged),
                 staged_missing=missing, conditional_splits={d: str(v) for d, v in splits.items()},
-                reconstruction={k: _rebuild(quotes, splits, amounts) for k, amounts in scenarios.items()},
+                reconstruction=reconstruction, cash_findings=findings,
                 unchanged_factor_possible=[d for d, r in events.items() if r.get("no_action_compatible")],
                 issuer_cash_excluded=[d for d, r in events.items()
                                       if d in issuer and r.get("compatible", {}).get("issuer") is False],
@@ -77,7 +95,7 @@ def investigate(home, paired_inventory, dividend_inventory, issuer):
         coverage = _split_coverage(days, splits, ledgers[symbol].get("splits"), symbol)
         result = _compare(days, pairs[symbol], window(ledger.rows), window(dividends.get(symbol, {})), splits)
         funds[symbol] = dict(**coverage, **result)
-    return dict(schema=1, purpose="staged_adjustment_review", status="REVIEW", research_authorized=False,
+    return dict(schema=2, purpose="staged_adjustment_review", status="REVIEW", research_authorized=False,
                 paired_inventory=paired_inventory, dividend_inventory=dividend_inventory, issuer_sha256=key,
                 start=days[0], through=days[-1], adjusted_half_step_usd=_number(_HALF),
                 payment_dates_verified=False, funds=funds)

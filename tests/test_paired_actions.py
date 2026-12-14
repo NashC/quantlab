@@ -16,11 +16,30 @@ class PairedActionTests(unittest.TestCase):
     def test_missing_row_explains_path_but_does_not_verify_payment(self):
         result = _compare(self.days, self.bars, self.cash, {"c": F(1)}, {})
         self.assertEqual(result["staged_missing"], ["b"])
+        missing = result["cash_findings"]["b"]
+        self.assertIsNone(missing["staged"])
+        self.assertIsNone(missing["staged_compatible"])
+        self.assertTrue(missing["supports_omitted_adjustment"])
         self.assertEqual(result["unchanged_factor_possible"], ["b"])
         self.assertEqual(result["issuer_cash_excluded"], ["b"])
         self.assertEqual(result["ratio_screen_with_issuer_cash"]["incompatible_sessions"], ["b"])
         self.assertEqual(result["reconstruction"]["staged_omitting_absent"]["outside"], 0)
         self.assertEqual(result["reconstruction"]["issuer"]["outside"], 1)
+
+    def test_missing_row_is_inconclusive_when_staged_series_cannot_fit(self):
+        result = _compare(self.days, self.bars, self.cash, {"c": F(2)}, {})
+        missing, different = result["cash_findings"].values()
+        self.assertFalse(missing["supports_omitted_adjustment"])
+        self.assertEqual(different["staged"], "2")
+        self.assertFalse(different["staged_compatible"])
+        self.assertTrue(different["issuer_compatible"])
+
+    def test_close_amounts_can_both_be_compatible(self):
+        result = _compare(self.days, self.bars, {"c": F(1)}, {"c": F(1000001, 1000000)}, {})
+        row = result["cash_findings"]["c"]
+        self.assertTrue(row["issuer_compatible"])
+        self.assertTrue(row["staged_compatible"])
+        self.assertFalse(row["supports_omitted_adjustment"])
 
     def test_reverse_split_with_cash_and_unsplit_interval(self):
         # $100 * (2 - 2/100) * (1 - 1/198) = $197.

@@ -1,7 +1,7 @@
 import unittest
 from decimal import Decimal
 
-from quantlab.exdate_prices import _fund
+from quantlab.exdate_prices import FIRST, LAST, _check_splits, _fund
 
 
 def _bars(days, prices):
@@ -9,6 +9,18 @@ def _bars(days, prices):
 
 
 class ExDatePricesTests(unittest.TestCase):
+    def test_split_basis_rejects_missing_unexpected_and_changed_terms(self):
+        cover = dict(first=FIRST, through=LAST)
+        row = dict(date="2017-11-30", ratio="0.5")
+        panel = dict(actions="EODHD reported", splits=[row])
+        _check_splits("BIL", panel, cover)
+        for symbol, splits in (("BIL", []), ("BIL", [row, row]), ("BIL", [dict(row, ratio="2")]),
+                               ("SPY", [row]), ("IEF", [row])):
+            with self.assertRaisesRegex(ValueError, "split basis"):
+                _check_splits(symbol, dict(panel, splits=splits), cover)
+        with self.assertRaisesRegex(ValueError, "split basis"):
+            _check_splits("BIL", panel, dict(cover, through="2026-12-14"))
+
     def test_cent_quote_cannot_distinguish_subcent_values(self):
         days = ["2015-12-17", "2015-12-18", "2015-12-21"]
         left = _bars(days, ["202", "200.02", "202"])
@@ -55,6 +67,6 @@ class ExDatePricesTests(unittest.TestCase):
         days = ["2015-12-17", "2015-12-18", "2015-12-21"]
         left = _bars(days, ["10", "9", "11"])
         right = _bars(days, ["10", "9.01", "10"])
-        for rows, cash in ((right[:-1], {}), (right, {days[0]: "1"}), (right, {days[1]: "0"})):
+        for rows, cash in ((right[:-1], {}), (right, {days[0]: "1"}), (right, {days[1]: "0"}), (right, {days[2]: "0"})):
             with self.assertRaises(ValueError):
                 _fund("SPY", days, left, rows, cash, {})

@@ -37,7 +37,7 @@ The two IEF dates above are the only disputed monthly resets that also carry a d
 
 ## Offline replay
 
-The [diagnostic](src/quantlab/exdate_prices.py) checks the pinned public CSV, replays the EODHD pilot and paired ZIP inventory, and compares the verified issuer ex-date set with the pilot. It uses exact fractions before decimal display. It does not retrieve websites or authenticate the two manual transcriptions. Review those against the linked tables. Keep the result outside Git.
+The [diagnostic](src/quantlab/exdate_prices.py) checks the pinned public CSV, replays the EODHD pilot and paired ZIP inventory, and compares the verified issuer ex-date set with the pilot. The comparison also requires the exact study-period split coverage and the expected pilot split terms for all three funds. A missing BIL reverse split or an unexpected SPY or IEF split stops the comparison. All supplied distribution amounts must be positive, including on days when the two closes agree. It uses exact fractions before decimal display. It does not retrieve websites or authenticate the two manual transcriptions. Review those against the linked tables. Keep the result outside Git.
 
 ```sh
 export QL_HOME="$HOME/.quantlab"
