@@ -42,6 +42,38 @@ The export retains both sets of bars with receipt hashes and ordinals. Recombine
 
 Once maintenance has imported newer receipts, replay the first 8,784 receipts into a fresh private DuckDB file with `quantlab.world_database 2026-12-13 --limit 8784 --out PATH`. Pass that file as `--database PATH` when reproducing the export.
 
+### Batch preview
+
+The batch preview uses a matching replay-verified [quality snapshot](WORLD_SCREEN.md#batch-quality-report). It checks each reviewed fund's directory identity, venue and original price-row digest. It can run after additional receipts arrive in the same vintage. A changed or blocked input appears in `skipped_rules` for review.
+
+```sh
+audit_dir="$(mktemp -d "${TMPDIR:-/tmp}/quantlab-trade-dates.XXXXXXXX")"
+uv run --locked --offline python -B -m quantlab.world_trade_dates --batch \
+  --out "$audit_dir/batch-preview.json"
+```
+
+Use `--database PATH --quality-snapshot PATH` together to replay a saved checkpoint. If maintenance has moved on, rebuild the first 8,784 receipts and generate a verified snapshot for that private projection.
+
+```sh
+uv run --locked --offline python -B -m quantlab.world_database 2026-12-13 \
+  --limit 8784 --out "$audit_dir/first.duckdb"
+uv run --locked --offline python -B -m quantlab.world_quality 2026-12-13 \
+  --database "$audit_dir/first.duckdb" --verify --snapshot "$audit_dir/first-quality.json.gz"
+uv run --locked --offline python -B -m quantlab.world_trade_dates --batch \
+  --database "$audit_dir/first.duckdb" --quality-snapshot "$audit_dir/first-quality.json.gz" \
+  --out "$audit_dir/first-preview.json"
+```
+
+The quality command exits 2 if the archive has more receipts than the replayed prefix. Check that it wrote a snapshot for the requested checkpoint before proceeding. The private preview records exact proposed exclusions, including prior values, receipt IDs, source ordinals, reasons and a hash of the reviewed dates and citations. The scope is trade availability on the recorded listing venue. Treat liquidation proceeds as separate cash evidence.
+
+| Additional fund scope | Proposed exclusions | Reviewed trading dates |
+|---|---:|---|
+| ASHX | 11 | NYSE Arca trading ended March 13, 2024. [DBX ETF Trust filing](https://www.sec.gov/Archives/edgar/data/1503123/000008805324000103/st_prosaistkr24-10.htm) |
+| BSCO, BSJO, BSMO | 2 each | One Invesco supplement establishes the December 13, 2024 Nasdaq closing trade date for all three. [Invesco filing](https://www.sec.gov/Archives/edgar/data/1657201/000119312524267884/d941760d497k.htm) |
+| CHIH | 678 | NYSE Arca trading began December 11, 2018 and ended February 16, 2024. The archive shows 483 earlier bars and 195 later bars, including one later positive-volume row. [NYSE listing bulletin](https://www.nyse.com/publicdocs/nyse/markets/nyse/rule-interpretations/2018/NYSE-RB-18-136.pdf) · [Global X filing](https://www.sec.gov/Archives/edgar/data/1432353/000143235324000016/ck0001432353-20221031.htm) |
+
+The first checkpoint produced **1,215** proposed exclusions and **10,378** retained rows across nine reviewed histories. The review list found leading or trailing runs of reported zero volume at 425 delisted US ETF addresses with an unambiguous directory entry and at least one positive-volume bar. Preview version 2 ranks by rows still outstanding after matching reviewed exclusions to each receipt and side. It leaves **419 histories** for follow-up, including 416 without a proposal and three with an unresolved leading edge. Use those observations to locate dated filings. They do not establish listing dates, explain gaps or authorize exclusions.
+
 ## Free VIX futures pilot
 
 Use the November 2026 VIX contract (VXX26) and adjacent December 2026 contract (VXZ26) around their November 17 transition. The Cboe files retain session, last trade, daily settlement, volume and open interest. Use the published contract calendar and specification to interpret the November 18 final settlement for the expiring contract. [Cboe historical files](https://www.cboe.com/markets/us/futures/market-statistics/historical-data/futures/) · [Contract specification](https://www.cboe.com/tradable_products/vix/vix_futures/specifications)

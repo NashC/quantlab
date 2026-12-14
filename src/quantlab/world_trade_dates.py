@@ -1,4 +1,4 @@
-"""Preview or export the reviewed US fund trading-date exclusions."""
+"""Preview dated US fund trading exclusions and flag other histories for review."""
 
 import argparse
 import json
@@ -8,14 +8,17 @@ from pathlib import Path
 
 import duckdb
 
-from quantlab import historian, world_database
+from quantlab import historian, world_database, world_quality
 from quantlab.codec import digest, json_bytes
 from quantlab.records import record
 from quantlab.world_quality import rows
 
 RULE_VERSION = 1
+BATCH_VERSION = 2
 VINTAGE = "2026-12-13"
 SOURCE_SHA256 = "b9eda460490b86b77271bb365c51bfbf6f1c273e17cc4120c98a5007c73251cf"
+DEFAULT_DATABASE = world_database.DEFAULT / f"world-{VINTAGE}-v{world_database.SCHEMA}.duckdb"
+DEFAULT_QUALITY = world_database.DEFAULT / "maintenance" / "batch-quality.json.gz"
 
 
 @dataclass(frozen=True)
@@ -43,6 +46,44 @@ RULES = (
                   "https://procureetfs.com/wp-content/uploads/2024/10/Disaster-Recovery-ETF-to-Close-Press-Release.pdf")),
 )
 
+# The Invesco filing lists all three funds and their last trading day.
+INVESCO_2024 = "https://www.sec.gov/Archives/edgar/data/1657201/000119312524267884/d941760d497k.htm"
+BATCH_RULES = (
+    *RULES,
+    TradingDates("ASHX", "Xtrackers MSCI China A Inclusion Equity ETF", "US2330515238",
+                 None, date(2024, 3, 13),
+                 ("https://www.sec.gov/Archives/edgar/data/1503123/000008805324000103/st_prosaistkr24-10.htm",)),
+    TradingDates("BSCO", "Invesco BulletShares 2024 Corporate Bond ETF", "US46138J8412",
+                 None, date(2024, 12, 13), (INVESCO_2024,)),
+    TradingDates("BSJO", "Invesco BulletShares 2024 High Yield Corporate Bond ETF", "US46138J8339",
+                 None, date(2024, 12, 13), (INVESCO_2024,)),
+    TradingDates("BSMO", "Invesco BulletShares (R) 2024 Municipal Bond ETF", "US46138J5368",
+                 None, date(2024, 12, 13), (INVESCO_2024,)),
+    TradingDates("CHIH", "Global X MSCI China Health Care ETF", "US37954Y5419",
+                 date(2018, 12, 11), date(2024, 2, 16),
+                 ("https://www.nyse.com/publicdocs/nyse/markets/nyse/rule-interpretations/2018/NYSE-RB-18-136.pdf",
+                  "https://www.sec.gov/Archives/edgar/data/1432353/000143235324000016/ck0001432353-20221031.htm")),
+)
+
+# Venue and normalized price digest reviewed at the first verified checkpoint.
+# Appending other receipts keeps these inputs usable. A changed history needs a new review.
+BATCH_INPUTS = {
+    "AQGX": ("NYSE ARCA", "f54a6d3152aa45833a5ea9494b0f6e6a5dac9973f3e7f79321ea066e71147af8"),
+    "ASHX": ("NYSE ARCA", "7594330649f4f87c9df16f8b6ddeefacda173556133a1904214eaab8be311bcb"),
+    "BSCO": ("NASDAQ", "e668617de866f0a181af016c5ecebf967a478f382a239d8802162d0391fa073d"),
+    "BSJO": ("NASDAQ", "1f3c867d9e6ae40f701d007bf2aed2af8c59fea849c44c6b33dddcb29288a310"),
+    "BSMO": ("NASDAQ", "00a617169e2f4876bd83e1f74cab636e00b6559470d143617bd8fb53ee38a5f1"),
+    "CHIH": ("NYSE ARCA", "e5e90626be3d9f83859b3c81486f6f16a3e25a8bbcba5d993f7167fad92730e2"),
+    "CTRU": ("BATS", "b8fc8d6fefa13dfba8dde7a4603ca3919109416595fbeb53243f0f9e19054a44"),
+    "DVXV": ("NASDAQ", "ee225dce1ee1b31e3aa76ca9f3c9c622a091dd360db486bb4beebe1f87075b89"),
+    "FEMA": ("NASDAQ", "c78d70853c747d9cc111d0d782cd3cc3622acb8701ad57f061d80186b8957a8f"),
+}
+
+PRICE_ROWS = """
+    SELECT id AS receipt,ordinal,session,sha256,open_price,high,low,close_price,adjusted_close,volume
+    FROM world_prices WHERE market='US' AND code=? ORDER BY session,id,ordinal
+"""
+
 
 def classify(session, rule):
     if rule.first_trade is not None and session < rule.first_trade:
@@ -50,6 +91,23 @@ def classify(session, rule):
     if session > rule.last_trade:
         return "after_last_trade"
     return None
+
+
+def history_preview(rule, prices):
+    excluded = []
+    retained = []
+    for price in prices:
+        reason = classify(price["session"], rule)
+        if reason:
+            excluded.append(dict(price, reason=reason))
+        else:
+            retained.append(price)
+    history = dict(**asdict(rule), market="US", source_rows=len(prices), retained_rows=len(retained),
+                   excluded_rows=len(excluded),
+                   before_first_trade=sum(p["reason"] == "before_first_trade" for p in excluded),
+                   after_last_trade=sum(p["reason"] == "after_last_trade" for p in excluded),
+                   source_rows_sha256=digest(json_bytes(prices)))
+    return history, retained, excluded
 
 
 def review(db, *, include_prices=False):
@@ -67,49 +125,143 @@ def review(db, *, include_prices=False):
             SELECT name,isin,population FROM listings WHERE market='US' AND code=? AND addressable
         """, [rule.code]).fetchall()
         historian.require(identity == [(rule.name, rule.isin, "delisted")], f"Directory identity changed for {rule.code}")
-        prices = rows(db, """
-            SELECT id AS receipt,ordinal,session,sha256,open_price,high,low,close_price,adjusted_close,volume
-            FROM world_prices WHERE market='US' AND code=? ORDER BY session,ordinal
-        """, [rule.code])
+        prices = rows(db, PRICE_ROWS, [rule.code])
         historian.require(prices, f"Missing source prices for {rule.code}")
-        excluded = []
-        retained = []
-        for price in prices:
-            reason = classify(price["session"], rule)
-            if reason:
-                excluded.append(dict(price, reason=reason))
-            else:
-                retained.append(price)
-        history = dict(**asdict(rule), market="US", source_rows=len(prices), retained_rows=len(retained),
-                       excluded_rows=len(excluded),
-                       before_first_trade=sum(p["reason"] == "before_first_trade" for p in excluded),
-                       after_last_trade=sum(p["reason"] == "after_last_trade" for p in excluded),
-                       source_rows_sha256=digest(json_bytes(prices)),
-                       excluded_keys=[{k: p[k] for k in ("receipt", "ordinal", "session", "sha256", "reason")}
-                                      for p in excluded])
+        history, retained, excluded = history_preview(rule, prices)
+        history["excluded_keys"] = [{k: p[k] for k in ("receipt", "ordinal", "session", "sha256", "reason")}
+                                    for p in excluded]
         if include_prices:
             history.update(retained_prices=retained, excluded_prices=excluded)
         report["histories"].append(history)
     return report
 
 
+def boundary_candidates(db, histories):
+    """Rank the observed boundary rows that have no dated exclusion proposal."""
+    candidates = rows(db, """
+        WITH directory AS (
+            SELECT market,code,population,asset_class,venue,name,isin
+            FROM listings WHERE market='US' AND addressable
+            QUALIFY count(*) OVER (PARTITION BY market,code)=1
+        ), bounds AS (
+            SELECT d.code,d.name,d.isin,d.venue,p.screen_status,p.id AS receipt,p.sha256,
+                   count(*) AS source_rows,min(session) AS first_bar,max(session) AS last_bar,
+                   min(session) FILTER (volume IS DISTINCT FROM 0) AS first_nonzero_or_unknown,
+                   max(session) FILTER (volume IS DISTINCT FROM 0) AS last_nonzero_or_unknown
+            FROM directory d JOIN world_prices p ON d.market=p.market AND d.code=p.code
+            WHERE d.population='delisted' AND d.asset_class='ETF'
+              AND p.screen_status IN ('SCREENED','REVIEW')
+            GROUP BY ALL HAVING count(*) FILTER (volume>0)>0
+        )
+        SELECT b.*,count(*) FILTER (p.session<b.first_nonzero_or_unknown) AS leading_zero_volume_rows,
+               count(*) FILTER (p.session>b.last_nonzero_or_unknown) AS trailing_zero_volume_rows
+        FROM bounds b JOIN prices p ON p.id=b.receipt
+        GROUP BY ALL HAVING leading_zero_volume_rows+trailing_zero_volume_rows>0
+    """)
+    proposals = {history["code"]: history["excluded_prices"] for history in histories}
+    for candidate in candidates:
+        same_receipt = [p["session"] for p in proposals.get(candidate["code"], ())
+                        if p["receipt"] == candidate["receipt"]]
+        leading = sum(session < candidate["first_nonzero_or_unknown"] for session in same_receipt)
+        trailing = sum(session > candidate["last_nonzero_or_unknown"] for session in same_receipt)
+        candidate.update(unresolved_leading_rows=candidate["leading_zero_volume_rows"] - leading,
+                         unresolved_trailing_rows=candidate["trailing_zero_volume_rows"] - trailing)
+    return sorted(candidates, key=lambda c: (-max(c["unresolved_leading_rows"], c["unresolved_trailing_rows"]),
+                                             c["code"], c["receipt"]))
+
+
+def batch_preview(db, quality):
+    """Require a verified checkpoint and preview exact dated changes within it."""
+    world_database.check_schema(db)
+    (saved,) = db.execute("SELECT * FROM checkpoint").fetchall()
+    vintage, schema, screen, responses, source_hash, table_checks = saved
+    historian.require((vintage, schema, screen) == (VINTAGE, world_database.SCHEMA, world_database.SCREEN_VERSION),
+                      "Unsupported batch preview projection")
+    checkpoint = dict(vintage=vintage, schema=schema, screen_version=screen, responses=responses,
+                      source_sha256=source_hash, projection_key=world_database._projection_key(saved))
+    quality_checkpoint = quality.get("checkpoint")
+    historian.require(quality.get("projection_verified") is True
+                      and isinstance(quality_checkpoint, dict)
+                      and all(quality_checkpoint.get(key) == value for key, value in checkpoint.items()),
+                      "Batch preview requires a matching replay-verified quality snapshot")
+    historian.require(table_checks == world_database.table_checks(db), "Projection table checks failed")
+    codes = {rule.code for rule in BATCH_RULES}
+    historian.require(len(codes) == len(BATCH_RULES) and codes == BATCH_INPUTS.keys(),
+                      "Batch rules and reviewed inputs must match uniquely")
+    histories, skipped = [], []
+    for rule in sorted(BATCH_RULES, key=lambda entry: entry.code):
+        historian.require(rule.sources and (rule.first_trade is None or rule.first_trade <= rule.last_trade),
+                          f"Invalid reviewed trading dates or sources for {rule.code}")
+        identity = db.execute("""
+            SELECT name,isin,population,venue,asset_class FROM listings
+            WHERE market='US' AND code=? AND addressable
+        """, [rule.code]).fetchall()
+        venue, expected_prices = BATCH_INPUTS[rule.code]
+        if identity != [(rule.name, rule.isin, "delisted", venue, "ETF")]:
+            skipped.append(dict(code=rule.code, reason="missing_or_changed_directory_identity"))
+            continue
+        coverage = db.execute("SELECT screen_status FROM coverage WHERE market='US' AND code=?",
+                              [rule.code]).fetchone()
+        if not coverage or coverage[0] not in {"SCREENED", "REVIEW"}:
+            skipped.append(dict(code=rule.code, reason="missing_incomplete_or_blocked_history"))
+            continue
+        prices = rows(db, PRICE_ROWS, [rule.code])
+        if not prices:
+            skipped.append(dict(code=rule.code, reason="missing_prices"))
+            continue
+        history, _, excluded = history_preview(rule, prices)
+        if history["source_rows_sha256"] != expected_prices:
+            skipped.append(dict(code=rule.code, reason="reviewed_price_history_changed"))
+            continue
+        history.update(venue=venue, screen_status=coverage[0], operation="exclude_from_venue_trading_input",
+                       excluded_prices=excluded)
+        evidence = dict(**asdict(rule), market="US", venue=venue)
+        history["evidence_sha256"] = digest(json_bytes(evidence))
+        histories.append(history)
+    candidates = boundary_candidates(db, histories)
+    candidate_codes = {c["code"] for c in candidates}
+    proposed_codes = {h["code"] for h in histories if h["excluded_rows"]}
+    unresolved_codes = {c["code"] for c in candidates if c["unresolved_leading_rows"] or c["unresolved_trailing_rows"]}
+    counts = dict(reviewed_histories=len(histories), changed_histories=len(proposed_codes),
+                  quarantined_rows=sum(h["excluded_rows"] for h in histories),
+                  retained_rows_in_reviewed_histories=sum(h["retained_rows"] for h in histories),
+                  candidate_histories=len(candidate_codes),
+                  candidate_histories_without_proposals=len(candidate_codes - proposed_codes),
+                  candidate_histories_with_unresolved_rows=len(unresolved_codes))
+    return dict(preview_version=BATCH_VERSION, rule="venue-trading-dates", rule_version=RULE_VERSION,
+                checkpoint=checkpoint, research_authorized=False, histories=histories, skipped_rules=skipped,
+                counts=counts, candidates=candidates)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--database", type=Path,
-                        default=world_database.DEFAULT / f"world-{VINTAGE}-v{world_database.SCHEMA}.duckdb")
-    parser.add_argument("--out", type=Path, help="Write a new private export with both retained and excluded rows")
+    parser.add_argument("--database", type=Path, default=DEFAULT_DATABASE)
+    parser.add_argument("--batch", action="store_true", help="Preview reviewed rules and rank other histories")
+    parser.add_argument("--quality-snapshot", type=Path, help="Verified snapshot for --batch")
+    parser.add_argument("--out", type=Path, help="Write a new private preview or reviewed export")
     args = parser.parse_args()
+    if args.quality_snapshot and not args.batch:
+        parser.error("--quality-snapshot requires --batch")
     try:
         with duckdb.connect(str(args.database), read_only=True) as db:
-            result = review(db, include_prices=args.out is not None)
+            db.begin()
+            if args.batch:
+                snapshot = world_quality.read_snapshot(args.quality_snapshot or DEFAULT_QUALITY)
+                result = batch_preview(db, snapshot["report"])
+            else:
+                result = review(db, include_prices=args.out is not None)
         if args.out is not None:
             record(args.out, result)
+        if args.batch:
+            print(json.dumps(dict(checkpoint=result["checkpoint"], counts=result["counts"],
+                                  skipped_rules=result["skipped_rules"]), indent=2))
+            return
         summary = {h["code"]: {k: h[k] for k in ("source_rows", "retained_rows", "excluded_rows",
                                                 "before_first_trade", "after_last_trade")}
                    for h in result["histories"]}
         print(json.dumps(dict(checkpoint=result["source_sha256"], histories=summary), indent=2))
     except (OSError, ValueError, duckdb.Error) as exc:
-        parser.exit(1, f"Could not apply reviewed trading dates ({exc})\n")
+        parser.exit(1, f"Could not review trading dates ({exc})\n")
 
 
 if __name__ == "__main__":

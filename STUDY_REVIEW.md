@@ -16,6 +16,38 @@ Run one offline check to decide where to spend review time. It compares the prop
 
 A new receipt alone would leave several blockers. Leave each study unscored until its own qualification, approval, registration and replay requirements are met.
 
+## 2025 SPY/BIL feasibility
+
+The proposed study compares 80% SPY and 20% BIL with 60% SPY and 40% BIL, each held from the December 31, 2024 entry close through the December 31, 2025 close. The most recent completed calendar year fixed the dates before checking inputs. This is a separate scope from the 2007–2026 fixed-allocation question.
+
+| Check | December 14 result |
+|---|---|
+| Price coverage | Both archived Marilux pairs and both EODHD SPY captures cover the scope. All 251 regular closes per fund match exactly between the selected feeds. The paired adjustments and terminal anchor passed. |
+| Original delivery | Both Marilux pairs still lack verified completion times for their raw and adjusted ZIPs. Verify one eligible pair using the [provenance audit](HISTORY_ACQUISITION.md#recover-transfer-evidence). |
+| SPY reference | The two long EODHD receipts have the same five return-gap flags, dated September 19, 2008, March 20, 2009, December 18, 2015, December 21, 2018 and March 20, 2020. Those dates precede the 2025 window. The current gate requires review at the receipt level and still holds both references. [Adjustment diagnostics](P13_ACTIONS.md#cross-check-without-supplying-the-cash-amounts) |
+| Split and cash evidence | With issuer evidence alone, both funds lack eligible split coverage for all 250 return intervals. The optional EODHD reference route covers BIL, subject to confirming source independence. SPY still lacks eligible split evidence for all 250 intervals. Its four 2025 dividend differences fit displayed rounding under the conditional no-split diagnostic. Recheck them on verified share units. [Split evidence](SPLIT_HISTORY.md#check-historical-share-units-against-issuer-nav) |
+
+The original pilot, the older Marilux pair with that pilot, and the warehouse-selected reference all returned `BLOCKED` with exit 2 and no approval template. The issuer-only control also returned `BLOCKED`. Resolve the SPY receipt flags through reviewed ingestion or select an eligible replacement covering the full 2025 window. Obtain eligible SPY split evidence across the 250 intervals and recover the paired transfer receipts before running a portfolio. Another capture from either provider retains its original source identity.
+
+To repeat the checks, set `LATEST` and `OLDER` to the two archived Marilux snapshot IDs, `PILOT` to the archived EODHD pilot snapshot ID, and `ISSUERS` to the reviewed issuer folder. Set `PIN` to a verified warehouse pin for this precise scope and use a private output directory. The first check measures issuer-only coverage. The next three exercise the optional clean reference split route.
+
+```sh
+umask 077
+export QL_HOME="$HOME/.quantlab"
+OUT="$(mktemp -d "${TMPDIR:-/tmp}/quantlab-study-2025.XXXXXXXX")"
+check_2025() {
+  uv run --locked --offline python -B -m quantlab research check \
+    --symbols SPY BIL --start 2024-12-31 --through 2025-12-31 --profile buy_and_hold \
+    --events "$ISSUERS" "$@"
+}
+check_2025 --snapshot "$LATEST" --reference "$PILOT" > "$OUT/issuer-only.json"
+check_2025 --snapshot "$LATEST" --reference "$PILOT" --reference-splits > "$OUT/pilot.json"
+check_2025 --snapshot "$OLDER" --reference "$PILOT" --reference-splits > "$OUT/older.json"
+check_2025 --snapshot "$LATEST" --warehouse-pin "$PIN" --reference-splits > "$OUT/warehouse.json"
+```
+
+Read each report's `inputs`, `funds`, `sensitivity` and `approval_template`. A complete raw-close comparison and usable action coverage are distinct checks. Expected exit 2 records a completed block. A qualification error or missing report requires a rerun.
+
 ## Reproduce the report
 
 Select one archived three-fund Marilux group, the original three-fund EODHD pilot and the same reviewed issuer folder for both checks. Use the IDs from the private [P14 records](P14_OPERATIONS.md). Supply the two short EODHD delivery folders from [split history](SPLIT_HISTORY.md) as `WEEK` and `IEF_RECEIPT`. The command below includes the three longer deliveries. Store results outside the checkout and archive.
