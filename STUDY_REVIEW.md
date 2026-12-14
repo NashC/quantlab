@@ -1,0 +1,50 @@
+# Review the first two ETF studies
+
+Run one offline check to decide where to spend review time. It compares the proposed [Treasury study](PORTFOLIO_STUDY.md) with the data requirements for a separate [fixed SPY/BIL allocation study](RESEARCH.md). Both use the May 30, 2007 to December 11, 2026 window. No historical portfolios are scored. The report cannot acquire data, approve a dataset, register a study or alter a vendor series.
+
+## December 14, 2026 replay
+
+**Both routes are blocked.** The [December 13 capture](P14_OPERATIONS.md) has all 4,917 closes per fund. The archive matches one original pair and contains no other complete three-fund delivery for the window. Both transfer completion times remain unknown.
+
+| Check | Evidence and next action |
+|---|---|
+| Shared receipt | Check original completion records. Use the [replacement exception](HISTORY_ACQUISITION.md#replace-an-unreceipted-pair) only if a fresh free pair would help. Never substitute a quarantine event or import time. |
+| [Split evidence](SPLIT_HISTORY.md) | Two flagged SPY histories leave 4,666 sessions unverified in the six-record review. Investigate the price flags or obtain dated evidence for the trust units. Broader evidence covers IEF and BIL diagnostically. The primary issuer record still lacks split support for 14,747 fund-sessions across the three funds. |
+| [Cash](P14_ACTIONS.md) | The omitted September 4, 2007 IEF payment changes one-day economic return by 39.648443 bp. Confirm that any replacement actually includes the adjustment. The other 19 recorded differences fit printed precision, with a maximum daily effect of 0.004259 bp. |
+| [Prices](P14_PRICES.md) | Five of 268 differing quotes affect ex-date reinvestment under common issuer cash. Start with IEF on September 4 and November 1, 2007. Neither endpoint differs. Review interim marks for drawdown sensitivity. |
+| SPY/BIL only | The largest raw gap is SPY on June 12, 2009. The fixed allocation check flags 40 SPY and eight BIL dividend comparisons against the EODHD pilot. Recheck with verified split units before adjudicating each date. These flags and the staged Marilux cash findings compare different inputs. |
+
+A new receipt alone would leave several blockers. Leave each study unscored until its own qualification, approval, registration and replay requirements are met.
+
+## Reproduce the report
+
+Select one archived three-fund Marilux group, the original three-fund EODHD pilot and the same reviewed issuer folder for both checks. Use the IDs from the private [P14 records](P14_OPERATIONS.md). Supply the two short EODHD delivery folders from [split history](SPLIT_HISTORY.md) as `WEEK` and `IEF_RECEIPT`. The command below includes the three longer deliveries. Store results outside the checkout and archive.
+
+```sh
+umask 077
+export QL_HOME="$HOME/.quantlab"
+OUT="$(mktemp -d "$HOME/quantlab-study-review.XXXXXXXX")"
+base="$QL_HOME/providers/eodhd/historical"
+uv run --locked --offline python -B -m quantlab.study_review \
+  --snapshot "$SNAPSHOT" --reference "$EODHD_SHA256" --events "$ISSUERS" \
+  --extra-events "$base/pilot-20261211/delivery" \
+  --extra-events "$base/inception-spy-20261211/delivery" \
+  --extra-events "$base/inception-ief-20261211/delivery" \
+  --extra-events "$WEEK" --extra-events "$IEF_RECEIPT" \
+  --paired-inventory "$NEW_PRICE_INVENTORY" --dividend-inventory "$MARILUX_INVENTORY_SHA256" \
+  --reference-splits --bundle "$OUT/evidence" > "$OUT/review.json"
+```
+
+The optional `--bundle` creates a fresh private directory. It includes the full JSON, an offline HTML page, a separate provenance audit and dated `Q1.json` and `Q2.json` reports. Each report binds its own qualification, the combined digest, the checkout fingerprint and the applicable follow-ups. An item’s number refers to its position in the combined review. Open the two reports independently. Check the completion marker with `(cd "$OUT/evidence" && shasum -a 256 -c SHA256SUMS)`. A missing checksum file, changed checkout during generation or failed check invalidates the handoff. Retain the original evidence separately.
+
+- Exit 2 means at least one route is blocked. Read each route's status independently. Exit 0 means both are eligible for owner review. Exit 1 or a missing report means the check failed. For the page alone, replace `--bundle "$OUT/evidence"` with `--html "$OUT/Study-review.html"`. It requires a fresh filename and includes the canonical JSON digest.
+- `treasury` contains the exact scoped qualification. Its digest must match the [Treasury preflight](P10_COMMAND_CENTER.md). `fixed_spy_bil` is a fresh two-fund buy-and-hold check. Only that route can use `--reference-splits`. The option requires verification of vendor independence before approval. Supplemental folders only inform the split review.
+- `routes` records the underlying qualification separately from additional review holds. Missing reviewed receipts, contradictory in-scope splits and unresolved distribution findings can hold an affected route. An open or corrected original action can still prevent release. Preserve every underlying finding even when a higher-impact issue is handled first.
+- `priorities` is an ordered list of follow-ups. Use the detailed reports for receipt hashes, source flags, affected portfolios, proposal versions and all dates. The combined split view can narrow a request without qualifying the primary ledger. `quotes` orders endpoint disputes first, then reinvestment dates by the spread in shares acquired, followed by unknown and interim dates. The quote ranking is conditional on issuer cash and common splits.
+- Both inventory IDs together enable the [cash comparison](P14_ACTIONS.md). This diagnostic requires the original pilot cutoff and the matching price ZIP pair. For a later replacement capture omit both inventory IDs and verify its adjustment basis separately. Omitting both disables that diagnostic. The [provenance audit](HISTORY_ACQUISITION.md#recover-transfer-evidence) checks the shared archive. Browser transfer matching is a separate explicit option there. No command here reads the browser or spends quota.
+
+## Test decision sensitivity on invented prices
+
+Run `uv run --locked --offline python -B -m quantlab.decision_sensitivity` to exercise the decision code alone. Four paths vary one shared SPY trough and one IEF exit. The candidate and comparator see the same quotes on every path. Each path runs all four allocations at both fees through the portfolio engine. Only 5 bp determines the synthetic decision.
+
+The screen compares the minimum and maximum of the paired drawdown relief and growth cost with the [inclusive thresholds](PORTFOLIO_STUDY.md#decision). Mixed bounds can be inconclusive even when every individual path misses a different requirement. The rehearsal also counts observed decision changes holding the other quote fixed. These invented cases test the logic. They establish no historical uncertainty interval. Reserve any historical decision analysis for an authorized, replayed comparison.

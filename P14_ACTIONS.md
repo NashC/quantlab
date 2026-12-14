@@ -2,6 +2,38 @@
 
 **December 13, 2026 · Review open.** The staged Marilux dividend CSVs reproduce all 14,751 paired adjusted closes to the nearest $0.0001, including the effect of leaving out the September 2007 IEF distribution. The two Marilux exports agree internally. The [issuer records](P13_ACTIONS.md) still matter for deciding which distributions investors earned. Preserve both versions.
 
+## Rank cash discrepancies by economic impact
+
+**December 14 replay.** Investigate IEF on September 4, 2007 first. Including the missing $0.333602 raises the reconstructed **one-day IEF return by 39.648443 bp** using either provider's prior close of $84.14. On Marilux it changes the sign from negative to positive. On EODHD the return remains negative. The [disputed raw closes](P14_PRICES.md) still require separate evidence.
+
+All 19 differences between recorded amounts fit rounding to the coarser printed precision, including ties. Twelve dates admit both amounts under the Marilux adjustment model. Seven admit only the staged amount. This precision check alone cannot identify the vendor's rounding policy. The largest one-day impact among these 19 is **0.004259 bp** on July 2, 2018 for BIL.
+
+| Fund | Paired amount differences | Missing rows | Largest ending wealth spread from amount choices, bp |
+|---|---:|---:|---:|
+| SPY | 7 | 0 | 0.001166 |
+| IEF | 8 | 1 | 0.002020 |
+| BIL | 4 | 0 | 0.008629 |
+
+The last column holds the raw price path fixed and allows either amount on every disputed date with two observations. It reports the larger of the two feeds' high-to-low relative spreads, rounded up to six decimal places. The omitted payment is excluded from this column. These sensitivities cover single-fund ex-date reinvestment under the assumed splits. They cannot establish what a portfolio earned or qualify the vendor's adjusted prices.
+
+Run the [reconciliation](src/quantlab/cash_reconciliation.py) with the [original three-fund EODHD pilot](P13_ACTIONS.md) and the same inputs as the paired check below. Keep the JSON in a fresh private directory.
+
+```sh
+umask 077
+uv run --locked --offline python -B -m quantlab.cash_reconciliation \
+  --home "$QL_HOME" --reference "$EODHD_SHA256" --paired-inventory "$NEW_PRICE_INVENTORY" \
+  --dividend-inventory "$MARILUX_INVENTORY_SHA256" --issuer "$ISSUERS" \
+  > "$OUT/cash-reconciliation.json"
+```
+
+Expect exit 2 and a complete `REVIEW` report. An error or absent report stops the review. The input window is the fixed [Treasury protocol](PORTFOLIO_STUDY.md). The two inventories remain separate. No data is downloaded or written to the archive.
+
+- `findings` ranks events by the largest absolute one-day return change across the feeds. Each feed uses its own raw closes for both scenarios. The signed change is the issuer amount less the staged amount, multiplied by new shares per old share and divided by the prior close. A missing observation stays null. Only its omission scenario models no payment. Each row also shows the effect of backward discounting versus economic reinvestment with issuer cash.
+- `affected_portfolios` names the proposed allocations holding the fund. Under `funds`, `terminal_relative_bp` includes omissions and amount changes. `amounts_only_relative_bp` isolates the net effect of amount changes. `amounts_only_spread_bp` allows those changes to compound adversely. The full relative effect must match an independent fractional-share reconstruction.
+- `proposal_sha256` binds the original inventories, issuer evidence, pilot, [correction heads](ACTION_CORRECTIONS.md), protocol and proposed changes. Each fund preserves both ledger hashes and before/after terms. This scenario replaces **all** disputed terms with issuer terms for comparison. The [IEF-only scenario](IEF_RECONSTRUCTION.md) isolates the missing row. Neither changes the vendor's delivery.
+- Schema 2 checks the entire staged adjustment path even when every cash amount matches. Each fund records the first and last failed close, the number of exceptions and any gaps in expected issuer cash coverage. Such findings hold the affected study for review. The separate `reference_issuer_excluded` and `reference_unbounded` dates describe the EODHD adjustment model. They do not establish an issuer error.
+- Replay after an input or decision changes. Review the listed pilot decisions, split gaps and payment issues separately. For a suspected omission, require fresh evidence of the actual vendor adjustment before revisiting release. No classification grants approval.
+
 ## Replay the two deliveries separately
 
 Use the original three-fund ZIP inventory through December 11 and the earlier dividend inventory described in the [evidence brief](P11_EVIDENCE.md). This read-only comparison checks both archived deliveries, the XNYS calendar and issuer workbooks. It does not require new downloads, an approved snapshot or a live account. Use the locked environment and a fresh private output directory.

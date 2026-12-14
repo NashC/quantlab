@@ -27,9 +27,32 @@ The read-only report covers the ten core ETFs by default. Use `--symbols` for a 
 
 Files left solely in Downloads are invisible to this inventory. Check for unstaged originals before spending quota. The command coordinates clients using this checkout's workflow and the same `QL_HOME`. It cannot prevent manual website downloads or requests from older software.
 
+## Recover transfer evidence
+
+Audit one Marilux pair for the intended study dates. Use the original snapshot ID. The command replays the shared archive offline and leaves the snapshot and reservations unchanged.
+
+```sh
+umask 077
+WORK="$(mktemp -d "$HOME/quantlab-receipts.XXXXXXXX")"
+uv run --locked --offline python -m quantlab history-acquire provenance "$SNAPSHOT" \
+  --symbols SPY IEF BIL --start 2007-05-30 --through 2026-12-11 > "$WORK/provenance.json"
+```
+
+The report separates the study window from the capture cutoff. It identifies matching staged inventories by both original ZIP names, SHA-256 digests and cutoff. Identical CSVs inside differently packaged deliveries cannot establish a transfer. The report lists each file’s actual completion time or `null`. Keep the report private.
+
+| Receipt status | What to do |
+|---|---|
+| `RECEIPTED` | Reuse the reviewed receipt. Inspect any reported coverage failures and run the separate study checks. |
+| `RECOVERABLE` | Original Chrome records match the archived pair. Review the settings, rights and transfer records, then use the ordinary scan and prepare workflow. Keep the diagnostic snapshot unchanged. |
+| `BLOCKED` | Check the listed alternatives and contemporaneous records. File dates, import time, request starts and quarantine events cannot establish completion. |
+
+Exit 2 returns a complete report with blockers, including a missing reviewed receipt even when the times are recoverable. Exit 1 indicates an error. Never act on an empty or failed report. To check local transfer records explicitly, repeat the audit with both `--downloads "$DOWNLOADS"` and `--chrome-history "$HISTORY_FILE"` and save a separate report. This uses the [same origin and transfer checks](#confirm-the-receipt) as preparation. Both originals must match the archive and finish on one New York day. Check each completion against its earliest observation in the selected snapshot and staged records, including partial deliveries. A partial record can rule out a later timestamp for that file. It cannot date the other file. The same group membership and per-fund coverage checks used by the research builder apply to archived receipts, including older unplanned captures. Browser URLs and profile paths stay out of the report.
+
+For the [December 13 three-fund snapshot](P14_OPERATIONS.md), the archive audit matched one staged pair. Neither completion time was present. The original private acquisition notes only recorded macOS events. A new timestamp cannot repair the [missing IEF distribution](P14_ACTIONS.md) or establish [split coverage](SPLIT_HISTORY.md).
+
 ## Plan a single pair
 
-With `QL_HOME` set, `plan` returns the inventory and exits 2 if a verification reason is absent, any fund already has overlapping Marilux prices or another session reserved an overlapping request. A successful plan reserves up to five funds under the archive writer lock. The request ID goes to standard error. Use this example only for a deliberate investigation.
+By default, with `QL_HOME` set, `plan` returns the inventory and exits 2 if a verification reason is absent, any fund already has overlapping Marilux prices or another session reserved an overlapping request. A successful plan reserves up to five funds under the archive writer lock. The request ID goes to standard error. Use this example only for a deliberate investigation.
 
 ```sh
 umask 077
@@ -47,11 +70,27 @@ uv run --locked --offline python -m quantlab history-acquire check-request \
   "$REQUEST_ID" --plan "$PLAN_DIR/plan.json"
 ```
 
-`OPEN` means no archived overlap was found at check time. `BLOCKED` exits 2 and lists the affected tickers. An altered plan or closed request exits 1. After staging the files or abandoning a request, run `uv run --locked --offline python -m quantlab history-acquire close-request "$REQUEST_ID"`. This records the closure and keeps previous records. A reservation grants no permission to download or pay.
+`OPEN` means no unreviewed overlap was found at check time. `BLOCKED` exits 2 and lists the affected tickers. An altered plan or closed request exits 1. After staging the files or abandoning a request, run `uv run --locked --offline python -m quantlab history-acquire close-request "$REQUEST_ID"`. This records the closure and keeps previous records. A reservation grants no permission to download or pay.
 
 Without `QL_HOME`, a calendar preview remains available for testing. It cannot serve as a saved plan. A historical cutoff can support a diagnostic but cannot satisfy a fresh transfer window retroactively. For a qualifying capture verify both completion times on the same New York date, session definition, terms and volume basis.
 
 For this single group, include `--plan "$PLAN_DIR/plan.json"` on **both** scan and prepare. This rejects an otherwise complete pair with a different requested start, ticker grouping, calendar or cutoff. A mismatch exits 1. If scan finds price issues it returns the diagnostic draft and exits 2 before checking the plan. Keep the original plan beside the receipt. When scan succeeds with a plan, the draft carries the SHA-256 of its canonical JSON. Preparing that draft requires the matching plan. Adding a plan at preparation also binds a previously unplanned draft. Import and replay rebuild coverage from the ZIP bytes and recompute the plan identity using the calendar. Older unplanned receipts remain replayable. For disjoint groups use the ordinary scan without a plan.
+
+### Replace an unreceipted pair
+
+Use this exception only after exhausting original transfer evidence, checking other delivery options and deciding a fresh **free** capture can help the study. Record those findings in the verification reason. A true `replacement.eligible` describes archive conditions only. Stop if the new pair would leave unresolved blockers that make the download unnecessary.
+
+```sh
+# CUTOFF is the latest completed XNYS session. Keep the original study end for qualification.
+uv run --locked --offline python -m quantlab history-acquire plan \
+  --replace-unreceipted "$WORK/provenance.json" --verification-reason "$REASON" \
+  --symbols SPY IEF BIL --start 2007-05-30 --through "$CUTOFF" > "$WORK/plan.json"
+# Set REQUEST_ID to the new reservation ID printed to standard error.
+uv run --locked --offline python -m quantlab history-acquire check-request \
+  "$REQUEST_ID" --plan "$WORK/plan.json"
+```
+
+Use the full original group and the same start as the saved audit. The requested cutoff must be at least the old capture cutoff. Reservation and recheck must occur between the selected close and next open. Both rebuild the report under the writer lock, verify its digest and compare all overlapping Marilux IDs through the new cutoff. A reviewed receipt, an alternative complete delivery, a competing request, new overlapping files or an expired window stops the exception. The reservation retains the old snapshot ID, audit digest and allowed overlaps. Keep the original report, review reason and new plan together. Close the request after use or abandonment. Always prepare both replacement files as a fresh pair with their own verified times. Preserve the original deliveries.
 
 ## Scan one retrieval
 

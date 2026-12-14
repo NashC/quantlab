@@ -13,6 +13,7 @@ from quantlab.history_acquisition import _inspect
 from quantlab.history_compare import _window
 from quantlab.history_events import _read_evidence
 from quantlab.history_inventory import _replay
+from quantlab.history_sources import member_hashes
 from quantlab.ief_evidence import _staged
 from quantlab.research_dataset import assemble, check_current
 from quantlab.research_policy import _closes
@@ -177,10 +178,12 @@ def _fund(days, primary, reference, issuer, vendor, staged, splits=None):
                         staged_missing_cash_if_omitted_bp=omissions, conditional_daily_effects=effects)
 
 
-def _pair(home, key, manifest, days):
+def _pair(home, key, manifest, days, issuer_hashes=()):
     files, staged, _, prices = _replay(home, key, manifest)
     if len(files) != 2 or not all(name.endswith(".zip") for name in files):
         raise ValueError("Expected exactly two price ZIPs")
+    if issuer_hashes and set(issuer_hashes).intersection(set(staged["files"].values()) | member_hashes(files.items())):
+        raise ValueError("Staged price data reused as issuer evidence")
     review = _inspect(files, sorted(SYMBOLS), date.fromisoformat(staged["through"]), {}, "unconfirmed")
     if review["issues"] or len(review["pairs"]) != 1:
         raise ValueError("Review the paired price inventory")

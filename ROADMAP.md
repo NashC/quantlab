@@ -6,6 +6,8 @@ Can replacing 20 percentage points of SPY with intermediate Treasuries cushion l
 
 [First decision](#from-evidence-to-the-first-result) · [P15](#p15-research-workflow) · [Research agenda](RESEARCH_AGENDA.md) · [Live checks](#live-collection-checks) · [Development history](DEVELOPMENT_HISTORY.md) · [Verification](#verify-the-combined-build-offline)
 
+For retrospective ETF studies, follow the [historical data roadmap](DATA_ROADMAP.md). The weekly experiment below keeps its own schedule and decisions.
+
 ## Current handoff
 
 **Both studies are blocked as of December 14.** The [December 13 snapshot](P14_OPERATIONS.md) has all 4,917 expected closes per fund. The Data session’s local Wave 1 review identified missing transfer records, incomplete split evidence and unresolved distributions. Neither the Treasury comparison (Q1) nor the fixed SPY/BIL comparison (Q2) has an approved release. Keep the existing files.
