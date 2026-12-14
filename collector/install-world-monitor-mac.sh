@@ -5,7 +5,7 @@ umask 077
 cd "$(dirname "$0")/.."
 base="$HOME/Library/Application Support/QuantLab"
 label=local.quantlab.world-maintenance
-release="$base/WorldMaintenance-v1"
+release="$base/WorldMaintenance-v2"
 plist="$HOME/Library/LaunchAgents/$label.plist"
 python="$release/venv/bin/python"
 case "${1:-}" in
@@ -22,7 +22,7 @@ if release.parent.resolve() != release.parent or release.parent.stat().st_mode &
     raise SystemExit("Check private QuantLab folder")
 release.mkdir(mode=0o700)
 sources = subprocess.check_output(["git", "ls-files", "src/quantlab/*.py"], text=True).splitlines()
-for source in sorted(set(sources + ["src/quantlab/world_monitor.py"])):
+for source in sorted(set(sources + ["src/quantlab/world_monitor.py", "src/quantlab/world_quality.py"])):
     target = release / Path(source).relative_to("src")
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, target)
@@ -48,16 +48,78 @@ from quantlab import world_monitor
 world_monitor.audit_module()
 import history_request
 PYTHON
-        "$python" -I -B "$release/quantlab/world_monitor.py"
         ;;
     --activate)
         test ! -e "$plist"
         test ! -L "$plist"
         /usr/bin/plutil -lint "$release/monitor.plist"
-        "$python" -I -B "$release/quantlab/world_monitor.py" --status
         /usr/bin/install -m 600 "$release/monitor.plist" "$plist"
         /bin/launchctl bootstrap "gui/$(id -u)" "$plist"
         /bin/launchctl print "gui/$(id -u)/$label" | head -20
         ;;
-    *) echo 'Use --stage then --activate' >&2; exit 2 ;;
+    --upgrade)
+        /usr/bin/plutil -lint "$release/monitor.plist"
+        "$python" -I -B - "$release" "$plist" "$label" <<'PY'
+import os
+import plistlib
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+release, plist = map(Path, sys.argv[1:3])
+label = sys.argv[3]
+domain = f"gui/{os.getuid()}"
+job = f"{domain}/{label}"
+previous = release.parent / "WorldMaintenance-v1"
+saved = release / "previous-monitor.plist"
+
+def launch(*args, **kwargs):
+    return subprocess.run(["/bin/launchctl", *args], check=True, **kwargs)
+
+def install(content):
+    with NamedTemporaryFile(dir=plist.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.replace(temporary, plist)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+if plist.is_symlink() or plist.stat().st_mode & 0o077:
+    raise SystemExit("Expected a private installed maintenance plist")
+old = plist.read_bytes()
+old_config = plistlib.loads(old)
+if (old_config["Label"] != label
+        or old_config["ProgramArguments"][0] != str(previous / "venv/bin/python")):
+    raise SystemExit("Expected the version 1 maintenance worker")
+new = (release / "monitor.plist").read_bytes()
+state = launch("print", job, capture_output=True, text=True).stdout
+# Match the job's top-level fields, which precede the nested environment.
+fields = state.split("\n\n", 1)[0].splitlines()
+if ("active count = 0" not in [line.strip() for line in fields]
+        or f"program = {old_config['ProgramArguments'][0]}" not in [line.strip() for line in fields]):
+    raise SystemExit("Wait for the installed maintenance worker to be idle")
+try:
+    with saved.open("xb") as stream:
+        stream.write(old)
+        stream.flush()
+        os.fsync(stream.fileno())
+except FileExistsError:
+    if saved.is_symlink() or saved.read_bytes() != old:
+        raise SystemExit("Saved rollback plist differs from the active version 1 plist")
+launch("bootout", job)
+try:
+    install(new)
+    launch("bootstrap", domain, str(plist))
+except (OSError, subprocess.CalledProcessError):
+    install(old)
+    launch("bootstrap", domain, str(plist))
+    raise
+launch("print", job)
+PY
+        ;;
+    *) echo 'Use --stage, then --activate for a fresh install or --upgrade for version 1' >&2; exit 2 ;;
 esac

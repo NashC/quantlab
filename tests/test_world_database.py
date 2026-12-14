@@ -60,6 +60,42 @@ class WorldDatabaseTests(unittest.TestCase):
                          [(date(2025,12,31), Decimal("1.1234567890123456"), 0, False)])
         self.assertEqual(self.output.stat().st_mode & 0o077, 0)
 
+    def test_incremental_replay_matches_full_with_partial_history_and_late_directory(self):
+        self.save("eod US ABC", [self.bar])
+        self.save("eod US A&B", [dict(self.bar, close="2")])
+        self.refresh()
+        baseline = self.refresh(verify=True)
+        self.assertTrue(baseline["verified"])
+        self.save("div US ABC", [])
+        self.save("splits US ABC", [])
+        appended = self.refresh(replay_base=baseline["projection_key"])
+        self.assertEqual(appended["replayed_responses"], 2)
+        self.assertEqual(appended["projection_key"], self.refresh(verify=True)["projection_key"])
+        self.save("delisted US", [self.listing])
+        late = self.refresh(replay_base=appended["projection_key"])
+        self.assertEqual(late["replayed_responses"], 1)
+        self.assertEqual(late["addresses"], dict(BLOCK=1, PARTIAL=1))
+        self.assertEqual(late["projection_key"], self.refresh(verify=True)["projection_key"])
+        self.assertFalse(self.refresh(replay_base=baseline["projection_key"])["verified"])
+
+    def test_replay_rejects_changed_tail_even_if_row_counts_match(self):
+        self.refresh()
+        baseline = self.refresh(verify=True)
+        self.save("eod US ABC", [self.bar])
+        publish = w.publish
+
+        def faulty(db, source, batch, *args):
+            row, = batch["prices"]
+            batch["prices"] = [(*row[:-1], "0")]
+            publish(db, source, batch, *args)
+
+        with patch.object(w, "publish", side_effect=faulty):
+            with self.assertRaisesRegex(ValueError, "mismatch in prices"):
+                self.refresh(replay_base=baseline["projection_key"])
+        self.assertFalse(self.refresh(replay_base=baseline["projection_key"])["verified"])
+        with self.assertRaisesRegex(ValueError, "mismatch in prices"):
+            self.refresh(verify=True)
+
     def test_identity_collision_and_other_market(self):
         self.save("eod US ABC", [self.bar])
         self.save("div US ABC", [dict(date="2025-12-31", currency="USD", unadjustedValue="0.10", value="0.05")])

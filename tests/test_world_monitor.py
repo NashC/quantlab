@@ -20,7 +20,7 @@ class MaintenanceTests(unittest.TestCase):
                          requested=9000, updated=self.clock.isoformat(), deferred={})
         self.checkpoint = self.root / "2026-12-15.json"
         self.checkpoint.write_text(json.dumps(self.data))
-        self.db = dict(responses=2, prefix_sha256="b"*64, caught_up=True, verified=True)
+        self.db = dict(responses=2, prefix_sha256="b"*64, projection_key="c"*64, caught_up=True, verified=True)
         self.report = dict(database=self.db, acquisition=dict(quiet=True),
                            last_received=(self.clock-timedelta(minutes=12)).isoformat(),
                            backups={name: dict(checked=self.clock.isoformat(), snapshot="a"*64)
@@ -61,25 +61,26 @@ class MaintenanceTests(unittest.TestCase):
         self.assertEqual(m.certify(self.report, None), "awaiting_backup")
         self.audit.assert_not_called()
 
-    def test_audit_then_replay_and_reuse_only_matching_prefix(self):
-        with patch.object(m.world, "refresh", return_value=self.db) as refresh:
-            self.assertEqual(m.certify(self.report, None), "verified")
-            refresh.assert_called_once_with(m.SOURCE, m.OUTPUT, verify=True)
-            prior = self.report["last_verified"]
-            self.assertEqual(m.certify(self.report, prior), "previously_verified")
-            self.audit.assert_called_once()
-            self.db["prefix_sha256"] = "c"*64
-            with self.assertRaisesRegex(ValueError, "prefix"):
-                m.certify(self.report, prior)
-            self.assertEqual(self.audit.call_count, 2)
+    def test_reuse_requires_same_projection_and_restored_snapshots(self):
+        self.assertEqual(m.certify(self.report, None), "verified")
+        prior = self.report["last_verified"]
+        self.assertEqual(m.certify(self.report, prior), "previously_verified")
+        self.audit.assert_called_once_with(None)
+        self.report["backups"]["collector"]["snapshot"] = "e"*64
+        self.assertEqual(m.certify(self.report, prior), "verified")
+        self.audit.assert_called_with(prior["prefix"])
+        self.db["prefix_sha256"] = "c"*64
+        with self.assertRaisesRegex(ValueError, "truncated or changed"):
+            m.certify(self.report, prior)
 
-    def test_replay_race_and_rollover(self):
-        with patch.object(m.world, "refresh", return_value=dict(self.db, caught_up=False)):
-            with self.assertRaisesRegex(ValueError, "changed"):
-                m.certify(self.report, None)
-        self.assertNotIn("last_verified", self.report)
+    def test_replay_required_and_rollover(self):
+        self.db["verified"] = False
+        with self.assertRaisesRegex(ValueError, "replay"):
+            m.certify(self.report, None)
+        self.db["verified"] = True
         with patch.object(m.h, "now", return_value=self.clock.replace(hour=23)):
             self.assertEqual(m.certify(self.report, None), "deferred")
+        self.audit.assert_not_called()
 
     def test_real_incremental_refresh_and_restored_prefix(self):
         source = self.root / (m.VINTAGE + ".sqlite")
@@ -95,11 +96,41 @@ class MaintenanceTests(unittest.TestCase):
               patch.object(m.world, "room"), patch.object(m.h, "capacity", return_value={"restore_bytes": 0})):
             report = m.run()
             self.assertEqual(report["verification"], "verified", report)
+            self.assertEqual(report["batch_quality"]["state"], "caught_up", report)
+            self.assertEqual(report["batch_quality"]["checkpoint"]["projection_key"], report["projection_key"])
+            quality = m.BASE / report["batch_quality"]["file"]
+            self.assertTrue(quality.is_file())
             self.assertEqual(report["queue"], dict(known_addresses=1, history_endpoints_remaining=3,
                                                     pending_directories=3))
             self.assertFalse(report["research_authorized"])
             self.assertEqual(m.run()["verification"], "previously_verified")
             self.audit.assert_called_once()
+            self.assertEqual(report["replay"], "full")
+            self.assertEqual(m.run()["replay"], "unchanged")
+            # Changing the saved proof must force a full replay and restore audit.
+            path = m.BASE / "status.json"
+            edited = json.loads(path.read_text())
+            edited["last_verified"]["reserved_units_all_archives"] += 1
+            path.write_text(json.dumps(edited))
+            self.assertEqual(m.run()["replay"], "full")
+            self.assertEqual(self.audit.call_count, 2)
+            stamp = (self.clock-timedelta(minutes=8)).isoformat()
+            job = "eod US ABC"
+            m.h.save(db, job, dict(status="ok", job=job, sha256=m.h.digest(b"[]"), reserved=stamp, received=stamp), b"[]")
+            self.audit.return_value["archives"][m.VINTAGE]["verified_prefix"] = m.h.verify(db)
+            self.audit.return_value["reserved_units_matched"] = 3
+            new = m.run()
+            self.assertEqual(new["replay"], "incremental")
+            self.assertEqual(new["database"]["replayed_responses"], 1)
+            self.assertEqual(new["verification"], "verified")
+            self.audit.assert_called_with(report["last_verified"]["prefix"])
+            snapshot = m.world_quality.read_snapshot(quality)["report"]
+            self.assertEqual(snapshot["changes"]["counts"], {"newly_started": 1})
+            quality.write_bytes(quality.read_bytes()[:-4])
+            repaired = m.run()
+            self.assertEqual(repaired["verification"], "previously_verified")
+            self.assertEqual(repaired["batch_quality"]["comparison_reset"], "invalid_snapshot")
+            self.assertIsNone(m.world_quality.read_snapshot(quality)["report"]["changes"])
 
     def test_deduplicate_retry_recover_and_preserve_privacy(self):
         with patch.object(m, "notify", side_effect=[OSError, None, None]) as notify, patch.object(

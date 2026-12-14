@@ -17,7 +17,8 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from quantlab import historian as h, historian_daily as daily, historian_resume as resume
-from quantlab import world_database as world
+from quantlab import world_database as world, world_quality
+from quantlab.codec import digest, json_bytes
 from quantlab.records import _sync
 
 BASE = world.DEFAULT / "maintenance"
@@ -31,7 +32,7 @@ BATCH = 9000
 def acquisition(clock):
     """Report local request bounds only. The Pi owns the shared provider allowance."""
     day = clock.date()
-    if (resume.BASE / "daily.finished").exists():
+    if (resume.BASE / "daily.finished").is_file():
         return dict(state="eligible_queue_finished", quiet=True), []
     if not FIRST_RUN <= day < daily.EXPIRES:
         return dict(state="outside_term", quiet=True), []
@@ -49,6 +50,9 @@ def acquisition(clock):
     h.require(data["vintage"] == VINTAGE and updated.utcoffset() == timedelta(0)
               and updated <= clock + timedelta(minutes=1) and type(count) is int and 0 <= count <= limit
               and data["starts"][:10] == str(day), "Invalid acquisition checkpoint")
+    h.require(state in daily.DONE | {"armed", "checking", "paused", "saved", "backup_break", "verifying",
+                                     "window_closed", "auditing", "audited", "downloading", "awaiting_restore",
+                                     "unavailable", "waiting", "failed"}, "Unknown acquisition state")
     done = state in daily.DONE or state == "window_closed"
     problems = []
     if state in {"stopped", "provider_stop", "failed"}:
@@ -69,8 +73,14 @@ def audit_module():
     return audit_world
 
 
-def reconcile():
-    return audit_module().reconcile()
+def reconcile(prior=None):
+    return audit_module().reconcile(prior={VINTAGE: prior} if prior else None)
+
+
+def _seal(report):
+    # Detect torn or accidentally edited verification records. This is local
+    # consistency checking only. Standalone full replay remains available.
+    return digest(json_bytes({k: v for k, v in report.items() if k != "verification_digest"}))
 
 
 def prefix(result):
@@ -78,12 +88,19 @@ def prefix(result):
 
 
 def certify(report, previous):
-    """Only a matching full replay and restored quota audit can cover a new prefix."""
+    """Match the replayed database to the exact restored archive and reservation ledger."""
     db = report["database"]
     target = prefix(db)
+    if previous:
+        old = previous["prefix"]
+        h.require(target["responses"] > old["responses"] or target == old,
+                  "Previously audited archive truncated or changed")
     if not db["caught_up"] or not report["acquisition"]["quiet"]:
         return "acquiring"
-    if previous and previous["prefix"] == target:
+    h.require(db["verified"] is True, "Database replay required")
+    snapshots = {k: v["snapshot"] for k, v in report["backups"].items()}
+    if (previous and previous["prefix"] == target and previous["snapshots"] == snapshots
+            and previous["projection_key"] == db["projection_key"]):
         return "previously_verified"
     received = datetime.fromisoformat(report["last_received"])
     if any(datetime.fromisoformat(job["checked"]) < received for job in report["backups"].values()):
@@ -93,17 +110,13 @@ def certify(report, previous):
     if clock.hour >= 23 and daily.FIRST <= clock.date()+timedelta(days=1) < daily.EXPIRES:
         return "deferred"
     report["stage"] = "restore_and_quota"
-    audit = reconcile()
+    audit = reconcile(previous["prefix"] if previous else None)
     h.require(report["backups"] == h._backup_status(h.HOME, h.now()), "Backup changed before audit")
     h.require(audit["backup_integrity"] == "PASS"
               and audit["archives"][VINTAGE]["verified_prefix"] == target, "Restore prefix mismatch")
-    report["stage"] = "replay"
-    checked = world.refresh(SOURCE, OUTPUT, verify=True)
-    h.require(checked["verified"] and checked["caught_up"] and prefix(checked) == target,
-              "Projection changed during replay")
     report["last_verified"] = dict(prefix=target, checked=h.now().isoformat(),
                                    reserved_units_all_archives=audit["reserved_units_matched"],
-                                   snapshots={k: v["snapshot"] for k,v in report["backups"].items()})
+                                   snapshots=snapshots, projection_key=db["projection_key"])
     return "verified"
 
 
@@ -115,7 +128,17 @@ def maintain(report):
     report["capacity"] = h.capacity(h.HOME)
     world.room(OUTPUT.parent, report["capacity"]["restore_bytes"])
     report["stage"] = "refresh"
-    db = report["database"] = world.refresh(SOURCE, OUTPUT, limit=BATCH)
+    db = report["database"] = world.refresh(SOURCE, OUTPUT, limit=BATCH, replay_base=report.get("projection_key"))
+    if not db["verified"]:
+        report["stage"] = "replay"
+        checked = world.refresh(SOURCE, OUTPUT, verify=True)
+        h.require(checked["verified"] and prefix(checked) == prefix(db), "Projection changed during replay")
+        db.update(checked, added=db["added"])
+        report["replay"] = "full"
+    else:
+        report["replay"] = "incremental" if db["added"] else "unchanged"
+    report["projection_key"] = db["projection_key"]
+    report["stage"] = "inventory"
     with closing(h.connection(SOURCE)) as source:
         stamp, = source.execute("SELECT received FROM responses WHERE rowid=?", (db["responses"],)).fetchone()
         report["last_received"] = stamp
@@ -124,7 +147,8 @@ def maintain(report):
         rows = conn.execute("""SELECT count(*) FROM (
             SELECT DISTINCT market,code FROM listings WHERE addressable)""").fetchone()[0]
         total, histories = conn.execute("SELECT count(*),count(code) FROM receipts").fetchone()
-        h.require(conn.execute("SELECT prefix_sha256 FROM checkpoint").fetchone() == (db["prefix_sha256"],),
+        (checkpoint,) = conn.execute("SELECT * FROM checkpoint").fetchall()
+        h.require(world._projection_key(checkpoint) == db["projection_key"],
                   "Concurrent database change")
     report["queue"] = dict(known_addresses=rows, history_endpoints_remaining=3*rows-histories,
                            pending_directories=directories-(total-histories-1))
@@ -135,6 +159,10 @@ def maintain(report):
     if any(h.now()-datetime.fromisoformat(job["checked"]) > timedelta(minutes=100)
            for job in report["backups"].values()):
         report["issues"].append("backup_lag")
+    # A long import can span a UTC window change. Never use yesterday's
+    # quiet state to take the shared audit lock during today's collection.
+    report["acquisition"], problems = acquisition(h.now())
+    report["issues"].extend(problems)
     report["verification"] = certify(report, report.get("last_verified"))
     if report["verification"] == "awaiting_backup" and h.now()-datetime.fromisoformat(stamp) > timedelta(minutes=100):
         report["issues"].append("backup_lag")
@@ -145,6 +173,28 @@ def notify():
     subprocess.run(["/usr/bin/osascript", "-e",
                     'display notification "Check the local Historian maintenance status." with title "QuantLab"'],
                    check=True, capture_output=True, timeout=15)
+
+
+def publish_quality(proof):
+    path = BASE / "batch-quality.json.gz"
+    reset = None
+    try:
+        previous = world_quality.read_snapshot(path) if path.exists() else None
+    except world_quality.InvalidSnapshot:
+        previous = None
+        reset = "invalid_snapshot"
+    if previous and previous["report"]["report_version"] != world_quality.VERSION:
+        previous = None
+        reset = "report_version_changed"
+    report, index = world_quality.build(OUTPUT, SOURCE, proof=proof, previous=previous, reuse=True)
+    h.require(report["projection_verified"], "Projection changed before quality reporting")
+    if previous is None or json_bytes(report) != json_bytes(previous["report"]):
+        world_quality.write_snapshot(path, report, index, replace=True)
+    status = dict(file=path.name, checkpoint=report["checkpoint"], state=report["database_state"],
+                  projection_lag_receipts=report["projection_lag_receipts"])
+    if reset:
+        status["comparison_reset"] = reset
+    return status
 
 
 def run(*, alerts=False):
@@ -160,11 +210,22 @@ def run(*, alerts=False):
             if path.exists():
                 previous = h._json(path.read_bytes())
                 h.require(isinstance(previous, dict) and previous["vintage"] == VINTAGE, "Wrong checkpoint")
-                report["last_verified"] = previous.get("last_verified")
+                if previous.get("verification_digest") != _seal(previous):
+                    previous = {}
+                else:
+                    report["last_verified"] = previous.get("last_verified")
+                    report["projection_key"] = previous.get("projection_key")
             maintain(report)
         except Exception as exc:
             report["issues"].append(report["stage"])
             report["error"] = type(exc).__name__
+        if report["stage"] == "complete" and "error" not in report:
+            try:
+                report["batch_quality"] = publish_quality(report["database"])
+            except Exception as exc:
+                # The restore and replay results are still valid for their prefix.
+                report["batch_quality"] = dict(state="unavailable", error=type(exc).__name__)
+                report["issues"].append("batch_quality")
         issues = sorted(set(report["issues"]))
         report["issues"] = issues
         prior_sent = previous.get("sent", []) if isinstance(previous, dict) else []
@@ -178,6 +239,7 @@ def run(*, alerts=False):
             except (OSError, subprocess.SubprocessError):
                 report["notification_failed"] = True
         report["finished"] = h.now().isoformat()
+        report["verification_digest"] = _seal(report)
         with NamedTemporaryFile(dir=BASE, delete=False) as tmp:
             tmp.write(json.dumps(report, indent=2, sort_keys=True).encode())
             tmp.flush()
@@ -196,6 +258,8 @@ def main():
     args = parser.parse_args()
     if args.status:
         report = h._json((BASE / "status.json").read_bytes())
+        h.require(report["vintage"] == VINTAGE and report.get("verification_digest") == _seal(report),
+                  "Verification record changed. Run maintenance again")
         age = h.now() - datetime.fromisoformat(report["finished"])
         report["stale"] = not timedelta(0) <= age < timedelta(minutes=100)
     else:

@@ -4,6 +4,29 @@ Each local `quantlab.world_database` refresh screens the market and code of ever
 
 Open the resulting DuckDB file read-only. Use `coverage` to count **addresses with at least one saved history**. An untouched address has no coverage row. Use the [acquisition forecast](HISTORIAN_FORECAST.md) for pending directories and the full known queue.
 
+## Batch quality report
+
+Run from the QuantLab checkout. The report reads a committed DuckDB checkpoint and the SQLite directory receipts. It checks the projection tables and uses the matching recent maintenance verification. Use `--verify` to replay the source independently when the maintenance proof is unavailable or stale.
+
+```sh
+umask 077
+report_dir="$(mktemp -d "${TMPDIR:-/tmp}/quantlab-quality.XXXXXXXX")"
+uv run --offline --locked python -B -m quantlab.world_quality 2026-12-13 \
+  --snapshot "$report_dir/snapshot.json.gz" > "$report_dir/report.json"
+uv run --offline --locked python -B -m quantlab.world_quality \
+  --read-snapshot "$report_dir/snapshot.json.gz" --format markdown
+```
+
+The JSON includes the complete directory reconciliation, pending and empty endpoints, rejected rows, warning counts by market and listing status, evidence examples and a reproducible 12-history audit sample when all four strata have at least three candidates. The Markdown view summarizes the counts. A saved snapshot includes private address-level fingerprints for comparison. Pass `--previous PATH` when producing a later snapshot of the same vintage and report version. The earlier snapshot must match the current projection's receipt history through its original checkpoint. Look at `changes` for newly started histories and changes to endpoints, screen status or warnings on existing histories. An address can appear under several change types. Version 1 snapshots remain readable in both formats. Start a fresh comparison series for version 2.
+
+The calendar check uses the regular US session schedule for ETF and common-stock records with one supported directory listing. It requires two observed regular-session bars before counting a history as tested for gaps. The report lists reasons for unknown coverage and counts off-calendar bars separately. The directory supplies a venue label without dated listing or venue history. Gaps indicate candidate omissions or trading interruptions.
+
+The action-date coverage table accounts for every normalized action. It distinguishes a matching price date, an unmatched date within the price span, an event outside the span, a pending price response and a response without normalized prices. For in-span misses, the diagnostics distinguish regular sessions, off-calendar dates and unknown calendars. The report preserves event dates and duplicates. Rejected event rows appear in the endpoint counts.
+
+Exit 0 identifies a verified projection caught up to the source at inspection. Exit 2 returns a partial or unverified report with its reason. Exit 1 indicates a failed run, including a database lock conflict. Try again after the maintenance writer releases the database. Keep the JSON and snapshots outside Git.
+
+## Manual queries
+
 ```sql
 SELECT market, screen_status, count(*) AS addresses
 FROM coverage

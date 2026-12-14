@@ -2,6 +2,8 @@
 
 The [Historian](HISTORIAN.md) remains the source of record. This private analysis database is a rebuildable projection of one SQLite vintage. It groups prices, distributions and splits by the exact provider market and code and [screens each address](WORLD_SCREEN.md) as responses arrive. No credential, Pi connection or provider request is involved.
 
+The [scheduled Mac worker](WORLD_MAINTENANCE.md) checks new receipts hourly. Close independent writers before manual refresh. The standalone verification command always recomputes all loaded rows.
+
 ## Refresh and verify
 
 Run from the checkout using the locked research environment. DuckDB 1.5.6 matches the market tools. The original HistoryTools environment may lack DuckDB. Keep the downloader and its environment unchanged.

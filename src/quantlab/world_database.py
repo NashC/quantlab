@@ -192,7 +192,7 @@ def rescreen(db, source, first, histories, *, verify=False):
         SELECT DISTINCT market,code FROM receipts
         WHERE code IS NOT NULL AND (id>=? OR market IN
           (SELECT market FROM receipts WHERE id>=? AND kind IN ('active','delisted'))))""", [first, first])
-    if verify:
+    if verify and first == 1:
         h.require(not db.execute("SELECT 1 FROM findings ANTI JOIN candidates USING(market,code) LIMIT 1")
                   .fetchone(), "Unbound findings")
     count, = db.execute("SELECT count(*) FROM candidates").fetchone()
@@ -328,7 +328,39 @@ def compare_batch(db, batch):
         db.execute("DROP TABLE expected")
 
 
-def refresh(source_path, output, *, limit=None, verify=False):
+def _projection_key(checkpoint):
+    # Also bind the table checks (including mutable findings) and both format versions.
+    return h.digest(json.dumps(checkpoint, separators=(",", ":")).encode())
+
+
+def _replay_rows(db, source, after, target, hasher, catalog):
+    """Independently decode the committed tail, including late changes to old screens."""
+    batch, size = defaultdict(list), 0
+    for item in entries(source, after, target):
+        receipt, rows = checked(item, catalog)
+        fingerprint(hasher, item)
+        stage(batch, receipt, rows)
+        size += len(rows)
+        if size >= 100_000 or len(batch["receipts"]) >= 600 or item[0] == target:
+            compare_batch(db, batch)
+            batch, size = defaultdict(list), 0
+    (saved,) = db.execute("SELECT * FROM checkpoint").fetchall()
+    h.require(target > 0 and saved[3:5] == (target, hasher.hexdigest()), "Source fingerprint mismatch")
+    for table in IMMUTABLE:
+        h.require(not db.execute(f"SELECT 1 FROM {table} WHERE id IS NULL OR id NOT BETWEEN 1 AND ? "
+                                 "LIMIT 1", [target]).fetchone(), "Unbound database rows")
+    rescreen(db, source, after + 1, {}, verify=True)
+    reconcile(db)
+    h.require(table_checks(db) == saved[5], "Checkpoint checks differ from replay")
+
+
+def refresh(source_path, output, *, limit=None, verify=False, replay_base=None):
+    """The monitor may supply a key from its last independent projection replay.
+
+    Reuse requires an exact starting checkpoint match and the normal full source
+    prefix and table checks. A mismatch leaves verified false for full fallback.
+    """
+    h.require(not verify or replay_base is None, "Full replay cannot skip receipts")
     h.require(limit is None or limit > 0, "Limit must be positive")
     h.require(not verify or limit is None, "Verification always covers the full loaded prefix")
     vintage = source_path.stem
@@ -366,37 +398,38 @@ def refresh(source_path, output, *, limit=None, verify=False):
                 fingerprint(hasher, item)
             if not verify:
                 h.require(hasher.hexdigest() == saved[4], "Previously loaded archive changed")
+            resume_replay = not verify and prior > 0 and _projection_key(saved) == replay_base
+            if resume_replay:
+                previous_hash = hasher.copy()
             catalog = set(h.catalog(source))
             target = prior if verify else high
             if limit is not None:
                 target = min(high, prior + limit)
-            batch, histories, size = defaultdict(list), {}, 0
-            for item in entries(source, start, target):
-                receipt, rows = checked(item, catalog)
-                fingerprint(hasher, item)
-                stage(batch, receipt, rows)
-                if not verify and receipt[2] in TABLES:
-                    histories[item[0]] = rows
-                size += len(rows)
-                if size >= 100_000 or len(batch["receipts"]) >= 600 or item[0] == target:
-                    if verify:
-                        compare_batch(db, batch)
-                    else:
+            if verify:
+                _replay_rows(db, source, 0, target, hasher, catalog)
+            else:
+                batch, histories, size = defaultdict(list), {}, 0
+                for item in entries(source, start, target):
+                    receipt, rows = checked(item, catalog)
+                    fingerprint(hasher, item)
+                    stage(batch, receipt, rows)
+                    if receipt[2] in TABLES:
+                        histories[item[0]] = rows
+                    size += len(rows)
+                    if size >= 100_000 or len(batch["receipts"]) >= 600 or item[0] == target:
                         growth = max(0, source_path.stat().st_size - initial_size)
                         publish(db, source, batch, histories, hasher.hexdigest(), output.parent, restore + growth)
-                    batch, histories, size = defaultdict(list), {}, 0
-            if verify:
-                h.require(prior > 0 and hasher.hexdigest() == saved[4], "Source fingerprint mismatch")
-                for table in IMMUTABLE:
-                    h.require(not db.execute(f"SELECT 1 FROM {table} WHERE id IS NULL OR id NOT BETWEEN 1 AND ? "
-                                             "LIMIT 1", [prior]).fetchone(), "Unbound database rows")
-                rescreen(db, source, 1, {}, verify=True)
-                reconcile(db)
-                h.require(table_checks(db) == saved[5], "Checkpoint checks differ from replay")
+                        batch, histories, size = defaultdict(list), {}, 0
+            if resume_replay and target > prior:
+                _replay_rows(db, source, prior, target, previous_hash, catalog)
             report = summary(db)
+            (checkpoint,) = db.execute("SELECT * FROM checkpoint").fetchall()
+            if verify or resume_replay:
+                report["projection_key"] = _projection_key(checkpoint)
+            report["replayed_responses"] = prior if verify else target-prior if resume_replay else 0
             end = source.execute("SELECT max(rowid) FROM responses").fetchone()[0]
             h.require(end is not None and end >= high, "Archive truncated during refresh")
-            report.update(verified=verify, added=target-prior, source_at_start=high, pending_at_start=high-target,
+            report.update(verified=verify or resume_replay, added=target-prior, source_at_start=high, pending_at_start=high-target,
                           source_at_finish=end, pending_at_finish=end-target, caught_up=end == target)
             return report
 

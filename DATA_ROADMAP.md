@@ -1,26 +1,151 @@
 # QuantLab data roadmap
 
-**14 December 2026 · Historical ETF research · Wave 1 implemented**
+**14 December 2026 · Wave 1 shipped · Batch report built · Both studies awaiting evidence**
 
-**Goal — answer one investment question with an approved dataset and reproduce the answer offline.** Start with the [SPY, IEF and BIL comparison](PORTFOLIO_STUDY.md). Keep worldwide collection running separately. Measure progress in reproducible studies and hours of manual review per study.
+**Collect broadly, check every delivery automatically and qualify only the data a study will use.** Keep acquisition running within its safeguards. The first batch report reproduces the warning baseline and checks individual missing sessions and unmatched action dates. Five warning types cover **844 of 906** US ETF histories in review. [Acquisition](HISTORIAN.md#recurring-acquisition) · [Batch report](WORLD_SCREEN.md#batch-quality-report)
 
-[Immediate work](#immediate-work) · [When to stop](#when-to-stop-investigating) · [Next studies](#next-studies) · [Future backlog](#future-backlog) · [Research findings](#research-findings)
+[Priorities](#near-term-data-priorities) · [Design](#recommended-design) · [First batch report](#first-batch-report) · [Collection](#grow-the-worldwide-archive) · [Futures and options](#futures-and-options-pilots) · [Wave 1](#wave-1-completed) · [Audit](#lessons-from-the-first-audit) · [Study blockers](#immediate-work) · [When to stop](#when-to-stop-investigating) · [Next studies](#next-studies) · [Backlog](#future-backlog) · [Research](#research-findings)
+
+## Near-term data priorities
+
+Run acquisition verification and batch evaluation in parallel. Choose the first cleaning rule after sampling. Review the effort split after two recurring worldwide runs and their verified restores.
+
+| Order | Share of effort | First deliverable | Acceptance check |
+|---|---:|---|---|
+| 1 · Acquisition | 45% | Reconcile daily reservations, receipts, imported rows and restore coverage. | Show net progress against the [remaining queue](#grow-the-worldwide-archive), including failures, disk growth and backup lag. |
+| 2 · Evaluation | 30% | Run the [batch report](#first-batch-report) on new deliveries and review the session and action-date sample first. | Reproduce the baseline, identify untested cases and draw a small sample including screened histories. |
+| 3 · Batch cleaning | 20% | Preview one evidence-backed rule on the affected group. | Account for every change and quarantine. Replay twice with identical results and zero unrelated changes. |
+| 4 · Active studies | 5% | Reopen [Q1 or Q2](#immediate-work) when evidence changes. | Clear a named blocker or record what would justify another attempt. Keep the original study gates. |
+
+**Measure progress** by newly restored complete histories, histories checked automatically, and manual minutes per 1,000 completed histories. Count study releases separately. A falling warning count can reflect a different market mix or a weaker test. Compare rule changes on the same frozen sample.
+
+## Recommended design
+
+Keep the existing SQLite archive, DuckDB projection and Python checks. Add two private outputs, a batch report and a versioned set of proposed changes. Keep both outside Git. The first two stages already run.
+
+| Stage | Responsibility | Boundary |
+|---|---|---|
+| 1 · Preserve | [Historian](HISTORIAN.md) stores original responses, request identity, receipt times and hashes. Reuse saved jobs within a vintage. | Store a later refresh as a new vintage. Identical bytes can share storage while each actual delivery retains its own receipt. Never infer a transfer time from a copy. |
+| 2 · Normalize | [DuckDB](WORLD_DATABASE.md) decodes a fixed receipt prefix and screens affected addresses. Trace a row by vintage, receipt ID and source ordinal. | Keep raw and adjusted fields, rejected rows and duplicate observations distinguishable. Market and code identify a request. Research needs a dated instrument and venue match. |
+| 3 · Evaluate | Read a verified checkpoint after the maintenance writer releases it. Emit a small JSON report and a review table with counts, examples and source references. | Defer on lock contention. Mark stale, partial or unverified reports explicitly. A failed report cannot publish a clean result or consume provider quota. [DuckDB concurrency](https://duckdb.org/docs/current/connect/concurrency) |
+| 4 · Derive | Apply reviewed transformations to a separate view or export. Keep unknowns visible. Rebuild the affected scope when inputs change. | No mutation of originals or the verified projection. Reuse [action decisions](ACTION_CORRECTIONS.md) for eligible ETF snapshots. A new snapshot needs fresh validation. |
+| 5 · Release | Use the existing [study review](STUDY_REVIEW.md) for the exact fields, dates, evidence, assumptions and intended trades. | A screen or cleaned export grants no research approval. Keep prior releases replayable. |
+
+**Handle revisions explicitly.** Record the economic date, provider publication time when supplied and actual UTC receipt time separately. Compare overlapping vintages on matched instruments and fields. Separate added and removed rows, changed raw observations, changed actions and historical adjusted-price recalculations. Recompute the full affected adjustment path when an action changes. [EODHD overwrites corrections and recalculates adjusted history](https://eodhd.com/help/methodology). A current download cannot establish earlier availability.
+
+## First batch report
+
+The [report command](WORLD_SCREEN.md#batch-quality-report) reproduces these counts from a read-only projection. It reports candidate session gaps and classifies unmatched action dates. The maintenance worker can publish a private snapshot after a verified refresh. Adjustment and large-move priorities use the existing screen findings. Review examples before choosing a cleaning rule.
+
+**Baseline from the December 14 morning archive.** Use vintage `2026-12-13`, screen v2, 8,784 receipts, source SHA-256 prefix `b9eda460490b`. Filter [`quality_queue`](WORLD_SCREEN.md) to both `screen_status='REVIEW'` and `severity='REVIEW'`. Count distinct market and code pairs per group. Keep all reasons for diagnosis. The third column counts each address only at its first matching group in this order.
+
+| Check in order | Matching addresses | Newly covered | First diagnostic |
+|---|---:|---:|---|
+| Sessions and event dates · `calendar_gap`, `missing_event_bar` | 430 | 430 | Compare observed sessions with the verified venue calendar and listing interval. Separate closures, uncertain trading status, price gaps and event dates without a bar. |
+| Adjustments · `action_adjustment_gap`, `unexplained_adjustment` | 278 | 200 | Check currency, split units, missing actions and both [return conventions](#what-a-price-or-return-represents). Report the residual in basis points. |
+| Large moves · `large_adjusted_move` | 369 | 214 | Compare raw and adjusted returns, nearby actions, trading gaps and independent quotes. Preserve genuine extremes. [NIST outlier guidance](https://itl.nist.gov/div898/handbook/eda/section3/eda35h.htm) |
+| All other review reasons | 104 | 62 | Retain individual reasons and examples. Escalate recurring patterns or material study risks. |
+
+These are **warnings to investigate**, with no estimate of how many can be fixed. For example, 264 grouped `missing_event_bar` findings across all statuses represent 256 distinct addresses, of which 248 are in review. Among those 248, only 13 of 2,435 unmatched events fall on weekends. Check listing dates and session conventions before attributing a missing bar to a calendar issue.
+
+<details>
+<summary>Reproduce the four counts in DuckDB</summary>
+
+Use a [read-only connection](WORLD_DATABASE.md#query-the-private-database) and check the vintage, receipt count and digest in `checkpoint` first. A later checkpoint describes a different batch. The query returns the four groups in table order.
+
+```sql
+WITH matches AS (
+  SELECT DISTINCT market, code,
+    CASE
+      WHEN reason IN ('calendar_gap', 'missing_event_bar') THEN 1
+      WHEN reason IN ('action_adjustment_gap', 'unexplained_adjustment') THEN 2
+      WHEN reason = 'large_adjusted_move' THEN 3
+      ELSE 4
+    END AS priority
+  FROM quality_queue
+  WHERE screen_status = 'REVIEW' AND severity = 'REVIEW'
+), ranked AS (
+  SELECT *, min(priority) OVER (PARTITION BY market, code) AS first_match
+  FROM matches
+)
+SELECT priority, count(*) AS matching,
+       count(*) FILTER (WHERE priority = first_match) AS newly_covered
+FROM ranked GROUP BY priority ORDER BY priority;
+```
+
+</details>
+
+### Acceptance checks
+
+1. **Account for the whole directory.** Collapse addressable listings to distinct addresses before joining `coverage`. Retain unsupported entries, identity collisions and pending directories separately. Reconcile untouched, partial and complete addresses. Distinguish pending endpoints, saved empty lists and rejected rows. An empty action list cannot establish that no action occurred.
+2. **Show what each test covered.** Report eligible, tested, failed and unknown counts by market, instrument type, active or delisted status and reason. Separate distinct addresses from event occurrences. Include representative dates and receipt references. The current gap rule checks intervals over 14 calendar days. Add a missing-single-session test on known schedules using [exchange_calendars](https://github.com/gerrymanoim/exchange_calendars). Leave uncertain venue, listing period or trading conventions unknown. Never assign all US instruments the same schedule by default.
+3. **Verify the report itself.** Pin the full checkpoint digest, schema, screen, calendar and report versions. A rerun must reproduce counts, examples and sample selection. Compare new results with the preceding report, separating new arrivals from changed findings on existing addresses. Recheck histories affected by a later directory. Confirm an incremental result matches a full rebuild on a fixed batch.
+
+### Sample before cleaning
+
+All 38 blocks and 510 of 906 reviews came from the 1,005 delisted ETF addresses. The other 396 reviews came from 1,876 active addresses. Keep both groups visible to avoid quietly removing failed funds from later research.
+
+Start with **12 histories**. Randomly draw three active and three delisted addresses from each of `SCREENED` and `REVIEW`. Save the seed, population sizes and selected IDs. Check a specific event or expected session in each, including potential misses in screened histories. Record confirmed error, explained difference or unresolved, with the source and field checked. Cap the initial manual pass at one hour. This is a diagnostic sample. Estimating error rates would require a larger [stratified audit](https://online.stat.psu.edu/stat506/Lesson06) with appropriate weights and uncertainty. Keep known trouble cases separate as regression tests.
+
+**Choose one rule** by distinct histories helped, likely economic impact and verification effort. Start with a documented unit conversion or proven duplicate if supported. Validate the rule on separate examples from the affected group before applying it broadly. If evidence is insufficient, improve the diagnostic and leave values unchanged. Never interpolate trades, silently move dates, delete outliers or merge distributions merely because dates match.
+
+**Require a preview and replay.** Record rule ID and version, scope, original receipt and ordinal, expected prior value, proposed value, reason and evidence hash. Reject stale or conflicting changes. Count changed, unchanged and quarantined rows. Compare expected and actual rows in both directions with [`EXCEPT ALL`](https://duckdb.org/docs/current/sql/query_syntax/setops) to preserve duplicates. Test BIL’s reverse split, IEF’s omitted payment, a genuine jump and two valid same-day payments. Reapplying a rule must never double a conversion. Removing it must reproduce the original projection.
+
+## Grow the worldwide archive
+
+The December 14 morning [maintenance report](WORLD_MAINTENANCE.md#inspect-the-last-run) matched the loaded database and last verified restore at 8,784 receipts. The [worldwide database](WORLD_DATABASE.md) contains **3,530,200 price rows across 2,881 US ETF addresses**. All three endpoints were saved for each address. The screen classified 1,937 as `SCREENED`, 906 as `REVIEW` and 38 as `BLOCK`. One blocked price response was empty and 37 histories had invalid closes or volume. None has research approval from this screen.
+
+The 332,084 directory entries yielded 332,055 distinct addressable pairs. That leaves 329,174 untouched pairs, **987,522 known history endpoints** and two pending directories. The [forecast](HISTORIAN_FORECAST.md) requires about 38,000 saved responses per UTC day over December 15 through January 9. The recurring ceiling of 54,000 counts reservations, including unsuccessful attempts. Sustained throughput and storage at that scale remain unproven.
+
+**After each recurring window**, compare saved endpoints per elapsed UTC day with remaining endpoints divided by remaining days. Reconcile reservations without receipts, import lag, archive and DuckDB growth, backup capacity and the last restored source digest. Database replay verifies decoded rows. The [restore and quota audit](HISTORIAN.md#check-the-worldwide-archive) verifies recovery and request accounting.
+
+If the forecast slips, diagnose missed windows, retries, provider limits, disk space and backup delays first. Keep the included quota, cutoff, 50 GiB free-space floor and restore margins intact. Preserve unresolved endpoints in the queue. Quarantine individual data issues while unrelated acquisition continues. A shared integrity or safety failure follows the [collector’s stop rules](HISTORIAN.md#recurring-acquisition).
+
+## Futures and options pilots
+
+**Use existing or free samples first.** Before a purchase, name the study and missing fields, check retention and backup rights, identify upstream sources and compare total cost per usable contract history or chain-day. Record coverage, storage and manual review time. Hold bulk orders and intraday expansion. No new spending is authorized.
+
+1. **Futures first.** Reuse the December 13 FinzData check. All 279 matched final VX/VXM closes agreed with [Cboe settlements](https://www.cboe.com/markets/us/futures/market-statistics/historical-data/futures/), but 45 volumes matched the next trading session and two low-volume records were absent. Keep volume-dependent use on hold. Test previous, same and next sessions for diagnosis only. A blanket shift would break the 234 same-session matches. This free sample leaves paid coverage unknown.
+2. **Test one roll.** Compare two adjacent contracts, such as ES, across one roll. Save contract definitions, expiry, multiplier, session, last trade, daily and final settlement, volume and open interest. Retain preliminary and final observations and publication times. Reconstruct the roll from actual contracts using only information available at the decision time. Keep the continuous series separate. Use product-specific validity checks, including negative prices where permitted. [CME settlements](https://www.cmegroup.com/education/courses/introduction-to-equity-index-products/understanding-equity-index-daily-and-final-settlement) · [Databento publication timing](https://databento.com/docs/datasets/glbx-mdp3) · [CME negative prices](https://www.cmegroup.com/notices/ser/2020/05/SER-8595.pdf)
+3. **Then test options.** Reconstruct one expired equity or ETF chain around expiration and test an [OCC deliverable adjustment](https://infomemo.theocc.com/infomemo/search-memo). Pin underlying, expiry, strike, right, multiplier, deliverable and actual quote time. Check bid, ask, sizes, volume, open interest availability, missing versus zero bids and stale quotes. [Cboe Option EOD Summary](https://datashop.cboe.com/option-eod-summary) distinguishes the 15:45 Eastern and closing snapshots. [Half-day quote labels](https://datashop.cboe.com/faqs) can retain 15:45 for a 12:45 observation. Confirm the exact file convention before simulating fills.
+
+## Wave 1 completed
+
+Commit `09de3e8` passed 278 targeted tests in a clean checkout. The [combined study review](STUDY_REVIEW.md) reproduced the archived qualification and preflight. The private bundle contains checksummed reports for Q1 (SPY/IEF/BIL) and Q2 (SPY/BIL).
+
+| Workstream | Available now |
+|---|---|
+| [Provenance](HISTORY_ACQUISITION.md#recover-transfer-evidence) | Validate reviewed receipts and check recovered completion times against each ZIP’s earliest observed copy. Recheck a replacement plan against the archive before spending free quota. |
+| [Split verification](SPLIT_HISTORY.md) | Report unsupported dates, flagged receipts and conflicting events. Reject extracted price files reused as issuer evidence. |
+| [Corporate actions](P14_ACTIONS.md) | Rank cash differences by economic impact and check the full adjustment path even where amounts agree. |
+| [Study readiness](STUDY_REVIEW.md) | Replay both qualification paths, generate scoped follow-ups and rehearse the decision rule on invented prices. |
+
+## Lessons from the first audit
+
+| Observation | Change to the roadmap |
+|---|---|
+| The December 13 Marilux delivery repeated five of six price CSVs. Only adjusted IEF added new data. Both original three-fund ZIPs still lack exact transfer times. | Check the exact study scope in the archive before any export. For a new request, record the missing evidence, how the proposed delivery would supply it and how to capture a verifiable receipt. [Acquisition guide](HISTORY_ACQUISITION.md#check-the-shared-inventory) |
+| The 4,666 SPY sessions share one coverage gap. Issuer NAV and both price series support continuity, and the five return flags on the long EODHD receipts fit dividend adjustment. A complete eligible independent action record is still missing. The same NAV audit reproduced BIL’s known reverse split. | Seek one dated, eligible SPY trust-unit action history spanning the gap. Preserve the NAV and price cross-checks as corroboration. Use BIL’s known split as a positive control for candidate action feeds. [Split review](SPLIT_HISTORY.md#check-historical-share-units-against-issuer-nav) |
+| IEF’s missing payment changes the reconstructed one-day fund return by 39.65 bp. The other 19 amount differences fit quoted precision and each changes a single-day return by at most 0.0043 bp. Five of 268 raw close differences affect ex-date reinvestment under common issuer cash. | Prioritize cash, opening and ending prices, trade or reinvestment dates, and observations that could move drawdown across the study threshold. Preserve the other findings and apply the study’s policy to the remaining path. [Cash reconciliation](P14_ACTIONS.md) · [Price review](P14_PRICES.md) |
 
 ## Immediate work
 
-**Blocked on evidence.** The [December 13 three-fund snapshot](P14_OPERATIONS.md) contains all 4,917 expected closes per fund from May 30, 2007 through December 11, 2026. All three funds failed qualification. The older snapshot lacks IEF. Use the newer snapshot for diagnosis without importing it again.
+**Both studies remain blocked.** The [December 13 three-fund snapshot](P14_OPERATIONS.md) contains all 4,917 expected closes per fund from May 30, 2007 through December 11, 2026. The archive matches both original ZIPs and lacks both transfer completion times. Use the existing snapshot for diagnosis.
 
-The [combined study review](STUDY_REVIEW.md) now runs the receipt, split, cash and qualification checks together. Both studies remain blocked. The archive lacks both completion times. Six records narrow the split investigation to 4,666 SPY sessions, while the primary issuer evidence still has gaps for all three funds. The September 2007 IEF payment dominates the staged cash differences. A fresh receipt alone cannot fix these issues.
+Keep these follow-ups within the study allocation. Resume a shared check when its evidence becomes available. Reuse the scoped reports and avoid repeat exports while independent action coverage remains unresolved.
 
 | Order | Action | Evidence that closes the task |
 |---|---|---|
-| 1a · Receipts | Check the [shared inventory](HISTORY_ACQUISITION.md) and original transfer records. Leave both unknown completion times unset. File dates, import times and macOS quarantine events cannot establish them. | Two verifiable UTC completion times for one pair on the same New York day, with reviewed settings and usage rights. Otherwise record the need for a replacement. |
-| 1b · Splits | Compare the [missing intervals](SPLIT_HISTORY.md) with current [independent event evidence](HISTORY_EVENTS.md). Check BIL’s 2017 reverse split and evidence for periods without splits. | Documented coverage for every required interval through the **capture cutoff**, even when it is later than the study end. An empty response by itself proves nothing. |
-| 1c · Cash | Review [19 amount differences and one missing payment](P14_ACTIONS.md). Start with IEF’s September 4, 2007 payment of $0.333602 per share. Keep the disputed close separate. | Reconciled issuer terms and paired adjustments. Preserve the originals and [decision history](ACTION_CORRECTIONS.md). A diagnostic correction cannot repair the vendor release. |
-| 2 · Recheck | Run [scoped qualification](HISTORY_QUALIFICATION.md#qualify-a-study-window) and [Treasury preflight](P10_COMMAND_CENTER.md#decision-workflow) against the same snapshot and evidence. Inspect the three-fund panel. | Save the exact report privately. A pass allows owner review. For a block, save the failing fund, dates, reason, required evidence and retry condition. A missing report is a failed check. |
-| 3 · Deliver | After owner data approval, publish and verify the scoped release. Obtain [separate study registration](MARKET_STUDY.md) and the owner's decision to run. Use the clean recorded checkout. | Execute and confirm all four portfolios at 5 and 15 bp entry costs. Reproduce the decision and eight ledgers offline. Withhold interpretation on any replay failure. |
+| 1a · Both studies | The three-fund pair’s Chrome entries show the transfer day. Retrieve exact completion fields if the original History database becomes readable. Q2 also has an older two-fund pair with byte-identical price CSVs and unknown completion times. Reuse both deliveries for review while independent split evidence is pending. | Two verifiable UTC completion times for one pair on the same New York day, with reviewed settings and usage rights. See the [provenance audit](HISTORY_ACQUISITION.md#recover-transfer-evidence). |
+| 1b · Both studies | State Street NAV supports SPY share-unit continuity across the study, including the five flagged cash dates. Obtain explicit dated SPY trust-unit split coverage. The six-source review still leaves 4,666 SPY sessions supported only by flagged records. The same audit confirmed BIL’s 2017 reverse split and vendor share units. | Eligible split coverage for the chosen route. Q1 requires an eligible primary action record through the capture cutoff. Its current issuer record leaves 14,747 fund-sessions unsupported. See the [split review](SPLIT_HISTORY.md#check-historical-share-units-against-issuer-nav). |
+| 2a · Q1 | Reconcile IEF’s missing September 4, 2007 payment of $0.333602 per share. It changes the one-day reconstructed return by 39.65 bp. The other 19 amount differences fit printed precision, with a maximum daily impact of 0.0043 bp. Prioritize the IEF closes on September 4 and November 1 separately. | Confirm the paired adjustment includes the payment and resolve required price evidence. Preserve the original delivery and correction history. See the [cash reconciliation](P14_ACTIONS.md) and [price review](P14_PRICES.md). |
+| 2b · Q2 | With verified share units, rerun the 40 SPY and eight BIL dividend comparisons against the EODHD pilot. Review the SPY receipt flag and the raw close gap on June 12, 2009. | Clear the scoped reference and sensitivity checks. See the [study review](STUDY_REVIEW.md#december-14-2026-replay). |
+| 3 · Recheck | Regenerate both scoped reports when evidence changes. Send the first eligible study for owner review. Start with Q1 if both qualify. | Save the qualified report. For each remaining block, record the fund, dates, required evidence and retry condition. See the [replay workflow](STUDY_REVIEW.md#reproduce-the-report). |
+| 4 · Deliver | After data approval, publish and verify the scoped release. Use the study’s own registration and run decision. | Reproduce Q1’s eight ledgers and decision or replay Q2’s primary and reference paths on the recorded inputs. See the two release paths below. |
 
-**Replacement rule.** If original completion evidence is unavailable, identify what else a new pair must fix before using free quota. The planner blocks overlapping requests by default. Use the [unreceipted pair exception](HISTORY_ACQUISITION.md#replace-an-unreceipted-pair) only after checking for other usable deliveries. Recheck the reservation before download. For a permitted [fresh capture](HISTORY_ACQUISITION.md#scan-one-retrieval), use the latest completed session, record both actual completion times after close and before the next open, and retain the original study dates. Never splice deliveries.
+**If both routes remain blocked after the targeted evidence pass, screen the archive for one simpler fixed-allocation question.** Choose a question, window and source pair for economic reasons before reviewing any portfolio outcomes. Require existing evidence to pass the current policy for that exact scope. A viable candidate follows its own approval, registration and replay. Preserve Q1 and Q2 with their original dates and explicit conditions for resuming work. [General research policy](RESEARCH_POLICY.md) · [Study agenda](RESEARCH_AGENDA.md)
+
+**Replacement rule.** Run inventory for the selected study before opening the export page. Compare CSV hashes across archived ZIPs and recover transfer evidence from the original delivery where possible. The planner blocks overlap by default. Use the [unreceipted pair exception](HISTORY_ACQUISITION.md#replace-an-unreceipted-pair) when a receipted pair would advance qualification after the independent evidence checks. Recheck the reservation before download. For a permitted [fresh capture](HISTORY_ACQUISITION.md#scan-one-retrieval), use the latest completed session, record both actual completion times after close and before the next open, and retain the original study dates.
 
 ### Choose the correct release path
 
@@ -59,7 +184,7 @@ The [study protocol](PORTFOLIO_STUDY.md) governs the decision. The 15 bp run pro
 
 1. **Reuse the evidence.** Try the fixed SPY/BIL allocation question if it has not run already. Compare hands-on review minutes, new downloads and blockers across the first two studies. Automate the costliest repeated step.
 2. **Add one exposure per question.** Consider TLT for duration, GLD for diversification, then EFA and EEM for international exposure. Qualify each exact window. The [47-fund list](ETF_UNIVERSE.md) was selected retrospectively and cannot establish past investability.
-3. **Scale only recurring checks.** Use the existing [worldwide quality queue](WORLD_SCREEN.md). Group findings by cause and market. Sample screened and flagged records separately to detect missed issues and false alarms. Keep screening distinct from research qualification.
+3. **Feed repeat findings back into screening.** Apply reusable checks to the [worldwide quality queue](WORLD_SCREEN.md) after validating them on a representative sample.
 
 **Operating limits.** Keep [acquisition](HISTORIAN.md) within the existing quota with no extra charges. Preserve 50 GiB free on the Mac plus restore and database growth margins. Track [database integrity and backup coverage](WORLD_MAINTENANCE.md) separately. Keep receipts and raw data private. Consider a provider purchase only for a named gap after checking rights, independence, coverage and cost.
 
@@ -67,8 +192,24 @@ The [study protocol](PORTFOLIO_STUDY.md) governs the decision. The 15 bp run pro
 
 **Capture now, build later.** Preserve dated active and delisted directories, unchanged source files, observed retrieval times and revisions as they arrive. Today's downloads cannot recover what a vendor showed an investor years ago.
 
+After the first batch report and cleaning trial, build from observed bottlenecks. If a second study repeats the same archive review, add one acquisition summary to the existing inventory and study review. Show reusable deliveries, the specific gap a new request would close and the acceptance check for the result. Keep the [live revision checks](ROADMAP.md#live-collection-checks) running.
+
+### When to add tools
+
+Keep the [locked dependencies](pyproject.toml) for the next build. Use DuckDB SQL for counts, joins and comparisons, and Python for provider conventions, calendar selection and evidence checks. Evaluate additional tools only when a measured problem justifies the maintenance cost.
+
+| Trigger | Candidate | Prove before adopting |
+|---|---|---|
+| New feeds repeat the same DataFrame validation | [Pandera](https://pandera.readthedocs.io/en/stable/supported_libraries.html) | Catch a changed schema, unit or null policy while preserving the original row and diagnostic. |
+| Several dependent SQL datasets require manual rebuild ordering | [dbt with DuckDB](https://github.com/duckdb/dbt-duckdb) | Rebuild only affected datasets and reproduce the existing checks and release hashes. |
+| Operators repeatedly coordinate backfills across providers | [Dagster backfills](https://dagster.io/docs/guides/build/partitions-and-backfills/backfilling-data) | Resume a failed partition without duplicate requests or bypassing the shared budget. |
+| Options scans or portable snapshots exceed the current time or disk budget | [Parquet with DuckDB](https://duckdb.org/docs/data/parquet) | Benchmark representative filters, storage and replay. Retain the original receipts. |
+
+### Study and data backlog
+
 | Trigger | Feature to retain | Proof of readiness |
 |---|---|---|
+| Repeated fixed-window study blocks caused solely by transfer precision | Evaluate provider transfer receipts or independently verified time bounds under a separate policy proposal | Bind evidence to the exact files and show that both transfers met the session and same-day requirements. Test known-good transfers, repeat downloads with identical content and transfers that cross a cutoff. Require a new policy version and review before a release uses it. |
 | First historical rebalance study | Extend existing cost and reset tests to payment-date cash and stale-fill rules | Replay trades under alternate eligible prices and reconcile positions, fees and cash. |
 | Next signal-driven study | Historical availability times, signal stability, order cutoffs and next eligible fills | Future data changes cannot alter earlier signals. No order uses a close learned after its cutoff. |
 | First universe selected dynamically | Dated security master, ticker reuse, exchange transfers, historical membership, closures and delisting proceeds | Recreate a past eligible universe including failed funds and trace each exit. |
@@ -80,7 +221,7 @@ The [study protocol](PORTFOLIO_STUDY.md) governs the decision. The 15 bp run pro
 | First options study | Historical chains, expired contracts, adjusted deliverables, spreads, exercise and assignment | Reconstruct an expired position through a corporate action and settlement. |
 | Intraday research or prospective deployment | Timestamped quotes, liquidity, gaps, latency, paper fills and reconciliation | Demonstrate realistic fills and recovery from a missing feed before considering live use. |
 
-After each study, record the dataset and policy versions, replay result, unresolved decision-sensitive findings, elapsed review time and incremental spend in the private study record. Promote the next backlog item only when its trigger occurs or it removes a recurring blocker. Keep the [frozen weekly experiment](ROADMAP.md) separate.
+After each study, record the dataset and policy versions, replay result, unresolved decision-sensitive findings, hands-on review time, new downloads, blockers cleared by those downloads and incremental spend. Promote the next backlog item only when its trigger occurs or it removes a recurring blocker. Keep the [frozen weekly experiment](ROADMAP.md) separate.
 
 ## Research findings
 
