@@ -84,3 +84,12 @@ class PaidRequestTests(unittest.TestCase):
             worker.handle(self.root,["eod US AAA","div US AAA"])
         self.assertEqual(c.Quota(self.root,None).times,[])
         self.assertEqual(worker.route("eod BK F&D"),("eod/F%26D.BK",{}))
+
+    def test_group_cannot_consume_scheduled_call_units(self):
+        self.policy.return_value.update(policy_version=2, local_limit=500, max_batch=400)
+        with patch.object(c, "MAX_PAID_UNITS", 17):
+            info, data = worker.handle(self.root, ["eod US AAA", "div US AAA"])
+        self.assertEqual((info["status"], info["protected"], info["available"], data),
+                         ("budget", 16, 1, b""))
+        self.get.assert_not_called()
+        self.assertEqual(c.Quota(self.root, None).times, [])

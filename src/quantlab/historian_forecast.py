@@ -175,7 +175,7 @@ def timeline(remaining, per_day, first, expires, saturday=None):
 
 
 def plan(remaining, speed, *, first, expires, daily=worker.LIMIT, batch=worker.GROUP, slots=SLOTS, hours=HOURS):
-    h.require(1 <= slots <= 200 and 1 <= batch <= 400 and 1 <= hours <= 24 and 1 <= daily <= 80000,
+    h.require(1 <= slots <= 500 and 1 <= batch <= 400 and 1 <= hours <= 24 and 1 <= daily <= 80000,
               "Invalid modeled limits")
     cap = min(daily, batch*slots)
     active_minutes = hours * 46

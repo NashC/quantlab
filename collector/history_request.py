@@ -69,9 +69,10 @@ def budget(root, quota, clock):
     status = quota.status()
     if status["utc_day"] != str(day):
         raise c.Reject("UTC day changed")
-    return dict(utc_day=str(day), protected=protected, remaining=status["remaining"],
+    remaining = min(status["remaining"], status["remaining_units"])
+    return dict(utc_day=str(day), protected=protected, remaining=remaining,
                 subscription=status.get("subscription"),
-                available=max(0, status["remaining"] - protected), next_allowed_at=status["next_allowed_at"])
+                available=max(0, remaining - protected), next_allowed_at=status["next_allowed_at"])
 
 
 def _frame(meta, raw):
