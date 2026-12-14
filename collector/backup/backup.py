@@ -47,7 +47,7 @@ DAILY_DEPLOYMENT = {*DAILY_MODULES, ".quota.json", "daily-start.txt",
 ACTION_DEPLOYMENT = {"actions.py", "quantlab-eodhd-actions.timer", "quantlab-eodhd-actions.service"}
 DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 MEMBER = re.compile(
-    rf"calls/{DATE}-(?:[0-9]{{2}}|1[0-9]{{2}})|weeks/{DATE}/"
+    rf"calls/{DATE}-(?:[0-9]{{2}}|[1-9][0-9]{{2}})|weeks/{DATE}/"
     r"(?:started|receipt|failure|missed|(?:SPY|BIL)-(?:eod|div|splits))\.json"
     rf"|actions/start\.txt|actions/{DATE}/"
     r"(?:started|receipt|(?:QQQ|IWM|EFA|EEM|TLT|IEF|GLD|VNQ)-(?:eod|div|splits))\.json"

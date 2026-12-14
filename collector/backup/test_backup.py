@@ -263,9 +263,32 @@ class BackupTests(unittest.TestCase):
             row = json.dumps(dict(reserved=stamp, subscription=bad)).encode()
             with self.assertRaisesRegex(b.Failure, "invalid call history"):
                 self.inspect(self.export(extra=[*calls[:-1], (calls[-1][0], row)]))
-        for suffix in ("000", "099", "200"):
+        for suffix in ("000", "099", "0500"):
             with self.assertRaisesRegex(b.Failure, "unexpected export member"):
                 self.inspect(self.export(extra=[(f"calls/{day}-{suffix}", calls[0][1])]))
+
+    def test_500_slot_policy_restores_after_legacy_reservations(self):
+        day = "2026-12-14"
+        legacy = dict(tier="historian", starts=day, expires="2026-12-15", local_limit=200)
+        current = dict(legacy, policy_version=2, local_limit=500, max_batch=400)
+        start = datetime.fromisoformat(day + "T12:00:00+00:00")
+        calls = []
+        for slot in range(500):
+            stamp = (start + timedelta(seconds=7 * slot)).isoformat()
+            policy = legacy if slot < 200 else current
+            calls.append((f"calls/{day}-{slot:02}", b.collect.reservation_bytes(stamp, policy)))
+        (self.root / "xnys.txt").write_bytes(b"calendar")
+        data = self.export(extra=calls)
+        with patch.object(b, "TOOLS", self.root), patch.object(b, "restic", return_value=data):
+            point = b.restored_evidence("id", b.sha(data), self.root / "restore")
+        self.assertEqual(point["subscriptions"], {day: [legacy, current]})
+        self.assertEqual(point["history"][calls[-1][0]], b.sha(calls[-1][1]))
+        downgraded = (calls[200][0], b.collect.reservation_bytes(
+            (start + timedelta(seconds=7 * 200)).isoformat(), legacy))
+        with self.assertRaisesRegex(b.Failure, "invalid call history"):
+            self.inspect(self.export(extra=[*calls[:200], downgraded]))
+        with self.assertRaisesRegex(b.Failure, "invalid call history"):
+            self.inspect(self.export(extra=[*calls, (f"calls/{day}-500", calls[-1][1])]))
 
     def test_restore_mismatch_does_not_validate(self):
         with patch.object(b, "inventory", return_value=[]), \

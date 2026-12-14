@@ -126,8 +126,9 @@ previous daily directories, files and the activation date against disappearance 
 changes. The mutable quota checkpoint is validated against the reservations.
 Failed attempts remain evidence. A successful backup can contain a failed collection.
 
-The verifier reads each UTC day's slots in numeric order from `00` through
-`199`. Paid reservations include the local limit and subscription dates that
+The verifier reads each UTC day's slots in numeric order, starting at `00`.
+The 200-slot paid policy ends at `199` and the 500-slot policy ends at `499`.
+Paid reservations include the local limit and subscription dates that
 applied when the request was made. The verified collector checkpoint indexes
 these terms by UTC day so the offline historical audit can reproduce the exact
 reservation hashes after expiry. The original free and one-time allowance records
