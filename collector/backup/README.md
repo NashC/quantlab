@@ -264,6 +264,24 @@ To add or refresh only the monitor on an existing installation run
 backups, also unload `local.quantlab.alerts` with launchctl as above and pause
 the daily check in Codex Scheduled. Re-enable both when resuming.
 
+## Restore and replay a general study
+
+Version 3 also protects final `history/research/<sha256>` release, registration and result receipts. Their referenced files under `history/objects` remain protected. See [the upgrade record](../../P15_OPERATIONS.md) for the isolated rollback rehearsal and live restore evidence.
+
+After a [general study](../../RESEARCH.md#register-and-run) has reached a successful research backup, use its original clean checkout and locked research environment. Set `STUDY` to the full result receipt ID. From the repository root, run between scheduled backups and keep the output private.
+
+```sh
+umask 077
+base="$HOME/Library/Application Support/QuantLab"
+work=$(mktemp -d "$base/study-restore.XXXXXXXX") || exit 1
+uv run --locked --offline python -I -B collector/backup/audit_research.py \
+  "${STUDY:?}" > "$work/report.json"
+```
+
+The [audit](audit_research.py) requires version 3, a successful matching checkpoint and unchanged protected originals. It restores the exact snapshot from the Pi to temporary private storage, compares the full file inventory, replays both price paths with trusted checkout code, then rechecks the originals and checkpoint. Allow space for the restore plus 1 GiB. A changed archive or concurrent backup requires another check after the next successful backup. Investigate any missing or changed original before continuing.
+
+`restore=VERIFIED` describes recovery only. The original `study_status` survives replay, including `REVIEW`. This check cannot approve, register or run a new study.
+
 ## Recover without altering live state
 
 Record the verified snapshot IDs from the checkpoint files when available.

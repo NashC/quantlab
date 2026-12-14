@@ -11,6 +11,8 @@ import warehouse as w
 import health
 
 b, c = w.b, w.c
+# Keep the publication order, even after the CLI sorts JSON object keys.
+PAGES = ("health.html", "dashboard.html")
 
 
 def compare_pi(expected):
@@ -222,7 +224,7 @@ def published(report, root=w.ROOT):
                 and page.count("Collector snapshot <code>") == 1
                 and f'Collector snapshot <code>{report["snapshot"][:12]}</code>' in page)
 
-    report["pages"] = {name: matches(root / name) for name in ("health.html", "dashboard.html")}
+    report["pages"] = {name: matches(root / name) for name in PAGES}
     report["pages_match"] = all(report["pages"].values())
     report["coverage"] = state
     monitor = c.read(b.BASE / "alerts.json")
@@ -239,7 +241,10 @@ def commissioning(report):
     """Separate a successful recovery rehearsal from evidence of scheduled daily operations."""
     status = report["status"]
     actions = status.get("actions")
-    problems = [name for name, ok in report["pages"].items() if not ok]
+    pages = report["pages"]
+    b.require(isinstance(pages, dict) and set(pages) == set(PAGES)
+              and all(type(ok) is bool for ok in pages.values()), "Expected two page verdicts")
+    problems = [name for name in PAGES if not pages[name]]
     if not report["monitor_ok"]:
         problems.append("monitor")
     if report["coverage"] == "Attention":
@@ -305,7 +310,7 @@ def _check_previous(previous):
               and previous["first_delivery_verified"] is (first["primary"] == "verified")
               and previous["launch_comparison_verified"] is compared and previous["revisions_verified"] is revisions
               and previous["launch_sessions"] == launch and previous["commissioning"] == commissioning(previous)
-              and previous["pages_match"] is (previous["pages"] == {"dashboard.html": True, "health.html": True}),
+              and previous["pages_match"] is all(previous["pages"].values()),
               "Prior report contradicts its launch or commissioning evidence")
 
 

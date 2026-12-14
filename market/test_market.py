@@ -251,6 +251,18 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(result["retained"], {"daily": 1, "weekly": 1, "supplements": 0})
         self.assertEqual(result["previous_sha256"], c.sha(path.read_bytes()))
         self.assertGreater(monday["daily"][0]["utc_day_charged"], baseline["daily"][0]["utc_day_charged"])
+        # After a fresh backup both pages can lag until refresh. Preserve the original
+        # incident across JSON key sorting and require both real Boolean verdicts.
+        stale = dict(baseline, pages={"health.html": False, "dashboard.html": False}, pages_match=False)
+        stale["commissioning"] = verify_delivery.commissioning(stale)
+        self.assertEqual(stale["commissioning"]["problems"][:2], ["health.html", "dashboard.html"])
+        save(stale)
+        self.assertEqual(verify_delivery.continuity(monday, path)["retained"], result["retained"])
+        for pages in ({"health.html": False}, {"dashboard.html": 0, "health.html": False},
+                      {"health.html": False, "dashboard.html": True}, {"health.html": False, "other": False}):
+            save(dict(stale, pages=pages))
+            with self.subTest(pages=pages), self.assertRaises(b.Failure):
+                verify_delivery.continuity(monday, path)
         save(monday)
         with self.assertRaisesRegex(b.Failure, "earlier live"):
             verify_delivery.continuity(monday, path)
