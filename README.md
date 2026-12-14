@@ -18,6 +18,8 @@ The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICA
 
 [Rehearse all eight ledgers and check readiness](P13_STUDY.md) before requesting a run. [Reconstruct the vendor adjustments](P13_ACTIONS.md) to distinguish discount conventions from unresolved event evidence.
 
+[Review research operations](P14_OPERATIONS.md) for the paired snapshot, warehouse and delivery status. Investigate [disputed closes](P14_PRICES.md), [cash adjustments](P14_ACTIONS.md) and [rebalancing uncertainty](P14_UNCERTAINTY.md).
+
 [Build the private study brief](P11_EVIDENCE.md) to review price coverage, three-source distributions, independent split gaps, live delivery evidence and owner decisions together. [Investigate price differences](P11_PRICES.md) across consecutive sessions before attributing a discrepancy to one feed.
 
 Preview the [four-portfolio decision dashboard](STUDY_DASHBOARD.md) on invented prices with `uv run --locked --offline python -m quantlab market-study demo > /tmp/quantlab-study.html`. For the historical comparison, [review discrepancies](ACTION_REVIEW.md), [qualify the study window](HISTORY_QUALIFICATION.md#qualify-a-study-window) and follow the [private registration and replay workflow](MARKET_STUDY.md).

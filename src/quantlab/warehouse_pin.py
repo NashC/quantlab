@@ -20,6 +20,11 @@ def reference_ids(selection, symbols):
 
 
 def create(home, database, python, symbols, start, through, profile):
+    return screen_and_pin(home, database, python, symbols, start, through, profile)[1]
+
+
+def screen_and_pin(home, database, python, symbols, start, through, profile):
+    """Keep the full warehouse screen and the selected reference pin on one database read."""
     selected = panel_symbols(symbols)
     data = subprocess.check_output([python, "-I", "-B", ROOT / "market/archive_screen.py",
                                     database, "--history", home / "history"])
@@ -37,7 +42,7 @@ def create(home, database, python, symbols, start, through, profile):
     result = bind(home, selection, selected, start, through, profile, inventory=inventory)
     if json_bytes(comparisons) != json_bytes(result["pin"]["comparisons"]):
         raise ValueError("Warehouse comparisons differ from the archived responses")
-    return result
+    return screen, result
 
 
 def _check_changes(symbol, comparisons):
