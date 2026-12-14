@@ -80,27 +80,82 @@ class OperationsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             page._check_notes(notes, "i", bundle, {**files, "adj.zip": b"bad"})
 
-    def test_live_observation_needs_fingerprints_and_consistent_receipt_counts(self):
+    def _live(self):
         d = sample()[-1]
         d["commissioning"]["scope"] = "live"
         d.update(pi_export_matched=True, launch_comparison_verified=False,
                  status=dict(start="2024-01-13", verified=0, latest=None, ok=True, review={},
+                             status="WAITING", expected=None,
                              failed=[], missed=[], incomplete=[]),
-                 weekly=[dict(completed="2024-01-12T23:00:00Z")],
+                 weekly=[dict(vintage="2024-01-06", receipt="7"*64, completed="2024-01-06T23:00:00Z")],
                  continuity=dict(previous_as_of="2024-01-13T08:00:00Z", previous_sha256="1"*64,
                                  retained=dict(weekly=1, daily=0, supplements=0)),
                  launch_sessions=[dict(session=day, primary="waiting", receipt=None, previous=None,
                                        compared_changes=None, supplement="inactive", symbol=None,
                                        supplement_receipt=None) for day in ("2024-01-16", "2024-01-17")])
-        with self.assertRaisesRegex(ValueError, "fingerprints"):
-            page._check_delivery(d)
+        d["commissioning"]["waiting_for"].append("revision_comparison")
         d.update(manifest="2"*64, snapshot="3"*64, export_sha256="4"*64, comparison_sha256="5"*64)
+        return d
+
+    def test_live_observation_needs_fingerprints_and_consistent_receipt_counts(self):
+        d = self._live()
+        with self.assertRaisesRegex(ValueError, "fingerprints"):
+            page._check_delivery(dict(d, manifest=""))
         page._check_delivery(d)
         d["continuity"]["retained"]["weekly"] = 0
         with self.assertRaisesRegex(ValueError, "continuity"):
             page._check_delivery(d)
         d["status"]["review"]["2024-01-16"] = ["BIL"]
         with self.assertRaisesRegex(ValueError, "review dates"):
+            page._check_delivery(d)
+
+    def test_weekly_inventory_and_pending_checks_are_reconciled(self):
+        d = self._live()
+        row = d["weekly"][0]
+        for change in (dict(receipt=""), dict(completed="2024-01-15T12:00:00Z")):
+            with self.subTest(change=change), patch.dict(row, change), self.assertRaisesRegex(ValueError, "weekly"):
+                page._check_delivery(d)
+        with self.subTest(duplicate=True), self.assertRaisesRegex(ValueError, "weekly"):
+            page._check_delivery(dict(d, weekly=[row, row]))
+        with patch.dict(d["commissioning"], waiting_for=["first_scheduled_delivery"]):
+            with self.subTest(waiting=True), self.assertRaisesRegex(ValueError, "Waiting list"):
+                page._check_delivery(d)
+        page._check_delivery(dict(d, as_of="2024-01-16T23:34:59Z"))
+        with self.assertRaisesRegex(ValueError, "scheduled receipts"):
+            page._check_delivery(dict(d, as_of="2024-01-16T23:35:00Z"))
+
+    def test_verified_delivery_cannot_hide_primary_or_supplemental_flags(self):
+        d = self._live()
+        first, second = (r["session"] for r in d["launch_sessions"])
+        d.update(as_of=second + "T23:55:00Z", first_delivery_verified=True,
+                 launch_comparison_verified=True, revisions_verified=True)
+        actions = dict(start=first, completed={}, review={}, failed=[], missed=[])
+        d["status"].update(status="CLEAR", expected=second, latest=second, verified=2, actions=actions)
+        d["commissioning"].update(status="VERIFIED", waiting_for=[])
+        for n, (point, symbol) in enumerate(zip(d["launch_sessions"], ("IEF", "QQQ"))):
+            day = point["session"]
+            prior = first if n else None
+            receipt, extra = str(n)*64, str(n+8)*64
+            d["daily"].append(dict(vintage=day, flags=[], receipt=receipt, previous=prior,
+                                   completed=day+"T23:16:00Z", compared=14*n, changed_fields=0, symbols=10))
+            d["supplements"].append(dict(vintage=day, flags=[], receipt=extra, previous=None,
+                                         completed=day+"T23:40:00Z", compared=0, changed_fields=0,
+                                         symbol=symbol, daily_receipt_sha256=receipt))
+            actions["completed"][day] = symbol
+            point.update(primary="verified", receipt=receipt, previous=prior, compared_changes=0 if n else None,
+                         supplement="verified", symbol=symbol, supplement_receipt=extra)
+        page._check_delivery(d)
+        with self.subTest(status="MISSED"), patch.dict(d["status"], status="MISSED"):
+            with self.assertRaisesRegex(ValueError, "Daily status"):
+                page._check_delivery(d)
+        for source, status, field, flag in (
+                ("daily", d["status"], "primary_review_dates", "SPY-eod.json"),
+                ("supplements", actions, "action_review_dates", "IEF-div.json")):
+            d[source][0]["flags"] = [flag]
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, "Review flags"):
+                page._check_delivery(d)
+            status["review"][first] = [flag]
+            d["commissioning"][field] = [first]
             page._check_delivery(d)
 
     def test_inconsistent_delivery_cannot_be_presented_as_success(self):
