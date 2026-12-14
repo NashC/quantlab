@@ -41,7 +41,7 @@ async function check(browser, url, width) {
 async function operations(browser, folder) {
   const file = path.join(folder, "operations.html");
   const html = execFileSync(process.env.QUANTLAB_TEST_PYTHON || "python", ["-B", "-c",
-    "import sys; sys.path.insert(0,'tests'); from test_operations_dashboard import sample,page; print(page.render(*sample(),'a'*64))"]);
+    "import sys; sys.path.insert(0,'tests'); from test_operations_dashboard import sample,page; from test_command_center import flagged_delivery; print(page.render(*sample()[:3],flagged_delivery(),'a'*64))"]);
   fs.writeFileSync(file, html, {mode:0o600});
   for (const width of [1360, 390, 320]) {
     const mobile = width < 600;
@@ -58,7 +58,10 @@ async function operations(browser, folder) {
       else await view.locator(selector).press("Enter");
     }
     assert.equal(await view.locator("details[open]").count(), 3);
-    assert.match(await view.locator("body").innerText(), /Local restore only/);
+    const text = await view.locator("body").innerText();
+    assert.match(text, /Local restore only · Verified/);
+    assert.match(text, /Action review · IEF-div\.json/);
+    assert.equal((text.match(/IEF-eod\.json/g) || []).length, 1);
     assert.ok(await view.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assert.deepEqual(errors, []);
     await view.close();

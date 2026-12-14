@@ -14,6 +14,7 @@ from quantlab.history_inventory import stage
 from quantlab.history_release import publish_release
 from quantlab.pilot_reconciliation import _events, _staged_prices
 from quantlab.study_evidence import _decision, _support, brief, build, main, publish
+from test_command_center import flagged_delivery
 from test_history_inventory import CASH, HEADER
 from test_history_qualification import DAYS, END, paired
 
@@ -131,6 +132,17 @@ class DecisionTests(unittest.TestCase):
         self.assertEqual(fund["staged_raw"]["eodhd"]["differences"], 2)
         self.assertEqual(fund["paired"]["returns"], 0)
         self.assertIn("— | —", brief(report))
+
+    def test_successful_delivery_keeps_each_flagged_file_visible_once(self):
+        self.prices()
+        path = self.home / "operations.json"
+        path.write_bytes(json_bytes(flagged_delivery()))
+        result = self.report(operations=path)
+        self.assertEqual(result["operations"]["status"], "VERIFIED")
+        self.assertFalse(result["research_authorized"])
+        text = brief(result)
+        for name in ("IEF-div.json", "IEF-eod.json"):
+            self.assertEqual(text.count(name), 1)
 
     def test_overlay_only_flags_disagreements_without_changing_formal_checks(self):
         (self.staged / "BIL_dividends.csv").write_text(HEADER + CASH)

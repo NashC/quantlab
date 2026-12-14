@@ -44,6 +44,14 @@ uv run --locked --offline python -B -m quantlab.dashboard.operations \
 
 The [page generator](src/quantlab/dashboard/operations.py) rechecks the warehouse and derives the three reference IDs from the same read. It repeats qualification and compares the issuer digest across the study, retrospective check and optional staged adjustment review. Both staged ZIP filenames and hashes must match the imported snapshot. The optional `--capture-notes` input is the original private acquisition note. The check compares its inventory ID, source page, dated terms reference, settings, origin checks, byte counts and both digests to archived objects. It supplies no completion timestamps. Omit that option and both inventories to withhold the adjustment review. A delivery report must include valid snapshot, manifest, comparison and export fingerprints and the launch evidence. When a prior live check is supplied, retained receipt counts must match completion times. A changed reference, issuer mismatch, incompatible capture or inconsistent delivery report stops publication. The page is a private, read-only HTML file with no remote assets. Successful page generation does not authorize research.
 
+### Reading a delivery report
+
+The operations dashboard, [command center](P10_COMMAND_CENTER.md) and [study brief](P11_EVIDENCE.md) use the same [delivery checks](src/quantlab/delivery.py). Supply a complete report from the current verifier. Older summaries missing launch sessions, fingerprints or request accounting cannot establish a successful delivery. Where the report is optional, omit it if unavailable. Preserve older reports and use the original code revision for historical replay.
+
+The reader checks weekly collection windows, the primary and rotating ETF receipts, retries and shared UTC charges. It checks the first two scheduled sessions and the 18:35 and 18:50 Eastern deadlines at the recorded observation time. A failed or missed supplement leaves the rotation on the same ETF. The [offline compatibility test](tests/test_delivery_contract.py) exercises both deadlines in winter and summer, including an exchange holiday.
+
+**Verified** describes delivery. A review can still be open. Look for the date and filename of each flagged price, dividend or split response. A price copied into the rotating receipt appears once. Reconcile those files before relying on their contents.
+
 ## What to resolve first
 
 1. Seek authenticated listing-market and consolidated prices for the [two IEF dates](P14_PRICES.md). Their role in both dividend reinvestment and monthly resets dominates the [monthly uncertainty bound](P14_UNCERTAINTY.md).

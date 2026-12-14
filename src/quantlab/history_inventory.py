@@ -139,6 +139,22 @@ def _replay(home, key, report):
     return files, rebuilt, ledgers, prices
 
 
+def _check_independence(ledgers, staged_hashes):
+    if any(staged_hashes.intersection((item.sha256, *item.documents))
+           for kinds in ledgers.values() for item in kinds.values()):
+        raise ValueError("Independent evidence reuses a staged provider file")
+
+
+def check_staged_sources(home, ledgers, *inventories):
+    """Compare issuer documents to every replayed inventory, including renamed ZIP members."""
+    root = home / "history"
+    for key in inventories:
+        files = json.loads(_blob(root / "inventories", key))["files"]
+        members = member_hashes((name, _blob(root / "objects", sha)) for name, sha in files.items()
+                                if name.lower().endswith(".zip"))
+        _check_independence(ledgers, set(files.values()) | members)
+
+
 def review_inventory(home, key, report=None, evidence=None):
     files, rebuilt, ledgers, _ = _replay(home, key, report)
     baseline = report["current_assessment"] if report is not None else {"provider": "Marilux"}
@@ -155,9 +171,7 @@ def _review(key, files, rebuilt, ledgers, report, sources):
         raise ValueError("Independent evidence changed during review")
     rebuilt.update(evidence_sha256=fingerprint, window_first=sessions[0], window_last=sessions[-1])
     staged_hashes = set(rebuilt["files"].values()) | member_hashes(files.items())
-    if any(staged_hashes.intersection((item.sha256, *item.documents))
-           for kinds in independent.values() for item in kinds.values()):
-        raise ValueError("Independent evidence reuses a staged provider file")
+    _check_independence(independent, staged_hashes)
     for symbol, amounts in ledgers.items():
         ledger = independent.get(symbol, {}).get("dividends")
         if ledger is None:

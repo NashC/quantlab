@@ -15,6 +15,7 @@ from quantlab.codec import digest, json_bytes
 from quantlab.history import _blob
 from quantlab.history_compare import _window
 from quantlab.history_events import _read_evidence
+from quantlab.history_inventory import check_staged_sources
 from quantlab.portfolio import Rebalance, _period
 from quantlab.research_policy import _closes
 from quantlab.study_registration import FIRST, LAST, SYMBOLS
@@ -123,6 +124,7 @@ def investigate(home, eodhd_snapshot, paired_inventory, issuer):
         raise ValueError("Issuer evidence changed during review")
     _, days = _window(SYMBOLS, date.fromisoformat(FIRST), date.fromisoformat(LAST), manifest["through"])
     paired = _pair(home, paired_inventory, manifest, days)
+    check_staged_sources(home, ledgers, paired_inventory)
     funds = {}
     for symbol in SYMBOLS:
         panel = panels[symbol]

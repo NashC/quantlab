@@ -3,7 +3,7 @@
 import argparse
 import os
 import re
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal, DecimalException
 from html import escape
 from pathlib import Path
@@ -12,6 +12,7 @@ from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.dashboard import ASSETS, _private_page
 from quantlab.dashboard.history_audit import _check, _count
+from quantlab.delivery import delivery_checks, review_findings
 from quantlab.history_sources import _json, _read
 from quantlab.pilot_actions import summarize
 from quantlab.study_registration import SYMBOLS
@@ -134,126 +135,6 @@ def _tile(label, number, detail):
     return f"<article><small>{label}</small><strong>{number}</strong><span>{detail}</span></article>"
 
 
-def _receipt_time(row, day, earliest, when, endpoints):
-    completed = datetime.fromisoformat(row["completed"])
-    deadline = datetime.combine(day, time(23, 50), UTC)
-    if (completed.utcoffset() != timedelta(0) or not earliest <= completed < deadline or completed > when
-            or not re.fullmatch("[a-f0-9]{64}", row["receipt"])
-            or not _count(row["compared"], endpoints)
-            or type(row["changed_fields"]) is not int or row["changed_fields"] < 0
-            or row["previous"] is None and (row["compared"] or row["changed_fields"])):
-        raise ValueError("Invalid launch receipt, comparison or completion time")
-    return completed
-
-
-def _check_launch(report, when):
-    """Reconcile launch summaries against the actual primary and rotating action receipts."""
-    status, state = report["status"], report["commissioning"]
-    first, second = report["launch_sessions"]
-    start = date.fromisoformat(status["start"])
-    local = when.astimezone(NEW_YORK)
-    if not start.isoformat() == status["start"] <= local.date().isoformat():
-        raise ValueError("Invalid launch start")
-    cal = xnys(start, local.date())
-    opening = cal.date_to_session(start, direction="next")
-    dates = [opening.date().isoformat(), cal.next_session(opening).date().isoformat()]
-    if dates != [first["session"], second["session"]] or dates[0] != report["first_scheduled_session"]:
-        raise ValueError("Unexpected launch calendar")
-    daily = {r["vintage"]: r for r in report["daily"]}
-    extras = {r["vintage"]: r for r in report["supplements"]}
-    actions = status.get("actions")
-    if (type(status["verified"]) is not int or status["verified"] != len(daily) or status["latest"] != max(daily, default=None)
-            or not extras.keys() <= daily.keys() or list(extras) != sorted(extras)
-            or len(extras) != len(report["supplements"])
-            or {d: row["symbol"] for d, row in extras.items()} != (actions or {}).get("completed", {})):
-        raise ValueError("Inconsistent launch inventory")
-    prior = {}
-    for day, batch in daily.items():
-        session = date.fromisoformat(day)
-        if session.isoformat() != day or day < dates[0] or not cal.is_session(day):
-            raise ValueError("Invalid daily session")
-        earliest = datetime.combine(session, time(18, 15), NEW_YORK)
-        stamp = _receipt_time(batch, session, earliest, when, 14)
-        extra = extras.get(day)
-        if extra:
-            _receipt_time(extra, session, stamp, when, 2)
-            if (day < actions["start"] or extra["daily_receipt_sha256"] != batch["receipt"]
-                    or extra["previous"] != prior.get(extra["symbol"])):
-                raise ValueError("Invalid rotating action receipt")
-            prior[extra["symbol"]] = day
-    pending = []
-    if actions:
-        pending = [day for day in daily if day >= actions["start"] and day not in extras
-                   and day not in actions["failed"] + actions["missed"]]
-    failed = any(status[k] for k in ("failed", "missed", "incomplete"))
-    if (pending != state["pending_action_dates"] or bool(pending) != ("rotating_actions" in state["waiting_for"])
-            or state["status"] != "ATTENTION" and (failed or actions and (actions["failed"] or actions["missed"]))):
-        raise ValueError("Inconsistent launch failures or pending actions")
-    for point in (first, second):
-        day = point["session"]
-        batch, extra = daily.get(day), extras.get(day)
-        capture = next((k for k in ("missed", "failed", "incomplete") if day in status[k]),
-                       "verified" if batch else "waiting")
-        if not actions or day < actions["start"]:
-            supplement = "inactive"
-        elif not batch:
-            supplement = "no_primary"
-        else:
-            supplement = next((k for k in ("missed", "failed") if day in actions[k]),
-                              "verified" if extra else "pending")
-        changes = (batch["changed_fields"] if batch and batch["previous"] is not None
-                   and batch["compared"] == 14 else None)
-        expected = dict(session=day, primary=capture, receipt=batch["receipt"] if batch else None,
-                        previous=batch["previous"] if batch else None, compared_changes=changes,
-                        supplement=supplement, symbol=extra["symbol"] if extra else None,
-                        supplement_receipt=extra["receipt"] if extra else None)
-        if json_bytes(point) != json_bytes(expected):
-            raise ValueError("Launch does not match delivery history")
-    compared = (report["first_delivery_verified"] and second["previous"] == first["session"]
-                and second["compared_changes"] is not None)
-    if report["launch_comparison_verified"] is not compared or state["status"] == "VERIFIED" and not compared:
-        raise ValueError("Inconsistent launch comparison")
-
-
-def delivery_checks(report):
-    """Validate internal consistency before displaying a dated delivery observation."""
-    state = report["commissioning"]
-    live = report["pi_export_matched"] is True
-    checks = {"Monitor": report["monitor_ok"], "Pages": report["pages_match"],
-              "First session": report["first_delivery_verified"], "Revisions": report["revisions_verified"]}
-    status = state["status"]
-    daily = report["daily"]
-    vintages = [row["vintage"] for row in daily]
-    # Current plan compares ten price files plus dividends and splits for each of SPY and BIL.
-    gaps = [row["vintage"] for row in daily[1:] if row["compared"] != 14]
-    action_gaps = [row["vintage"] for row in report["supplements"]
-                   if row["previous"] is not None and row["compared"] != 2]
-    if (status not in ("WAITING", "VERIFIED", "ATTENTION")
-            or not live and report["pi_export_matched"] is not None
-            or vintages != sorted(set(vintages))
-            or any(row["previous"] != previous or row["symbols"] != 10
-                   for row, previous in zip(daily, [None, *vintages]))
-            or gaps != state["revision_gap_dates"] or action_gaps != state["action_revision_gap_dates"]
-            or status != "ATTENTION" and (gaps or action_gaps or report["coverage"] == "Attention")
-            or status == "VERIFIED" and state["pending_action_dates"]
-            or state["scope"] != ("live" if live else "local_restore")
-            or checks["Pages"] is not (report["pages"] == {"dashboard.html": True, "health.html": True})
-            or checks["First session"] is not (bool(report["daily"])
-                                                and report["daily"][0]["vintage"] == report["first_scheduled_session"])
-            or checks["Revisions"] is not (len(daily) >= 2 and not gaps)
-            or not all(type(v) is bool for v in checks.values())
-            or status != ("ATTENTION" if state["problems"] else "WAITING" if state["waiting_for"] else "VERIFIED")
-            or status == "VERIFIED" and not all(checks.values())
-            or status != "ATTENTION" and not (checks["Monitor"] and checks["Pages"])):
-        raise ValueError("Inconsistent commissioning report")
-    when = datetime.fromisoformat(report["as_of"])
-    if when.tzinfo is None:
-        raise ValueError("Delivery check needs a timestamp with offset")
-    if "launch_sessions" in report or "launch_comparison_verified" in report:
-        _check_launch(report, when)
-    return when, live, checks
-
-
 def _operations(report):
     if report is None:
         return "<p>No delivery report supplied. Check the Pi export, restore and monitor.</p>"
@@ -265,8 +146,8 @@ def _operations(report):
     details = "".join(f'<div>{label}<b>{"Passed" if ok else "Unconfirmed"}</b></div>'
                       for label, ok in checks.items())
     notes = [s.replace("_", " ").capitalize() for s in state["problems"] + state["waiting_for"]]
-    for group in ("primary_review_dates", "action_review_dates", "pending_action_dates",
-                  "revision_gap_dates", "action_revision_gap_dates"):
+    notes.extend(review_findings(report))
+    for group in ("pending_action_dates", "revision_gap_dates", "action_revision_gap_dates"):
         if state[group]:
             notes.append(group.replace("_", " ").capitalize() + " · " + ", ".join(state[group]))
     return f"""<p>{local}<br>{scope} · <b>{status.title()}</b></p><div class="checks">{details}</div>

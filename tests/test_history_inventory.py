@@ -13,7 +13,8 @@ from zipfile import ZipFile
 from quantlab.cli import main
 from quantlab.history import capture
 from quantlab.codec import digest
-from quantlab.history_inventory import review_inventory, stage
+from quantlab.history_events import _read_evidence
+from quantlab.history_inventory import check_staged_sources, review_inventory, stage
 from quantlab.history_sources import _group
 from test_history_qualification import END, independent, paired
 
@@ -105,6 +106,9 @@ class InventoryTests(unittest.TestCase):
         (events / cash["file"]).write_bytes(original)
         cash["sha256"] = digest(original)
         (events / "evidence.json").write_text(json.dumps(record))
+        _, _, ledgers = _read_evidence(events, {"provider": "Marilux"})
+        with self.assertRaisesRegex(ValueError, "staged provider"):
+            check_staged_sources(self.home, ledgers, key)
         with self.assertRaisesRegex(ValueError, "staged provider"):
             review_inventory(self.home, key, evidence=events)
 
@@ -121,6 +125,9 @@ class InventoryTests(unittest.TestCase):
         cash.update(rows=[dict(date=END.isoformat(), amount="0.5")], schedule=schedule)
         qqq["dividends"] = dict(periods=[cash])
         file.write_text(json.dumps(record))
+        _, _, ledgers = _read_evidence(events, {"provider": "Marilux"})
+        with self.assertRaisesRegex(ValueError, "staged provider"):
+            check_staged_sources(self.home, ledgers, key)
         with self.assertRaisesRegex(ValueError, "staged provider"):
             review_inventory(self.home, key, evidence=events)
 

@@ -2,18 +2,15 @@
 
 import argparse
 import os
-import re
 import tomllib
-from datetime import UTC, date, datetime
 from decimal import Decimal
 from html import escape
 from pathlib import Path
 
 from quantlab import paired_actions, readiness, research_dataset, warehouse_pin
-from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.dashboard import _private_page
-from quantlab.dashboard.command_center import _list, _operations, delivery_checks
+from quantlab.dashboard.command_center import _list, _operations
 from quantlab.history import _blob
 from quantlab.history_coverage import STARTS
 from quantlab.history_sources import _json, _read
@@ -46,108 +43,6 @@ def _check_notes(notes, inventory, bundle, files):
         if (item["marilux_origin_checked"] is not True or item["sha256"] != digest(files[name])
                 or type(item["bytes"]) is not int or item["bytes"] != len(files[name])):
             raise ValueError("Capture record does not match the original ZIP")
-
-
-def _check_receipts(delivery, observed):
-    """Reconcile the supplied summaries with receipts. This does not authenticate the export."""
-    previous_week = last = None
-    for row in delivery["weekly"]:
-        week = date.fromisoformat(row["vintage"])
-        stamp = datetime.fromisoformat(row["completed"])
-        if (week.isoformat() != row["vintage"] or previous_week and week <= previous_week
-                or stamp.tzinfo is None or stamp > observed or last is not None and stamp <= last
-                or not re.fullmatch(r"[0-9a-f]{64}", row.get("receipt", ""))):
-            raise ValueError("Invalid weekly receipt identity, order or completion time")
-        previous_week, last = week, stamp
-
-    _check_flags(delivery["daily"], delivery["status"])
-    _check_flags(delivery["supplements"], delivery["status"].get("actions", {}))
-    _check_schedule(delivery, observed)
-
-
-def _check_flags(rows, summary):
-    reviews = {}
-    for row in rows:
-        flags = row.get("flags")
-        if (not isinstance(flags, list) or not all(isinstance(f, str) and f for f in flags)
-                or len(flags) != len(set(flags))):
-            raise ValueError("Missing or invalid receipt flags")
-        if flags:
-            reviews[row["vintage"]] = flags
-    if reviews != summary.get("review", {}):
-        raise ValueError("Review flags differ from receipt history")
-
-
-def _check_schedule(delivery, observed):
-    status = delivery["status"]
-    state = delivery["commissioning"]
-    # Match collector/backup/daily_quality.py at the observation time, never today's date.
-    local = observed.astimezone(NEW_YORK)
-    start, today = date.fromisoformat(status["start"]), local.date()
-    calendar = xnys(start, today)
-    sessions = {d.date().isoformat() for d in calendar.sessions_in_range(start, today)}
-    due = sessions.copy()
-    if (local.hour, local.minute) < (18, 35):
-        due.discard(today.isoformat())
-    complete = {r["vintage"] for r in delivery["daily"]}
-    failures = set(status["failed"]) | set(status["incomplete"])
-    if (status["expected"] != max(due, default=None) or complete & failures or not failures <= sessions
-            or len(failures) != len(status["failed"]) + len(status["incomplete"])
-            or status["missed"] != sorted(due - complete - failures)):
-        raise ValueError("Daily summary differs from scheduled receipts")
-    current = max(due | complete | failures, default=None)
-    expected = next((k.upper() for k in ("failed", "incomplete", "missed", "review")
-                     if current in status[k]), "CLEAR" if current else "WAITING")
-    if status["status"] != expected:
-        raise ValueError("Daily status differs from receipt history")
-
-    if "actions" in status:
-        actions = status["actions"]
-        active = {d for d in complete if d >= actions["start"]}
-        due = {d for d in active if d < today.isoformat() or (local.hour, local.minute) >= (18, 50)}
-        done, failed = set(actions["completed"]), set(actions["failed"])
-        if (done & failed or not (done | failed) <= active
-                or actions["missed"] != sorted(due - done - failed)):
-            raise ValueError("Supplement summary differs from scheduled receipts")
-
-    waiting = []
-    if (not complete and delivery["first_scheduled_session"] not in failures
-            and delivery["first_scheduled_session"] not in status["missed"]):
-        waiting.append("first_scheduled_delivery")
-    if len(complete) < 2:
-        waiting.append("revision_comparison")
-    if state["pending_action_dates"]:
-        waiting.append("rotating_actions")
-    if state["waiting_for"] != waiting:
-        raise ValueError("Waiting list differs from receipt history")
-
-
-def _check_delivery(delivery):
-    observed, live, _ = delivery_checks(delivery)
-    if observed > datetime.now(UTC):
-        raise ValueError("Delivery observation is in the future")
-    if not all(re.fullmatch(r"[0-9a-f]{64}", delivery.get(field, ""))
-               for field in ("manifest", "snapshot", "export_sha256", "comparison_sha256")):
-        raise ValueError("Supply a complete delivery report with recovery fingerprints")
-    if "launch_sessions" not in delivery or delivery["status"].get("ok") is not True:
-        raise ValueError("Supply the complete launch and recovery check")
-    status = delivery["status"]
-    state = delivery["commissioning"]
-    if (state["primary_review_dates"] != sorted(status["review"])
-            or state["action_review_dates"] != sorted(status.get("actions", {}).get("review", {}))):
-        raise ValueError("Delivery summary omits or changes review dates")
-    _check_receipts(delivery, observed)
-    if "continuity" in delivery:
-        prior = delivery["continuity"]
-        before = datetime.fromisoformat(prior["previous_as_of"])
-        if (not live or before.tzinfo is None or before >= observed
-                or not re.fullmatch(r"[0-9a-f]{64}", prior["previous_sha256"])):
-            raise ValueError("Invalid earlier Pi observation")
-        for kind in ("weekly", "daily", "supplements"):
-            kept = prior["retained"][kind]
-            expected = sum(datetime.fromisoformat(r["completed"]) <= before for r in delivery[kind])
-            if type(kept) is not int or kept != expected:
-                raise ValueError("Inconsistent receipt continuity")
 
 
 def collect(home, warehouse, market_python, snapshot, events, operations,
@@ -183,9 +78,9 @@ def collect(home, warehouse, market_python, snapshot, events, operations,
         raise ValueError("Study and reference checks used different evidence or dates")
     payload = _read(operations)
     delivery = _json(payload)
-    _check_delivery(delivery)
+    html = render(screen, review, study, delivery, digest(payload), actions, notes_hash)
     research_dataset.check_current(home, review)
-    return render(screen, review, study, delivery, digest(payload), actions, notes_hash)
+    return html
 
 
 def _details(label, messages):
@@ -285,6 +180,9 @@ footer{margin-top:22px;color:#465e60;font-size:14px}p,li{font-size:15px}
 
 
 def render(screen, review, study, delivery, fingerprint, actions=None, notes_hash=None):
+    if delivery is None:
+        raise ValueError("Supply a complete delivery report")
+    operations = _operations(delivery)
     funds = screen["funds"]
     candidates = sum(r["status"] == "REFERENCE_CANDIDATE" for r in funds.values())
     missing = sum(g["sessions"] for r in funds.values() for g in r["gap_ranges"])
@@ -323,7 +221,7 @@ def render(screen, review, study, delivery, fingerprint, actions=None, notes_has
     <section><b>Cross-provider check · {escape(review["status"])}</b>
     {_details("Study findings", study["issues"])}
     {_details("Cross-provider findings", review["blockers"] + review["warnings"])}</section>
-    <h2>Collection and recovery</h2><section>{_operations(delivery)}
+    <h2>Collection and recovery</h2><section>{operations}
     <p>{observation}</p>{_list(launch)}</section>
     <h2>ETF warehouse</h2><section><b>{len(funds)} histories · {candidates} reference candidates ·
     {missing:,} missing fund sessions</b><p>Full selected histories may extend beyond the study.
