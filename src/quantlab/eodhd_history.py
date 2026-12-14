@@ -49,10 +49,16 @@ def _budget_limit(policy, day):
     if policy is None:
         return 27 if day == "2026-12-13" else 18
     try:
-        if (isinstance(policy, dict) and set(policy) - {"max_batch"} == {"tier", "starts", "expires", "local_limit"}
+        ceiling = 200
+        if isinstance(policy, dict) and "policy_version" in policy:
+            if type(policy["policy_version"]) is not int or policy["policy_version"] != 2:
+                raise ValueError("Invalid Pi quota policy version")
+            ceiling = 500
+        if (isinstance(policy, dict)
+                and set(policy) - {"max_batch", "policy_version"} == {"tier", "starts", "expires", "local_limit"}
                 and type(policy.get("max_batch",1)) is int and 1 <= policy.get("max_batch",1) <= 400
                 and policy["tier"] == "historian" and type(policy["local_limit"]) is int
-                and 18 < policy["local_limit"] <= 200
+                and 18 < policy["local_limit"] <= ceiling
                 and all(str(date.fromisoformat(policy[k])) == policy[k] for k in ("starts", "expires"))
                 and policy["starts"] <= day < policy["expires"]):
             return policy["local_limit"]

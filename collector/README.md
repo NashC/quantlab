@@ -159,33 +159,40 @@ needs a fresh reservation. Timeouts, failed sends and interruptions consume thei
 
 ### Paid subscription
 
-An optional root-owned `/opt/quantlab-collector/subscription.json` activates a shared Historian cap. This example sets a conservative local window. The dates represent operator limits and do not establish the actual billing or cancellation dates.
+An optional root-owned `/opt/quantlab-collector/subscription.json` activates a shared Historian cap. This example uses the version 2 reservation limit. The dates represent operator limits and do not establish the actual billing or cancellation dates.
 
 ```json
-{"tier":"historian","starts":"2026-12-13","expires":"2027-01-10","local_limit":150}
+{"tier":"historian","starts":"2026-12-13","expires":"2027-01-10","local_limit":500,"max_batch":400,"policy_version":2}
 ```
 
-Use canonical UTC dates with the start inclusive and expiry exclusive. Pick an integer cap from 19 to 200 within the [account entitlement](https://eodhd.com/help/limits). The cap counts existing attempts for the day. Changing plans never resets the ledger. An absent, future or expired policy uses the free budget. Invalid, linked or group/world-writable configuration blocks new reservations. Keep credentials out of this file. Remove the active configuration on an early downgrade. A job already holding the lock uses the policy loaded at its start and enforces its expiry at reservation time.
+Use canonical UTC dates with the start inclusive and expiry exclusive. The cap is 19–500 reservations with `policy_version: 2`. Existing policies without a version support 19–200. Paid policies also have a separate 80,000-unit ceiling for reserved EODHD calls per UTC day across the shared ledger. Changing policies carries forward the same day's reservations and units. An absent, future or expired policy uses the free budget. Invalid, linked or group/world-writable configuration blocks new reservations. Keep credentials out of this file. Remove the active configuration on an early downgrade. A job already holding the lock uses the policy loaded at its start and enforces its expiry at reservation time.
 
-Before activating, install matching `collect.py` and `backup.py` in both Mac verifier installations, preserving their existing layout. Update the Pi collector and history helper between jobs. Keep every prior version. From the trusted repository root on the Pi, with the validated policy saved outside Git at `$HOME/subscription.json`, run the following.
+Before activating, upgrade the Mac collector verifier used by backup, market and worldwide maintenance, and use a historical acquisition checkout that supports the policy version. Preserve the installed layout. Update the Pi collector, history helper and worldwide request helper between jobs while holding the shared state lock. Keep every prior version. From the trusted repository root on the Pi, with the validated policy saved outside Git at `$HOME/subscription.json`, run the following.
 
 ```sh
+sudo /bin/sh -s -- "$PWD" "$HOME/subscription.json" <<'SH'
 set -eu
+cd "$1"
 dest=/opt/quantlab-collector
-for module in collect.py history_request.py; do
-    hash=$(sha256sum "collector/$module" | cut -d' ' -f1)
-    sudo install -o root -g root -m 644 "collector/$module" "$dest/versions/$hash.py"
-    sudo install -o root -g root -m 644 "$dest/versions/$hash.py" "$dest/.$module.new"
-    sudo mv "$dest/.$module.new" "$dest/$module"
-done
-sudo install -o root -g root -m 644 "$HOME/subscription.json" "$dest/.subscription.new"
-sudo mv "$dest/.subscription.new" "$dest/subscription.json"
-echo budget | sudo "$dest/run-history-request.sh"
+(
+    flock -n 9
+    /usr/bin/python3 -I -B collector/collect.py --verify /var/lib/quantlab-eodhd
+    for module in collect.py history_request.py historian_request.py; do
+        hash=$(sha256sum "collector/$module" | cut -d' ' -f1)
+        install -o root -g root -m 644 "collector/$module" "$dest/versions/$hash.py"
+        install -o root -g root -m 644 "$dest/versions/$hash.py" "$dest/.$module.new"
+        mv "$dest/.$module.new" "$dest/$module"
+    done
+    install -o root -g root -m 644 "$2" "$dest/.subscription.new"
+    mv "$dest/.subscription.new" "$dest/subscription.json"
+) 9</var/lib/quantlab-eodhd/.lock
+SH
+echo budget | sudo /opt/quantlab-collector/run-history-request.sh
 ```
 
-Each paid reservation records its policy. Offline replay validates that term even after expiry or removal. Slot names keep their original minimum two digits and sort numerically through 199. The [historical queue](../EODHD_HISTORY.md#sector-and-industry-queue) requires an active term for fresh sector and industry requests. Recovering a cached response remains possible after expiry. The shared budget protects scheduled capacity even during a paid term.
+Each paid reservation records its policy. Offline replay validates that term even after expiry or removal. Slot names keep their original minimum two digits and sort numerically. The [historical queue](../EODHD_HISTORY.md#sector-and-industry-queue) requires an active term for fresh sector and industry requests. Recovering a cached response remains possible after expiry. The shared budget protects scheduled slots and call units even during a paid term.
 
-For the [worldwide archive](../HISTORIAN.md), the optional integer `max_batch` allows 1 through 400 single-unit history endpoints per reservation. Omitting it keeps one request per slot. Only the worldwide helper can group jobs. Each grouped reservation records the number of units and a SHA-256 digest of the ordered request list before the first request. The budget command reports slots. With 200 slots and `max_batch` of 400, the absolute local ceiling is 80,000 paid requests per UTC day. Scheduled reservations, directories, smaller groups and interrupted transfers reduce that maximum. The full cost of an interrupted group stays reserved. Deploy the versioned collector and both Mac verifier copies before adding this field. Preserve compatible verifiers after the term ends.
+For the [worldwide archive](../HISTORIAN.md), the optional integer `max_batch` allows 1 through 400 single-unit history endpoints per reservation. Omitting it keeps one request per slot. Only the worldwide helper can group jobs. Each grouped reservation records its unit cost and a SHA-256 digest of the ordered request list before the first request. The history budget reports how many single-call slots are usable under both limits. The worldwide recurring job uses its own 54,000-unit and 300-endpoint group limits. The full cost of an interrupted group stays reserved. Preserve compatible verifiers after the term ends.
 
 ### Earlier one-time allowances
 

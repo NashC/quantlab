@@ -231,7 +231,11 @@ class PaidBudgetTests(unittest.TestCase):
         with patch.object(h, "now", return_value=now), patch.object(subprocess, "run") as ssh:
             ssh.return_value.stdout = json_bytes(reply)
             self.assertEqual(h._remote("budget")[0]["subscription"], policy)
+            upgraded = dict(policy, policy_version=2, local_limit=500)
+            ssh.return_value.stdout = json_bytes(dict(reply, remaining=450, available=450, subscription=upgraded))
+            self.assertEqual(h._remote("budget")[0]["subscription"], upgraded)
             for edits in (dict(local_limit=89), dict(local_limit=201), dict(tier="other"),
+                          dict(policy_version=True), dict(policy_version=2, local_limit=501),
                           dict(starts="2026-12-14"), dict(expires="2026-12-13"), dict(local_limit=True)):
                 ssh.return_value.stdout = json_bytes(dict(reply, subscription=dict(policy, **edits)))
                 with self.assertRaisesRegex(ValueError, "budget"):
