@@ -16,8 +16,9 @@ class MaintenanceTests(unittest.TestCase):
         self.enterContext(patch.object(m.h, "now", return_value=self.clock))
         self.enterContext(patch.object(m, "BASE", self.root / "state"))
         self.enterContext(patch.object(m.resume, "BASE", self.root))
-        self.data = dict(vintage=m.VINTAGE, starts="2026-12-15T00:00:00+00:00", state="quota_stop",
-                         requested=9000, updated=self.clock.isoformat(), deferred={})
+        self.data = dict(vintage=m.VINTAGE, starts="2026-12-15T00:00:00+00:00", ends="2026-12-15T20:00:00+00:00",
+                         state="quota_stop", requested=9000, updated=self.clock.isoformat(), deferred={},
+                         histories=0, directories=2)
         self.checkpoint = self.root / "2026-12-15.json"
         self.checkpoint.write_text(json.dumps(self.data))
         self.db = dict(responses=2, prefix_sha256="b"*64, projection_key="c"*64, caught_up=True, verified=True)
@@ -96,14 +97,28 @@ class MaintenanceTests(unittest.TestCase):
               patch.object(m.world, "room"), patch.object(m.h, "capacity", return_value={"restore_bytes": 0})):
             report = m.run()
             self.assertEqual(report["verification"], "verified", report)
+            self.assertEqual(report["acquisition_window"]["saved"], 2, report)
+            self.assertEqual(report["acquisition_window"]["pending_restore"], 0)
             self.assertEqual(report["batch_quality"]["state"], "caught_up", report)
             self.assertEqual(report["batch_quality"]["checkpoint"]["projection_key"], report["projection_key"])
             quality = m.BASE / report["batch_quality"]["file"]
             self.assertTrue(quality.is_file())
+            self.assertEqual(report["cleaning_preview"]["state"], "baseline", report)
+            cleaning = m.BASE / report["cleaning_preview"]["file"]
+            initial = cleaning.read_bytes()
+            baseline = m.BASE / "venue-coverage-baseline.json.gz"
+            self.assertEqual(report["venue_coverage"]["state"], "waiting_for_new_receipts", report)
             self.assertEqual(report["queue"], dict(known_addresses=1, history_endpoints_remaining=3,
                                                     pending_directories=3))
             self.assertFalse(report["research_authorized"])
-            self.assertEqual(m.run()["verification"], "previously_verified")
+            (m.BASE / "acquisition-window-2026-12-14.json").write_text("invalid baseline")
+            repeated = m.run()
+            self.assertEqual(repeated["verification"], "previously_verified")
+            window = json.loads((m.BASE / repeated["acquisition_window"]["file"]).read_bytes())
+            self.assertEqual(window["storage"]["change"], {"state": "baseline_invalid"})
+            self.assertEqual(window["saved"]["receipts"], 2)
+            self.assertEqual(repeated["cleaning_preview"]["state"], "reused")
+            self.assertEqual(cleaning.read_bytes(), initial)
             self.audit.assert_called_once()
             self.assertEqual(report["replay"], "full")
             self.assertEqual(m.run()["replay"], "unchanged")
@@ -123,14 +138,36 @@ class MaintenanceTests(unittest.TestCase):
             self.assertEqual(new["replay"], "incremental")
             self.assertEqual(new["database"]["replayed_responses"], 1)
             self.assertEqual(new["verification"], "verified")
+            self.assertEqual(new["acquisition_window"]["saved"], 3)
+            self.assertEqual(new["acquisition_window"]["pending_import"], 0)
             self.audit.assert_called_with(report["last_verified"]["prefix"])
             snapshot = m.world_quality.read_snapshot(quality)["report"]
             self.assertEqual(snapshot["changes"]["counts"], {"newly_started": 1})
+            self.assertEqual(new["cleaning_preview"]["state"], "compared")
+            self.assertEqual(new["cleaning_preview"]["previous_checkpoint"]["responses"], 2)
+            self.assertEqual(new["venue_coverage"]["state"], "no_new_non_us_histories", new)
+            self.assertEqual(m.world_quality.read_snapshot(baseline)["report"]["checkpoint"]["responses"], 2)
             quality.write_bytes(quality.read_bytes()[:-4])
             repaired = m.run()
             self.assertEqual(repaired["verification"], "previously_verified")
             self.assertEqual(repaired["batch_quality"]["comparison_reset"], "invalid_snapshot")
             self.assertIsNone(m.world_quality.read_snapshot(quality)["report"]["changes"])
+
+    def test_venue_publication_preserves_the_first_reported_checkpoint(self):
+        m.BASE.mkdir(mode=0o700)
+        reports = [dict(report_version=2, checkpoint=dict(responses=n), projection_lag_receipts=0)
+                   for n in (10, 11, 20)]
+        with patch("quantlab.world_venue_coverage.build", side_effect=[
+                dict(state="waiting_for_new_receipts"), dict(state="reported"), dict(state="reported")]):
+            waiting = m.publish_venue_coverage(reports[0])
+            self.assertNotIn("first_file", waiting)
+            first = m.publish_venue_coverage(reports[1])
+            pinned = m.BASE / first["first_file"]
+            original = pinned.read_bytes()
+            later = m.publish_venue_coverage(reports[2])
+        self.assertEqual(later["first_checkpoint"], reports[1]["checkpoint"])
+        self.assertEqual(later["checkpoint"], reports[2]["checkpoint"])
+        self.assertEqual(pinned.read_bytes(), original)
 
     def test_deduplicate_retry_recover_and_preserve_privacy(self):
         with patch.object(m, "notify", side_effect=[OSError, None, None]) as notify, patch.object(

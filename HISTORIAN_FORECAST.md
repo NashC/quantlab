@@ -31,3 +31,13 @@ To model fewer usable slots or smaller groups, change only the report arguments.
 54 directory responses identified 243,237 addresses, with 89 directories pending including the two deferred MONEY lists. At least 729,711 history responses were outstanding. The known queue would require 28,066 receipts per day across 26 full UTC days before January 10. At 54,000 per day the earliest modeled last day was December 28 UTC. No history rate had been measured in this archive.
 
 The 38 prior US ETF deliveries averaged 131,073 compressed bytes per trio. At that mix, the known queue would use 29.69 GiB of payload against 36.07 GiB of additional archive capacity. The first US ETFs and older ETF captures may differ substantially from worldwide instruments. Recalculate after directory discovery and again after a broader sample.
+
+## Daily window report
+
+Use the UTC request date. The first recurring window is December 15 UTC, which starts on December 14 at 7 p.m. Eastern. The [maintenance worker](WORLD_MAINTENANCE.md#inspect-the-last-run) publishes a private report for the current day.
+
+```sh
+uv run --offline --locked python -B -m quantlab.historian_window 2026-12-15
+```
+
+For a storage delta, pass `--baseline PATH` for an earlier window report of the same vintage. Use `--out PATH` to save a private copy to a new filename. Local requested units can include an unserved attempt. Archived group sizes and the last verified restore establish a lower bound on reservations. Saved endpoints, newly complete histories, pending import and pending restore each have their own count. On the first recurring day, `venue_sample` lists which planned endpoints are still missing and how many are covered by the replay and restore. Compare actual saved history endpoints with the daily target, then use recovery and disk deltas to see where the pipeline is falling behind.

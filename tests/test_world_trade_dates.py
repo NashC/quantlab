@@ -77,3 +77,35 @@ class TradingDatesTests(unittest.TestCase):
                          {"HINT": (1, 1), "ONE_BOUND": (1, 0), "STALE": (1, 1), "DATED": (0, 0)})
         self.assertEqual(report["counts"]["candidate_histories_with_unresolved_rows"], 3)
         self.assertEqual(rows(db, trade_dates.PRICE_ROWS, ["DATED"]), prices)
+
+    def test_published_diff_distinguishes_changed_proposals_and_unresolved_receipts(self):
+        def preview(identities, queue, skipped=()):
+            prices = [dict(receipt=1, ordinal=ordinal, session=f"2026-06-{ordinal:02}",
+                           reason=reason, volume="0") for ordinal, reason in identities]
+            return dict(histories=[dict(market="US", code="ABC", excluded_prices=prices, evidence_sha256="hash")],
+                        candidates=[dict(code=code, receipt=receipt, unresolved_leading_rows=leading,
+                                         unresolved_trailing_rows=trailing) for code, receipt, leading, trailing in queue],
+                        skipped_rules=[dict(code=code, reason="reviewed_price_history_changed") for code in skipped])
+
+        before = preview([(1, "before_first_trade"), (2, "before_first_trade")],
+                         [("ABC", 1, 1, 0), ("MORE", 2, 1, 2)])
+        after = preview([(2, "after_last_trade"), (3, "after_last_trade")],
+                        [("XYZ", 4, 1, 0), ("MORE", 2, 1, 0)], ["STALE"])
+        diff = trade_dates.preview_changes(before, after)
+        self.assertEqual([p["ordinal"] for p in diff["new_proposals"]], [3])
+        self.assertEqual([p["ordinal"] for p in diff["removed_proposals"]], [1])
+        self.assertEqual([p["after"]["ordinal"] for p in diff["revised_proposals"]], [2])
+        revised, = diff["revised_proposals"]
+        self.assertEqual(revised["before"]["expected_sha256"], revised["after"]["expected_sha256"])
+        self.assertEqual(diff["newly_unresolved"], [dict(code="XYZ", receipt=4)])
+        self.assertEqual(diff["revised_unresolved"],
+                         [dict(code="MORE", receipt=2, before=dict(leading=1, trailing=2),
+                               after=dict(leading=1, trailing=0))])
+        self.assertEqual(diff["no_longer_unresolved"], [dict(code="ABC", receipt=1)])
+        self.assertEqual(diff["newly_skipped_rules"], after["skipped_rules"])
+
+    def test_amended_emfm_cutoff_preserves_trades_after_the_original_group_date(self):
+        emfm, = (rule for rule in trade_dates.BATCH_RULES if rule.code == "EMFM")
+        self.assertIsNone(trade_dates.classify(date(2024, 2, 20), emfm))
+        self.assertIsNone(trade_dates.classify(date(2024, 5, 17), emfm))
+        self.assertEqual(trade_dates.classify(date(2024, 5, 20), emfm), "after_last_trade")

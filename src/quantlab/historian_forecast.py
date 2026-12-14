@@ -8,7 +8,7 @@ import statistics
 import sys
 import time
 import zlib
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -18,7 +18,8 @@ SLOTS = 182  # 200 configured slots less 18 for the other jobs.
 HOURS = 20
 
 
-def snapshot(path):
+@contextmanager
+def archive_snapshot(path):
     """Keep the read transaction short so the downloader can commit between groups."""
     with closing(h.connection(path)) as db:
         db.execute("PRAGMA query_only=ON")
@@ -27,29 +28,31 @@ def snapshot(path):
         deadline = time.monotonic() + 2
         db.set_progress_handler(lambda: time.monotonic() >= deadline, 10000)
         db.execute("BEGIN")
-        catalogue = h.catalog(db)
-        directories = db.execute("""SELECT job,reserved,received,compressed_bytes,rows,sha256
-            FROM inventory WHERE job='exchanges' OR job GLOB 'active *' OR job GLOB 'delisted *'""").fetchall()
-        pending = set(catalogue) - {r[0] for r in directories}
-        extra = h.addressable(db)
-        # Match the downloader's market/code deduplication, including encoded ampersands.
-        placeholders = ",".join("?" for _ in extra)
-        addresses, supported, ambiguous = db.execute(f"""
-            SELECT count(*),coalesce(sum(n),0),count(*) FILTER (WHERE n>1) FROM (
-                SELECT count(*) n FROM listings WHERE supported=1 OR code IN ({placeholders})
-                GROUP BY market,code)""", tuple(extra)).fetchone()
-        listings = db.execute("SELECT count(*) FROM listings").fetchone()[0]
-        # Use the covering job index. Keep the large payloads out of the queue count.
-        started, complete, saved = db.execute("""
-            SELECT count(*),count(*) FILTER (WHERE n=3),coalesce(sum(n),0) FROM (
-                SELECT count(*) n FROM responses
-                WHERE job GLOB 'eod *' OR job GLOB 'div *' OR job GLOB 'splits *'
-                GROUP BY substr(job,instr(job,' ')+1))""").fetchone()
-        h.require(started <= addresses, "Unexpected history count, verify the archive")
-        recent = db.execute("""SELECT job,reserved,received,compressed_bytes,rows,issues FROM inventory
-            ORDER BY reserved DESC LIMIT 3000""").fetchall()
-        page_count, = db.execute("PRAGMA page_count").fetchone()
-        page_size, = db.execute("PRAGMA page_size").fetchone()
+        yield db
+
+
+def inventory(db):
+    catalogue = h.catalog(db)
+    directories = db.execute("""SELECT job,reserved,received,compressed_bytes,rows,sha256
+        FROM inventory WHERE job='exchanges' OR job GLOB 'active *' OR job GLOB 'delisted *'""").fetchall()
+    pending = set(catalogue) - {r[0] for r in directories}
+    extra = h.addressable(db)
+    # Match the downloader's market/code deduplication, including encoded ampersands.
+    placeholders = ",".join("?" for _ in extra)
+    addresses, supported, ambiguous = db.execute(f"""
+        SELECT count(*),coalesce(sum(n),0),count(*) FILTER (WHERE n>1) FROM (
+            SELECT count(*) n FROM listings WHERE supported=1 OR code IN ({placeholders})
+            GROUP BY market,code)""", tuple(extra)).fetchone()
+    listings = db.execute("SELECT count(*) FROM listings").fetchone()[0]
+    # Use the covering job index. Keep the large payloads out of the queue count.
+    started, complete, saved = db.execute("""
+        SELECT count(*),count(*) FILTER (WHERE n=3),coalesce(sum(n),0) FROM (
+            SELECT count(*) n FROM responses
+            WHERE job GLOB 'eod *' OR job GLOB 'div *' OR job GLOB 'splits *'
+            GROUP BY substr(job,instr(job,' ')+1))""").fetchone()
+    h.require(started <= addresses, "Unexpected history count, verify the archive")
+    page_count, = db.execute("PRAGMA page_count").fetchone()
+    page_size, = db.execute("PRAGMA page_size").fetchone()
     progress = dict(responses=len(directories)+saved, directories_saved=len(directories),
                     catalogue_sha256=h.digest(json.dumps(sorted((r[0],r[5]) for r in directories)).encode()),
                     pending_directories=sorted(pending), empty_directory_jobs=sorted(r[0] for r in directories if not r[4]),
@@ -59,6 +62,14 @@ def snapshot(path):
                     ambiguous_addresses=ambiguous, complete_trios=complete, partial_trios=started-complete,
                     history_responses=saved, known_history_calls_left=3*addresses-saved,
                     sqlite_bytes=page_count*page_size, research_authorized=False)
+    return progress, directories
+
+
+def snapshot(path):
+    with archive_snapshot(path) as db:
+        progress, directories = inventory(db)
+        recent = db.execute("""SELECT job,reserved,received,compressed_bytes,rows,issues FROM inventory
+            ORDER BY reserved DESC LIMIT 3000""").fetchall()
     return progress, directories, [r for r in recent if r[0].split()[0] in h.KINDS]
 
 

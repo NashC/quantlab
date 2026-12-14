@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 app="$HOME/Library/Application Support/QuantLab"
 python="$app/HistoryTools/bin/python"
 label=local.quantlab.historian-daily
-release="$app/HistorianResume/daily-2026-12-15"
+release="$app/HistorianResume/daily-2026-12-15-v2"
 plist="$HOME/Library/LaunchAgents/$label.plist"
 case "${1:-}" in
     --stage)
@@ -47,5 +47,69 @@ PY
         /bin/launchctl bootstrap "gui/$(id -u)" "$plist"
         /bin/launchctl print "gui/$(id -u)/$label" | head -18
         ;;
-    *) echo 'Use --stage then --activate' >&2; exit 2 ;;
+    --upgrade)
+        /usr/bin/plutil -lint "$release/daily.plist"
+        "$python" -I -S -B "$release/quantlab/historian_daily.py" --probe
+        "$python" -I -S -B - "$release" "$plist" "$label" <<'PY'
+import os
+import plistlib
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+release, plist = map(Path, sys.argv[1:3])
+label = sys.argv[3]
+domain = f"gui/{os.getuid()}"
+job = f"{domain}/{label}"
+previous = release.parent / "daily-2026-12-15"
+
+def launch(*args, **kwargs):
+    return subprocess.run(["/bin/launchctl", *args], check=True, **kwargs)
+
+def install(content):
+    with NamedTemporaryFile(dir=plist.parent, delete=False) as stream:
+        temporary = Path(stream.name)
+        try:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.replace(temporary, plist)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+if plist.is_symlink() or plist.stat().st_mode & 0o077:
+    raise SystemExit("Expected a private installed Historian plist")
+old = plist.read_bytes()
+new = (release / "daily.plist").read_bytes()
+installed, proposed = plistlib.loads(old), plistlib.loads(new)
+expected = dict(proposed, StandardErrorPath=str(previous / "errors.log"))
+expected["ProgramArguments"] = [*proposed["ProgramArguments"][:-1], str(previous / "quantlab/historian_daily.py")]
+if installed != expected or installed["Label"] != label:
+    raise SystemExit("Expected the existing daily schedule and original worker")
+state = launch("print", job, capture_output=True, text=True).stdout
+fields = {line.strip() for line in state.splitlines() if line.startswith("\t") and not line.startswith("\t\t")}
+if not {"active count = 0", "state = not running", "program = /usr/bin/caffeinate"} <= fields:
+    raise SystemExit("Wait for the installed daily worker to be idle")
+saved = release / "previous-daily.plist"
+try:
+    with saved.open("xb") as stream:
+        stream.write(old)
+        stream.flush()
+        os.fsync(stream.fileno())
+except FileExistsError:
+    if saved.is_symlink() or saved.read_bytes() != old:
+        raise SystemExit("Saved rollback plist differs from the active daily plist")
+launch("bootout", job)
+try:
+    install(new)
+    launch("bootstrap", domain, str(plist))
+except (OSError, subprocess.CalledProcessError):
+    install(old)
+    launch("bootstrap", domain, str(plist))
+    raise
+launch("print", job)
+PY
+        ;;
+    *) echo 'Use --stage, then --activate or --upgrade' >&2; exit 2 ;;
 esac
