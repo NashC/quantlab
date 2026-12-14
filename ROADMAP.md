@@ -10,23 +10,23 @@ For retrospective ETF studies, follow the [historical data roadmap](DATA_ROADMAP
 
 ## Current handoff
 
-**Both studies are blocked as of December 14.** The [December 13 snapshot](P14_OPERATIONS.md) has all 4,917 expected closes per fund. The Data session’s local Wave 1 review identified missing transfer records, incomplete split evidence and unresolved distributions. Neither the Treasury comparison (Q1) nor the fixed SPY/BIL comparison (Q2) has an approved release. Keep the existing files.
+**Prioritize the first reproducible study.** The December 14 Wave 1 review reproduced all 4,917 expected closes per fund. Both Q1 and Q2 still need original transfer evidence, eligible split coverage and route-specific reconciliation. P15.1–P15.4 have passed offline verification and are available on `codex/p15-workflow`. [Study review](STUDY_REVIEW.md) · [P15 workspace](P15_WORKSPACE.md)
 
 | Priority | Next action | Finish when |
 |---|---|---|
-| 1 · Research inputs | Follow the [two study paths](#from-evidence-to-the-first-result). Address evidence shared by both first. | Each question has a reviewable report or a specific reason to wait for new evidence. |
-| 2 · Engineering | Verify and integrate the P14 review at `cf8a9c4` and Data Wave 1 on a clean combined revision. Start P15 fixtures separately. | The [offline suite](#verify-the-combined-build-offline) passes, platform skips are accounted for and both study paths retain their own checks. |
-| 3 · Scheduled operations | In parallel, check the [December 14–15 deliveries](#live-collection-checks) and version 3 backup protection. | Collection, recovery, publication and revisions each have dated evidence. Preserve missed or failed checks. |
+| 1 · Research inputs and first run | Pursue ZIP completion records and eligible SPY split coverage in parallel. Reuse the price histories already in the archive. Work the [route-specific findings](#from-evidence-to-the-first-result) concurrently. | Send the first eligible route to the owner. Verify the approved release, registration, result and replay. Record the evidence needed to reopen any blocked route. |
+| 2 · Engineering integration | Integrate the reviewed P15 branch with the latest committed Data changes. Check the combined checkout, including the boundary between evidence, registration and decision reporting. | The [offline suite](#verify-the-combined-build-offline) passes, the Pi-only export test is accounted for and the private workspace reproduces the current evidence. |
+| 3 · Scheduled operations | Verify the [December 14–15 deliveries](#live-collection-checks) independently of study qualification. Keep the first verified recovery of an actual general study as a separate follow-up once its receipt enters backup. | Dated evidence covers capture, recovery, publication and revisions. The first general-study receipt and referenced objects replay from the encrypted restore. |
 
-**The first study can use the existing commands after approval and registration.** The new interface, worldwide archive and live Pi checks can progress independently. If both studies stay blocked after the evidence review, pause repeated downloads and optional interface work. Record what would change that decision.
+The existing runner commands can deliver the first study once its inputs and owner decisions are ready. Defer optional dashboard and strategy work until a real run identifies a recurring bottleneck. Keep scheduled operations and worldwide archival collection moving in parallel.
 
 ## Who works where
 
-- **Data session.** Maintain the checks in `DATA_ROADMAP.md`. Wave 1 has a local combined review in `STUDY_REVIEW.md`. Publish dated results for each scope, with evidence IDs, outstanding issues and the conditions for a retry.
-- **Research session — P15 proposed.** Own the workspace, experiment design, integration, results and live verification. Read the Data session’s reports. Keep qualification rules in the data tools and all portfolio arithmetic in the existing engines.
-- **Owner.** Review data rights and the exact release, record the prior and previous trials, register the study and decide whether to run. No new spending, external publication or capital allocation is authorized.
+- **Data.** Maintain independent evidence and regenerate both scoped reports when inputs or rules change. Focus on the missing records, economic impact and retry conditions for each route. [Data roadmap](DATA_ROADMAP.md#immediate-work)
+- **Research.** Integrate P15 and prepare the first eligible protocol for the owner. Keep qualification in the data tools and portfolio calculations in the existing engines. Record how much time the first study takes at each step.
+- **Owner.** Review data rights and the exact release, record the prior and previous trials, register the study and decide whether to run. Keep spending, external publication and capital allocation as separate decisions.
 
-Across both sessions, target **35%** of development effort for research and experiment execution, **25%** for data qualification, **15%** for risk and portfolio analytics, **15%** for the interface and **10%** for operations. Review the split after the first and third studies. Preserve the owner’s three-hour weekly budget, with at most two additional hours for exceptions. Drop optional work first.
+Use the existing three-hour weekly owner budget, with at most two additional hours for exceptions. Put near-term development time into qualification, study execution and recovery. Revisit the development allocation after the first and third completed studies using observed review time and repeated blockers.
 
 ## From evidence to the first result
 
@@ -34,7 +34,7 @@ Refresh the combined review when the evidence, policy or checks change. Read `ro
 
 | Scope | Evidence to resolve | Route to a result |
 |---|---|---|
-| **Shared first** | Seek both original ZIP completion times and independent SPY split coverage. The six-record review still leaves 4,666 SPY sessions unsupported. Verify BIL’s reverse split and share units. | Use the [shared inventory](HISTORY_ACQUISITION.md) before a replacement. Record which gaps a new pair could fix. Never infer completion from file dates or combine deliveries. |
+| **Shared first** | Recover the two original ZIP completion times and seek eligible independent SPY split coverage. The six-record review leaves 4,666 SPY sessions supported only by flagged records. The issuer NAV audit corroborated SPY share-unit continuity and confirmed BIL’s 2017 reverse split. | Reuse the archived pair for diagnosis. Inventory the selected scope and request a replacement only when a documented transfer would advance qualification. [Acquisition inventory](HISTORY_ACQUISITION.md#check-the-shared-inventory) · [Data audit](DATA_ROADMAP.md#immediate-work) |
 | **Q1 · Treasury substitution** | Reconcile the [September 4, 2007 IEF omission](P14_ACTIONS.md) separately from the disputed close. The other 19 amount differences fit printed precision. Supplementary split records help prioritize work. The primary evidence must cover all three funds through capture. | Match [scoped qualification](HISTORY_QUALIFICATION.md#qualify-a-study-window) to [preflight](P13_STUDY.md#add-a-private-preflight). Use one approved adjusted-price release, then [register, execute and confirm](P10_COMMAND_CENTER.md#decision-workflow) all eight ledgers and the decision. |
 | **Q2 · Fixed SPY/BIL** | Recheck the distinct EODHD reference findings after split verification, including 40 SPY and eight BIL dividend flags. Review SPY price discrepancies and the receipt flag. IEF is outside this scope. | Use the [general workflow](RESEARCH.md) with reconstructed returns. Qualify, approve and verify a separate buy-and-hold release, register the [Q2 plan](RESEARCH_AGENDA.md#q2-draft-for-owner-review), run and replay both price paths. Only this route can use `--reference-splits`. |
 
@@ -42,27 +42,27 @@ Refresh the combined review when the evidence, policy or checks change. Read `ro
 
 If evidence is exhausted, log the affected study, date, missing record and retry condition. Reopen on new evidence or a relevant verified fix. A different provider or return convention requires a separately specified study when it changes the protocol. Preserve the original question and failed checks.
 
+If the targeted evidence pass leaves both routes blocked, screen archived inputs for one simpler fixed-allocation question. Choose the economic question, window and sources before viewing portfolio outcomes. Use the current qualification policy and record a separate approval, registration and replay. [Data roadmap](DATA_ROADMAP.md#when-to-stop-investigating) · [General research policy](RESEARCH_POLICY.md)
+
 ## P15 research workflow
 
-The [offline workspace](P15_WORKSPACE.md) connects P15.1–P15.4 through shared examples and verified Wave 1 reports. The first demonstration follows a blocked study to its evidence and checks both synthetic workflows through replay. The [version 3 backup and restore rehearsal](P15_OPERATIONS.md) is complete. Live delivery and the first real general-study restore remain open. Defer extra charts and cross-study ranking.
+P15.1–P15.4 are implemented and reviewed on `codex/p15-workflow`. The combined baseline passed the full offline suite, with the Linux export test run separately on the Pi. Review commit `f52d1c1` passed 38 targeted Python tests and six Chrome configurations. The current private evidence replay still blocks both historical studies. [Workspace guide](P15_WORKSPACE.md)
 
-| Priority | First deliverable | Acceptance test |
+| Workstream | What the review established | What carries forward |
 |---|---|---|
-| **P15.1 · Workspace** | Link the [registry](REGISTRY.md), combined review and [command center](P10_COMMAND_CENTER.md) in one offline index. | With Q1 blocked and Q2 eligible for review, show different next actions. Open the right evidence and return to the same selection on desktop and mobile. |
-| **P15.2 · Designer** | Export the [Q2 example](RESEARCH_AGENDA.md#q2-draft-for-owner-review) as an editable draft. Keep Q1 fixed. | Round-trip through the [configuration validator](RESEARCH_ENGINE.md). Check scope, dates and schedules against the release. Reject invalid weights and attempts to edit an existing registration. |
-| **P15.3 · Integration** | Connect both runners to the workspace. Supply examples for missing evidence, blocked, owner review, registered, replay failed, review pending and completed studies. | Reject a swapped release, wrong window, changed input or unregistered execution. Reconcile each ledger independently. Test that dividends are credited exactly once. |
-| **P15.4 · Results** | Produce a one-page [decision report](STUDY_DASHBOARD.md) from verified ledgers, showing growth, drawdown, recovery, costs and limitations. | Reproduce Q1’s decision at full precision. Show both Q2 paths. Suppress conclusions after replay failure or unresolved `REVIEW`. Prevent direct ranking across incompatible return conventions. |
-| **P15.5 · Reliability** | Verify [O1–O3](#live-collection-checks) and upgrade the Mac backup helper from protection version 2 to 3 for [general research receipts](RESEARCH.md#register-and-run). | Preserve the prior checkpoint, rehearse rollback and match a restored receipt and its referenced objects to the originals. Record live evidence separately from fixture results. |
+| **P15.1 · Workspace** | A common review can support two different readiness states. Evidence links retain the selected question on desktop and mobile. | Use separate next actions and verify each link against the study’s source IDs. |
+| **P15.2 · Designer** | Drafts round-trip through the registration validator. Equivalent decimal formats produce the same plan. The Treasury protocol and registered plans stay read-only. | Give any changed assumptions their own proposal and bind approved drafts to the exact qualification and release. |
+| **P15.3 · Integration** | Shared fixtures let interface work progress in parallel after both runner handoffs were defined. Archive tests covered swapped releases, changed evidence, missing registrations, corrupted ledgers and single-credit dividend accounting. | Use the shared lifecycle cases for future runner changes. Retain independent qualification, approval and replay checks for each route. |
+| **P15.4 · Results** | Q1 uses its unrounded 5 bp decision and a separate 15 bp sensitivity case. Q2 can replay exactly while the price paths disagree on the direction of drawdown relief or growth cost. A tie on only one path also warrants review. | Keep Q2 in `REVIEW` until the direction agrees on both paths and the runner clears review. Preserve the original receipt, and compare portfolios within the same return convention. |
+| **P15.5 · Reliability** | Mac backup version 3 passed the upgrade, rollback rehearsal and encrypted restore. The synthetic study replay verifies the selected snapshot even when the live archive has grown. | Close [O1–O3](#live-collection-checks) using scheduled evidence. Verify the restored receipt and objects from the first actual general study after backup. [Operations record](P15_OPERATIONS.md) |
 
-**Integration check.** The integrator joins the workspace and designer to P15.3, then checks P15.4 against the resulting ledgers. Every handoff identifies the workflow, scope, evidence digest, revision and status. Reject stale or mismatched inputs. Run the combined suite on a clean checkout. Keep receipts, credentials and outputs private.
-
-Track three outcomes independently. The interface passes when both synthetic workflows pass. P15.5 remains open until the live and restore checks are resolved. A research question counts only under the [study completion rules](RESEARCH_AGENDA.md#what-counts-as-progress).
+Track engineering verification, operational delivery and completed research questions as distinct milestones. Count a historical question only when it meets the [study completion rules](RESEARCH_AGENDA.md#what-counts-as-progress). Use the first real study to decide which repeated step merits further automation.
 
 ## P16–P20 priorities
 
 | Phase | Development focus | When to proceed |
 |---|---|---|
-| **P16 · Foundational studies** | Start with Q1–Q2, then qualify one additional exposure at a time. The [ten questions](RESEARCH_AGENDA.md) span P16–P18. | Review value and effort after one, three and ten completed studies. Start P17 or P18 when the next question needs them. |
+| **P16 · Foundational studies** | Run the first eligible Q1 or Q2 study and recover its archived inputs for replay. Then qualify one additional exposure at a time. The [ten questions](RESEARCH_AGENDA.md) span P16–P18. | Review value and effort after one, three and ten completed studies. Start P17 or P18 when the next question needs them. |
 | **P17 · Portfolio intelligence** | Explain results with attribution, factor exposures, stress correlations, drawdown decomposition, marginal risk and historical versus simulated outcomes. | Extend an existing report when an actual result raises an unanswered question. Require dated factor or macro vintages for time-sensitive analysis. |
 | **P18 · Systematic strategies** | Test relative momentum, sector rotation, volatility targeting, carry, defensive rules and combinations against passive controls. | Require a registered benchmark, historical availability, an eligible universe, execution delays, costs, walk-forward tests and a plan for multiple trials. |
 | **P19 · Prospective validation** | Track paper holdings, scheduled signals, orders, cash, slippage, drift and deterioration. | Require a separate prospective decision, frozen schedule, risk limits, replay and recovery drills. Keep historical and paper records separate. |
