@@ -1,20 +1,42 @@
 # Prepare historical price downloads
 
-The offline assistant selects original Marilux daily raw and standard split-and-dividend ZIPs and makes private copies for [staging and import](HISTORY.md). It leaves Downloads and the research archive unchanged. It never requests an export, spends a quota, fills a gap, approves data or runs a portfolio study.
+Use EODHD for routine collection and historical coverage. Use Marilux only to investigate a specific discrepancy or evidence gap. The offline assistant never requests a vendor export, spends quota, fills prices or authorizes research. The [Treasury study](PORTFOLIO_STUDY.md) still requires a separate approved Marilux release.
+
+## Check the shared inventory
+
+Use the same private archive across sessions and Git worktrees. Run this before opening an export page.
+
+```sh
+export QL_HOME="$HOME/.quantlab"
+uv run --locked --offline python -m quantlab history-acquire inventory \
+  --start 2003-09-10 --through 2026-12-11
+```
+
+The read-only report covers the ten core ETFs by default. Use `--symbols` for a subset. It replays staged deliveries and relevant snapshots, checks original hashes, and counts paired XNYS dates inside each delivery. Look at `sources` for the IDs, missing ranges, review status and individual CSV hashes. Repeated CSVs remain identifiable across different ZIP names and groups. `eodhd_complete` describes coverage only. Review flags and research restrictions still apply.
+
+| Marilux result | Next step |
+|---|---|
+| `REUSE_FOR_REVIEW` | Reuse one existing delivery for diagnostics. Check settings, provenance and adjustment quality separately. |
+| `REVIEW_OVERLAP` | Inspect existing partial coverage. Narrow the comparison to uncovered dates or tickers. Keep separate deliveries separate. |
+| `ALREADY_REQUESTED` | Coordinate with the existing request. The inventory lists its ID. |
+| `NO_COMPARISON` | Use EODHD by default. Reserve a comparison only if the research question requires it. |
+
+Files left solely in Downloads are invisible to this inventory. Check for unstaged originals before spending quota. The command coordinates clients using this checkout's workflow and the same `QL_HOME`. It cannot prevent manual website downloads or requests from older software.
 
 ## Plan a single pair
 
-Before requesting two free exports, preview a group of up to five funds with the locked exchange calendar. This works offline before a future cutoff. A plan cannot establish that a close has occurred, that the vendor has posted prices or that an export is free.
+With `QL_HOME` set, `plan` returns the inventory and exits 2 if a verification reason is absent, any fund already has overlapping Marilux prices or another session reserved an overlapping request. A successful plan reserves up to five funds under the archive writer lock. The request ID goes to standard error. Use this example only for a deliberate investigation.
 
 ```sh
 umask 077
 PLAN_DIR="$(mktemp -d "$HOME/quantlab-plan.XXXXXXXX")"
-CUTOFF=2026-12-14
+CUTOFF=2007-09-04
 uv run --locked --offline python -m quantlab history-acquire plan \
-  --symbols SPY IEF BIL --start 2003-09-10 --through "$CUTOFF" > "$PLAN_DIR/plan.json"
+  --symbols TLT --start 2007-08-31 --through "$CUTOFF" \
+  --verification-reason "Check September 4 TLT cash against the issuer workbook" > "$PLAN_DIR/plan.json"
 ```
 
-For the December 14 capture, expect 5,853 sessions each for SPY and IEF and 4,918 for BIL. The transfer window starts at 21:00 UTC and ends just before 14:30 UTC on December 15. Both completions must fall on one New York date. Keep the study end on December 11. The plan’s settings are requirements to check against source evidence. [Marilux’s daily session FAQ](https://marilux.dev/en/data) describes a regular open and a print at the close including early closes. The intraday session selector has no effect on daily bars. Check volume basis separately.
+After staging the files or abandoning a request, run `uv run --locked --offline python -m quantlab history-acquire close-request "$REQUEST_ID"`. This records the closure and keeps previous records. A reservation grants no permission to download or pay. Without `QL_HOME`, an unreserved calendar preview remains available for testing. A historical cutoff can support a diagnostic but cannot satisfy a fresh transfer window retroactively. For a qualifying capture verify both completion times on the same New York date, session definition, terms and volume basis.
 
 For this single group, include `--plan "$PLAN_DIR/plan.json"` on **both** scan and prepare. This rejects an otherwise complete pair with a different requested start, ticker grouping, calendar or cutoff. A mismatch exits 1. If scan finds price issues it returns the diagnostic draft and exits 2 before checking the plan. Keep the original plan beside the receipt. When scan succeeds with a plan, the draft carries the SHA-256 of its canonical JSON. Preparing that draft requires the matching plan. Adding a plan at preparation also binds a previously unplanned draft. Import and replay rebuild coverage from the ZIP bytes and recompute the plan identity using the calendar. Older unplanned receipts remain replayable. For disjoint groups use the ordinary scan without a plan.
 
@@ -27,6 +49,7 @@ umask 077
 export QL_HOME="$HOME/.quantlab"
 WORK="$(mktemp -d "$HOME/quantlab-acquisition.XXXXXXXX")"
 DOWNLOADS="$HOME/Downloads"
+CUTOFF=2026-12-11
 uv run --locked --offline python -m quantlab history-acquire scan \
   --downloads "$DOWNLOADS" --symbols SPY IEF BIL --through "$CUTOFF" > "$WORK/review.json"
 ```

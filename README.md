@@ -28,6 +28,8 @@ For SPY, IEF and BIL, review [split history](SPLIT_HISTORY.md), [independent ret
 
 ## Audit historical ETF data
 
+Use EODHD for routine collection. [Check the shared price inventory](HISTORY_ACQUISITION.md#check-the-shared-inventory) before considering a targeted Marilux comparison. This sourcing choice leaves the registered study and qualification rules intact.
+
 [Record versioned action corrections](ACTION_CORRECTIONS.md) and [assess individual ETFs](ETF_QUALIFICATION.md) before combining funds. Review the [distribution findings](DISTRIBUTION_EVIDENCE.md) and [closing-price evidence](CLOSE_EVIDENCE.md) for unresolved dates.
 
 [Plan and resume historical EODHD downloads](EODHD_HISTORY.md) using the shared Pi budget. The offline plan needs no credential.

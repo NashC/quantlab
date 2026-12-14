@@ -1,6 +1,6 @@
 # P12.3 · IEF closing prices and the September 2007 distribution
 
-**December 13, 2026 · REVIEW.** All 45 disputed IEF closes match a second published series on the EODHD side within half a cent. None match staged Marilux. The public history also shows an adjustment consistent with a September 4 distribution. Keep the raw inputs and [study block](P11_EVIDENCE.md) intact. We still need the paired Marilux adjustment, source lineage and listing-venue evidence.
+**December 13, 2026 · REVIEW.** All 45 disputed IEF closes match a second published series on the EODHD side within half a cent. None match staged Marilux. The archived three-fund pair now supplies the missing adjustment comparison. Keep the raw inputs and [study block](P11_EVIDENCE.md) intact. Source lineage and listing-venue evidence remain open.
 
 ## Where the evidence agrees and where it does not
 
@@ -18,7 +18,7 @@ The [iShares workbook](https://www.ishares.com/us/products/239456/) records $0.3
 |---|---:|---:|---:|---:|
 | Yahoo archive | −58.2360 | −18.5876 | −18.6094 | −0.0218 |
 | EODHD | −58.2363 | −18.5878 | −18.6726 | −0.0847 |
-| Staged Marilux | −16.6389 | +23.0095 | Unavailable | Unavailable |
+| Staged Marilux | −16.6389 | +23.0095 | −16.6327 | −39.6422 |
 
 ### Distinguish reinvestment from backward adjustment
 
@@ -28,15 +28,15 @@ The [iShares workbook](https://www.ishares.com/us/products/239456/) records $0.3
 |---|---:|---:|
 | Yahoo archive | −18.6616 | +0.0522 |
 | EODHD | −18.6618 | −0.0107 |
-| Staged Marilux | +23.1011 | Unavailable |
+| Staged Marilux | +23.1011 | −39.7338 |
 
-The $0.35 difference in raw closes nearly offsets the distribution. If the same raw prices recur, a Marilux adjusted move near −16.64 bp would be consistent with omitting cash. With that same higher close and the reported payment, the documented backward adjustment predicts +23.10 bp and reinvesting cash predicts +23.01 bp. Compare within each feed first. Neither scenario validates the raw trade, payment timing or execution price.
+The $0.35 difference in raw closes nearly offsets the distribution. The new IEF raw CSV is byte-identical to the previously staged one. The paired adjustment differs from the price-only return by +0.0062 bp. Under the no-simultaneous-split assumption, only the price-only scenario fits within one basis point. This is consistent with an omitted adjustment. It cannot establish the underlying trade or justify correcting either source.
 
 ## Offline replay
 
 Keep the original [IEF.csv member](https://www.kaggle.com/api/v1/datasets/download/jacksoncrow/stock-market-dataset/etfs%2FIEF.csv) in private storage with its retrieval time. Its SHA-256 is `fb1935f038495d9c05224882b52cc66b419d7b1ff78f91e01651c84a6cb866e0`. The member contains no ticker column. The [checker](src/quantlab/ief_evidence.py) rejects every other digest and makes no network requests.
 
-Use the same EODHD snapshot and staged inventory as the [P11 brief](P11_EVIDENCE.md). Choose a fresh private output directory for each run.
+Use the EODHD pilot from the [P11 brief](P11_EVIDENCE.md). Select the paired SPY, IEF and BIL inventory through December 11 with [history-acquire inventory](HISTORY_ACQUISITION.md#check-the-shared-inventory). The earlier five-fund delivery contains raw prices only. Choose a fresh private output directory for each run.
 
 ```sh
 umask 077

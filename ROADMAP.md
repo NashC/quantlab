@@ -146,7 +146,7 @@ This software track runs independently of the S4 day-42 review. It grants no new
 | P4.11b · Split history | Reviewed all ten funds. Corrected the historical IWM source in [fund flows](FUND_FLOWS.md) | Require explicit coverage for intervals without events. Isolated notices and price ratios cannot certify a complete history. |
 | P4.11c · Discrepancies | Reproduced the 34 differing amounts, two omissions and five SPY return flags from original files | Test the August 31 to September 4, 2007 price adjustments for IEF and TLT using independent cash. Retain the original flags. |
 | P4.11d · [Batch review](HISTORY.md#review-several-deliveries-together) | Added separate staging, pinned replay, paired diagnostics and JSON or Markdown reporting | Reconcile new files after each delivery and retain the inventory IDs. |
-| P4.11e · Prices | Pending free download allowance | Acquire matched daily TLT, GLD and VNQ files. Then obtain a clean matched group for QQQ, IWM, EFA, EEM and IEF. |
+| P4.11e · Prices | EODHD covers all ten funds from the later of September 10, 2003 and each fund’s target start through December 11, 2026. | Reuse archived data first. Consider a targeted TLT cash comparison only if existing evidence cannot answer it. |
 | P4.11f · Operations | Pending first weekday | Verify the ten-fund daily receipt, Treasury observations and encrypted recovery under P4.10f. |
 
 Keep P4.10g blocked until a consistent snapshot and independent action records meet the qualification requirements.
@@ -186,9 +186,9 @@ The separate ten-fund acquisition and operations checks continue. The [study](PO
 
 | Track | Checked December 13, 2026 | Remaining evidence |
 |---|---|---|
-| P4.15a · [Price acquisition](HISTORY_ACQUISITION.md) | The signed-in console had zero free exports and no existing three-fund pair. IEF raw prices are in the staged five-fund ZIP. | Obtain one timestamped SPY, IEF and BIL delivery with both adjustments. Use the latest completed session for capture. Preserve the December 11 study cutoff. |
+| P4.15a · [Price acquisition](HISTORY_ACQUISITION.md) | The staged SPY, IEF and BIL pair covers 4,917 study sessions per fund. | Review the existing capture's provenance and settings. Preserve the December 11 study cutoff. |
 | P4.15b · [Split history](SPLIT_HISTORY.md) | The verified weekly and supplemental receipts support 250 sessions without reported splits per fund. The issuer confirms one BIL reverse split. | Obtain explicit coverage for the remaining intervals and through any later capture date. |
-| P4.15c · [Reconstruction](RETURN_RECONSTRUCTION.md) | Reconstructed 250 adjacent returns per fund and compared SPY and BIL against adjusted prices. Investigated five SPY and nine IEF cases. | Compare the IEF September 2007 payment with fresh paired prices. Resolve source disagreements and missing split intervals before full compounding. |
+| P4.15c · [Reconstruction](RETURN_RECONSTRUCTION.md) | Compared 250 recent adjacent returns per fund. The older September 2007 IEF adjustment fits price only. | Resolve source disagreements and missing split intervals before full compounding. |
 | P4.15d · [Providers](PROVIDER_OPTIONS.md) | Free cross-checks corroborate the 14 payment dates. Historical action coverage and long-term retention remain the selection criteria. | Confirm coverage, lineage and treatment of empty responses before considering a purchase. |
 | P4.15e · [Delivery verification](market/README.md#verify-delivery-from-the-pi) | Matched the live Pi export to a fresh encrypted restore, weekly warehouse rows, both pages and the monitor. Tested corrections and removed payments on synthetic captures. | Complete O1 and O2 on the first scheduled daily receipt and O3 on the second successful receipt. |
 
@@ -275,7 +275,7 @@ The December 13 common-window replay found all 49,170 expected price rows. Of 39
 
 | Track | Implemented | Remaining evidence |
 |---|---|---|
-| P10.1 · [Pilot refresh](P10_REFRESH.md) | Compare timestamped pairs with a fixed EODHD pilot, separating capture cutoff from study end. | Obtain reviewed SPY, IEF and BIL exports. The old archive lacks both ZIP times and paired IEF prices. |
+| P10.1 · [Pilot refresh](P10_REFRESH.md) | Compare timestamped pairs with a fixed EODHD pilot, separating capture cutoff from study end. | Review original completion records and settings for the existing SPY, IEF and BIL pair. |
 | P10.2 · [Payment and split evidence](P10_ACTIONS.md) | Check issuer workbook context, secondary dates and explicit split coverage. | Two BIL dates remain disputed. Issuer records support only one of 14,748 fund-sessions for splits. |
 | P10.3 · [Discrepancy impact](P10_IMPACT.md) | Measure per-fund return, drawdown and volatility gaps, with distinct price and adjusted comparisons. | Seven complete price comparisons and two adjusted pairs. Retain incomplete histories and disputed prices for investigation. |
 | P10.4 · [Study execution](P10_COMMAND_CENTER.md#decision-workflow) | Check a selected input, verify eight ledgers before publication, then replay and confirm the decision. | Rehearsed on synthetic data. Real execution awaits qualification, owner approval and registration. |
@@ -285,7 +285,7 @@ The December 13 common-window replay found all 49,170 expected price rows. Of 39
 
 | Track | December 13 findings | Next evidence |
 |---|---|---|
-| P11.1 · [Historical qualification](P11_EVIDENCE.md) | Replayed the legacy pairs and separately checked all 4,917 raw IEF closes. The staged Marilux CSV omits one IEF distribution. A raw price gap nearly offsets the modeled cash effect. | Capture both ZIPs with actual completion times and check IEF’s September 4, 2007 adjusted return. |
+| P11.1 · [Historical qualification](P11_EVIDENCE.md) | Replayed the legacy pairs and separately checked all 4,917 raw IEF closes. The staged Marilux CSV omits one IEF distribution. A raw price gap nearly offsets the modeled cash effect. | Investigate the paired IEF finding against original market evidence. |
 | P11.2 · [Issuer evidence](P11_ISSUER.md) | Combined records cover 10,082 of 14,748 split checks for Marilux. Only one has two publishers. Both BIL payments remain under review. | Seek earlier SPY split history and BIL event notices. Keep issuer-only coverage separate. |
 | P11.3 · [Price episodes](P11_PRICES.md) | Of 394 episodes across 1,474 daily price gaps, 73 ended more than 1 bp apart. | Verify the disputed EEM and SPY closes and seek dated IEF price evidence. |
 | P11.4 · [Daily operations](P11_OPERATIONS.md) | Matched the Pi export, restore and warehouse, including 13 tracked observations after updating the Mac checker. | Verify the first two scheduled sessions on December 14 and 15. |
@@ -295,9 +295,9 @@ The December 13 common-window replay found all 49,170 expected price rows. Of 39
 
 | Track | December 13 findings | Next evidence |
 |---|---|---|
-| P12.1 · [Paired price capture](HISTORY_ACQUISITION.md#plan-a-single-pair) | Signed-in account showed zero free downloads and no matching pair. Planned 5,853 sessions per SPY and IEF and 4,918 for BIL. | December 14 at 19:10 New York time, check both free exports, retain UTC completions, bind the plan to the receipt and stage both originals. Keep December 11 as the study cutoff. |
+| P12.1 · [Paired price capture](HISTORY_ACQUISITION.md#check-the-shared-inventory) | Verified a staged three-fund pair through December 11. Five of six CSVs repeat earlier content. The December 14 download was canceled. | Use EODHD for routine collection. Check existing deliveries and outstanding requests before targeted verification. |
 | P12.2 · [Corporate actions](P12_ISSUER.md) | SPY unit movements reconcile in all 20 fiscal years, including five net changes checked against comparative tables. Identified BIL’s historical CUSIP. | Obtain explicit coverage for 4,666 SPY split intervals and original evidence for both 2008 BIL payments. |
-| P12.3 · [IEF prices](P12_PRICES.md) | A public archive agreed with EODHD within half a cent at all 45 disputed closes. Ten other overlapping observations differed from both feeds. | Check the new adjusted return on September 4, 2007 and seek original market records. No corrections applied. |
+| P12.3 · [IEF prices](P12_PRICES.md) | A public archive agreed with EODHD within half a cent at all 45 disputed closes. The September 4, 2007 Marilux adjustment differs from cash reinvestment by −39.6422 bp. | Seek original market records. No corrections applied. |
 | P12.4 · [Live delivery](market/README.md#verify-delivery-from-the-pi) | Two live checks matched the weekly export, encrypted recovery, warehouse, monitor and both pages. The offline backup audit matched 141 reservations across 40 historical batches. Checked receipt continuity against an earlier live report. The installed Mac helper still uses protection version 2. | December 14 and 15 at 19:55 New York time, check service times, receipts, IEF then QQQ, and all 14 second-session comparisons. Upgrade the Mac helper to protect future research receipts. |
 | P12.5 · [Independent study arithmetic](P12_NUMERICAL.md) | Matched 792 synthetic portfolio closes. Checked prices, indices, timestamps, zero allocations and all rolling comparison fields. | Repeat the study replay on a qualified, approved and registered dataset when available. |
 

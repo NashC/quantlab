@@ -184,7 +184,7 @@ def reconcile(home, snapshot, inventories=(), folders=(), through=None, evidence
         elif complete:
             action = "Review staged pair and provenance"
         else:
-            action = "Acquire matched raw and adjusted prices"
+            action = "Check history-acquire inventory before targeted verification"
         queue[symbol] = dict(next_action=action, complete_staged_windows=complete)
     result = dict(schema=1, purpose="acquisition_review_only", research_authorized=False,
                   start=report["start"], through=report["through"], expected_sessions=len(sessions),

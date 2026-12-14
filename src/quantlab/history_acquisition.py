@@ -4,11 +4,13 @@ import json
 import os
 import re
 import sqlite3
+import sys
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from quantlab import acquisition_inventory
 from quantlab.calendar import NEW_YORK, xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.history import _build as _snapshot, _directory
@@ -330,7 +332,14 @@ def prepare(folder, receipt_path, out, home, chrome_history=None, *, plan_path=N
 def arguments(commands):
     actions = commands.add_parser("history-acquire", help="Prepare reviewed historical price downloads").add_subparsers(
         dest="operation", required=True)
-    request = actions.add_parser("plan", help="Calculate expected sessions for a single daily ZIP pair")
+    audit = actions.add_parser("inventory", help="Check EODHD and Marilux coverage before requesting any files")
+    audit.add_argument("--start", required=True, type=date.fromisoformat)
+    audit.add_argument("--through", required=True, type=date.fromisoformat)
+    audit.add_argument("--symbols", nargs="+", choices=sorted(STARTS))
+    close = actions.add_parser("close-request", help="Retire a completed or abandoned verification request")
+    close.add_argument("id")
+    request = actions.add_parser("plan", help="Check for repeats before planning a targeted verification pair")
+    request.add_argument("--verification-reason", help="Reserve an uncovered comparison for this specific question")
     request.add_argument("--start", required=True, type=date.fromisoformat)
     inspect = actions.add_parser("scan", help="Identify matched daily ZIPs and print a JSON review template")
     for cmd in (request, inspect):
@@ -346,8 +355,27 @@ def arguments(commands):
 
 
 def run(args, home):
-    if args.operation == "plan":
-        print(json.dumps(plan(args.symbols, args.start, args.through), indent=2, sort_keys=True))
+    if args.operation == "inventory":
+        print(json_bytes(acquisition_inventory.inventory(home, args.symbols, args.start, args.through)).decode(), end="")
+    elif args.operation == "close-request":
+        print(json_bytes(acquisition_inventory.close_request(home, args.id)).decode(), end="")
+    elif args.operation == "plan":
+        requested = plan(args.symbols, args.start, args.through)
+        if home is None:
+            print("Calendar preview only. Set QL_HOME to check the archive before any request.", file=sys.stderr)
+        else:
+            if args.verification_reason:
+                key, report = acquisition_inventory.reserve(home, requested, args.verification_reason)
+            else:
+                key = None
+                report = acquisition_inventory.inventory(home, args.symbols, args.start, args.through)
+            if not key:
+                print(json_bytes(report).decode(), end="")
+                print("No request created. Review coverage and open requests. Only uncovered comparisons "
+                      "with a --verification-reason can be reserved.", file=sys.stderr)
+                raise SystemExit(2)
+            print(f"Verification request {key}", file=sys.stderr)
+        print(json.dumps(requested, indent=2, sort_keys=True))
     elif args.operation == "scan":
         draft, _ = scan(args.downloads, args.symbols, args.through, args.chrome_history, plan_path=args.plan)
         print(json.dumps(draft, indent=2, sort_keys=True))
