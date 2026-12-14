@@ -10,7 +10,7 @@ For retrospective ETF studies, follow the [historical data roadmap](DATA_ROADMAP
 
 ## Current handoff
 
-**Prioritize the first reproducible study.** The December 14 Wave 1 review reproduced all 4,917 expected closes per fund. Both Q1 and Q2 still need original transfer evidence, eligible split coverage and route-specific reconciliation. P15.1–P15.4 have passed offline verification and are available on `codex/p15-workflow`. [Study review](STUDY_REVIEW.md) · [P15 workspace](P15_WORKSPACE.md)
+**Prioritize the first reproducible study.** The December 14 Wave 1 review reproduced all 4,917 expected closes per fund. Both Q1 and Q2 still need original transfer evidence, eligible split coverage and route-specific reconciliation. The strict check for the narrower BIL/IEF reserve study covered 1,241 sessions and found only the shared receipt blocker. The reserve study can advance independently if that receipt becomes available. P15.1–P15.4 have passed offline verification and are available on `codex/p15-workflow`. [Study review](STUDY_REVIEW.md) · [P15 workspace](P15_WORKSPACE.md)
 
 | Priority | Next action | Finish when |
 |---|---|---|
@@ -42,7 +42,7 @@ Refresh the combined review when the evidence, policy or checks change. Read `ro
 
 If evidence is exhausted, log the affected study, date, missing record and retry condition. Reopen on new evidence or a relevant verified fix. A different provider or return convention requires a separately specified study when it changes the protocol. Preserve the original question and failed checks.
 
-If the targeted evidence pass leaves both routes blocked, screen archived inputs for one simpler fixed-allocation question. Choose the economic question, window and sources before viewing portfolio outcomes. Use the current qualification policy and record a separate approval, registration and replay. [Data roadmap](DATA_ROADMAP.md#when-to-stop-investigating) · [General research policy](RESEARCH_POLICY.md)
+The [Treasury-reserve fallback](RESEARCH_AGENDA.md#treasury-reserve-fallback) is the first alternative if both original questions remain blocked. Recover the shared receipt first. If the original times are unavailable, a fresh free capture has a defined purpose for the reserve study. Use the [replacement exception](HISTORY_ACQUISITION.md#replace-an-unreceipted-pair) only after confirming that both ZIPs can be captured with verified completion times. Keep the study dates fixed and rerun the whole check against the new pair.
 
 ## P15 research workflow
 
@@ -56,13 +56,13 @@ P15.1–P15.4 are implemented and reviewed on `codex/p15-workflow`. The combined
 | **P15.4 · Results** | Q1 uses its unrounded 5 bp decision and a separate 15 bp sensitivity case. Q2 can replay exactly while the price paths disagree on the direction of drawdown relief or growth cost. A tie on only one path also warrants review. | Keep Q2 in `REVIEW` until the direction agrees on both paths and the runner clears review. Preserve the original receipt, and compare portfolios within the same return convention. |
 | **P15.5 · Reliability** | Mac backup version 3 passed the upgrade, rollback rehearsal and encrypted restore. The synthetic study replay verifies the selected snapshot even when the live archive has grown. | Close [O1–O3](#live-collection-checks) using scheduled evidence. Verify the restored receipt and objects from the first actual general study after backup. [Operations record](P15_OPERATIONS.md) |
 
-Track engineering verification, operational delivery and completed research questions as distinct milestones. Count a historical question only when it meets the [study completion rules](RESEARCH_AGENDA.md#what-counts-as-progress). Use the first real study to decide which repeated step merits further automation.
+Track engineering verification, operational delivery and completed research questions as distinct milestones. Count a historical question only when it meets the [study completion rules](RESEARCH_AGENDA.md#what-counts-as-progress). Measure the first real study, then use the same timing record for two more distinct questions. Automate the largest hands-on cost that recurs.
 
 ## P16–P20 priorities
 
 | Phase | Development focus | When to proceed |
 |---|---|---|
-| **P16 · Foundational studies** | Run the first eligible Q1 or Q2 study and recover its archived inputs for replay. Then qualify one additional exposure at a time. The [ten questions](RESEARCH_AGENDA.md) span P16–P18. | Review value and effort after one, three and ten completed studies. Start P17 or P18 when the next question needs them. |
+| **P16 · Foundational studies** | Run the first eligible original study or the Treasury-reserve fallback and recover its archived inputs for replay. Then qualify one additional exposure at a time. The [ten questions](RESEARCH_AGENDA.md) span P16–P18. | Review value and effort after one, three and ten completed studies. Start P17 or P18 when the next question needs them. |
 | **P17 · Portfolio intelligence** | Explain results with attribution, factor exposures, stress correlations, drawdown decomposition, marginal risk and historical versus simulated outcomes. | Extend an existing report when an actual result raises an unanswered question. Require dated factor or macro vintages for time-sensitive analysis. |
 | **P18 · Systematic strategies** | Test relative momentum, sector rotation, volatility targeting, carry, defensive rules and combinations against passive controls. | Require a registered benchmark, historical availability, an eligible universe, execution delays, costs, walk-forward tests and a plan for multiple trials. |
 | **P19 · Prospective validation** | Track paper holdings, scheduled signals, orders, cash, slippage, drift and deterioration. | Require a separate prospective decision, frozen schedule, risk limits, replay and recovery drills. Keep historical and paper records separate. |
