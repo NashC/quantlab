@@ -56,10 +56,53 @@ def fixture():
                       daily=[], supplements=[], coverage="Clear", pages={"health.html": True, "dashboard.html": True},
                       first_delivery_verified=False, revisions_verified=False, first_scheduled_session="2024-01-16",
                       commissioning=dict(status="WAITING", scope="local_restore", problems=[], pending_action_dates=[],
-                                         waiting_for=["first_scheduled_delivery"], primary_review_dates=[],
+                                         waiting_for=["first_scheduled_delivery", "revision_comparison"], primary_review_dates=[],
                                          action_review_dates=[], revision_gap_dates=[], action_revision_gap_dates=[]))
+    operations.update(weekly=[], launch_comparison_verified=False, manifest="2"*64, snapshot="3"*64,
+                      export_sha256="4"*64, comparison_sha256="5"*64,
+                      status=dict(start="2024-01-13", verified=0, latest=None, ok=True, review={},
+                                  status="WAITING", expected=None, failed=[], missed=[], incomplete=[]),
+                      launch_sessions=[dict(session=f"2024-01-{day}", primary="waiting", receipt=None,
+                                            previous=None, compared_changes=None, supplement="inactive",
+                                            symbol=None, supplement_receipt=None) for day in (16, 17)])
     return dict(audit=audit, refresh=refresh, actions=actions, impact=impact, study=study,
                 operations=operations, hashes={"audit": identity})
+
+
+def completed_delivery(*, rotating=True):
+    ops = fixture()["operations"]
+    first, second = (r["session"] for r in ops["launch_sessions"])
+    ops.update(as_of=second + "T23:55:00Z", first_delivery_verified=True,
+               launch_comparison_verified=True, revisions_verified=True)
+    ops["status"].update(status="CLEAR", expected=second, latest=second, verified=2)
+    ops["commissioning"].update(status="VERIFIED", waiting_for=[])
+    if rotating:
+        ops["status"]["actions"] = dict(start=first, completed={}, review={}, failed=[], missed=[], next_symbol="IWM")
+    for n, (point, symbol) in enumerate(zip(ops["launch_sessions"], ("IEF", "QQQ"))):
+        day = point["session"]
+        prior = first if n else None
+        receipt, extra = str(n)*64, str(n+8)*64
+        ops["daily"].append(dict(vintage=day, flags=[], receipt=receipt, previous=prior,
+                                 completed=day+"T23:16:00Z", compared=14*n, changed_fields=0, symbols=10,
+                                 attempts=14, retries=0, utc_day_charged=16 if rotating else 14))
+        point.update(primary="verified", receipt=receipt, previous=prior, compared_changes=0 if n else None)
+        if rotating:
+            ops["supplements"].append(dict(vintage=day, flags=[], receipt=extra, previous=None,
+                                           completed=day+"T23:40:00Z", compared=0, changed_fields=0,
+                                           symbol=symbol, daily_receipt_sha256=receipt, attempts=2, retries=0,
+                                           primary_and_supplement_attempts=16, other_utc_day_charges=0))
+            ops["status"]["actions"]["completed"][day] = symbol
+            point.update(supplement="verified", symbol=symbol, supplement_receipt=extra)
+    return ops
+
+
+def flagged_delivery():
+    d = completed_delivery()
+    day = d["first_scheduled_session"]
+    d["daily"][0]["flags"] = d["status"]["review"][day] = ["IEF-eod.json"]
+    d["supplements"][0]["flags"] = d["status"]["actions"]["review"][day] = ["IEF-div.json", "IEF-eod.json"]
+    d["commissioning"].update(primary_review_dates=[day], action_review_dates=[day])
+    return d
 
 
 class CommandCenterTests(unittest.TestCase):
@@ -122,12 +165,9 @@ class CommandCenterTests(unittest.TestCase):
 
     def test_delivery_requires_distinct_sessions_and_complete_comparisons(self):
         data = fixture()
-        ops = data["operations"]
+        ops = data["operations"] = completed_delivery(rotating=False)
         first = ops["first_scheduled_session"]
-        second = dict(vintage="2024-01-17", previous=first, symbols=10, compared=14)
-        ops.update(as_of="2024-01-18T10:00:00Z", revisions_verified=True, first_delivery_verified=True,
-                   daily=[dict(vintage=first, previous=None, symbols=10), second])
-        ops["commissioning"].update(status="VERIFIED", waiting_for=[])
+        second = ops["daily"][1]
         self.assertIn("Local restore only · <b>Verified", render(**data))
         for changes in (dict(previous=None), dict(symbols=9), dict(compared=13), dict(vintage=first)):
             ops["daily"][1] = dict(second, **changes)
@@ -137,11 +177,7 @@ class CommandCenterTests(unittest.TestCase):
     def test_launch_cannot_substitute_a_later_session_or_claim_unobserved_changes(self):
         data = fixture()
         ops = data["operations"]
-        ops["status"] = dict(start="2024-01-13", verified=0, latest=None, failed=[], incomplete=[], missed=[])
-        launch = [dict(session=f"2024-01-{day}", primary="waiting", receipt=None, previous=None,
-                       supplement="inactive", symbol=None, supplement_receipt=None,
-                       compared_changes=None) for day in (16, 17)]
-        ops.update(launch_sessions=launch, launch_comparison_verified=False)
+        launch = ops["launch_sessions"]
         self.assertIn("First scheduled delivery", render(**data))
         for field, value in (("session", "2024-01-18"), ("compared_changes", 0), ("receipt", "a" * 64)):
             with patch.dict(launch[1], {field: value}), self.assertRaisesRegex(ValueError, "[Ll]aunch"):
@@ -155,17 +191,19 @@ class CommandCenterTests(unittest.TestCase):
         ops = data["operations"]
         day = "2024-01-16"
         batch = dict(vintage=day, previous=None, symbols=10, completed=day + "T23:15:00Z",
-                     changed_fields=0, compared=0, receipt="a"*64)
+                     changed_fields=0, compared=0, receipt="a"*64, flags=[], attempts=14, retries=0, utc_day_charged=16)
         extra = dict(vintage=day, previous=None, symbol="IEF", receipt="b"*64, compared=0, changed_fields=0,
+                     flags=[], attempts=2, retries=0, primary_and_supplement_attempts=16, other_utc_day_charges=0,
                      daily_receipt_sha256=batch["receipt"], completed=day + "T23:20:00Z")
         first = dict(session=day, primary="verified", previous=None, receipt=batch["receipt"],
                      compared_changes=None, supplement="verified", symbol="IEF", supplement_receipt=extra["receipt"])
         second = dict(session="2024-01-17", primary="waiting", previous=None, receipt=None,
                       compared_changes=None, supplement="no_primary", symbol=None, supplement_receipt=None)
-        actions = dict(completed={day: "IEF"}, failed=[], missed=[], start=day)
+        actions = dict(completed={day: "IEF"}, failed=[], missed=[], start=day, next_symbol="QQQ", review={})
         ops.update(as_of=day + "T23:21:00Z", first_delivery_verified=True, launch_comparison_verified=False,
                    daily=[batch], supplements=[extra], launch_sessions=[first, second],
-                   status=dict(start=day, verified=1, latest=day, failed=[], incomplete=[], missed=[], actions=actions))
+                   status=dict(start=day, expected=None, status="CLEAR", ok=True, review={},
+                               verified=1, latest=day, failed=[], incomplete=[], missed=[], actions=actions))
         ops["commissioning"]["waiting_for"] = ["revision_comparison"]
         self.assertIn("Revision comparison", render(**data))
         for target, change in ((first, dict(symbol="QQQ")), (first, dict(supplement_receipt=None)),
@@ -182,7 +220,7 @@ class CommandCenterTests(unittest.TestCase):
         next_batch = dict(batch, vintage=tomorrow, previous=day, completed=tomorrow + "T23:15:00Z",
                           compared=14, receipt="c"*64)
         ops["daily"].append(next_batch)
-        ops["status"].update(verified=2, latest=tomorrow)
+        ops["status"].update(verified=2, latest=tomorrow, expected=day)
         ops.update(as_of=tomorrow + "T23:21:00Z", launch_comparison_verified=True, revisions_verified=True)
         second.update(primary="verified", receipt=next_batch["receipt"], previous=day, compared_changes=0,
                       supplement="pending")
@@ -197,6 +235,7 @@ class CommandCenterTests(unittest.TestCase):
                           receipt="d"*64, daily_receipt_sha256=next_batch["receipt"])
         ops["supplements"].append(next_extra)
         actions["completed"][tomorrow] = next_extra["symbol"]
+        actions["next_symbol"] = "IWM"
         second.update(supplement="verified", symbol="QQQ", supplement_receipt=next_extra["receipt"])
         state.update(status="VERIFIED", pending_action_dates=[], waiting_for=[])
         self.assertIn("Local restore only · <b>Verified", render(**data))

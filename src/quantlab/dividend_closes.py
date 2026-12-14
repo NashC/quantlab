@@ -10,10 +10,11 @@ from pathlib import Path
 
 from quantlab.close_uncertainty import _bp, _pair, _signed_bp
 from quantlab.codec import digest, json_bytes
+from quantlab.exdate_prices import manual_quotes
 from quantlab.history import _blob
 from quantlab.history_compare import _window
 from quantlab.history_events import _read_evidence
-from quantlab.history_inventory import _replay
+from quantlab.history_inventory import _replay, check_staged_sources
 from quantlab.history_sources import _read
 from quantlab.ief_evidence import _PUBLIC, _SOURCE, _matches, _public
 from quantlab.price_evidence import _OTHER, _observations, _price
@@ -21,24 +22,12 @@ from quantlab.research_policy import _closes
 from quantlab.study_registration import FIRST, LAST, SYMBOLS
 from quantlab.treasury_actions import investigate as treasury_actions
 
-# Manual secondary observations, reviewed December 13, 2026. See DIVIDEND_CLOSES.md.
-_DIGRIN = {
-    ("IEF", "2007-09-04"): "83.65",
-    ("IEF", "2007-11-01"): "84.86",
-    ("SPY", "2010-06-18"): "111.73",
-    ("SPY", "2011-09-16"): "121.52",
-    ("SPY", "2015-12-18"): "200.02",
-}
-_UBS = "https://www.sec.gov/Archives/edgar/data/1114446/000111444615005852/tc2960467i_0fwp.htm"
-
 
 def _sources(public, additional):
     quotes = {}
-    for (symbol, day), close in _DIGRIN.items():
-        source = f"https://www.digrin.com/stocks/detail/{symbol}/"
-        quotes[symbol, day] = [dict(close=close, basis="secondary", source=source, document_sha256=None)]
-    quotes["SPY", "2015-12-18"].append(
-        dict(close="200.02", basis="secondary", source=_UBS, document_sha256=None))
+    for symbol, day, source, close in manual_quotes():
+        quotes.setdefault((symbol, day), []).append(
+            dict(close=close, basis="secondary", source=source, document_sha256=None))
     for day, row in public.items():
         quotes.setdefault(("IEF", day), []).append(
             dict(close=row["close"], basis="secondary", source=_SOURCE, document_sha256=_PUBLIC))
@@ -142,6 +131,7 @@ def investigate(home, reference, paired_inventory, inventory, events, public_ief
     if (kind != "issuer" or actions["issuer_sha256"] != key
             or (actions["start"], actions["through"]) != (start, end)):
         raise ValueError("Issuer evidence or study window changed during action review")
+    check_staged_sources(home, ledgers, paired_inventory, inventory)
     rows = []
     for symbol in SYMBOLS:
         fund = _review(symbol, days, panels[symbol], paired[symbol], ledgers[symbol]["dividends"],

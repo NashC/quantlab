@@ -5,7 +5,7 @@ from datetime import date
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from quantlab import dividend_closes as dc
 from quantlab.codec import json_bytes
@@ -121,13 +121,15 @@ class DividendCloseTests(unittest.TestCase):
         ledgers = {symbol: dict(dividends=ledger) for symbol in dc.SYMBOLS}
         pairs = {symbol: paired if symbol == "SPY" else bars for symbol in dc.SYMBOLS}
         panels = dict.fromkeys(dc.SYMBOLS, panel)
-        with patch.multiple(dc, _read=lambda _: b"", _public=lambda _: {},
+        check_sources = Mock()
+        with patch.multiple(dc, _read=lambda _: b"", _public=lambda _: {}, check_staged_sources=check_sources,
                             treasury_actions=lambda *args: review, _pair=lambda *args: pairs,
                             _blob=lambda _, k: json_bytes(panels if k == "test" else manifest),
                             _window=lambda *args: (None, self.days), _replay=lambda *args: (None, None, staged, None),
                             _read_evidence=lambda *args: ("issuer", "issuer", ledgers)):
             args = Path("."), "snapshot", "pair", "dividends", "events", "csv"
             result = dc.investigate(*args)
+            check_sources.assert_called_once_with(args[0], ledgers, "pair", "dividends")
             row, = result["events"]
             self.assertEqual(row["eodhd_implied_cash"], action)
             self.assertEqual(result["capture_issues"], ["flag"])

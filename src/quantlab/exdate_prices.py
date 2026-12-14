@@ -12,6 +12,7 @@ from quantlab.codec import digest, json_bytes
 from quantlab.history import _blob
 from quantlab.history_compare import _load, _window
 from quantlab.history_events import _KNOWN_SPLITS, _read_evidence
+from quantlab.history_inventory import check_staged_sources
 from quantlab.history_sources import _json, _read
 from quantlab.ief_evidence import _PUBLIC, _SOURCE, _matches, _public
 from quantlab.portfolio import Rebalance, _period
@@ -26,12 +27,17 @@ _UBS = "https://www.sec.gov/Archives/edgar/data/1114446/000111444615005852/tc296
 _UBS_QUOTES = {"2015-12-18": "200.02"}
 
 
+def manual_quotes():
+    """One transcription shared by the signed and unsigned ex-date diagnostics."""
+    for symbol, quotes in _DIGRIN.items():
+        for day, close in quotes.items():
+            yield symbol, day, f"https://www.digrin.com/stocks/detail/{symbol}/", close
+    for day, close in _UBS_QUOTES.items():
+        yield "SPY", day, _UBS, close
+
+
 def _observations(symbol, day, public):
-    quotes = []
-    if day in _DIGRIN.get(symbol, {}):
-        quotes.append((f"https://www.digrin.com/stocks/detail/{symbol}/", _DIGRIN[symbol][day]))
-    if symbol == "SPY" and day in _UBS_QUOTES:
-        quotes.append((_UBS, _UBS_QUOTES[day]))
+    quotes = [(url, price) for s, d, url, price in manual_quotes() if (s, d) == (symbol, day)]
     if symbol == "IEF" and day in public:
         quotes.append((_SOURCE, public[day]["close"]))
     return quotes
@@ -104,6 +110,7 @@ def investigate(home, eodhd_snapshot, inventory, issuer, public):
     kind, key, ledgers = _read_evidence(issuer, manifest)
     if kind != "issuer":
         raise ValueError("Require issuer evidence")
+    check_staged_sources(home, ledgers, inventory)
     funds = {}
     for symbol in SYMBOLS:
         ledger = ledgers.get(symbol, {}).get("dividends")

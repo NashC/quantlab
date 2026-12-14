@@ -11,7 +11,7 @@ from quantlab.close_uncertainty import _pair
 from quantlab.codec import json_bytes
 from quantlab.history_compare import _window
 from quantlab.history_events import _KNOWN_SPLITS, _read_evidence
-from quantlab.history_inventory import _replay
+from quantlab.history_inventory import _replay, check_staged_sources
 from quantlab.treasury_actions import _END, _FUNDS, _HALF, _START, _invert, _rebuild, _split_coverage
 
 
@@ -81,6 +81,8 @@ def investigate(home, paired_inventory, dividend_inventory, issuer):
     source, key, ledgers = _read_evidence(issuer, cutoff)
     if source != "issuer":
         raise ValueError("Expected issuer evidence")
+
+    check_staged_sources(home, ledgers, paired_inventory, dividend_inventory)
 
     def window(rows):
         return {d: Fraction(v) for d, v in rows.items() if days[0] < d <= days[-1]}
