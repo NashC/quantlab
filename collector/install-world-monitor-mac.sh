@@ -98,9 +98,8 @@ if (old_config["Label"] != label
 new = (release / "monitor.plist").read_bytes()
 state = launch("print", job, capture_output=True, text=True).stdout
 # Match the job's top-level fields, which precede the nested environment.
-fields = state.split("\n\n", 1)[0].splitlines()
-if ("active count = 0" not in [line.strip() for line in fields]
-        or f"program = {old_config['ProgramArguments'][0]}" not in [line.strip() for line in fields]):
+fields = {line.strip() for line in state.splitlines() if line.startswith("\t") and not line.startswith("\t\t")}
+if not {"active count = 0", "state = not running", f"program = {old_config['ProgramArguments'][0]}"} <= fields:
     raise SystemExit("Wait for the installed maintenance worker to be idle")
 try:
     with saved.open("xb") as stream:
