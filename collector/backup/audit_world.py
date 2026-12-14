@@ -26,7 +26,7 @@ def match_paid(calls, subscriptions, stamp, group=None):
     raise b.Failure("missing or reused paid reservation")
 
 
-def reconcile():
+def reconcile(*, prior=None):
     from quantlab import historian as world
 
     status = world._backup_status(b.LAB, world.now())
@@ -54,7 +54,7 @@ def reconcile():
         for path in sorted(world.ROOT.glob("*.sqlite")):
             b.require(str(path.relative_to(b.HOME)) in entries, "unbacked archive")
             with closing(world.connection(path)) as db:
-                world.verify(db)
+                prefix = world.verify(db, prior=(prior or {}).get(path.stem))
                 members = set()
                 for slot, group, n in world.batches(db):
                     match_paid(calls, collector["subscriptions"], slot, group)
@@ -64,7 +64,8 @@ def reconcile():
                     if job not in members:
                         match_paid(calls, collector["subscriptions"], stamp)
                         units += 1
-                reviewed[path.stem] = world.summary(db)
+                reviewed[path.stem] = dict(world.summary(db), verified_prefix=prefix)
+        b.require(set(prior or {}) <= reviewed.keys(), "missing previously verified archive")
         b.require(reviewed and before > len(calls), "no worldwide responses")
         b.require(status == world._backup_status(b.LAB, world.now()), "backup changed during audit")
     return dict(backup_integrity="PASS", worldwide_reservations_matched=before-len(calls),

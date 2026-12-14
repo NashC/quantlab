@@ -11,6 +11,8 @@ These limits are conservative initial engineering choices. Periodic portfolios c
 
 ## Read the report
 
+For the proposed SPY, IEF and BIL study, the separate [close uncertainty analysis](CLOSE_UNCERTAINTY.md) identifies which disputed prices affect ending value and which affect only interim marks under ex-date reinvestment. It leaves all qualification checks in force.
+
 `sensitivity[SYMBOL]` compares each fund over its full requested window. Both feeds need identical, ordered, unique sessions and positive raw prices. The candidate must pass a separate check of its reconstructed index on consecutive XNYS closes. Missing terms, an inconsistent chain, copied price paths across funds and different windows block qualification. Raw comparisons can remain visible when missing action evidence prevents economic tests.
 
 1. **Raw closes.** Divide candidate close by reference close and subtract one. The report includes the maximum absolute deviation with sign, the count of numerical disagreements, the first five differing observations and a digest of all disagreements in date order. Formatting differences alone count as matches. If one series is missing dates, inspect `candidate_only` and `reference_only`. The raw diagnostics compare shared closes when both series have at least two observations. Any disagreement in dates blocks the path calculations.

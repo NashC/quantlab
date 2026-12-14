@@ -1,6 +1,8 @@
 # P12.3 · IEF closing prices and the September 2007 distribution
 
-**December 13, 2026 · REVIEW.** All 45 disputed IEF closes match a second published series on the EODHD side within half a cent. None match staged Marilux. The public history also shows an adjustment consistent with a September 4 distribution. Keep the raw inputs and [study block](P11_EVIDENCE.md) intact. We still need the paired Marilux adjustment, source lineage and listing-venue evidence.
+**December 13, 2026 · REVIEW.** All 45 disputed IEF closes match a second published series on the EODHD side within half a cent. None match staged Marilux. The public history also shows an adjustment consistent with a September 4 distribution. Keep the raw inputs and [study block](P11_EVIDENCE.md) intact. Source lineage and listing-venue evidence remain open.
+
+**Evening update.** The [new paired export](CLOSE_UNCERTAINTY.md) shows −16.6327 bp for IEF on September 4, 2007. It is within 0.0063 bp of the price-only return, 39.7338 bp below the predicted backward adjustment. This supports the missing-distribution explanation. The tables below preserve the earlier raw-only staging run for reproducibility.
 
 ## Where the evidence agrees and where it does not
 

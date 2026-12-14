@@ -59,6 +59,23 @@ class WorldTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             h.verify(self.db)
 
+    def test_daily_audit_reuses_only_identical_verified_bytes(self):
+        with patch.object(h,"request",side_effect=self.remote):
+            h.acquire(self.db,10,True)
+            prior = h.verify(self.db)
+            h.acquire(self.db,4,True)
+        updated = h.verify(self.db, prior=prior)
+        self.assertEqual(updated, h.verify(self.db))
+        self.assertGreater(updated["responses"], prior["responses"])
+        for field in ("rows=9", "original_zlib=x'FF'", "state='STORED'", "issues='{}'"):
+            self.db.execute(f"UPDATE responses SET {field} WHERE job='div US AAA'")
+            with self.assertRaisesRegex(ValueError,"Previously audited"):
+                h.verify(self.db,prior=prior)
+            self.db.rollback()
+        self.db.execute("DELETE FROM responses WHERE job='splits US AAA'")
+        with self.assertRaisesRegex(ValueError,"Previously audited"):
+            h.verify(self.db,prior=updated)
+
     def test_stop_before_charge_and_resume_after_failure(self):
         with patch.object(h,"request",side_effect=self.remote), patch.object(h,"space",side_effect=ValueError):
             with self.assertRaises(ValueError):

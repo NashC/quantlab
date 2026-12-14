@@ -1,0 +1,27 @@
+[Unit]
+Description=One bounded QuantLab Historian request
+
+[Service]
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+ExecStart=/usr/bin/python3 -I -B /opt/quantlab-collector/historian_daily.py
+RuntimeMaxSec=7min
+DynamicUser=yes
+User=quantlab-eodhd
+StateDirectory=quantlab-eodhd
+StateDirectoryMode=0700
+LoadCredentialEncrypted=eodhd_token:/etc/credstore.encrypted/quantlab-eodhd.cred
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=512M

@@ -79,14 +79,21 @@ def fetch(quota, path, params, token):
     return status, data
 
 
-def handle(root, job, *, window=None):
+def reserved_units(quota, day):
+    # Called inside account() after validation of the full, contiguous ledger.
+    # Count even interrupted groups at their planned size. Include other collectors.
+    return sum(c.read(quota.calls / f"{day}-{i:02}").get("batch", {}).get("units", 1)
+               for i in range(quota.counts.get(day, 0)))
+
+
+def handle(root, job, *, window=None, daily_limit=None):
     grouped = isinstance(job, list)
     jobs = job if grouped else [job]
     if grouped and (not 2 <= len(jobs) <= c.MAX_HISTORIAN_BATCH or len(set(jobs)) != len(jobs)
                     or any(j.split(" ")[0] not in c.ENDPOINTS for j in jobs)):
         raise c.Reject("Invalid request group")
     routes = [route(j) for j in jobs]
-    deadline = time.monotonic() + 165
+    deadline = time.monotonic() + (300 if daily_limit is not None else 165)
     with c.account(root) as quota:
         clock = c.now()
         if window and not window[0] <= clock < window[1]:
@@ -97,6 +104,8 @@ def handle(root, job, *, window=None):
             return dict(status="budget", **budget), b""
         if len(jobs) > budget["subscription"].get("max_batch", 1):
             raise c.Reject("Grouped collection disabled or limit exceeded")
+        if daily_limit is not None and reserved_units(quota, clock.date()) + len(jobs) > daily_limit:
+            return dict(status="budget", **budget), b""
         cutoff = datetime.combine(clock.date()+c.DAY, datetime.min.time(), UTC) - timedelta(seconds=120)
         if window:
             cutoff = min(cutoff, window[1])

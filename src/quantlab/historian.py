@@ -1,6 +1,7 @@
 """Inventory the Historian entitlement and archive original responses. No research approvals."""
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -189,16 +190,28 @@ def batches(db):
             yield slot, group, n
 
 
-def verify(db):
+def verify(db, *, prior=None):
+    """Replay all rows, or reuse prior history checks only for a byte-identical prefix."""
     require(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "SQLite integrity failure")
+    skip = 0 if prior is None else prior["responses"]
+    require(type(skip) is int and (prior is None or skip > 0), "Invalid audit prefix")
+    fingerprint = hashlib.sha256()
+    total = 0
     count = 0
     for job,sha,n,state,reported,blob,reserved,received in db.execute(
-            "SELECT job,sha256,rows,state,issues,original_zlib,reserved,received FROM responses"):
+            "SELECT job,sha256,rows,state,issues,original_zlib,reserved,received FROM responses ORDER BY rowid"):
+        total += 1
+        fields = [job,sha,n,state,reported,reserved,received,digest(blob)]
+        fingerprint.update(json.dumps(fields, separators=(",",":")).encode()+b"\n")
+        if total == skip:
+            require(fingerprint.hexdigest() == prior["sha256"], "Previously audited archive changed")
         a, b = datetime.fromisoformat(reserved), datetime.fromisoformat(received)
         require(a.utcoffset() == b.utcoffset() == timedelta(0) and a.date() == b.date()
                 and a <= b <= now() + timedelta(seconds=5), "Bad archived receipt time")
-        rows = original(blob, sha)
         kind = job.split()[0]
+        if total <= skip and kind in KINDS:
+            continue
+        rows = original(blob, sha)
         flags = issues(kind,rows)
         require(n == len(rows) and json.loads(reported) == flags and state == ("REVIEW" if flags else "STORED"),
                 "Review differs from original")
@@ -212,6 +225,7 @@ def verify(db):
             require(len(parts)==3 and kind in KINDS and ENCODED_SYMBOL.fullmatch(parts[2])
                     and db.execute("SELECT 1 FROM listings WHERE market=? AND code=?",parts[1:]).fetchone(),
                 "Unbound history job")
+    require(total >= skip, "Previously audited archive truncated")
     require(db.execute("SELECT count(*) FROM listings").fetchone()[0] == count, "Unbound listings")
     allowed = set(catalog(db)) | {"exchanges"}
     for (job,) in db.execute("SELECT job FROM responses"):
@@ -227,6 +241,7 @@ def verify(db):
             require(previous.date() == start.date() and previous <= start, "Batch chronology changed")
             previous = end
             bound.add(job)
+    return dict(responses=total, sha256=fingerprint.hexdigest())
 
 
 def addressable(db):
@@ -272,6 +287,44 @@ def jobs(db):
                 yield job
 
 
+def intake_summary(records):
+    """Separate transport completeness from structural checks on the saved rows."""
+    prices = dict(nonempty=0, empty=0, unflagged=0, zero_volume_only=0, other_flags=0, rows=0)
+    events = {k: dict(nonempty=0, empty=0, flagged_nonempty=0) for k in KINDS[1:]}
+    samples = []
+    flag_counts = Counter()
+    examples = []
+    total = 0
+    for job, n, issues_json in records:
+        kind = job.split(" ",1)[0]
+        if kind not in KINDS:
+            continue
+        total += 1
+        flags = json.loads(issues_json)
+        if kind == "eod":
+            prices["rows"] += n
+            prices["nonempty" if n else "empty"] += 1
+            if not n:
+                if len(samples) < 10:
+                    samples.append(job)
+            elif not flags:
+                prices["unflagged"] += 1
+            elif set(flags) == {"zero_volume"}:
+                prices["zero_volume_only"] += 1
+            else:
+                prices["other_flags"] += 1
+                if len(examples) < 10:
+                    examples.append(dict(job=job, rows=n, issues=flags))
+            if n:
+                flag_counts.update(flags)
+        else:
+            events[kind]["nonempty" if n else "empty"] += 1
+            events[kind]["flagged_nonempty"] += int(bool(n and flags))
+    return dict(responses=total, prices=prices, empty_price_examples=samples,
+                price_issue_counts=dict(flag_counts), other_price_examples=examples,
+                events=events, research_authorized=False)
+
+
 def summary(db):
     seen = {r[0] for r in db.execute("SELECT job FROM responses")}
     pending = [j for j in catalog(db) if j not in seen]
@@ -286,6 +339,7 @@ def summary(db):
             unsupported -= k
     finished = sum(j.split()[0] in KINDS for j in seen)
     return dict(responses=len(seen), catalogue_pending=len(pending), listings=n, unsupported=unsupported,
+                intake=intake_summary(db.execute("SELECT job,rows,issues FROM responses ORDER BY rowid DESC")),
                 catalogue_enumerated=not pending,
                 ambiguous_addresses=collisions, addresses=keys, data_responses=finished,
                 remaining_calls_known=len(pending)+3*keys-finished, research_authorized=False,
@@ -313,6 +367,14 @@ def request(job):
     return meta, body
 
 
+class IncompleteGroup(ValueError):
+    """The Pi ended a group at a valid frame boundary."""
+
+    def __init__(self, completed, message):
+        super().__init__(message)
+        self.completed = completed
+
+
 def receive_group(db, group, *, reply=None):
     result, body = transfer(json.dumps(group)) if reply is None else reply
     offset = 0
@@ -320,8 +382,8 @@ def receive_group(db, group, *, reply=None):
     for i,job in enumerate(group):
         if offset == len(body):
             if result["status"] == "http":
-                raise ValueError(f"{job} stopped at provider HTTP {int(result['code'])}")
-            raise ValueError(f"Group stopped before {job}. Check quota, runtime and response size")
+                raise IncompleteGroup(i, f"{job} stopped at provider HTTP {int(result['code'])}")
+            raise IncompleteGroup(i, f"Group stopped before {job}. Check quota, runtime and response size")
         end = body.find(b"\n",offset,offset+1024)
         require(end > offset, "Invalid group frame")
         meta = _json(body[offset:end])

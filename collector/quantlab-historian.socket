@@ -1,0 +1,13 @@
+[Unit]
+Description=Private QuantLab historical requests from the archive owner
+
+[Socket]
+ListenStream=/run/quantlab-historian.sock
+SocketUser=nash
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
