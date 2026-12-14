@@ -14,7 +14,7 @@ import backup as b
 import collect
 
 
-def reservations(checkpoint):
+def reservations(checkpoint, *, slot_order=collect.call_order):
     """Index the exact serialized reservation bytes, including the dated purpose tag."""
     calls = {}
     slots = defaultdict(int)
@@ -25,8 +25,8 @@ def reservations(checkpoint):
         b.require(type(marker["count"]) is int and 0 < marker["count"] <= len(names),
                   "incomplete quota checkpoint")
     try:
-        for name in sorted(names, key=lambda name: collect.call_order(Path(name))):
-            day, index = collect.call_order(Path(name))
+        for name in sorted(names, key=lambda name: slot_order(Path(name))):
+            day, index = slot_order(Path(name))
             b.require(name == f"calls/{date.fromisoformat(day)}-{slots[day]:02}", "quota slot gap")
             slots[day] += 1
             sha = checkpoint["history"][name]
