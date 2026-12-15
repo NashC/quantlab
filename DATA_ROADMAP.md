@@ -95,6 +95,40 @@ Start with **12 histories**. Randomly draw three active and three delisted addre
 
 **Require a preview and replay.** Record rule ID and version, scope, original receipt and ordinal, expected prior value, proposed value, reason and evidence hash. Reject stale or conflicting changes. Count changed, unchanged and quarantined rows. Compare expected and actual rows in both directions with [`EXCEPT ALL`](https://duckdb.org/docs/current/sql/query_syntax/setops) to preserve duplicates. Test BIL’s reverse split, IEF’s omitted payment, a genuine jump and two valid same-day payments. Reapplying a rule must never double a conversion. Removing it must reproduce the original projection.
 
+### Group the findings and replay a cleaned dataset
+
+Run the review queue and export against the same replay-verified quality snapshot. This example scans repeated price blocks for 2015–2026 and tests BNE's reviewed trading dates. Save the results in a private directory.
+
+```sh
+maintenance="$HOME/Library/Application Support/QuantLab/Market/Historian/maintenance"
+private="$(mktemp -d)"
+install -m 600 "$maintenance/batch-quality.json.gz" "$private/quality.json.gz"
+
+uv run --offline --locked python -B -m quantlab.world_review_queue 2015 2026 \
+  --quality-snapshot "$private/quality.json.gz" \
+  --baseline "$maintenance/venue-coverage-baseline.json.gz" \
+  --out "$private/review-queue.json"
+
+uv run --offline --locked python -B -m quantlab.world_clean_dataset \
+  --quality-snapshot "$private/quality.json.gz" --address US:BNE --out "$private/cleaned.json"
+uv run --offline --locked python -B -m quantlab.world_clean_dataset \
+  --quality-snapshot "$private/quality.json.gz" --replay "$private/cleaned.json"
+```
+
+The queue groups exact reviewed exclusions, unresolved trading bounds, missing sessions, action mismatches and repeated price blocks. Each group includes evidence examples and a suggested check. Count histories with new receipts separately from warnings on the new receipts themselves. The repeated-block scan counts matching blocks and groups exact sets of histories across quarters so one investigation can cover the same recurring pattern. These counts can overlap other findings. Prioritize a cause affecting several histories, then verify it on a small sample.
+
+The export records its checked archive prefix, exact listing identity, rule version, retained bars, and the original value and evidence for each exclusion. It preserves dividends, splits, rejected rows and the original screen findings. Adjusted closes retain the source calculation. Replay rebuilds the artifact and verifies the checksum. A separate build with `--without-exclusions` reproduces the complete normalized price input. Use the current database only while it matches the pinned quality snapshot. After it advances, rebuild a separate private projection [through the artifact's receipt count](WORLD_DATABASE.md) from the archive, verify that prefix, and pass it with `--database`. Keep the quality snapshot with the derived artifact.
+
+For the first 2026 non-US sample, a complete, unambiguous, readable price and action trio can join the export with another `--address`. Its rows pass through until a reviewed trading-date rule is available. The sample's independent session-date screen requires an exact venue, listing identifier and quote unit match. It checks only the observed overlap with the pilot audit year. The file records observed dates separately from documented trading dates. Research qualification remains a separate step.
+
+### Run the batch review automatically
+
+After both manual checks pass on a new verified checkpoint, the [Mac installer](collector/install-world-batch-review-mac.sh) checks the accepted batch directory and can activate the published release. Run `sh collector/install-world-batch-review-mac.sh --check "$accepted_batch"` to validate the private seed and `--activate "$accepted_batch"` after the reviewed commit is on `origin/main`.
+
+The separate `local.quantlab.world-batch-review` job checks at minute 5 each hour. It uses the same verified projection and quality report for the queue and cleaned dataset replay. Each successful checkpoint writes one private, checksummed bundle under `Market/Historian/batch-review` in the QuantLab app folder. The bundle retains its quality snapshot, comparison baseline, queue, cleaned dataset and replay summary. Subsequent batches compare against the previous successful checkpoint. The automated dataset scope starts with BNE's reviewed trading dates. A busy or changing projection defers publication until another check. Errors are recorded in the installed `WorldBatchReview` release log.
+
+The bundle records the restore coverage available when it ran. Use the latest [maintenance status](WORLD_MAINTENANCE.md#inspect-the-last-run) to track recovery as backups catch up. The downloader and backup schedules continue independently.
+
 ## Grow the worldwide archive
 
 The December 14 morning [maintenance report](WORLD_MAINTENANCE.md#inspect-the-last-run) matched the loaded database and last verified restore at 8,784 receipts. The [worldwide database](WORLD_DATABASE.md) contains **3,530,200 price rows across 2,881 US ETF addresses**. All three endpoints were saved for each address. The screen classified 1,937 as `SCREENED`, 906 as `REVIEW` and 38 as `BLOCK`. One blocked price response was empty and 37 histories had invalid closes or volume. None has research approval from this screen.
