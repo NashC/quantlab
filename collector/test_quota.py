@@ -121,6 +121,41 @@ class QuotaTests(unittest.TestCase):
         self.assertEqual(len(c.Quota(self.root, None).times), 4)
         self.assertNotIn("subscription", c.read(self.calls / "2026-12-20-00"))
 
+    def test_version_two_can_continue_across_the_old_slot_boundary(self):
+        upgraded = dict(POLICY, policy_version=2, local_limit=500)
+        self.calls.mkdir()
+        for index in range(200):
+            stamp = (NOON - timedelta(seconds=(200 - index) * 7)).isoformat()
+            (self.calls / f"2026-12-19-{index:02}").write_bytes(c.reservation_bytes(stamp, POLICY))
+        with patch.object(c, "load_subscription", return_value=upgraded), c.account(self.root) as quota:
+            self.assertEqual(quota.status()["remaining"], 300)
+            quota.reserve()
+            self.assertEqual(quota.status()["remaining"], 299)
+            self.assertEqual(quota.status()["reserved_units"], 201)
+        latest = self.calls / "2026-12-19-200"
+        self.assertEqual(c.read(latest)["subscription"], upgraded)
+        self.assertEqual(len(c.Quota(self.root, None).times), 201)
+
+    def test_counted_group_cost_caps_paid_day_before_the_slot_limit(self):
+        policy = dict(POLICY, policy_version=2, local_limit=500, max_batch=400)
+        group = dict(units=400, jobs_sha256="a" * 64)
+        self.calls.mkdir()
+        for index in range(199):
+            stamp = (NOON - timedelta(seconds=(199 - index) * 7)).isoformat()
+            (self.calls / f"2026-12-19-{index:02}").write_bytes(c.reservation_bytes(stamp, policy, group))
+        with patch.object(c, "load_subscription", return_value=policy), c.account(self.root) as quota:
+            self.assertEqual(quota.status()["remaining_units"], 400)
+            quota.reserve(batch=group)
+            self.assertEqual(quota.status()["remaining"], 300)
+            self.assertEqual(quota.status()["remaining_units"], 0)
+            with self.assertRaisesRegex(c.Reject, "paid call limit"):
+                quota.reserve()
+        self.assertEqual(c.Quota(self.root, None).units[NOON.date()], 80_000)
+        (self.calls / "2026-12-19-200").write_bytes(
+            c.reservation_bytes((NOON + timedelta(seconds=7)).isoformat(), policy))
+        with self.assertRaisesRegex(c.Reject, "paid call limit"):
+            c.Quota(self.root, None)
+
     def test_upgrade_does_not_reset_either_dated_allowance(self):
         self.clock = NOON.replace(day=13)
         self.seed(18)
@@ -146,6 +181,8 @@ class QuotaTests(unittest.TestCase):
         stamp = c.read(last)["reserved"]
         for update in ({"tier": "unknown"}, {"local_limit": True}, {"local_limit": 18},
                        {"local_limit": 201}, {"local_limit": 19.5}, {"starts": "2026-12-20"},
+                       {"policy_version": True}, {"policy_version": 3},
+                       {"policy_version": 2, "local_limit": 501},
                        {"expires": "2026-12-19"}, {"starts": "2026-12-20", "expires": "2026-12-21"},
                        {"starts": "2026-12-17", "expires": "2026-12-18"}):
             with self.subTest(update=update):

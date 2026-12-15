@@ -8,12 +8,12 @@ import stat
 
 import duckdb
 
-from quantlab import historian as h, world_quality, world_trade_dates as dates, world_venue_calendar
+from quantlab import historian as h, world_database, world_quality, world_trade_dates as dates, world_venue_calendar
 from quantlab.codec import digest, json_bytes
 from quantlab.records import record
 from quantlab.world_quality import rows
 
-VERSION = 1
+VERSION = 2
 MAX_ADDRESSES = 12
 MAX_SOURCE_ROWS = 100_000
 MAX_ARTIFACT_BYTES = 96 << 20
@@ -64,8 +64,8 @@ def instrument(db, market, code):
     """, [market, code])
     coverage = db.execute("SELECT screen_status FROM coverage WHERE market=? AND code=?", [market, code]).fetchone()
     h.require({receipt["kind"] for receipt in receipts} == set(h.KINDS) and len(receipts) == len(h.KINDS)
-              and coverage and coverage[0] in {"SCREENED", "REVIEW"},
-              f"Missing, incomplete or blocked history for {key}")
+              and coverage and coverage[0] in {"SCREENED", "REVIEW", "BLOCK"},
+              f"Missing or incomplete history for {key}")
     findings = rows(db, """
         SELECT severity,kind,reason,occurrences,detail FROM findings
         WHERE market=? AND code=? ORDER BY severity,kind,reason,occurrences,detail
@@ -78,23 +78,29 @@ def row_key(row):
     return row["receipt"], row["ordinal"]
 
 
-def partition(prices, rule):
+def partition(prices, rule, zero_keys=()):
     expected = {row_key(price): price for price in rule["excluded_prices"]} if rule else {}
     h.require(not rule or len(expected) == len(rule["excluded_prices"]), "Duplicate reviewed price row")
     retained, excluded = [], []
+    trading_count = 0
     for price in prices:
-        proposal = expected.pop(row_key(price), None)
-        if proposal is None:
-            retained.append(price)
-        else:
+        key = row_key(price)
+        proposal = expected.pop(key, None)
+        if proposal is not None:
             reason = proposal["reason"]
             original = {key: value for key, value in proposal.items() if key != "reason"}
             h.require(price == original, "Reviewed exclusion differs from projected price")
             excluded.append(dict(original=price, expected_sha256=digest(json_bytes(original)),
                                  reason=reason, evidence_sha256=rule["evidence_sha256"]))
+            trading_count += 1
+        elif key in zero_keys:
+            excluded.append(dict(original=price, expected_sha256=digest(json_bytes(price)),
+                                 reason="all_zero_price_bar", evidence_sha256=price["sha256"]))
+        else:
+            retained.append(price)
     h.require(not expected, "Reviewed exclusion is absent from the projection")
     if rule:
-        h.require(len(retained) == rule["retained_rows"] and len(excluded) == rule["excluded_rows"],
+        h.require(len(prices) - trading_count == rule["retained_rows"] and trading_count == rule["excluded_rows"],
                   "Applied row counts differ from reviewed trading dates")
     # Verify manifest-only reversal, preserving separate observations on the same day.
     rebuilt = sorted([*retained, *(entry["original"] for entry in excluded)],
@@ -106,10 +112,23 @@ def partition(prices, rule):
     return retained, excluded, source_sha256
 
 
-def history(db, identity, rule, *, apply_rules):
+def history(db, identity, rule, *, apply_rules, version):
     address = [identity["market"], identity["code"]]
     prices = rows(db, PRICE_ROWS, address)
     h.require(prices, f"No normalized prices for {':'.join(address)}")
+    zero_keys = set()
+    if version >= 2:
+        zero_keys = set(db.execute(f"""
+            SELECT id,ordinal FROM world_prices
+            WHERE market=? AND code=? AND ({world_database.ALL_ZERO_BAR}) IS TRUE
+        """, address).fetchall())
+    if identity["screen_status"] == "BLOCK":
+        blocks = [f for f in identity["source_findings"] if f["severity"] == "BLOCK"]
+        h.require(len(blocks) == 1 and blocks[0]["kind"] == "eod"
+                  and blocks[0]["reason"] == "invalid_close_or_volume"
+                  and blocks[0]["occurrences"] == len(zero_keys) > 0,
+                  f"Blocked history for {':'.join(address)}")
+    exclusions = zero_keys if apply_rules else set()
     distributions = rows(db, ACTION_ROWS["div"], address)
     splits = rows(db, ACTION_ROWS["splits"], address)
     rejects = rows(db, """
@@ -125,7 +144,7 @@ def history(db, identity, rule, *, apply_rules):
                   all(i == receipt["receipt"] and 0 <= ordinal < receipt["source_rows"] for i, ordinal in keys),
                   f"Normalized source row accounting failed for {':'.join(address)} {receipt['kind']}")
 
-    retained, excluded, source_sha256 = partition(prices, rule)
+    retained, excluded, source_sha256 = partition(prices, rule, exclusions)
     h.require(retained, f"No usable trading rows remain for {':'.join(address)}")
     evidence = None if rule is None else {
         key: rule[key] for key in ("first_trade", "last_trade", "sources", "evidence_sha256")
@@ -137,8 +156,10 @@ def history(db, identity, rule, *, apply_rules):
     )
     h.require(calendar is None or calendar["state"] != "directory_mismatch",
               f"Directory does not match the reviewed venue sample for {':'.join(address)}")
-    cleanup = "reviewed_trading_dates" if rule else "no_reviewed_rule"
-    return dict(
+    cleanup = "all_zero_price_bars" if exclusions else "no_reviewed_rule"
+    if rule:
+        cleanup = "reviewed_trading_dates"
+    result = dict(
         **identity, cleanup=cleanup if apply_rules else "disabled",
         trading_dates=evidence, venue_calendar=calendar, observed_span=dict(first=prices[0]["session"], last=prices[-1]["session"]),
         retained_span=dict(first=retained[0]["session"], last=retained[-1]["session"]),
@@ -147,10 +168,17 @@ def history(db, identity, rule, *, apply_rules):
         counts=dict(source_price_rows=len(prices), retained_price_rows=len(retained), excluded_price_rows=len(excluded),
                     distribution_rows=len(distributions), split_rows=len(splits), reject_rows=len(rejects)),
     )
+    if version >= 2:
+        retained_sessions = {price["session"] for price in retained}
+        zero_sessions = {price["session"] for price in prices if row_key(price) in exclusions}
+        result["missing_zero_bar_sessions"] = sorted(zero_sessions - retained_sessions)
+        result["counts"]["excluded_all_zero_price_rows"] = len(exclusions)
+    return result
 
 
-def build(database, quality, addresses, *, apply_rules=True):
+def build(database, quality, addresses, *, apply_rules=True, version=VERSION):
     keys = scope(addresses)
+    h.require(type(version) is int and version in (1, VERSION), "Unsupported dataset version")
     h.require(type(apply_rules) is bool, "Invalid trading-date rule setting")
     h.require(quality.get("report_version") == world_quality.VERSION, "Unsupported quality report version")
     with duckdb.connect(str(database), read_only=True, config=CONFIG) as db:
@@ -168,14 +196,16 @@ def build(database, quality, addresses, *, apply_rules=True):
         h.require(not skipped, f"Reviewed trading-date rules no longer match the projection: {skipped}")
         rules_by_code = {rule["code"]: rule for rule in applied}
         histories = [history(db, item, rules_by_code.get(item["code"]) if item["market"] == "US" else None,
-                             apply_rules=apply_rules) for item in identities]
+                             apply_rules=apply_rules, version=version) for item in identities]
     rules = [rule for rule in dates.BATCH_RULES if rule.code in codes]
     inputs = {rule.code: dates.BATCH_INPUTS[rule.code] for rule in rules}
     rule_digest = digest(json_bytes(dict(version=dates.RULE_VERSION, rules=rules, inputs=inputs)))
-    body = dict(dataset_version=VERSION, scope=[f"{market}:{code}" for market, code in keys], checkpoint=checkpoint,
+    body = dict(dataset_version=version, scope=[f"{market}:{code}" for market, code in keys], checkpoint=checkpoint,
                 trading_date_rules_enabled=apply_rules, trading_date_rule_version=dates.RULE_VERSION,
                 trading_date_rules_sha256=rule_digest, adjusted_close_convention="source_as_delivered",
                 research_authorized=False, histories=histories)
+    if version >= 2:
+        body["all_zero_bar_rule_version"] = world_database.ALL_ZERO_BAR_RULE_VERSION
     encoded = json_bytes(body)
     h.require(len(encoded) < MAX_ARTIFACT_BYTES - 256, "Dataset artifact exceeds the export size limit")
     return dict(body=body, sha256=digest(encoded))
@@ -190,13 +220,14 @@ def replay(database, quality, path):
     h.require(len(raw) <= MAX_ARTIFACT_BYTES, "Dataset artifact exceeds the replay size limit")
     saved = json.loads(raw)
     h.require(isinstance(saved, dict) and isinstance(saved.get("body"), dict)
-              and saved["body"].get("dataset_version") == VERSION, "Unsupported dataset artifact")
+              and saved["body"].get("dataset_version") in (1, VERSION), "Unsupported dataset artifact")
     body = saved["body"]
     h.require(digest(json_bytes(body)) == saved.get("sha256"), "Dataset artifact checksum mismatch")
     current = quality["checkpoint"]
     h.require(all(current.get(key) == value for key, value in body["checkpoint"].items()),
               "Replay requires the artifact's exact verified checkpoint")
-    rebuilt = build(database, quality, body["scope"], apply_rules=body["trading_date_rules_enabled"])
+    rebuilt = build(database, quality, body["scope"], apply_rules=body["trading_date_rules_enabled"],
+                    version=body["dataset_version"])
     h.require(json_bytes(rebuilt) == json_bytes(saved), "Dataset replay differs from the saved artifact")
     return rebuilt
 

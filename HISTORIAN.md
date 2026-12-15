@@ -91,6 +91,23 @@ The Mac agent checks at minutes 00, 10, 20, 42 and 52 when logged in. During a r
 * The file `~/Library/Application Support/QuantLab/HistorianResume/YYYY-MM-DD.json` uses the UTC request date. Check `state`, `error`, `reason`, `current`, `in_flight`, `deferred` and the counts against the live inventory. A `daily.finished` marker suppresses further collection after all eligible work is saved. Deferred and unsupported jobs may remain. Check the final restore with the standalone audit.
 * Before dispatch the Mac records the ordered jobs in `in_flight`. If the process dies after the last commit, the next wake checks the exact appended jobs and requires a matching restore before resuming. An unrelated change stops the run. If delivery is uncertain or only part of the batch reached disk before interruption, `provider_stop` prevents replay for the rest of that UTC day. The next day starts with reconciliation and only queues missing jobs. An explicit provider reply with a known cutoff follows the ordinary partial-response rules. A failed readiness probe alone can be retried.
 
+### Inspect quota without making requests
+
+Use the read-only quota report for the current UTC day or pass a specific UTC date.
+
+```sh
+uv run --offline --locked python -B collector/backup/quota_report.py
+uv run --offline --locked python -B collector/backup/quota_report.py 2026-12-14 --json
+```
+
+The report reads the verified collector backup index, acquisition checkpoint, SQLite archive and sealed maintenance status. It makes zero network requests and uses zero provider calls. Local slot counts have their own observation time. A future day without a restored observation has unknown slot availability. A slot observation older than the worker update remains visible as historical evidence. The scheduled worker's requested units come from its checkpoint. Archive-linked units cover the full UTC day, and the report also counts receipts requested after the scheduled close. The saved, replayed and restored response counts include their archive prefix counts in the JSON.
+
+The earlier December 14 UTC preflight used 184 of 200 local slots. All 16 remaining slots were reserved for scheduled jobs. The report interprets both the legacy and v2 reservation policies recorded by the installed backup verifier, and shows the newest policy witnessed for the selected date. The worldwide archive had 8,730 saved, replayed and restored responses for that window. The configured paid allowance was 100,000 provider calls. Actual account usage was unavailable from the local ledger.
+
+To include a dashboard reading, pass `--provider-usage PATH` with a private JSON file containing `observed_utc`, `usage_utc_day`, `included_daily_limit`, and `used_units`. Use the time you read the dashboard for `observed_utc` and its reporting date for `usage_utc_day`. The two can differ at midnight. Earlier files with no reporting date remain visible as unconfirmed observations. Keep account credentials out of this file.
+
+To verify the report on a specific batch, add `--quality-snapshot PATH` using the private quality snapshot from that batch. It must identify the same verified checkpoint and digest as sealed maintenance. The report independently checks the archive's replayed and restored counts through that checkpoint, including when newer receipts have already arrived.
+
 ### Installation and recovery
 
 1. From a private staging directory on the existing Pi deployment, run `sudo -n /bin/sh ./install-historian-daily-pi.sh` with the matching `historian_daily.py`, `historian_request.py`, `quantlab-historian.socket` and `quantlab-historian@.service`. Verify the socket is owned by nash with mode 600. This is a one-time installation. It keeps the previous helper and leaves the existing timers running.

@@ -77,6 +77,30 @@ class WorldQualityTests(unittest.TestCase):
         self.assertEqual(mismatched["database_state"], "unverified")
         self.assertEqual(mismatched["proof_state"], "checkpoint_mismatch")
 
+    def test_reports_zero_bars_and_counts_only_dates_with_no_other_bar_as_missing(self):
+        proof = self.refresh()
+        prior, prior_index = world_quality.build(self.database, self.source, proof=proof)
+        legacy = {key: value for key, value in prior.items() if key != "all_zero_price_bars"}
+        updated, _ = world_quality.build(self.database, self.source, proof=proof,
+                                        previous=dict(report=legacy, index=prior_index), reuse=True)
+        self.assertEqual(updated["all_zero_price_bars"]["price_rows"], 0)
+        zero = dict.fromkeys(self.bar, 0)
+        self.save("eod US XYZ", [dict(zero, date="2025-12-22"),
+                                dict(zero, date="2025-12-23"),
+                                dict(self.bar, date="2025-12-23", volume=0)])
+        self.save("div US XYZ", [dict(date="2025-12-22", currency="USD", unadjustedValue="0.10"),
+                                 dict(date="2025-12-22", currency="USD", unadjustedValue="0.20"),
+                                 dict(date="2025-12-23", currency="USD", unadjustedValue="0.30")])
+        self.save("splits US XYZ", [dict(date="2025-12-22", split="2/1")])
+        report, _ = world_quality.build(self.database, self.source, proof=self.refresh(),
+                                       previous=dict(report=prior, index=prior_index))
+        flags = report["all_zero_price_bars"]
+        self.assertEqual((flags["price_rows"], flags["addresses"], flags["dates_left_missing"], flags["new_price_rows"]),
+                         (2, 1, 1, 2))
+        self.assertEqual([item["ordinal"] for item in flags["examples"]], [0, 1])
+        self.assertEqual(flags["actions_on_missing_dates"], {"dividends": 2, "splits": 1})
+        self.assertIn("**1** price dates missing", world_quality.markdown(report))
+
     def test_late_delisted_directory_changes_existing_findings(self):
         # Rebuild a prefix without the final directory while preserving every response.
         world_database.refresh(self.source, self.database, limit=5)

@@ -28,8 +28,10 @@ LIMIT = 2_000_000
 DAY = timedelta(days=1)
 CALENDAR_SHA256 = "2a3ff34a92159bedf3a3d6bad18be024017866f83c48f21981a86b55aab75300"
 DAILY_LIMIT = 18
-MAX_PAID_LIMIT = 200
-MAX_HISTORIAN_BATCH = 400  # At most 80,000 unit-cost requests across 200 daily slots.
+MAX_PAID_LIMIT = 500
+LEGACY_PAID_LIMIT = 200
+MAX_PAID_UNITS = 80_000
+MAX_HISTORIAN_BATCH = 400
 SUBSCRIPTION = Path(__file__).with_name("subscription.json")
 MINUTE_LIMIT = 10
 SPACING = timedelta(seconds=6.1)
@@ -68,11 +70,16 @@ def validate_subscription(policy):
         starts = date.fromisoformat(policy["starts"])
         expires = date.fromisoformat(policy["expires"])
         limit = policy["local_limit"]
-        batch = policy.get("max_batch", 1) if isinstance(policy, dict) else None
-        if (set(policy) - {"max_batch"} == {"tier", "starts", "expires", "local_limit"}
+        batch = policy.get("max_batch", 1)
+        ceiling = LEGACY_PAID_LIMIT
+        if "policy_version" in policy:
+            if type(policy["policy_version"]) is not int or policy["policy_version"] != 2:
+                raise Reject("Invalid quota subscription")
+            ceiling = MAX_PAID_LIMIT
+        if (set(policy) - {"max_batch", "policy_version"} == {"tier", "starts", "expires", "local_limit"}
                 and type(batch) is int and 1 <= batch <= MAX_HISTORIAN_BATCH
                 and policy["tier"] == "historian" and type(limit) is int
-                and DAILY_LIMIT < limit <= MAX_PAID_LIMIT and starts < expires
+                and DAILY_LIMIT < limit <= ceiling and starts < expires
                 and str(starts) == policy["starts"] and str(expires) == policy["expires"]):
             return policy
     except (KeyError, TypeError, ValueError):
@@ -237,6 +244,7 @@ class Quota:
         self.calls = root / "calls"
         self.checkpoint = root / ".quota.json"
         self.counts = {}
+        self.units = {}
         self.times = []
         self.digest = hashlib.sha256()
         self.retry_at = None
@@ -289,8 +297,10 @@ class Quota:
             os.replace(tmp.name, self.checkpoint)
         sync_directory(self.checkpoint.parent)
 
-    def _record(self, at, data):
-        self.counts[at.date()] = self.counts.get(at.date(), 0) + 1
+    def _record(self, at, data, units):
+        day = at.date()
+        self.counts[day] = self.counts.get(day, 0) + 1
+        self.units[day] = self.units.get(day, 0) + units
         self.times.append(at)
         self.digest.update(hashlib.sha256(data).digest())
 
@@ -308,7 +318,9 @@ class Quota:
         if (index != self.counts.get(day, 0) or path.name != f"{day}-{index:02}"
                 or (self.times and at <= self.times[-1])):
             raise Reject("Invalid quota history")
-        self._record(at, data)
+        self._record(at, data, record.get("batch", {}).get("units", 1))
+        if self.units[day] + PRIOR_USAGE.get(day, 0) > MAX_PAID_UNITS:
+            raise Reject("Invalid quota history: daily paid call limit exceeded")
 
     def _clock(self):
         if self.lock is None or self.lock.closed:
@@ -342,13 +354,16 @@ class Quota:
         prior = PRIOR_USAGE.get(day, 0)
         limit = self._limit(day)
         remaining = max(0, limit - prior - reserved)
-        earliest = self._earliest(clock)
-        if not remaining:
-            earliest = max(earliest, datetime.combine(day + DAY, datetime.min.time(), UTC))
         policy = self.subscription.copy() if _active(self.subscription, day) else None
+        units = self.units.get(day, 0)
+        remaining_units = MAX_PAID_UNITS - prior - units if policy else remaining
+        earliest = self._earliest(clock)
+        if not remaining or not remaining_units:
+            earliest = max(earliest, datetime.combine(day + DAY, datetime.min.time(), UTC))
         return dict(utc_day=str(day), provider_limit=100_000 if policy or day == BACKFILL_DAY else 20,
                     local_limit=limit, subscription=policy,
                     reserved=reserved, prior_usage=prior, remaining=remaining,
+                    reserved_units=units, remaining_units=remaining_units,
                     next_allowed_at=earliest.isoformat())
 
     def _index(self, day):
@@ -374,7 +389,8 @@ class Quota:
         return earliest
 
     def preflight(self, attempts, cutoff):
-        if self.status()["remaining"] < attempts:
+        status = self.status()
+        if min(status["remaining"], status["remaining_units"]) < attempts:
             raise Reject("Insufficient daily quota for batch")
         # Even instantaneous responses cannot finish faster than reservation pacing.
         self._ready(self._clock(), cutoff - (attempts - 1) * SPACING)
@@ -395,11 +411,14 @@ class Quota:
             raise Reject("Request deadline elapsed")
         day = clock.date()
         index = self._index(day)
-        ensure_directory(self.calls)
+        units = 1
         if _active(self.subscription, day):
             body = reservation_bytes(clock.isoformat(), self.subscription, batch)
             if batch is not None:
                 validate_reservation(json.loads(body), day, index)
+                units = batch["units"]
+            if self.units.get(day, 0) + PRIOR_USAGE.get(day, 0) + units > MAX_PAID_UNITS:
+                raise Reject("Local daily paid call limit exhausted")
         else:
             if batch is not None:
                 raise Reject("Paid subscription required for Historian batch")
@@ -407,8 +426,9 @@ class Quota:
             if index >= DAILY_LIMIT:
                 record["purpose"] = self.backfill
             body = json.dumps(record, indent=2).encode()
+        ensure_directory(self.calls)
         write(self.calls / f"{day}-{index:02}", body)
-        self._record(clock, body)
+        self._record(clock, body, units)
         self.retry_at = None
         self._save()
         published = self._clock()
