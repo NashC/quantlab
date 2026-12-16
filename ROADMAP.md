@@ -11,7 +11,7 @@
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
 | **2. Backtest the existing archive** | Research | Generate a two-fund file with the existing exporter and connect it to the portfolio engine. | One offline command compares holding with quarterly rebalancing over ten years. An independent calculation and a replay from encrypted backup agree. |
 
-**Parallel work.** Data investigates interruptions while Research starts with a pinned export. Once R1 defines the input examples, R2 and R3 can proceed independently. Data tests delivery and restore in D5. Research can run R5 locally as soon as R2 and R3 pass, then repeat it from D5's restore. Expand the interface in P17 once the local comparison passes. Keep the P16 recovery check open until that replay passes.
+**Parallel work.** Data continues D1–D4 and tests delivery and restore in D5. Research can connect R4 to the [offline comparison](README.md#explore-eodhd-portfolios-offline) now. R5 repeats the local reconciliation from D5's restored inputs. Keep the recovery check open until that replay passes.
 
 ### Data agent
 
@@ -27,9 +27,9 @@
 
 | ID | Status | Deliverable | Acceptance check |
 |---|---|---|---|
-| P16.R1 | Planned | Read the existing v2 export using the [dataset handoff](#dataset-handoff). Start with one valid example and deliberate failures. | Accept the real two-fund format. Reject changed bytes, a mismatched quality report, unsupported versions and mixed checkpoints. |
-| P16.R2 | Planned | After R1, check the selected pair and dates first. Extend the same checks to search the archive. | Report exact common sessions, exclusions, unresolved events and reasons per instrument. A missing price or action response prevents scoring the affected comparison. |
-| P16.R3 | Planned | After R1, convert raw prices and actions to the [engine's inputs](RESEARCH_ENGINE.md#accounting). | Pass hand-calculated dividend, split, drift and two-leg cost examples. Reconcile the proposed comparison without changing the formal study runner. |
+| P16.R1 | Verified | Read the existing v2 export using the [dataset handoff](#dataset-handoff). Start with one valid example and deliberate failures. | Accept the real two-fund format. Reject changed bytes, a mismatched quality report, unsupported versions and mixed checkpoints. |
+| P16.R2 | Verified | After R1, check the selected pair and dates first. Extend the same checks to search the archive. | Report exact common sessions, exclusions, unresolved events and reasons per instrument. A missing price or action response prevents scoring the affected comparison. |
+| P16.R3 | Verified | After R1, convert raw prices and actions to the [engine's inputs](RESEARCH_ENGINE.md#accounting). | Pass hand-calculated dividend, split, drift and two-leg cost examples. Reconcile the proposed comparison without changing the formal study runner. |
 | P16.R4 | Planned | Build a minimal [workspace](P15_WORKSPACE.md) example on R1 fixtures. Connect it to the verified local ledger. | Show the source, assumptions, warnings, wealth, drawdown, turnover and costs. Blocked inputs show a reason and no score. Expand controls in P17. |
 | P16.R5 | Planned | Verify the [first backtest](#first-backtest) after R2 and R3. Use D5 for the recovery check. | Reconcile trades and metrics independently, then reproduce the recorded hashes offline from encrypted backup. Track local success and recovery separately. |
 
@@ -68,18 +68,18 @@ After each [closed window](HISTORIAN_FORECAST.md#daily-window-report), divide re
 
 ## First backtest
 
-**Engineering comparison proposed before viewing returns.** Use the 31 December 2015 close through 31 December 2025. Compare holding 80% QQQ / 20% BIL at entry with resetting the same weights quarterly. The fixed pair tests accounting on two surviving ETFs. It cannot establish historical universe performance.
+**Engineering comparison specified before viewing returns.** Use the 31 December 2015 close through 31 December 2025. Compare holding 80% QQQ / 20% BIL at entry with resetting the same weights quarterly. The fixed pair tests accounting on two surviving ETFs. It cannot establish historical universe performance.
 
-**Input check, 16 December.** Two in-memory builds of the v2 export at 21,733 receipts matched by checksum. Each fund had 2,515 expected closes. QQQ had 41 reported distributions and BIL had 87 plus one split. The same date and event counts were present in the first 21,133 archived responses. This checks dates and counts. Pin the first durable export to a checkpoint covered by backup. D5 must demonstrate recovery and R2 must reconcile the action terms.
+**Local verification, 16 December.** R1 pinned a v2 export from the replayed 21,133-response checkpoint. R2 reproduced 510 ten-year candidates among 6,989 started US ETF histories. QQQ and BIL shared all 2,515 closes with 41 and 87 distributions respectively and one BIL split. R3 ran both ledgers and an independent share calculation matched every close and 40 resets. This is an exploratory engineering check. D5 and R5 require recovery of the new bundle and run from encrypted backup.
 
-1. **Fix the example.** Proposed settings are $10,000, fractional holdings, 5 bp per dollar bought or sold, zero extra slippage and buy and hold as benchmark. Use the first close of each new quarter after earning the preceding interval. Expect 40 scheduled resets, including the first trading day of 2016. Use 252-session rolling windows and an empty stress list. Charge entry and both trade legs. Leave the final holdings invested.
+1. **Fix the example.** The example uses $10,000, fractional holdings, 5 bp per dollar bought or sold, zero extra slippage and buy and hold as benchmark. Use the first close of each new quarter after earning the preceding interval. Expect 40 scheduled resets, including the first trading day of 2016. Use 252-session rolling windows and an empty stress list. Charge entry and both trade legs. Leave the final holdings invested.
 2. **Build the economic return series.** Start the index at one with no opening distribution. For each later interval use [raw closes and ex-date terms](RESEARCH_ACTIONS.md). Confirm new shares per old share and cash per new share, including [BIL's 0.5 share ratio on 30 November 2017](SPLIT_HISTORY.md). Use vendor-adjusted returns as a diagnostic. Explain convention differences and stop on unresolved material conflicts. Never credit a distribution twice.
 3. **Verify before interpreting.** Independently track fractional shares, reinvestment, costs and holdings from source events. Compare every close and scheduled trade using the [engine's accounting checks](RESEARCH_ENGINE.md#accounting). Reconcile ending wealth, maximum drawdown, recovery including an open drawdown, turnover and costs. A failed check gives a dated reason. Choose any replacement pair by coverage before viewing outcomes.
 4. **Reproduce.** Restore to a private directory, rebuild from the recorded inputs and compare the full ledger and result hashes. Log overlapping trials before using the same period in a formal study.
 
 | Use | Entry and permitted conclusion |
 |---|---|
-| **Explore · planned** | Use a checked EODHD-only export for labeled retrospective tests without a Marilux download. Report limitations. Keep exploratory results ineligible for formal registration. |
+| **Explore** | Use a checked EODHD-only export for labeled retrospective tests without a Marilux download. Report limitations. Keep exploratory results ineligible for formal registration. |
 | **Validate** | Follow the [existing qualification policy](RESEARCH_POLICY.md), independent evidence checks, owner approval, dated registration and study-specific replay. |
 | **Observe** | After separate approval, freeze the paper protocol, signal times, risk limits, stale-data handling and review horizon. Rehearse recovery before starting. |
 
