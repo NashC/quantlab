@@ -9,9 +9,9 @@
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Connect the workspace to the verified local comparison and reproduce the ledgers from recovered inputs. | One offline command compares holding with quarterly rebalancing over ten years. An independent calculation and a replay from encrypted backup agree. |
+| **2. Backtest the existing archive** | Research | Use the offline workspace and check both ledgers against the encrypted recovery packages. | One offline command compares holding with quarterly rebalancing over ten years. An independent calculation and a replay from encrypted backup agree. |
 
-**Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can connect R4 to the [offline comparison](README.md#explore-eodhd-portfolios-offline) now. R5 repeats the local reconciliation from D5's restored inputs. Keep the recovery check open until that replay passes.
+**Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can inspect the [offline comparison](README.md#inspect-the-exploratory-workspace) now. Verify R5 recovery separately from the local calculation.
 
 ### Data agent
 
@@ -61,11 +61,13 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 | ID | Status | Deliverable | Acceptance check |
 |---|---|---|---|
-| P16.R1 | Verified | Read the existing v2 export using the [dataset handoff](#dataset-handoff). Start with one valid example and deliberate failures. | Accept the real two-fund format. Reject changed bytes, a mismatched quality report, unsupported versions and mixed checkpoints. |
-| P16.R2 | Verified | After R1, check the selected pair and dates first. Extend the same checks to search the archive. | Report exact common sessions, exclusions, unresolved events and reasons per instrument. A missing price or action response prevents scoring the affected comparison. |
-| P16.R3 | Verified | After R1, convert raw prices and actions to the [engine's inputs](RESEARCH_ENGINE.md#accounting). | Pass hand-calculated dividend, split, drift and two-leg cost examples. Reconcile the proposed comparison without changing the formal study runner. |
-| P16.R4 | Planned | Build a minimal [workspace](P15_WORKSPACE.md) example on R1 fixtures. Connect it to the verified local ledger. | Show the source, assumptions, warnings, wealth, drawdown, turnover and costs. Blocked inputs show a reason and no score. Expand controls in P17. |
-| P16.R5 | Planned | Verify the [first backtest](#first-backtest) after R2 and R3. Use D5 for the recovery check. | Reconcile trades and metrics independently, then reproduce the recorded hashes offline from encrypted backup. Track local success and recovery separately. |
+| P16.R1 | Merged | Read the existing v2 export using the [dataset handoff](#dataset-handoff). Start with one valid example and deliberate failures. | Accept the real two-fund format. Reject changed bytes, a mismatched quality report, unsupported versions and mixed checkpoints. |
+| P16.R2 | Merged | After R1, check the selected pair and dates first. Extend the same checks to search the archive. | Report exact common sessions, exclusions, unresolved events and reasons per instrument. A missing price or action response prevents scoring the affected comparison. |
+| P16.R3 | Merged | After R1, convert raw prices and actions to the [engine's inputs](RESEARCH_ENGINE.md#accounting). | Pass hand-calculated dividend, split, drift and two-leg cost examples. Reconcile the proposed comparison without changing the formal study runner. |
+| P16.R4 | Verified | Publish a [private comparison](P15_WORKSPACE.md#inspect-a-saved-etf-comparison) from the R1 fixture or verified local ledger. | Show the source, assumptions, warnings, wealth, drawdown, turnover and costs. Blocked inputs show a reason and no score. Expand controls in P17. |
+| P16.R5 | Active | Verify the [first backtest](#first-backtest) from the D5 handoff and both original run receipts. | Reconcile trades and metrics independently, then reproduce the recorded hashes offline from encrypted backup. Track local success and recovery separately. |
+
+**Research checks, 16 December.** R1–R3 merged at `b70bc88`. The R4 page passed desktop and mobile checks for the comparison and blocked inputs. The [R5 verifier](P15_WORKSPACE.md#reproduce-the-first-exploratory-comparison) independently reconciled both local receipts and passed a synthetic encrypted restore. Require a separate live restore of the comparison package and D5 bundle before closing recovery.
 
 ## Who works where
 

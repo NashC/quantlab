@@ -40,6 +40,19 @@ The receipt records the manifest, dataset and quality hashes separately. A local
 
 Exit 2 indicates a blocked comparison with diagnostics and no score. Exit 1 indicates invalid input or an operational failure. Choose a new output filename for each report. Preserve each trial, including its input hash, when assessing prior exposure. A fixed historical pair cannot measure the performance of a changing investment universe.
 
+### Inspect the exploratory workspace
+
+Use the same shell function and directory as above. The [offline workspace](P15_WORKSPACE.md#inspect-a-saved-etf-comparison) checks the receipt against its original inputs, then exports one private HTML file. It supports the default QQQ/BIL comparison and data checks. Save a fresh output for each attempt.
+
+```sh
+explore workspace --bundle "$bundle" --receipt "$work/comparison.json" --out "$work/comparison.html"
+# For a D5 handoff
+explore workspace --bundle "$BUNDLE" --handoff-sha256 "$MANIFEST_SHA256" \
+  --receipt "$work/d5-run.json" --out "$work/d5.html"
+```
+
+The [independent numerical and encrypted recovery checks](P15_WORKSPACE.md#reproduce-the-first-exploratory-comparison) are separate. A workspace export verifies the local ledger without opening a vault.
+
 ## Run a configurable historical study
 
 [Open the research workspace](P15_WORKSPACE.md) to inspect Q1 and Q2 separately, edit a draft or review an existing study. Try the offline examples first. See [backup and delivery status](P15_OPERATIONS.md).
