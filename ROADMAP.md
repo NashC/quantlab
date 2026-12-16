@@ -47,6 +47,12 @@ power availability, wait durations, saved endpoints and restored sets before
 attributing any gain. The current implementation keeps backup and intake
 serialized. Overlapping unverified writes remain out of scope.
 
+**Pi acquisition pilot, disabled.** The [pilot and independence plan](PI_ACQUISITION.md#removing-the-hourly-mac-dependency)
+describes the ownership fence, encrypted transfer rehearsal and remaining
+backup requirements. Keep the Mac as sole live writer. Next test the ledger
+and research checks from a separate verifier, then prove a clean restore
+including the queue, cursor and sealed receipts before any switch.
+
 **D5 handoff.** The first private QQQ/BIL v2 bundle uses the 21,133-receipt
 checkpoint. After the live projection advanced, a fresh projection from the
 encrypted source restored the same dataset, quality snapshot and manifest.

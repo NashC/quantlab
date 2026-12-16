@@ -1,0 +1,27 @@
+[Unit]
+Description=One gated Historian group with encrypted restore
+ConditionPathExists=/opt/quantlab-collector/pi-handoff.json
+ConditionPathExists=/opt/quantlab-collector/pi-runner.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I -B /opt/quantlab-collector/pi_runner.py
+TimeoutStartSec=50min
+DynamicUser=yes
+User=quantlab-eodhd
+StateDirectory=quantlab-eodhd
+StateDirectoryMode=0700
+LoadCredentialEncrypted=eodhd_token:/etc/credstore.encrypted/quantlab-eodhd.cred
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=1G

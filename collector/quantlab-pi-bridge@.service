@@ -1,0 +1,26 @@
+[Unit]
+Description=Read encrypted staging and accept signed Mac readiness
+
+[Service]
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+ExecStart=/usr/bin/python3 -I -B /opt/quantlab-collector/pi_bridge.py
+RuntimeMaxSec=7min
+DynamicUser=yes
+User=quantlab-eodhd
+StateDirectory=quantlab-eodhd
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+LimitCORE=0
+MemoryMax=512M

@@ -1,0 +1,13 @@
+[Unit]
+Description=Private QuantLab encrypted staging transfer
+
+[Socket]
+ListenStream=/run/quantlab-pi-bridge.sock
+SocketUser=nash
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Check a pinned one-day Pi acquisition queue
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
