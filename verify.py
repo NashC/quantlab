@@ -71,6 +71,11 @@ def verify(tmp, prepare, browser):
         print(f"Running {directory if directory != '.' else start}", flush=True)
         subprocess.run([*interpreter, "-B", "-m", "unittest", "discover", "-s", start, "-v"],
                        cwd=ROOT / directory, env=env, check=True)
+    # Mac quota and handoff reports import the locked research stack. Keep the rest
+    # of backup discovery runnable with only the standard library on the Pi.
+    print("Running quota and handoff report tests", flush=True)
+    subprocess.run([research, "-B", "-m", "unittest", "discover", "-p", "*_tests.py", "-v"],
+                   cwd=ROOT / "collector/backup", env=env, check=True)
     print("Running dashboard JavaScript tests", flush=True)
     scripts = sorted((ROOT / "tests").glob("dashboard*.test.cjs"))
     if not scripts:

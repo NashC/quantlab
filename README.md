@@ -4,6 +4,42 @@ QuantLab archives EODHD histories and supports local portfolio research. The [in
 
 The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICATION.md) share a synthetic dataset and weight format. Try the examples to trace rebalancing fees, rolling correlations and exposure to benchmark declines. These Python tools are separate from the archived strategy and the live secondary feed.
 
+## Explore EODHD portfolios offline
+
+Use `quantlab explore` for retrospective US ETF comparisons on one provider's archive. All commands run locally and use private files. The [formal study workflow](RESEARCH.md) requires separate evidence and registration. The exploratory files retain `research_authorized=false`.
+
+From the checkout, use the locked research environment. For a custom projection, pass `--database PATH --quality-snapshot PATH` to both `search` and `pin`. The defaults use the local worldwide projection and its latest quality report. A busy writer or mismatched checkpoint calls for a retry after maintenance. An existing pin works offline during updates.
+
+```sh
+umask 077
+work="$(mktemp -d "$HOME/quantlab-explore.XXXXXXXX")"
+window=(--start 2015-12-31 --through 2025-12-31)
+explore() { uv run --offline --locked python -B -m quantlab explore "$@"; }
+
+explore search "${window[@]}" --out "$work/coverage.json"
+explore search "${window[@]}" --symbols QQQ BIL --out "$work/shortlist.json"
+explore pin --address US:QQQ --address US:BIL --out "$work/inputs" > "$work/pin.json"
+bundle="$(python3 -c 'import json, sys; print(json.load(sys.stdin)["bundle"])' < "$work/pin.json")"
+explore check --bundle "$bundle" "${window[@]}" --out "$work/check.json"
+explore run --bundle "$bundle" "${window[@]}" --out "$work/comparison.json"
+```
+
+For a [Data handoff](WORLD_SCREEN.md#pin-and-recover-an-exploratory-handoff), use its original directory and the digest recorded independently at publication. Skip the live search and pin steps. These commands use the same shell function, private output directory and window defined above.
+
+```sh
+explore check --bundle "$BUNDLE" --handoff-sha256 "$MANIFEST_SHA256" "${window[@]}" --out "$work/d5-check.json"
+explore run --bundle "$BUNDLE" --handoff-sha256 "$MANIFEST_SHA256" "${window[@]}" --out "$work/d5-run.json"
+```
+
+The receipt records the manifest, dataset and quality hashes separately. A local projection may cover a verified prefix with later receipts still awaiting import. Review `database_state` and `projection_lag_receipts`. A D5 handoff requires a complete projection of the restored snapshot. Local verification alone cannot establish backup coverage.
+
+- **Search.** The broad report screens started US ETF histories for unique mapping, a supported venue, USD, an ISIN, clean structural status and exact closing coverage. `--symbols` also checks a shortlist of up to 12 as a joint panel. The [export limits](src/quantlab/world_clean_dataset.py) apply. The broad count is a coverage estimate. Exclusion counts can overlap. For a shortlist, use the panel state. A removable zero bar outside the window can leave the panel ready even if the full history failed the broad screen.
+- **Pin.** Use repeated `--address` arguments or `--dataset PATH` for an existing [v2 export](WORLD_SCREEN.md#group-the-findings-and-replay-a-cleaned-dataset). Pinning replays the export against the projection before publishing a directory named by the manifest hash. Preserve that name and all three files. Use the same pin for comparisons across runs.
+- **Check.** Both endpoints must be XNYS sessions. Review missing and unusable dates, exclusions, unresolved actions and source warnings. An empty action list is a single-source assumption. Missing endpoints, ambiguous units and gaps prevent scoring. Returns use raw closes, splits and ex-date reinvestment. One convention, either reinvestment or backward discounting, must explain the adjusted series over the whole window. The exploratory limit is 1 bp for each daily return difference and 0.0001 for each difference between cumulative wealth levels starting at one. The receipt shows each convention’s first breach, maximum gap and terminal difference. The ledger always uses reinvestment. [Return conventions](DATA.md#what-a-price-or-return-represents)
+- **Run.** The default compares holding an initial 80% QQQ / 20% BIL mix to quarterly resets with $10,000 and 5 bp per dollar traded. Use `--config PATH` for another [engine configuration](RESEARCH_ENGINE.md) covering all pinned symbols. The command repeats the checks before simulating. The receipt includes assumptions, configuration, provenance, metrics, ledgers and hashes. For a local replay, write a new output and compare `result_sha256` and each `ledger_sha256`.
+
+Exit 2 indicates a blocked comparison with diagnostics and no score. Exit 1 indicates invalid input or an operational failure. Choose a new output filename for each report. Preserve each trial, including its input hash, when assessing prior exposure. A fixed historical pair cannot measure the performance of a changing investment universe.
+
 ## Run a configurable historical study
 
 [Open the research workspace](P15_WORKSPACE.md) to inspect Q1 and Q2 separately, edit a draft or review an existing study. Try the offline examples first. See [backup and delivery status](P15_OPERATIONS.md).

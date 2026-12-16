@@ -1,0 +1,162 @@
+"""Offline exploration using a pinned EODHD export, independent of formal study releases."""
+
+import json
+from datetime import date
+from pathlib import Path
+
+from quantlab import research_engine
+from quantlab.calendar import xnys
+from quantlab.codec import digest, json_bytes
+from quantlab.history_sources import _read, _unique
+from quantlab.lineage import _provenance
+from quantlab.records import record
+
+
+def arguments(commands):
+    parser = commands.add_parser("explore", help="Screen or compare historical US ETF portfolios offline")
+    actions = parser.add_subparsers(dest="operation", required=True)
+    search = actions.add_parser("search", help="Screen the archive for candidate US ETFs")
+    search.add_argument("--symbols", nargs="+", help="Also check an exact shortlist of up to 12 symbols")
+    pin = actions.add_parser("pin", help="Freeze and verify a private v2 export for offline use")
+    source = pin.add_mutually_exclusive_group(required=True)
+    source.add_argument("--address", action="append", dest="addresses", help="Repeat for each US:CODE")
+    source.add_argument("--dataset", type=Path, help="Existing v2 world_clean_dataset artifact")
+    for item in search, pin:
+        item.add_argument("--database", type=Path, help="Verified worldwide DuckDB projection")
+        item.add_argument("--quality-snapshot", type=Path, help="Matching private batch-quality.json.gz")
+    check = actions.add_parser("check", help="Check a pinned panel without scoring a portfolio")
+    compare = actions.add_parser("run", help="Check and simulate portfolio configurations in one command")
+    compare.add_argument("--config", type=Path, help="Engine JSON configuration (default: quarterly QQQ/BIL example)")
+    for item in check, compare:
+        item.add_argument("--bundle", type=Path, required=True)
+        item.add_argument("--handoff-sha256", help="Independent manifest digest for a Data handoff")
+    for item in search, check, compare:
+        item.add_argument("--start", required=True, type=date.fromisoformat)
+        item.add_argument("--through", required=True, type=date.fromisoformat)
+    for item in search, pin, check, compare:
+        item.add_argument("--out", required=True, type=Path, help="New private JSON file, or parent directory for pin")
+
+
+def sessions_for(start, through):
+    if start >= through:
+        raise ValueError("Choose an opening close before the final close")
+    calendar = xnys(start, through)
+    days = [s.date().isoformat() for s in calendar.sessions_in_range(start, through)]
+    if len(days) < 2 or days[0] != start.isoformat() or days[-1] != through.isoformat():
+        raise ValueError("Both endpoints must be XNYS trading sessions")
+    return days
+
+
+def inspect_panel(dataset, sessions):
+    from quantlab import explore_eligibility, explore_returns
+
+    instruments, panel, identities = {}, {}, {}
+    common = set(sessions)
+    for history in dataset["histories"]:
+        code = history["code"]
+        address = f"{history['market']}:{code}"
+        report, terms = explore_eligibility.assess(history, sessions)
+        instruments[address] = report
+        common.difference_update(report["missing_sessions"], report["unusable_sessions"])
+        listing = history["listing"]
+        report["listing"] = listing
+        report["source_findings"] = history["source_findings"]
+        isin = (listing.get("isin") or "").strip().upper()
+        if isin:
+            previous = identities.setdefault(isin, address)
+            if previous != address:
+                report["blockers"].append(f"Same ISIN as {previous}")
+                instruments[previous]["blockers"].append(f"Same ISIN as {address}")
+        if terms:
+            diagnostics, rows = explore_returns.reconstruct(terms)
+            report["adjustments"] = diagnostics
+            report["blockers"].extend(diagnostics["blockers"])
+            report["warnings"].extend(diagnostics["warnings"])
+            if rows:
+                panel[code] = rows
+    blocked = any(item["blockers"] for item in instruments.values())
+    result = dict(state="BLOCKED" if blocked else "READY", research_authorized=False,
+                  start=sessions[0], through=sessions[-1], calendar="XNYS",
+                  expected_sessions=len(sessions), common_sessions=sorted(common),
+                  checkpoint=dataset["checkpoint"], instruments=instruments,
+                  limitations=["Single-provider retrospective ETF history with a fixed universe.",
+                               "No event assumed when a received action response lists none.",
+                               "Fractional ex-date reinvestment and modeled execution costs."])
+    return result, {} if blocked else panel
+
+
+def example_config():
+    weights = {"QQQ": "0.8", "BIL": "0.2"}
+    return dict(schema=1, starting_cash_usd="10000", fee_bp="5", slippage_bp="0", benchmark="hold",
+                rolling_sessions=252, stress=[], portfolios={
+                    "hold": dict(weights=weights, frequency="buy_and_hold"),
+                    "reset": dict(weights=weights, frequency="quarterly"),
+                })
+
+
+def _execute(args):
+    from quantlab import explore_inputs, explore_search, world_trade_dates
+
+    if args.operation in ("pin", "search"):
+        database = args.database or world_trade_dates.DEFAULT_DATABASE
+        quality = args.quality_snapshot or world_trade_dates.DEFAULT_QUALITY
+        if args.operation == "pin":
+            bundle = explore_inputs.pin(database, quality, args.out, addresses=args.addresses,
+                                        dataset_path=args.dataset)
+            return dict(state="PINNED", bundle=str(bundle), research_authorized=False)
+        return explore_search.search(database, quality, sessions_for(args.start, args.through),
+                                     args.symbols, inspect_panel)
+
+    dataset, inputs = explore_inputs.read_bundle(args.bundle, args.handoff_sha256)
+    report, panel = inspect_panel(dataset, sessions_for(args.start, args.through))
+    report.update(schema=1, **inputs, provenance=_provenance())
+    if inputs["database_state"] != "caught_up":
+        report["limitations"].append(
+            f"Verified prefix only. Projection lag at capture was {inputs['projection_lag_receipts']} receipts.")
+    if args.operation == "run":
+        config = (json.loads(_read(args.config), object_pairs_hook=_unique)
+                  if args.config else example_config())
+        report["config"] = config
+        if panel:
+            result = research_engine.simulate(panel, config)
+            report.update(state="EXPLORATORY", result=result, result_sha256=digest(json_bytes(result)))
+    return report
+
+
+def run(args, home):
+    import duckdb
+    from quantlab.explore_inputs import private_output
+
+    try:
+        private_output(args.out)
+        report = _execute(args)
+    except duckdb.Error as exc:
+        raise ValueError(f"Cannot read the requested archive checkpoint: {exc}") from exc
+    if args.operation == "pin":
+        print(json.dumps(report, indent=2))
+        return
+    record(args.out, report)
+    summary = dict(state=report["state"], output=str(args.out), research_authorized=False)
+    if "bundle_sha256" in report:
+        summary.update(input_format=report["input_format"], bundle_sha256=report["bundle_sha256"],
+                       database_state=report["database_state"], projection_lag_receipts=report["projection_lag_receipts"])
+    if args.operation == "search":
+        summary.update(examined=report["examined"], candidates=report["candidates"],
+                       candidate_population=report["candidate_population"], unavailable=report["unavailable"])
+        if report.get("blockers"):
+            summary["blockers"] = report["blockers"]
+    diagnostics = report.get("panel", report)
+    if "common_sessions" in diagnostics:
+        summary.update(common_sessions=len(diagnostics["common_sessions"]),
+                       warnings={key: item["warnings"] for key, item in diagnostics["instruments"].items()
+                                 if item["warnings"]},
+                       blockers={key: item["blockers"][:3] for key, item in diagnostics["instruments"].items()
+                                 if item["blockers"]})
+    if "result" in report:
+        summary["result_sha256"] = report["result_sha256"]
+        fields = ("ending_wealth_usd", "cagr", "max_drawdown", "cost_usd", "turnover")
+        summary["portfolios"] = {name: {field: metrics[field] for field in fields}
+                                 for name, metrics in report["result"]["summary"].items()}
+    print(json.dumps(summary, indent=2))
+    if report["state"] == "BLOCKED":
+        raise SystemExit(2)

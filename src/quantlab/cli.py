@@ -14,7 +14,7 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 from quantlab import (
-    action_corrections, action_evidence, action_resolution, action_review, eodhd_history, etf_qualification,
+    action_corrections, action_evidence, action_resolution, action_review, eodhd_history, etf_qualification, explore,
     history, history_acquisition, market_study,
     paper, portfolio_study, readiness, reference, release, research, return_reconstruction,
 )
@@ -329,6 +329,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command")
     history.arguments(commands)
     research.arguments(commands)
+    explore.arguments(commands)
     action_corrections.arguments(commands)
     etf_qualification.arguments(commands)
     eodhd_history.arguments(commands)
@@ -394,7 +395,7 @@ def main() -> None:
         parser.print_help()
         return
     handlers = {
-        "research": research.run,
+        "research": research.run, "explore": explore.run,
         "action-corrections": action_corrections.run, "etf-qualification": etf_qualification.run,
         "eodhd-history": eodhd_history.run,
         "history-acquire": history_acquisition.run, "action-evidence": action_evidence.run,
@@ -409,7 +410,7 @@ def main() -> None:
     try:
         no_archive = (args.command == "dashboard" and not args.registry and args.run is None
                       or args.command == "eodhd-history" and args.operation in ("plan", "budget")
-                      or args.command == "action-evidence"
+                      or args.command in ("action-evidence", "explore")
                       or args.command == "history-acquire" and (args.operation == "scan" or
                           args.operation == "plan" and not os.environ.get("QL_HOME") and not args.verification_reason)
                       or args.command == "reference" and args.dataset == "volatility"
