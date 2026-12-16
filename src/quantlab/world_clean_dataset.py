@@ -48,6 +48,14 @@ def scope(addresses):
     return keys
 
 
+class UnusableHistory(ValueError):
+    """Dataset eligibility failure, distinct from an invalid projection or failed replay."""
+
+    def __init__(self, address, message):
+        self.address = address
+        super().__init__(message)
+
+
 def instrument(db, market, code):
     key = f"{market}:{code}"
     identities = rows(db, """
@@ -56,16 +64,16 @@ def instrument(db, market, code):
         FROM listings l JOIN receipts r ON l.id=r.id
         WHERE l.market=? AND l.code=? AND l.addressable
     """, [market, code])
-    h.require(len(identities) == 1 and all(identities[0][key] for key in ("venue", "currency", "asset_class")),
-              f"Missing or ambiguous venue and quote identity for {key}")
+    if len(identities) != 1 or not all(identities[0][k] for k in ("venue", "currency", "asset_class")):
+        raise UnusableHistory(key, f"Missing or ambiguous venue and quote identity for {key}")
     receipts = rows(db, """
         SELECT id AS receipt,kind,sha256,source_rows,received,intake_state
         FROM receipts WHERE market=? AND code=? ORDER BY id
     """, [market, code])
     coverage = db.execute("SELECT screen_status FROM coverage WHERE market=? AND code=?", [market, code]).fetchone()
-    h.require({receipt["kind"] for receipt in receipts} == set(h.KINDS) and len(receipts) == len(h.KINDS)
-              and coverage and coverage[0] in {"SCREENED", "REVIEW", "BLOCK"},
-              f"Missing or incomplete history for {key}")
+    if ({receipt["kind"] for receipt in receipts} != set(h.KINDS) or len(receipts) != len(h.KINDS)
+            or not coverage or coverage[0] not in {"SCREENED", "REVIEW", "BLOCK"}):
+        raise UnusableHistory(key, f"Missing or incomplete history for {key}")
     findings = rows(db, """
         SELECT severity,kind,reason,occurrences,detail FROM findings
         WHERE market=? AND code=? ORDER BY severity,kind,reason,occurrences,detail
@@ -115,7 +123,9 @@ def partition(prices, rule, zero_keys=()):
 def history(db, identity, rule, *, apply_rules, version):
     address = [identity["market"], identity["code"]]
     prices = rows(db, PRICE_ROWS, address)
-    h.require(prices, f"No normalized prices for {':'.join(address)}")
+    key = ":".join(address)
+    if not prices:
+        raise UnusableHistory(key, f"No normalized prices for {key}")
     zero_keys = set()
     if version >= 2:
         zero_keys = set(db.execute(f"""
@@ -124,10 +134,10 @@ def history(db, identity, rule, *, apply_rules, version):
         """, address).fetchall())
     if identity["screen_status"] == "BLOCK":
         blocks = [f for f in identity["source_findings"] if f["severity"] == "BLOCK"]
-        h.require(len(blocks) == 1 and blocks[0]["kind"] == "eod"
-                  and blocks[0]["reason"] == "invalid_close_or_volume"
-                  and blocks[0]["occurrences"] == len(zero_keys) > 0,
-                  f"Blocked history for {':'.join(address)}")
+        if not (len(blocks) == 1 and blocks[0]["kind"] == "eod"
+                and blocks[0]["reason"] == "invalid_close_or_volume"
+                and blocks[0]["occurrences"] == len(zero_keys) > 0):
+            raise UnusableHistory(key, f"Blocked history for {key}")
     exclusions = zero_keys if apply_rules else set()
     distributions = rows(db, ACTION_ROWS["div"], address)
     splits = rows(db, ACTION_ROWS["splits"], address)
@@ -145,7 +155,8 @@ def history(db, identity, rule, *, apply_rules, version):
                   f"Normalized source row accounting failed for {':'.join(address)} {receipt['kind']}")
 
     retained, excluded, source_sha256 = partition(prices, rule, exclusions)
-    h.require(retained, f"No usable trading rows remain for {':'.join(address)}")
+    if not retained:
+        raise UnusableHistory(key, f"No usable trading rows remain for {key}")
     evidence = None if rule is None else {
         key: rule[key] for key in ("first_trade", "last_trade", "sources", "evidence_sha256")
     }

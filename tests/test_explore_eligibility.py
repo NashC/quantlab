@@ -125,3 +125,12 @@ class EligibilityTests(unittest.TestCase):
             self.assertEqual(report["unusable_sessions"], [SESSIONS[0]])
             self.assertEqual(report["missing_sessions"], [])
             self.assertEqual(len(assess(data, SESSIONS[1:])[1]), 3)
+
+    def test_equivalent_listing_identifiers_cannot_create_two_sleeves(self):
+        from quantlab.explore import inspect_panel
+        first, second = sample(code="AAA"), sample(code="BBB")
+        second["listing"]["isin"] = " us0000000001 "
+        report, panel = inspect_panel(dict(checkpoint={}, histories=[first, second]), SESSIONS)
+        self.assertFalse(panel)
+        for instrument in report["instruments"].values():
+            self.assertIn("Same ISIN", instrument["blockers"][0])

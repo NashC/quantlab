@@ -110,3 +110,28 @@ class ExploreReturnsTests(unittest.TestCase):
         self.assertEqual(Decimal(reset["fees_usd"]), Decimal("0.06"))
         self.assertEqual(Decimal(reset["slippage_usd"]), Decimal("0.04"))
         self.assertEqual(Decimal(reset["wealth_usd"]), Decimal("109.90"))
+
+    def test_path_drift_cannot_hide_inside_daily_tolerance_or_terminal_match(self):
+        terms = _terms()
+        terms.extend([dict(terms[-1], date="2025-04-02"), dict(terms[-1], date="2025-04-03")])
+        for row, price in zip(terms[1:], ("10.0006", "10.0012", "10.0006", "10"), strict=True):
+            row.update(close="10", cash="0", adjusted_close=price)
+        report, rows = reconstruct(terms)
+        self.assertFalse(rows)
+        self.assertEqual(report["convention_counts"]["both"], 4)
+        self.assertIn("2025-04-01", report["blockers"][0])
+        self.assertEqual(report["matching_conventions"], [])
+        for path in report["paths"].values():
+            self.assertEqual(path["first_breach"]["test"], "path")
+            self.assertEqual(Decimal(path["max_absolute_bp"]), Decimal("1.2"))
+            self.assertEqual(Decimal(path["terminal_adjusted_minus_model_bp"]), 0)
+
+    def test_conflicting_daily_conventions_cannot_be_mixed(self):
+        terms = _terms()
+        # First interval is exactly reinvested. Next is exactly backward discounted.
+        terms[2].update(close="10", cash="2", adjusted_close="13.333333333333333333")
+        report, rows = reconstruct(terms)
+        self.assertFalse(rows)
+        self.assertEqual(report["convention_counts"]["neither"], 0)
+        self.assertEqual(report["backward_only_dates"], ["2025-04-01"])
+        self.assertIn("no single adjustment convention", report["blockers"][0])

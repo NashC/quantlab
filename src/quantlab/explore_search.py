@@ -1,6 +1,7 @@
 """Search a verified worldwide checkpoint for US ETF candidates before pinning a panel."""
 
 import json
+from collections import Counter
 
 import duckdb
 
@@ -21,6 +22,7 @@ def search(database, quality_path, sessions, codes, inspect_panel):
         checkpoint = world_trade_dates.verified_checkpoint(db, report)
         lineage, _ = world_quality.receipt_lineage(db, through=checkpoint["responses"])
         require(lineage == report["checkpoint"]["receipt_lineage_sha256"], "Different receipt history")
+        checkpoint["receipt_lineage_sha256"] = lineage
         rows = world_quality.rows(db, """
             WITH wanted AS (SELECT unnest(?::DATE[]) AS session),
             identity AS (
@@ -60,18 +62,31 @@ def search(database, quality_path, sessions, codes, inspect_panel):
             if item[field]:
                 reasons.append(field)
         item["reasons"] = reasons
+    candidates = [item for item in rows if not item["reasons"]]
     result = dict(state="COVERAGE_ONLY", research_authorized=False, checkpoint=checkpoint,
-                start=sessions[0], through=sessions[-1], expected_sessions=len(sessions),
-                candidates=sum(not row["reasons"] for row in rows), examined=len(rows),
-                unavailable=sorted(set(codes or []) - {row["code"] for row in rows}), instruments=rows)
+                  start=sessions[0], through=sessions[-1], expected_sessions=len(sessions),
+                  candidates=len(candidates), examined=len(rows),
+                  candidate_population=dict(Counter(item["population"] for item in candidates)),
+                  exclusion_counts=dict(Counter(reason for item in rows for reason in item["reasons"])),
+                  unavailable=sorted(set(codes or []) - {row["code"] for row in rows}), instruments=rows)
     if codes:
-        # A broad scan is deliberately cheap. Reuse the actual export and check
-        # paths before calling a shortlist suitable for a joint comparison.
-        if result["unavailable"] or any(item["identities"] != 1 or item["screen_status"] in ("BLOCK", "PARTIAL")
-                                        for item in rows):
+        # Full-history flags can refer to rows outside the requested dates.
+        # Let the v2 exporter decide which blocked histories are cleanable.
+        result["blockers"] = {f"US:{code}": ["No started US ETF history"] for code in result["unavailable"]}
+        for item in rows:
+            if item["identities"] != 1 or item["screen_status"] == "PARTIAL":
+                result["blockers"][f"US:{item['code']}"] = item["reasons"]
+        if result["blockers"]:
             result["state"] = "BLOCKED"
-        else:
+            return result
+        try:
             dataset = clean.build(database, report, [f"US:{code}" for code in codes])
-            diagnostics, _ = inspect_panel(json.loads(json_bytes(dataset["body"])), sessions)
-            result.update(state=diagnostics["state"], panel=diagnostics)
+        except clean.UnusableHistory as exc:
+            result["state"] = "BLOCKED"
+            result["blockers"][exc.address] = [str(exc)]
+            return result
+        diagnostics, _ = inspect_panel(json.loads(json_bytes(dataset["body"])), sessions)
+        result.update(state=diagnostics["state"], panel=diagnostics)
+        result["blockers"] = {address: item["blockers"] for address, item in diagnostics["instruments"].items()
+                              if item["blockers"]}
     return result

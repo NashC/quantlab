@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from quantlab import cli, explore_inputs, historian, world_clean_dataset, world_database, world_quality
+from quantlab import cli, explore_inputs, historian, world_clean_dataset, world_database, world_handoff, world_quality
 from quantlab.codec import digest, json_bytes
 from quantlab.records import read_json, record
 from quantlab.world_trade_dates import VINTAGE
@@ -19,7 +19,7 @@ from quantlab.world_trade_dates import VINTAGE
 class ExplorationTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))
-        source = self.root / f"{VINTAGE}.sqlite"
+        source = self.source = self.root / f"{VINTAGE}.sqlite"
         self.database = self.root / "world.duckdb"
         self.quality = self.root / "quality.json.gz"
         self.enterContext(patch.object(world_database, "room"))
@@ -37,12 +37,17 @@ class ExplorationTests(unittest.TestCase):
         with patch.object(historian, "now", return_value=clock):
             save("exchanges", [dict(Code="US")])
             save("delisted US", [])
+            symbols = ("QQQ", "BIL", "GAP", "PART", "ZERO", "BAD")
             save("active US", [dict(Code=s, Isin=f"US{i:010}", Name=s, Type="ETF", Exchange="NASDAQ",
-                                    Currency="USD") for i, s in enumerate(("QQQ", "BIL", "GAP", "PART"))])
-            for symbol in ("QQQ", "BIL", "GAP", "PART"):
+                                    Currency="USD") for i, s in enumerate(symbols)])
+            for symbol in symbols:
                 dates = ("03-31", "04-02") if symbol == "GAP" else ("03-31", "04-01", "04-02")
-                save(f"eod US {symbol}", [dict(date="2025-"+day, open=10, high=10, low=10,
-                                              close=10, adjusted_close=10, volume=100) for day in dates])
+                bars = [dict(date="2025-"+day, open=10, high=10, low=10,
+                             close=10, adjusted_close=10, volume=100) for day in dates]
+                if symbol in ("ZERO", "BAD"):
+                    bars.insert(0, dict(date="2025-03-28", open=0, high=0, low=0, close=0,
+                                        adjusted_close=0, volume=0 if symbol == "ZERO" else -1))
+                save(f"eod US {symbol}", bars)
                 save(f"div US {symbol}", [])
                 if symbol != "PART":
                     save(f"splits US {symbol}", [])
@@ -68,7 +73,9 @@ class ExplorationTests(unittest.TestCase):
     def test_search_then_pin_and_run_after_live_files_move(self):
         report = self.root / "search.json"
         summary = self.invoke("search", *self.inputs, *self.window, "--out", report)
-        self.assertEqual((summary["candidates"], summary["examined"]), (2, 4))
+        self.assertEqual((summary["candidates"], summary["examined"]), (2, 6))
+        self.assertEqual(summary["candidate_population"], {"active": 2})
+        self.assertEqual(read_json(report)["exclusion_counts"]["missing split_rows response"], 1)
         found = {row["code"]: row for row in read_json(report)["instruments"]}
         self.assertEqual(found["GAP"]["missing_sessions"], 1)
         self.assertIsNone(found["PART"]["split_rows"])
@@ -113,17 +120,19 @@ class ExplorationTests(unittest.TestCase):
     def test_pin_rejects_resealed_row_changes_version_and_mixed_checkpoints(self):
         quality = world_quality.read_snapshot(self.quality)
         original = world_clean_dataset.build(self.database, quality["report"], ["US:QQQ"])
-        for key in ("version", "checkpoint", "row"):
+        for key in ("version", "checkpoint", "row", "cleaning"):
             dataset = json.loads(json_bytes(original))
             body = dataset["body"]
             if key == "version":
                 body["dataset_version"] = 1
+            elif key == "cleaning":
+                body["all_zero_bar_rule_version"] = True
             elif key == "checkpoint":
                 body["checkpoint"]["responses"] += 1
             else:
                 body["histories"][0]["prices"][0]["ordinal"] += 1
             dataset["sha256"] = digest(json_bytes(body))
-            source = self.root / f"{key}.json"
+            source = self.source = self.root / f"{key}.json"
             record(source, dataset)
             with self.subTest(key=key), self.assertRaises(ValueError):
                 explore_inputs.pin(self.database, self.quality, self.root, dataset_path=source)
@@ -141,3 +150,55 @@ class ExplorationTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 explore_inputs.load(bundle)
             file.write_bytes(data)
+
+    def test_scoped_search_applies_cleaning_before_blocking(self):
+        def search(symbol, start, exit_code):
+            path = self.root / f"{symbol}-{start}.json"
+            summary = self.invoke("search", *self.inputs, "--symbols", symbol, "--start", start,
+                                  "--through", "2025-04-02", "--out", path, exit_code=exit_code)
+            return summary, read_json(path)
+
+        ready, report = search("ZERO", "2025-03-31", 0)
+        self.assertEqual(ready["state"], "READY")
+        self.assertEqual(report["panel"]["checkpoint"], report["checkpoint"])
+        self.assertEqual(report["panel"]["instruments"]["US:ZERO"]["source_screen"], "BLOCK")
+        blocked, report = search("ZERO", "2025-03-28", 2)
+        self.assertIn("US:ZERO", blocked["blockers"])
+        self.assertEqual(report["panel"]["instruments"]["US:ZERO"]["missing_sessions"], ["2025-03-28"])
+        self.assertIn("US:PART", search("PART", "2025-03-31", 2)[0]["blockers"])
+        self.assertIn("US:BAD", search("BAD", "2025-03-31", 2)[0]["blockers"])
+
+    def test_projection_errors_remain_operational_errors(self):
+        output = self.root / "error.json"
+        with patch.object(world_clean_dataset, "build", side_effect=ValueError("Projection table checks failed")):
+            error = self.invoke("search", *self.inputs, *self.window, "--symbols", "QQQ", "--out", output,
+                                exit_code=1)
+        self.assertIn("Projection table checks failed", error)
+        self.assertFalse(output.exists())
+
+    def test_direct_handoff_needs_independent_digest_and_checks_both_files_offline(self):
+        folder = self.root / "handoff"
+        self.source.chmod(0o600)
+        expected = world_handoff.pin(self.source, self.database, ["US:QQQ", "US:BIL"], folder)
+        args = ["--bundle", folder, *self.window]
+        self.database.rename(self.root / "moved.duckdb")
+        output = self.root / "report.json"
+        self.invoke("check", *args, "--out", output, exit_code=1)
+        self.invoke("check", *args, "--handoff-sha256", "0"*64, "--out", output, exit_code=1)
+        self.assertFalse(output.exists())
+        args.extend(["--handoff-sha256", expected])
+        with patch("quantlab.explore._provenance", return_value={}):
+            self.invoke("run", *args, "--out", output)
+        receipt = read_json(output)
+        self.assertEqual(receipt["input_format"], "d5_handoff")
+        self.assertEqual(receipt["bundle_sha256"], expected)
+        self.assertEqual(receipt["projection_lag_receipts"], 0)
+        self.assertFalse(receipt["research_authorized"])
+        for name in ("cleaned-dataset.json", "batch-quality.json.gz", "manifest.json"):
+            file = folder / name
+            original = file.read_bytes()
+            file.write_bytes(original + b" ")
+            refused = self.root / "refused.json"
+            self.invoke("run", *args, "--out", refused, exit_code=1)
+            self.assertFalse(refused.exists())
+            file.write_bytes(original)

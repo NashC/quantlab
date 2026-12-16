@@ -40,7 +40,10 @@ checkpoint. After the live projection advanced, a fresh projection from the
 encrypted source restored the same dataset, quality snapshot and manifest.
 A separate [backup check](WORLD_SCREEN.md#pin-and-recover-an-exploratory-handoff)
 restored all four bundle files, including source recovery evidence, byte for byte.
-R1 can use this pin for exploration. R2 owns action terms and R5 owns ledger replay.
+R1 accepts the original handoff directory and independent manifest hash offline.
+R2 applies reviewed exclusions before checking a named window. R3 checks
+daily and cumulative agreement with one consistent adjustment convention.
+R5 owns recovery of the original run and comparison of both ledger hashes.
 
 ### Research agent
 

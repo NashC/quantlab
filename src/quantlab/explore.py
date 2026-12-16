@@ -29,6 +29,7 @@ def arguments(commands):
     compare.add_argument("--config", type=Path, help="Engine JSON configuration (default: quarterly QQQ/BIL example)")
     for item in check, compare:
         item.add_argument("--bundle", type=Path, required=True)
+        item.add_argument("--handoff-sha256", help="Independent manifest digest for a Data handoff")
     for item in search, check, compare:
         item.add_argument("--start", required=True, type=date.fromisoformat)
         item.add_argument("--through", required=True, type=date.fromisoformat)
@@ -60,7 +61,7 @@ def inspect_panel(dataset, sessions):
         listing = history["listing"]
         report["listing"] = listing
         report["source_findings"] = history["source_findings"]
-        isin = listing.get("isin")
+        isin = (listing.get("isin") or "").strip().upper()
         if isin:
             previous = identities.setdefault(isin, address)
             if previous != address:
@@ -106,9 +107,12 @@ def _execute(args):
         return explore_search.search(database, quality, sessions_for(args.start, args.through),
                                      args.symbols, inspect_panel)
 
-    dataset = explore_inputs.load(args.bundle)
+    dataset, inputs = explore_inputs.read_bundle(args.bundle, args.handoff_sha256)
     report, panel = inspect_panel(dataset, sessions_for(args.start, args.through))
-    report.update(schema=1, bundle_sha256=args.bundle.name, provenance=_provenance())
+    report.update(schema=1, **inputs, provenance=_provenance())
+    if inputs["database_state"] != "caught_up":
+        report["limitations"].append(
+            f"Verified prefix only. Projection lag at capture was {inputs['projection_lag_receipts']} receipts.")
     if args.operation == "run":
         config = (json.loads(_read(args.config), object_pairs_hook=_unique)
                   if args.config else example_config())
@@ -133,12 +137,19 @@ def run(args, home):
         return
     record(args.out, report)
     summary = dict(state=report["state"], output=str(args.out), research_authorized=False)
+    if "bundle_sha256" in report:
+        summary.update(input_format=report["input_format"], bundle_sha256=report["bundle_sha256"],
+                       database_state=report["database_state"], projection_lag_receipts=report["projection_lag_receipts"])
     if args.operation == "search":
         summary.update(examined=report["examined"], candidates=report["candidates"],
-                       unavailable=report["unavailable"])
+                       candidate_population=report["candidate_population"], unavailable=report["unavailable"])
+        if report.get("blockers"):
+            summary["blockers"] = report["blockers"]
     diagnostics = report.get("panel", report)
     if "common_sessions" in diagnostics:
         summary.update(common_sessions=len(diagnostics["common_sessions"]),
+                       warnings={key: item["warnings"] for key, item in diagnostics["instruments"].items()
+                                 if item["warnings"]},
                        blockers={key: item["blockers"][:3] for key, item in diagnostics["instruments"].items()
                                  if item["blockers"]})
     if "result" in report:

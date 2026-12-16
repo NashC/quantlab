@@ -8,6 +8,7 @@ from quantlab.return_reconstruction import _bp
 
 # Absolute difference between gross returns, measured before rounding.
 DAILY_LIMIT_BP = 1
+PATH_LIMIT_BP = 1
 
 
 def _positive(value):
@@ -43,13 +44,15 @@ def reconstruct(terms):
     report = dict(blockers=[], warnings=[], intervals=0, cash_days=0, split_days=0,
                   daily_limit_bp=DAILY_LIMIT_BP, worst_residual=None, worst_economic_gap=None,
                   convention_counts=dict(both=0, reinvested=0, backward=0, neither=0),
-                  backward_only_dates=[])
+                  backward_only_dates=[], path_limit_bp=PATH_LIMIT_BP, paths={}, matching_conventions=[])
     if not isinstance(terms, list) or len(terms) < 2:
         report["blockers"].append("Require at least two closing observations")
         return report, []
 
     rows = []
-    index = Fraction(1)
+    index = backward_index = Fraction(1)
+    worst_path = {}
+    rejected = {}
     worst_residual = worst_economic = None
     day = "opening"
     try:
@@ -63,6 +66,7 @@ def reconstruct(terms):
                 if term["cash"] is not None or term["split"] is not None:
                     raise ValueError("Opening record must exclude actions")
                 rows.append(dict(term, total_return=None, total_index="1"))
+                first_adjusted = adjusted
                 prior_close, prior_adjusted = close, adjusted
                 continue
 
@@ -97,6 +101,20 @@ def reconstruct(terms):
                 report["backward_only_dates"].append(day)
 
             index *= factor
+            backward_index *= backward
+            # A single convention must explain the entire window. Favoring
+            # whichever fits each day can hide alternating errors or slow drift.
+            observed_index = adjusted / first_adjusted
+            for name, level, daily_gap in (("reinvested", index, gap),
+                                            ("backward", backward_index, abs(observed - backward))):
+                difference = observed_index - level
+                if name not in worst_path or abs(difference) > worst_path[name][0]:
+                    worst_path[name] = abs(difference), day
+                if name not in rejected:
+                    if daily_gap * 10000 > DAILY_LIMIT_BP:
+                        rejected[name] = dict(date=day, test="daily", absolute_bp=_bp(daily_gap))
+                    elif abs(difference) * 10000 > PATH_LIMIT_BP:
+                        rejected[name] = dict(date=day, test="path", absolute_bp=_bp(abs(difference)))
             rows.append(dict(term, total_return=decimal_text(factor - 1), total_index=decimal_text(index)))
             prior_close, prior_adjusted = close, adjusted
     except (KeyError, ValueError) as exc:
@@ -108,6 +126,20 @@ def reconstruct(terms):
     except ValueError as exc:
         report["blockers"].append(str(exc))
 
+    for name, level in (("reinvested", index), ("backward", backward_index)):
+        maximum, date = worst_path[name]
+        report["paths"][name] = dict(worst_date=date, max_absolute_bp=_bp(maximum),
+                                     terminal_adjusted_minus_model_bp=_bp(observed_index - level),
+                                     first_breach=rejected.get(name))
+        if name not in rejected:
+            report["matching_conventions"].append(name)
+    if not report["matching_conventions"] and not report["blockers"]:
+        failed = max(item["date"] for item in rejected.values())
+        report["blockers"].append(
+            f"{failed} no single adjustment convention fits both the daily and cumulative limits")
+    if report["matching_conventions"] == ["backward"] and not report["backward_only_dates"]:
+        report["warnings"].append(
+            "Only backward discounting explains the adjusted path. The ledger uses ex-date reinvestment.")
     if report["backward_only_dates"]:
         report["warnings"].append(
             "Some adjusted returns fit only backward cash discounting. The ledger reinvests at the ex-date close."
