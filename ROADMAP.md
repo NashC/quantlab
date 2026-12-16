@@ -35,6 +35,18 @@ reconciled 327 linked units, 196 receipts and 65 restored histories for December
 The second closed window is pending. D4 published the 21,733-receipt review and
 replayed the BNE control. Both published bundles passed the new consistency checks.
 
+**Acquisition uptime, 16 December.** The collector and research checks
+finished at 16:13 and 16:50 UTC on opposite sides of the 16:35 deadline.
+A fresh backup passed both checks before the normal 17:00 restart.
+The [backup catch-up](collector/backup/README.md), [readiness wake](HISTORIAN.md#readiness-wake-for-the-v3-daily-worker)
+and [AC sleep guard](HISTORIAN_UPTIME.md) were installed afterward. Keep one
+Mac writer. Pi storage and independent restore coverage are insufficient for
+a full migration. Compare the next powered window with the previous windows
+using the [acquisition dashboard](HISTORIAN_DASHBOARD.md). Check actual
+power availability, wait durations, saved endpoints and restored sets before
+attributing any gain. The current implementation keeps backup and intake
+serialized. Overlapping unverified writes remain out of scope.
+
 **D5 handoff.** The first private QQQ/BIL v2 bundle uses the 21,133-receipt
 checkpoint. After the live projection advanced, a fresh projection from the
 encrypted source restored the same dataset, quality snapshot and manifest.

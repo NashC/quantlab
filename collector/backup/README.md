@@ -381,3 +381,21 @@ sh install-mac.sh
 ```
 
 The monitor tracks primary and rotating-action review dates separately. A later action flag on the same day gets its own notification even if the primary receipt has already generated one. The action summary must match the restored receipt inventory, activation marker, expected symbol rotation, next symbol and allowed per-symbol flags. Missing evidence produces an unavailable quality check. Historical exports predating activation remain readable.
+
+### Catch up after a long backup
+
+The worldwide downloader requires both vaults to have passed since the latest
+hourly :35 boundary. A Mac wake or slow restore can leave the collector checked
+before that boundary and research checked after it. For example, on December
+16 the collector passed at 16:13:23 UTC and research at 16:50:45 UTC. Both
+were successful, yet the collector was stale for the 16:35 gate.
+
+After both jobs succeed, the backup agent checks that boundary before releasing
+its existing exclusive lock. If either check predates it, the agent makes one
+additional normal pass over both vaults, including all inventory and restore
+rules. A forced verification still runs in full on the initial pass. A failure,
+pending check or overdue collector never qualifies for catch-up. If another boundary passes
+during catch-up, the downloader still waits for fresh evidence. For worldwide
+installations the research job holds the shared archive lock throughout its
+snapshot and restore checks. A busy writer causes a failed check without
+interrupting acquisition. The hourly schedule stays unchanged.

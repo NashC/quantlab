@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -496,7 +497,30 @@ def restore_research(head, tmp):
     return manifest(restored, [restored / p.name for p in ROOTS])
 
 
+@contextmanager
+def world_read_lock():
+    """Keep the acquisition writer out through snapshot and restore verification."""
+    folder = LAB / "providers/eodhd/world"
+    if not folder.exists():
+        yield  # installations without worldwide acquisition
+        return
+    path = folder / ".lock"
+    require(folder.resolve() == folder and not path.is_symlink() and path.is_file(),
+            "missing or unsafe worldwide lock")
+    with path.open("rb") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Failure("research writer active, retry next hour") from None
+        yield
+
+
 def research(previous, force, tmp):
+    with world_read_lock():
+        return research_snapshot(previous, force, tmp)
+
+
+def research_snapshot(previous, force, tmp):
     require((AUTHORITY / "freeze.json").is_file() and (LAB / "runs").is_dir()
             and any(LAB.glob("recovery/*/quantlab.bundle"))
             and any(LAB.glob("recovery/*/uv.lock")), "missing frozen inputs")
@@ -593,6 +617,75 @@ def quality_status(through):
         return dict(ok=False, error="quality check unavailable")
 
 
+def catch_up_due(status, now):
+    """A long pass can straddle :35 while launchd coalesces the next start."""
+    due = now.replace(minute=35, second=0, microsecond=0)
+    if due > now:
+        due -= timedelta(hours=1)
+    return (all(status[name]["ok"] is True and not status[name].get("pending")
+                and not status[name].get("overdue") for name in REPOS)
+            and any(datetime.fromisoformat(status[name]["checked"]) < due for name in REPOS))
+
+
+def backup_pass(verify):
+    status = {name: {"ok": False, "pending": True} for name in REPOS}
+    save(BASE / "status.json", status)
+    for name, job in (("collector", collector), ("research", research)):
+        checkpoint = BASE / f"{name}.json"
+        previous = {}
+        try:
+            if checkpoint.exists():
+                previous = json.loads(checkpoint.read_bytes())
+                history_key = "history" if name == "collector" else "authority"
+                require(isinstance(previous, dict) and previous.get(history_key)
+                        and previous.get("snapshot") and previous.get("digest"),
+                        "invalid checkpoint")
+            require(shutil.disk_usage(BASE).free > GIB, "less than 1 GiB free on Mac")
+            with tempfile.TemporaryDirectory(prefix="check-", dir=BASE) as tmp:
+                export_at = datetime.now(UTC)
+                if name == "research":
+                    version = reference_release()
+                    due = reference_due(export_at)
+                    if version is not None:
+                        collected = reference_job(version, LAB, due)
+                result = job(previous, verify, Path(tmp))
+            last_check = previous.get("checked_all", "1970-01-01T00:00:00+00:00")
+            elapsed = datetime.now(UTC) - datetime.fromisoformat(last_check)
+            if verify or elapsed < timedelta(0) or elapsed >= timedelta(days=7):
+                restic(name, "check", "--read-data")
+                last_check = stamp()
+            result["checked_all"] = last_check
+            verified = set(previous.get("verified_ids", []))
+            if previous:
+                verified.add(previous["snapshot"])
+            result["verified_ids"] = sorted(verified | {result["snapshot"]})
+            save(checkpoint, result)
+            (BASE / f"{name}.pending").unlink(missing_ok=True)
+            status[name] = dict(ok=True, checked=stamp(), snapshot=result["snapshot"],
+                                restored=result["restored"], checked_all=last_check)
+            if name == "collector":
+                status[name]["through"] = result["through"]
+                status[name]["overdue"] = date.fromisoformat(result["through"]) < due_week(datetime.now(UTC))
+            else:
+                status[name]["files"] = result["files"]
+                if version is not None:
+                    status[name]["references"] = reference_status(result, collected, due)
+        except Exception as exc:
+            reason = str(exc) if isinstance(exc, Failure) else type(exc).__name__
+            status[name] = dict(ok=False, checked=stamp(), error=reason)
+            if isinstance(previous, dict) and re.fullmatch("[a-f0-9]{64}", str(previous.get("snapshot"))):
+                status[name]["last_verified"] = previous["snapshot"]
+        if name == "collector" and status[name]["ok"]:
+            status[name]["quality"] = quality_status(status[name]["through"])
+            if "daily" in result:
+                status[name]["export_at"] = export_at.isoformat(timespec="seconds")
+                status[name]["daily"] = daily_status(result, export_at)
+        if shutil.disk_usage(BASE).free < 5 * GIB:
+            status[name]["warning"] = "less than 5 GiB free on Mac"
+        save(BASE / "status.json", status)
+    return status
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
@@ -605,61 +698,11 @@ def main():
         if args.init:
             provision(args.init)
             return 0
-        status = {name: {"ok": False, "pending": True} for name in REPOS}
-        save(BASE / "status.json", status)
-        for name, job in (("collector", collector), ("research", research)):
-            checkpoint = BASE / f"{name}.json"
-            previous = {}
-            try:
-                if checkpoint.exists():
-                    previous = json.loads(checkpoint.read_bytes())
-                    history_key = "history" if name == "collector" else "authority"
-                    require(isinstance(previous, dict) and previous.get(history_key)
-                            and previous.get("snapshot") and previous.get("digest"),
-                            "invalid checkpoint")
-                require(shutil.disk_usage(BASE).free > GIB, "less than 1 GiB free on Mac")
-                with tempfile.TemporaryDirectory(prefix="check-", dir=BASE) as tmp:
-                    export_at = datetime.now(UTC)
-                    if name == "research":
-                        version = reference_release()
-                        due = reference_due(export_at)
-                        if version is not None:
-                            collected = reference_job(version, LAB, due)
-                    result = job(previous, args.verify, Path(tmp))
-                last_check = previous.get("checked_all", "1970-01-01T00:00:00+00:00")
-                elapsed = datetime.now(UTC) - datetime.fromisoformat(last_check)
-                if args.verify or elapsed < timedelta(0) or elapsed >= timedelta(days=7):
-                    restic(name, "check", "--read-data")
-                    last_check = stamp()
-                result["checked_all"] = last_check
-                verified = set(previous.get("verified_ids", []))
-                if previous:
-                    verified.add(previous["snapshot"])
-                result["verified_ids"] = sorted(verified | {result["snapshot"]})
-                save(checkpoint, result)
-                (BASE / f"{name}.pending").unlink(missing_ok=True)
-                status[name] = dict(ok=True, checked=stamp(), snapshot=result["snapshot"],
-                                    restored=result["restored"], checked_all=last_check)
-                if name == "collector":
-                    status[name]["through"] = result["through"]
-                    status[name]["overdue"] = date.fromisoformat(result["through"]) < due_week(datetime.now(UTC))
-                else:
-                    status[name]["files"] = result["files"]
-                    if version is not None:
-                        status[name]["references"] = reference_status(result, collected, due)
-            except Exception as exc:
-                reason = str(exc) if isinstance(exc, Failure) else type(exc).__name__
-                status[name] = dict(ok=False, checked=stamp(), error=reason)
-                if isinstance(previous, dict) and re.fullmatch("[a-f0-9]{64}", str(previous.get("snapshot"))):
-                    status[name]["last_verified"] = previous["snapshot"]
-            if name == "collector" and status[name]["ok"]:
-                status[name]["quality"] = quality_status(status[name]["through"])
-                if "daily" in result:
-                    status[name]["export_at"] = export_at.isoformat(timespec="seconds")
-                    status[name]["daily"] = daily_status(result, export_at)
-            if shutil.disk_usage(BASE).free < 5 * GIB:
-                status[name]["warning"] = "less than 5 GiB free on Mac"
-            save(BASE / "status.json", status)
+        status = backup_pass(args.verify)
+        # Keep the lock and execute the normal checks at most once more.
+        # Never update freshness by relabelling the previous pass.
+        if catch_up_due(status, datetime.now(UTC)):
+            status = backup_pass(False)
         print(json.dumps(status, sort_keys=True))
         return int(not all(s["ok"] for s in status.values()))
 

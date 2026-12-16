@@ -174,3 +174,30 @@ After discovery, run a small trial. Any remaining eligible directories run first
 - Each run checks available space, reserving 50 GiB, a full simultaneous research restore and a margin. Additional capacity counts each future byte twice. Compressed bytes per symbol vary widely by instrument age. The reserve is a stop condition, not a guarantee the entire world fits. Check backup destination space separately before large runs.
 - Run between hourly backups. The writer lock prevents a backup of an in-progress database. After a run, let the [encrypted backup jobs](collector/backup/README.md) succeed before running the worldwide audit. It checks the full live research manifest against the restored snapshot, replays the quota digest and consumes distinct paid slots. A newer unrelated research file also requires a fresh backup. The archive database is mutable and covered by whole backup snapshots.
 - The installed Pi helper and wrapper are `collector/historian_request.py` and `collector/run-historian.sh`. Install root-owned at modes 644 and 755 alongside the history helper. Keep the verifier versions synchronized before enabling batch reservations. Preserve prior versions for historical replay.
+
+### Readiness wake for the v3 daily worker
+
+Run the following in the checkout. The default invocation checks eligibility
+without starting the downloader. Install once alongside the existing v3 job.
+
+```sh
+python="$HOME/Library/Application Support/QuantLab/HistoryTools/bin/python"
+"$python" -I -S -B collector/historian_wake.py
+"$python" -I -S -B collector/historian_wake.py --install
+```
+
+The companion watches backup status and checks every minute as a fallback.
+It asks launchd to start the existing daily job without interrupting active work.
+Only a backup wait during readiness, a transient connection failure during
+the Pi probe, or an explicitly unreserved usage lookup is eligible. The latter
+two require two minutes of cooldown. The helper checks for an idle job, an unchanged checkpoint and the expected
+v3 configuration without taking the writer lock. The daily worker retains the lock, quota,
+archive, UTC cutoff, backup gates, and all dispatch decisions. An in-flight
+group or provider stop never triggers a wake. The helper cannot wake a sleeping
+Mac. Disable it before replacing v3 with a different worker release.
+
+```sh
+label=local.quantlab.historian-daily-wake
+launchctl bootout "gui/$(id -u)/$label"
+mv "$HOME/Library/LaunchAgents/$label.plist" "$HOME/Library/Application Support/QuantLab/HistorianResume/$label.disabled"
+```
