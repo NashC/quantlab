@@ -22,6 +22,7 @@ class StageTests(unittest.TestCase):
                         "-days", "1", "-subj", "/CN=offline", "-keyout", str(cls.key),
                         "-out", str(cls.cert)], capture_output=True, check=True)
         cls.key.chmod(0o600)
+        cls.cert.chmod(0o600)
 
     def setUp(self):
         self.source, self.inbox = [
