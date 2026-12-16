@@ -41,3 +41,39 @@ uv run --offline --locked python -B -m quantlab.historian_window 2026-12-15
 ```
 
 For a storage delta, pass `--baseline PATH` for an earlier window report of the same vintage. Use `--out PATH` to save a private copy to a new filename. Local requested units can include an unserved attempt. Archived group sizes and the last verified restore establish a lower bound on reservations. Saved endpoints, newly complete histories, pending import and pending restore each have their own count. On the first recurring day, `venue_sample` lists which planned endpoints are still missing and how many are covered by the replay and restore. Compare actual saved history endpoints with the daily target, then use recovery and disk deltas to see where the pipeline is falling behind.
+
+## Compare closed recurring windows
+
+After 20:00 UTC use the last closed date. The report reads the maintenance worker's
+daily JSON files from December 15 onward. It leaves live jobs and limits unchanged.
+
+```sh
+uv run --offline --locked python -B -m quantlab.historian_pace 2026-12-15
+```
+
+Use `--expires YYYY-MM-DD` to model an earlier exclusive UTC cutoff. Missing or
+still-open reports stop the comparison. Only a measured zero counts as zero.
+`recent` uses up to two windows. Compare both rates to `model.required_per_day`.
+The projected shortfall assumes the same mean savings per elapsed day, including
+stops. Pending directories can add work. A shortfall at the modeled cap calls for
+prioritizing complete US panels. A shortfall only at the actual pace calls for
+investigating downtime first. The modeled slot count is separate from the Pi ledger.
+
+Reconciliation requires agreement between the local checkpoint, archived
+reservations, import, replay and restore. This cannot identify actual provider
+charges. Whole groups stay charged even when a suffix has no receipt.
+Complete histories are credited to their original reservation window only after
+all its receipts have replay and restore coverage. Null indicates unknown coverage.
+For delayed recovery, add `--recheck-pending` to read the latest sealed maintenance
+status and local archive for pending windows. It preserves the original queue,
+storage and intake. If still behind, it gives the oldest unverified receipt time for that window. Restore lag measures the interval to the reported verification
+check, which may be later than first recovery. File growth includes overhead and
+other work between observations. It is not a per-symbol payload measurement.
+
+A positive `local_minus_accounted_units` indicates dispatch cost without a
+linked receipt group or an explicit pre-reservation refusal. Negative values
+indicate more archived reservations than the local checkpoint accounts for.
+Either discrepancy prevents reconciliation. A paid reservation that saved
+only part of a group stays fully charged. If an older maintenance report omitted
+confirmed unreserved units, `--recheck-pending` can recover them only from the
+same dated worker checkpoint with unchanged counters, state and timestamp.

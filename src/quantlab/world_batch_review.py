@@ -67,6 +67,26 @@ def already_published(path, config):
         artifact = path / name
         h.require(not artifact.is_symlink() and artifact.is_file() and artifact.stat().st_mode & 0o077 == 0
                   and digest(artifact.read_bytes()) == expected, "Previous batch review artifact checksum differs")
+    # A checksum per file cannot detect a bundle assembled from two valid
+    # snapshots. Check the evidence chain before accepting its baseline.
+    current = manifest["checkpoint"]
+    previous = manifest["baseline"]
+    status = historian_window.read_maintenance(path / "maintenance.json")
+    review = json.loads((path / "review-queue.json").read_bytes())
+    artifact = json.loads((path / "cleaned-dataset.json").read_bytes())
+    replay = historian_window.read_json(path / "replay.json")
+    body = artifact["body"]
+    h.require(manifest.get("research_authorized") is False and status
+              and status["batch_quality"]["checkpoint"] == current
+              and status["database"]["verified"] is True
+              and manifest["restored_prefix"] == (status.get("last_verified") or {}).get("prefix")
+              and previous["responses"] < current["responses"]
+              and world_quality.read_snapshot(path / "baseline.json.gz")["report"]["checkpoint"] == previous
+              and world_quality.read_snapshot(path / "quality.json.gz")["report"]["checkpoint"] == current
+              and review["checkpoint"] == current and review["baseline"] == previous
+              and body["checkpoint"] == current and body["scope"] == config["scope"]
+              and body["research_authorized"] is False and digest(json_bytes(body)) == artifact["sha256"]
+              and replay == clean.summary(artifact, "replayed"), "Inconsistent batch review evidence")
     return manifest
 
 

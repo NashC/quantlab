@@ -156,3 +156,40 @@ class CleanDatasetTests(unittest.TestCase):
         self.artifact.chmod(0o644)
         with self.assertRaisesRegex(ValueError, "private regular dataset"):
             clean.replay(self.database, self.quality, self.artifact)
+
+    def test_private_handoff_from_restored_archive(self):
+        from quantlab import world_handoff as handoff
+
+        folder = self.source.parent / "pin"
+        self.source.chmod(0o600)
+        with patch.object(historian, "now", return_value=datetime.fromisoformat("2026-01-02T00:00:00+00:00")):
+            checksum = handoff.pin(self.source, self.database, ["US:MOCK", "TO:XIU"], folder)
+            self.assertEqual(handoff.verify(folder, checksum)["scope"], ["TO:XIU", "US:MOCK"])
+            self.assertEqual(handoff.rebuild(self.source, folder, checksum), checksum)
+            with self.assertRaisesRegex(ValueError, "already exists"):
+                handoff.pin(self.source, self.database, ["US:MOCK"], folder)
+        for name in ("cleaned-dataset.json", "batch-quality.json.gz", "manifest.json"):
+            with self.subTest(name=name):
+                path = folder / name
+                original = path.read_bytes()
+                path.write_bytes(original + b" ")
+                with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                    handoff.rebuild(self.source, folder, checksum)
+                path.write_bytes(original)
+
+        with self.assertRaisesRegex(ValueError, "manifest checksum"):
+            handoff.rebuild(self.source, folder, "1" * 64)
+        with patch.object(dates, "RULE_VERSION", 999), self.assertRaisesRegex(ValueError, "differs"):
+            handoff.rebuild(self.source, folder, checksum)
+
+    def test_handoff_rejects_manifest_with_inconsistent_scope(self):
+        from quantlab import world_handoff as handoff
+        folder = self.source.parent / "pin"
+        self.source.chmod(0o600)
+        handoff.pin(self.source, self.database, ["US:MOCK"], folder)
+        path = folder / "manifest.json"
+        data = json.loads(path.read_bytes())
+        data["scope"] = ["US:OTHER"]
+        path.write_bytes(json_bytes(data))
+        with self.assertRaisesRegex(ValueError, "evidence is inconsistent"):
+            handoff.verify(folder, digest(path.read_bytes()))

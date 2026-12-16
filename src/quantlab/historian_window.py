@@ -45,7 +45,7 @@ def request_checkpoint(day, start, end, local_limit):
               and datetime.fromisoformat(data["ends"]) == end and type(data["requested"]) is int
               and 0 <= data["requested"] <= local_limit, "Acquisition checkpoint does not match this UTC window")
     return dict(state=data["state"], updated=data["updated"], local_request_limit=local_limit,
-                local_requested_units=data["requested"],
+                local_requested_units=data["requested"], confirmed_unreserved_units=data.get("unreserved_units", 0),
                 checkpoint_saved_receipts=data["histories"]+data["directories"],
                 in_flight=len(data.get("in_flight", [])), deferred_jobs=len(data["deferred"]),
                 refusal_count=data.get("refusals"))

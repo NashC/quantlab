@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 app="$HOME/Library/Application Support/QuantLab"
 python="$app/HistoryTools/bin/python"
 label=local.quantlab.historian-daily
-release="$app/HistorianResume/daily-2026-12-15-v2"
+release="$app/HistorianResume/daily-2026-12-16-v3"
 plist="$HOME/Library/LaunchAgents/$label.plist"
 case "${1:-}" in
     --stage)
@@ -48,9 +48,17 @@ PY
         /bin/launchctl print "gui/$(id -u)/$label" | head -18
         ;;
     --upgrade)
+        # A stage may have been prepared before the latest review. Never
+        # activate a worker with a stale implementation or changed audit.
+        for name in historian historian_daily historian_resume; do
+            cmp "src/quantlab/$name.py" "$release/quantlab/$name.py"
+        done
+        for name in backup audit_world audit_history; do
+            cmp "collector/backup/$name.py" "$release/collector/backup/$name.py"
+        done
         /usr/bin/plutil -lint "$release/daily.plist"
-        "$python" -I -S -B "$release/quantlab/historian_daily.py" --probe
         "$python" -I -S -B - "$release" "$plist" "$label" <<'PY'
+import fcntl
 import os
 import plistlib
 import subprocess
@@ -62,7 +70,7 @@ release, plist = map(Path, sys.argv[1:3])
 label = sys.argv[3]
 domain = f"gui/{os.getuid()}"
 job = f"{domain}/{label}"
-previous = release.parent / "daily-2026-12-15"
+previous = release.parent / "daily-2026-12-15-v2"
 
 def launch(*args, **kwargs):
     return subprocess.run(["/bin/launchctl", *args], check=True, **kwargs)
@@ -87,10 +95,18 @@ expected = dict(proposed, StandardErrorPath=str(previous / "errors.log"))
 expected["ProgramArguments"] = [*proposed["ProgramArguments"][:-1], str(previous / "quantlab/historian_daily.py")]
 if installed != expected or installed["Label"] != label:
     raise SystemExit("Expected the existing daily schedule and original worker")
+# Hold the same lock across idle detection and replacement. A scheduled
+# launch racing with the installer cannot start a fresh dispatch.
+lock = (release.parent / "daily.lock").open("a")
+fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 state = launch("print", job, capture_output=True, text=True).stdout
 fields = {line.strip() for line in state.splitlines() if line.startswith("\t") and not line.startswith("\t\t")}
 if not {"active count = 0", "state = not running", "program = /usr/bin/caffeinate"} <= fields:
     raise SystemExit("Wait for the installed daily worker to be idle")
+# Run the full restore audit and non-spending Pi handshake while the old
+# worker is idle and cannot change the checkpoint underneath the probe.
+subprocess.run([sys.executable, "-I", "-S", "-B", str(release / "quantlab/historian_daily.py"), "--probe"],
+               check=True)
 saved = release / "previous-daily.plist"
 try:
     with saved.open("xb") as stream:

@@ -91,6 +91,44 @@ The Mac agent checks at minutes 00, 10, 20, 42 and 52 when logged in. During a r
 * The file `~/Library/Application Support/QuantLab/HistorianResume/YYYY-MM-DD.json` uses the UTC request date. Check `state`, `error`, `reason`, `current`, `in_flight`, `deferred` and the counts against the live inventory. A `daily.finished` marker suppresses further collection after all eligible work is saved. Deferred and unsupported jobs may remain. Check the final restore with the standalone audit.
 * Before dispatch the Mac records the ordered jobs in `in_flight`. If the process dies after the last commit, the next wake checks the exact appended jobs and requires a matching restore before resuming. An unrelated change stops the run. If delivery is uncertain or only part of the batch reached disk before interruption, `provider_stop` prevents replay for the rest of that UTC day. The next day starts with reconciliation and only queues missing jobs. An explicit provider reply with a known cutoff follows the ordinary partial-response rules. A failed readiness probe alone can be retried.
 
+### Diagnose lost collection time
+
+Run `python -B -m quantlab.historian_uptime 2026-12-15` for one recurring UTC day.
+It partitions time through the earlier of now or close. Saved group spans include
+inter-request pacing and take precedence over the scheduled no-start intervals.
+Those breaks take precedence over recorded waits. Other time stays unattributed,
+including time before a first recorded wake. A missing receipt cannot prove the
+Mac slept or the provider refused service. The active rate excludes unsaved attempts,
+local writes after receipt and gaps between groups. Compare it with the rate over
+elapsed time and the [closed-window pace](HISTORIAN_FORECAST.md#compare-closed-recurring-windows).
+
+In v3, `stops` contains the first and latest UTC observation of each cause.
+`ended` records the next change in cause or dispatch. This interval describes
+the worker's wait, not continuous proof of the underlying outage. Check
+`phase`, `reason_code`, `last_confirmed_job`, `saved_responses` and `next_action`.
+Local requested units remain charged conservatively. The last group's
+`group_reserved_units` is null when unknown, zero on explicit pre-reservation
+refusal, or the full acknowledged size. The shared Pi ledger remains authoritative.
+Historical generic stops retain their original uncertainty.
+
+The worker saves `checking` before checking readiness and `downloading` before
+sending. Rebuild an unissued queue from the archive. After dispatch, only an
+explicit empty-body failure of the free usage lookup before reservation allows
+a normal retry at the next scheduled wake. The lookup still counts against the
+local dispatch ceiling. A paid transport error, malformed response or uncertain
+dispatch blocks same-day retries. A complete recovered group needs a matching
+restore. For a dispatch spanning a restart and UTC rollover, compare the ordered
+receipts and full group manifest with the prior checkpoint after audit. Never
+refund an interrupted group. Known HTTP deferrals and time or size cutoffs retain
+their existing rules.
+
+For an existing installation upgrade the Mac first during an idle, backed-up
+interval. The v3 Mac also accepts the original Pi replies. Install the matching
+`collector/historian_request.py` on the Pi only after the Mac upgrade, retaining the
+previous file for rollback. The socket starts a fresh process per request. The
+one-time Pi installer below is for new installations only. No changes are needed
+to the paid policy, service timers or protected job capacity.
+
 ### Inspect quota without making requests
 
 Use the read-only quota report for the current UTC day or pass a specific UTC date.
@@ -111,7 +149,7 @@ To verify the report on a specific batch, add `--quality-snapshot PATH` using th
 ### Installation and recovery
 
 1. From a private staging directory on the existing Pi deployment, run `sudo -n /bin/sh ./install-historian-daily-pi.sh` with the matching `historian_daily.py`, `historian_request.py`, `quantlab-historian.socket` and `quantlab-historian@.service`. Verify the socket is owned by nash with mode 600. This is a one-time installation. It keeps the previous helper and leaves the existing timers running.
-2. In the Mac checkout run `/bin/sh collector/install-historian-daily-mac.sh --stage` once. After both backups finish, use `--activate` for a fresh install or `--upgrade` while the original job is idle. Both paths require the Pi handshake and full local audit. The upgrade checks that the schedule is identical and saves the rollback plist. Check `launchctl print "gui/$(id -u)/local.quantlab.historian-daily"`. Errors go to `~/Library/Application Support/QuantLab/HistorianResume/daily-2026-12-15-v2/errors.log`.
+2. In the Mac checkout run `/bin/sh collector/install-historian-daily-mac.sh --stage` once. After both backups finish, use `--activate` for a fresh install or `--upgrade` while the v2 job is idle. Both paths require the Pi handshake and full local audit. The upgrade checks that the schedule is identical and saves the rollback plist. Check `launchctl print "gui/$(id -u)/local.quantlab.historian-daily"`. Errors go to `~/Library/Application Support/QuantLab/HistorianResume/daily-2026-12-16-v3/errors.log`.
 3. To stop future attempts, unload the Mac job with `launchctl bootout "gui/$(id -u)/local.quantlab.historian-daily"` and move its plist out of `~/Library/LaunchAgents`. Disable the Pi socket with `sudo systemctl disable --now quantlab-historian.socket`. An in-flight group can still consume its reservation. Keep receipts, daily checkpoints and quota files intact. Never run two writers. After the term the installed jobs cannot request data without a reviewed code and policy change.
 
 ## Continue manually within the paid allowance

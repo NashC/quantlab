@@ -66,6 +66,19 @@ class RecurringTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum differs"):
             self.publish()
 
+    def test_rejects_mixed_evidence_even_with_updated_file_hash(self):
+        self.publish()
+        path, = self.output.glob("*/*/manifest.json")
+        manifest = json.loads(path.read_bytes())
+        queue = path.parent / "review-queue.json"
+        data = json.loads(queue.read_bytes())
+        data["checkpoint"] = manifest["baseline"]
+        queue.write_bytes(worker.json_bytes(data))
+        manifest["files"][queue.name] = worker.digest(queue.read_bytes())
+        path.write_bytes(worker.json_bytes(manifest))
+        with self.assertRaisesRegex(ValueError, "Inconsistent batch review"):
+            self.publish()
+
     def test_retry_after_replay_failure_and_coordination_with_maintenance(self):
         with self.lock.open("rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

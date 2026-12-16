@@ -72,3 +72,18 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(self.serve("eod US A")["status"], "budget")
         self.assertEqual(self.get.call_count, 1)
         self.assertFalse((self.root/"calls").exists())
+
+    def test_transport_before_and_after_paid_reservation(self):
+        self.get.side_effect = [TimeoutError("private"), self.profile, TimeoutError("private")]
+        self.assertEqual(self.serve("div US ABC"),
+                         dict(status="unreserved", reason="usage_lookup_transport"))
+        self.assertEqual(s.c.Quota(self.root, None).times, [])
+        self.assertEqual(self.serve("div US ABC"), dict(status="stop", reason="transport"))
+        quota = s.c.Quota(self.root, None)
+        self.assertEqual(quota.times, [self.start])
+        self.assertGreater(quota.retry_at, self.start)
+
+    def test_invalid_payload_does_not_look_like_a_transport_retry(self):
+        self.get.side_effect = [self.profile, (200, None, b"not an array")]
+        self.assertEqual(self.serve("div US ABC"), dict(status="stop", reason="response rejected"))
+        self.assertEqual(s.c.Quota(self.root, None).times, [self.start])
