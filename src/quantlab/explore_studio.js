@@ -184,6 +184,10 @@
   for (const event of ["focusin","pointerdown"]) document.addEventListener(event,e=>{
     if (!finder.contains(e.target)) $("matches").hidden = true;
   });
+  $("name").addEventListener("input", e=>{
+    const name = e.target;
+    if (name.value.includes("\n")) name.value = name.value.replace(/[\r\n]+/g," ");
+  });
   $("builder").addEventListener("input",e=>{
     if (e.target!==$("search")) { clearResult(); allocations(); }
   });

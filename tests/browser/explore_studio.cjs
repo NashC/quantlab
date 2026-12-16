@@ -29,7 +29,7 @@ async function test(browser, url, width, colorScheme) {
   await audit(page);
   await at("start").fill("2025-03-31");
   await at("through").fill("2025-04-02");
-  await at("name").fill("Quarter change <example>");
+  await at("name").fill("Quarter change with an extended portfolio name <example>");
   await at("portfolio").selectOption("monthly");
   await weight("QQQ").fill("60");
   await click(at("run"));
@@ -40,7 +40,7 @@ async function test(browser, url, width, colorScheme) {
   await frame.locator("#plot path").first().waitFor();
   const id = await at("saved").inputValue();
   assert.match(id,/^[a-f0-9]{64}$/);
-  assert.equal(await frame.locator("h1").innerText(), "Quarter change <example>");
+  assert.equal(await frame.locator("h1").innerText(), "Quarter change with an extended portfolio name <example>");
   assert.equal(await frame.locator("#portfolio").innerText(),"$9,995.00");
   await click(frame.getByRole("button",{name:"Costs",exact:true}));
   assert.equal(await frame.locator("#benchmark").innerText(),"$5.00");
