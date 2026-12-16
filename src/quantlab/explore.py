@@ -116,6 +116,12 @@ def replay(dataset, inputs, receipt, *, legacy=False):
         for field, value in report.items():
             if field != "state":
                 require(json_bytes(receipt[field]) == json_bytes(value), f"Receipt differs on {field}")
+        expected = set(report) | {"provenance"}
+        if receipt["state"] == "EXPLORATORY":
+            expected.update(("config", "result", "result_sha256"))
+        elif receipt["state"] == "BLOCKED" and "config" in receipt:
+            expected.add("config")
+        require(set(receipt) == expected, "Unexpected or missing receipt fields")
     else:
         require(inputs["input_format"] == "local_pin" and "input_format" not in receipt
                 and receipt["checkpoint"] == report["checkpoint"]
@@ -124,7 +130,7 @@ def replay(dataset, inputs, receipt, *, legacy=False):
         require(receipt["state"] == report["state"] and not {"result", "result_sha256"} & receipt.keys(),
                 "A blocked or unscored receipt cannot contain results")
         return report
-    require(receipt["state"] == "EXPLORATORY" and receipt["config"] == example_config(),
+    require(receipt["state"] == "EXPLORATORY" and json_bytes(receipt["config"]) == json_bytes(example_config()),
             "This workspace supports the recorded QQQ/BIL comparison")
     result = research_engine.simulate(panel, receipt["config"])
     require(digest(json_bytes(result)) == receipt["result_sha256"]

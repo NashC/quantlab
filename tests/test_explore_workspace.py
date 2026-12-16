@@ -34,6 +34,10 @@ class WorkspaceTests(unittest.TestCase):
         self.publish(self.root)
         html = (self.root / "run.html").read_text()
         self.assertIn("Ledger replay matched", html)
+        self.assertIn("Local pin", html)
+        self.assertEqual(html.count(">Initial cash</td>"), 2)
+        self.assertEqual(html.count(">Open</td>"), 2)
+        self.assertEqual(html.count('data-session="0"'), 2)
         self.assertIn("Empty div response", html)
         self.assertNotIn(str(self.root), html)
         self.assertNotIn("open_price", html)
@@ -56,7 +60,7 @@ class WorkspaceTests(unittest.TestCase):
     def test_resealed_ledger_and_hidden_warnings_never_render(self):
         args = self.inputs()
         original = args.pop()
-        for case in ("wealth", "warning", "authorization", "manifest"):
+        for case in ("wealth", "warning", "authorization", "manifest", "schema", "extra", "missing"):
             receipt = read_json(original)
             if case == "wealth":
                 result = receipt["result"]
@@ -66,6 +70,12 @@ class WorkspaceTests(unittest.TestCase):
                 receipt["result_sha256"] = digest(json_bytes(result))
             elif case == "warning":
                 receipt["instruments"]["US:BIL"]["warnings"] = []
+            elif case == "schema":
+                receipt["config"]["schema"] = True
+            elif case == "extra":
+                receipt["unexpected_score"] = "100"
+            elif case == "missing":
+                del receipt["provenance"]
             elif case == "authorization":
                 receipt["research_authorized"] = True
             else:

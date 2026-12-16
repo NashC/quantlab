@@ -49,8 +49,19 @@ def _results(report):
     ):
         cells = "".join(f"<td>{fmt(metrics[name][field])}</td>" for name in LABELS)
         rows.append(f'<tr><th scope="row">{title}</th>{cells}</tr>')
-    for field, label in (("trough", "Drawdown low"), ("recovery", "Recovered")):
-        cells = "".join(f'<td>{escape(metrics[name]["drawdown"][field] or "Open")}</td>' for name in LABELS)
+    dates = report["common_sessions"]
+
+    def jump(name, field, label):
+        day = metrics[name]["drawdown"][field]
+        if day is None:
+            return "Open"
+        if day == "initial_cash":
+            return "Initial cash"
+        return (f'<button type="button" data-session="{dates.index(day)}" '
+                f'aria-label="{escape(LABELS[name])} {label.lower()} on {day}">{day}</button>')
+
+    for field, label in (("peak", "Prior high"), ("trough", "Drawdown low"), ("recovery", "Recovered")):
+        cells = "".join(f'<td>{jump(name, field, label)}</td>' for name in LABELS)
         rows.append(f'<tr><th scope="row">{label}</th>{cells}</tr>')
     names = "".join(f'<th scope="col"><i class="{k}"></i>{escape(v)}</th>' for k, v in LABELS.items())
     legend = "".join(f'<span><i class="{k}"></i>{escape(v)} <strong id="{k}"></strong></span>'
@@ -65,15 +76,20 @@ def _results(report):
 
     delta = change(diff, _money(abs(diff)), "higher", "lower")
     loss = change(relief, f"{abs(relief):.2f} percentage points", "smaller", "larger")
+    trades = {}
+    for row in result["ledgers"]["reset"]:
+        if row["action"] != "hold":
+            who = "Entry per portfolio" if row["action"] == "entry" else "Quarterly reset"
+            trades[row["date"]] = f'{who} · {_money(row["traded_usd"])} traded · {_money(row["cost_usd"])} cost'
     count = sum(row["action"] == "rebalance" for row in result["ledgers"]["reset"])
-    payload = json_bytes(dict(dates=report["common_sessions"], paths=_series(result))).decode().replace("<", "\\u003c")
+    payload = json_bytes(dict(dates=dates, paths=_series(result), trades=trades)).decode().replace("<", "\\u003c")
     return f"""<div class="grid">
     <section class="plot"><div class="tabs" role="group" aria-label="Chart metric">{buttons}</div>
     <div class="readings"><time></time>{legend}</div>
     <svg id="plot" role="img" aria-label="Portfolio comparison"></svg>
     <input type="range" aria-label="Trading session" min="0" max="{len(report['common_sessions'])-1}"
            value="{len(report['common_sessions'])-1}">
-    <div class="caption" id="caption"></div></section>
+    <div id="trade"></div><div class="caption" id="caption"></div></section>
     <section class="table"><h2>Full period</h2><table><thead><tr><th scope="col">Metric</th>{names}</tr></thead>
     <tbody>{''.join(rows)}</tbody></table>
     <p class="takeaway">After {count} quarterly {"reset" if count == 1 else "resets"}, final wealth was <b>{delta}</b> and the largest drawdown
@@ -103,12 +119,13 @@ def render(report, receipt_hash):
             "The inputs passed. Open a completed run receipt to view its comparison."]) + "</ul></section>"
     check = report["checkpoint"]
     source = f'EODHD · {escape(check["vintage"])} vintage · {check["responses"]:,} responses'
+    source += " · " + ("D5 handoff" if report["input_format"] == "d5_handoff" else "Local pin")
     notes = warnings + report["limitations"]
     if scored:
         notes += ["Trades run at the first close of each new quarter, after that session’s return. "
                   "Both portfolios pay 5 bp per dollar bought or sold, including entry. No extra slippage or final sale.",
                   "Turnover sums the value bought and sold divided by pre-trade wealth at each close, including entry. "
-                  "CAGR is the compound annual growth rate. Recovery refers to the largest drawdown."]
+                  "CAGR is the compound annual growth rate. Select a date in the table to inspect the largest drawdown. Open means the prior high was not regained."]
     hashes = {"Receipt": receipt_hash, "Manifest": report["bundle_sha256"], "Dataset": report["dataset_sha256"],
               "Quality snapshot": report["quality_sha256"]}
     if scored:
@@ -140,8 +157,9 @@ def export(args):
     out = args.out
     require(out.suffix == ".html" and out.parent.is_dir() and not out.exists() and not out.is_symlink()
             and not any((p / ".git").exists() for p in out.resolve().parents)
+            and not out.resolve().is_relative_to(Path.home() / ".quantlab" / "recovery")
             and not out.resolve().is_relative_to(args.bundle.resolve()),
-            "Choose a new .html file outside Git and the input bundle")
+            "Choose a new .html file outside Git, recovery and the input bundle")
     dataset, inputs = explore_inputs.read_bundle(args.bundle, args.handoff_sha256)
     raw = explore_inputs._read(args.receipt, 128 << 20)
     receipt = json.loads(raw)

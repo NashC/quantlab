@@ -36,10 +36,20 @@ async function main(){
         await audit(page);
       }
       const slider=page.getByRole("slider");
+      const low=page.getByRole("button",{name:"Quarterly drawdown low on 2025-03-31"});
+      if(mobile) await low.tap(); else await low.press("Enter");
+      assert.equal(await page.getByRole("button",{name:"Drawdown",exact:true}).getAttribute("aria-pressed"),"true");
+      assert.equal(await page.locator("#reset").textContent(),"-0.05%");
+      assert.equal(await page.locator("#trade").innerText(),"Entry per portfolio · $9,995.00 traded · $5.00 cost");
+      assert.equal(await slider.evaluate(el=>document.activeElement===el),true);
+      await audit(page);
       await slider.press("Home");
       assert.equal(await page.locator("time").innerText(),"2025-03-31");
       await slider.press("ArrowRight");
       assert.equal(await page.locator("time").innerText(),"2025-04-01");
+      assert.match(await slider.getAttribute("aria-valuetext"), /Quarterly reset/);
+      await slider.press("End");
+      assert.equal(await page.locator("#trade").innerText(),"No trades at this close");
       await page.locator("summary").click();
       await audit(page);
       await open("check");

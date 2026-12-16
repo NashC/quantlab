@@ -29,7 +29,11 @@ def _name(value):
 
 def _plan(package, pin):
     raw = explore_inputs._read(package / "verification.json", 1 << 20)
-    require(digest(raw) == pin, "Comparison package differs from the original attempt log")
+    return _decode_plan(raw, pin)
+
+
+def _decode_plan(raw, pin):
+    require(len(raw) <= 1 << 20 and digest(raw) == pin, "Comparison package differs from the original attempt log")
     plan = json.loads(raw)
     require(plan["research_authorized"] is False and plan["state"] == "EXPLORATORY"
             and plan["configuration_and_results_match"] is True, "Invalid exploratory comparison record")
@@ -37,6 +41,9 @@ def _plan(package, pin):
     expected = {f"inputs/{plan['old_bundle_sha256']}/{file}"
                 for file in ("manifest.json", "dataset.json", "quality.json.gz")}
     expected.update(_name(plan[key]) for key in ("original_receipt", "d5_receipt"))
+    require(isinstance(plan["attempts"], list) and len(plan["attempts"]) == 2
+            and all(re.fullmatch("[0-9a-f]{7,40}", commit) for commit in plan["attempts"]),
+            "Invalid comparison revisions")
     require(len(expected) == 5 and set(plan["files"]) == expected, "Incomplete comparison package")
     return plan
 
@@ -65,7 +72,9 @@ def _compare(package, handoff, pin):
         raw = explore_inputs._read(package / name, 128 << 20)
         require(digest(raw) == plan["files"][name], "Saved comparison checksum mismatch")
         receipt = json.loads(raw)
-        require(json_bytes(receipt) == raw and receipt["config"] == plan["config"]
+        revision = receipt["provenance"]["commit"]
+        require(re.fullmatch("[0-9a-f]{40}", revision) and revision.startswith(plan["attempts"][len(checks)])
+                and json_bytes(receipt) == raw and json_bytes(receipt["config"]) == json_bytes(plan["config"])
                 and receipt["provenance"]["dirty"] is False, "Unverified comparison settings")
         # The first receipt predates explicit lag and path diagnostics.
         independent = explore_audit.audit(dataset, receipt)
@@ -80,25 +89,58 @@ def _compare(package, handoff, pin):
                                              (plan["original_receipt"], plan["d5_receipt"])})
 
 
-def _inventory(folders):
+def _checkpoint():
     checkpoint = json.loads((b.BASE / "research.json").read_bytes())
     current = _backup_status(b.LAB, now())["research"]
     require(checkpoint["snapshot"] == current["snapshot"]
             and checkpoint["protection_version"] == b.PROTECTION_VERSION
             and checkpoint["research_checksum"] == b.research_checksum(checkpoint),
             "Invalid research checkpoint")
+    return checkpoint
+
+
+def _inventory(folders, checkpoint, vault_only):
     prefixes = tuple(str(folder.relative_to(b.HOME)) + "/" for folder in folders)
     protected = {k: v for k, v in checkpoint["authority"].items() if k.startswith(prefixes)}
-    require(len(protected) == 10 and protected == b.manifest(b.HOME, folders),
+    require([sum(k.startswith(prefix) for k in protected) for prefix in prefixes] == [6, 4]
+            and (vault_only or protected == b.manifest(b.HOME, folders)),
             "The latest verified research snapshot does not cover both exact packages")
-    return checkpoint, protected
+    return protected
 
 
-def _recover(folders, pin):
-    checkpoint, protected = _inventory(folders)
-    required = sum((b.HOME / name).stat().st_size for name in protected)
+def _restore_size(snapshot, folders, protected):
+    listing = b.restic("research", "ls", "--json", "--recursive", snapshot, *map(str, folders))
+    sizes = {}
+    for line in listing.splitlines():
+        entry = json.loads(line)
+        if entry.get("struct_type") == "snapshot" or entry.get("type") == "dir":
+            continue
+        require(entry.get("type") == "file" and type(entry["size"]) is int and entry["size"] >= 0,
+                "Unexpected restore entry")
+        name = str(Path(entry["path"]).relative_to(b.HOME))
+        require(name not in sizes, "Duplicate restore entry")
+        sizes[name] = entry["size"]
+    require(sizes.keys() == protected.keys(), "Snapshot listing differs from verified inventory")
+    return sum(sizes.values())
+
+
+def _recover(package, pin, *, vault_only=False):
+    checkpoint = _checkpoint()
+    manifest = package / "verification.json"
+    require(checkpoint["authority"].get(str(manifest.relative_to(b.HOME))) == pin,
+            "Comparison package absent or changed in verified snapshot")
+    if vault_only:
+        b.inventory("research", checkpoint)
+        plan = _decode_plan(b.restic("research", "dump", checkpoint["snapshot"], str(manifest)), pin)
+    else:
+        plan = _plan(package, pin)
+    handoff = _handoff(package, plan)
+    folders = [package, handoff]
+    protected = _inventory(folders, checkpoint, vault_only)
+    if not vault_only:
+        b.inventory("research", checkpoint)
+    required = _restore_size(checkpoint["snapshot"], folders, protected)
     require(shutil.disk_usage(b.BASE).free > required + b.GIB, "Insufficient restore space")
-    b.inventory("research", checkpoint)
     with TemporaryDirectory(dir=b.BASE, prefix="explore-restore-") as work:
         b.restic("research", "restore", checkpoint["snapshot"], "--verify", "--target", work,
                  "--include", str(folders[0]), "--include", str(folders[1]))
@@ -107,21 +149,34 @@ def _recover(folders, pin):
         require(all(p.resolve() == p for p in restored) and b.manifest(home, restored) == protected,
                 "Restored files differ from the verified inventory")
         report = _compare(*restored, pin)
-    require(_inventory(folders) == (checkpoint, protected), "Research checkpoint changed during restore")
+        require(b.manifest(home, restored) == protected, "Restored files changed during replay")
+    require(_checkpoint() == checkpoint and _inventory(folders, checkpoint, vault_only) == protected,
+            "Research checkpoint changed during restore")
     return dict(**report, snapshot=checkpoint["snapshot"], restored_files=len(protected),
-                inventory_sha256=digest(json_bytes(protected)))
+                inventory_sha256=digest(json_bytes(protected)), live_files_checked=not vault_only)
 
 
-def verify(package, pin, restore):
+def _handoff(package, plan):
+    handoff = package.parent / _name(plan["handoff_name"])
+    require(handoff.resolve() == handoff and package != handoff, "Invalid handoff path")
+    return handoff
+
+
+def verify(package, pin, restore, *, vault_only=False):
+    require(not vault_only or restore, "Use --vault-only with --restore")
     require(package.parent == b.LAB / "recovery" and package.resolve() == package,
             "Use the original recovery directory")
     _name(package.name)
-    plan = _plan(package, pin)
-    handoff = package.parent / _name(plan["handoff_name"])
-    require(handoff.resolve() == handoff and package != handoff, "Invalid handoff path")
-    result = _recover([package, handoff], pin) if restore else _compare(package, handoff, pin)
+    require(re.fullmatch("[0-9a-f]{64}", pin), "Invalid comparison digest")
+    before = _provenance()
+    require(not before["dirty"], "Use a clean checkout for a verification proof")
+    if restore:
+        result = _recover(package, pin, vault_only=vault_only)
+    else:
+        result = _compare(package, _handoff(package, _plan(package, pin)), pin)
+    require(before == _provenance(), "Verifier changed during replay")
     return dict(**result, state="RESTORE_VERIFIED" if restore else "LOCAL_VERIFIED",
-                checked_utc=now().isoformat(), research_authorized=False, verifier=_provenance())
+                checked_utc=now().isoformat(), research_authorized=False, verifier=before)
 
 
 if __name__ == "__main__":
@@ -130,13 +185,15 @@ if __name__ == "__main__":
     parser.add_argument("--package", required=True, type=Path)
     parser.add_argument("--sha256", required=True, help="Independent verification.json digest from the attempt log")
     parser.add_argument("--restore", action="store_true", help="Restore both packages from the verified research vault")
+    parser.add_argument("--vault-only", action="store_true",
+                        help="With --restore, read the plan and both packages entirely from the snapshot")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
     try:
         explore_inputs.private_output(args.out)
         require(not args.out.resolve().is_relative_to(b.LAB / "recovery")
                 and not args.out.exists() and not args.out.is_symlink(), "Choose a new proof outside recovery")
-        result = verify(args.package, args.sha256, args.restore)
+        result = verify(args.package, args.sha256, args.restore, vault_only=args.vault_only)
         record(args.out, result)
         print(json.dumps(dict(state=result["state"], sessions=result["comparison"]["sessions"],
                               resets=result["comparison"]["resets"], restored_files=result.get("restored_files", 0),

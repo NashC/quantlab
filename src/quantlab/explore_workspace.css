@@ -26,6 +26,8 @@ i{display:inline-block;width:9px;height:9px;margin-right:6px;background:var(--a)
 i.reset{background:var(--b);border-radius:1px}
 #plot{display:block;width:100%;height:290px;touch-action:pan-y;cursor:crosshair}
 #plot text{fill:var(--dim);font-size:11px}input{width:100%;accent-color:var(--a);cursor:pointer;margin:4px 0;height:25px}
+#trade{font-size:13px;font-weight:550;margin:2px 0 5px}
+td button{font:inherit;color:var(--a);padding:3px 0;margin:-3px 0;border:0;text-decoration:underline;text-underline-offset:3px}
 .caption,footer{font-size:13px;color:var(--dim)}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:9px 0 9px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}

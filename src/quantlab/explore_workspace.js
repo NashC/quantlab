@@ -1,9 +1,9 @@
 "use strict";
 (() => {
   const byId = id => document.getElementById(id);
-  const {dates, paths} = JSON.parse(byId("paths").textContent);
+  const {dates, paths, trades} = JSON.parse(byId("paths").textContent);
   const chart = byId("plot"), slider = document.querySelector("input");
-  const tabs = [...document.querySelectorAll("button")];
+  const tabs = [...document.querySelectorAll(".tabs button")];
   const labels = ["Wealth after costs in USD", "Loss from each portfolio’s prior high",
     "Cumulative turnover including entry", "Cumulative costs in USD including entry"];
   const dollars = new Intl.NumberFormat("en-US", {style:"currency", currency:"USD"});
@@ -28,8 +28,10 @@
       byId(key).textContent = fmt.format(value || 0);
       dots[k].setAttribute("cx",x(index)); dots[k].setAttribute("cy",y(value));
     });
+    const trade = trades[dates[index]] || "No trades at this close";
+    byId("trade").textContent = trade;
     slider.setAttribute("aria-valuetext", dates[index] + ", buy and hold " + byId("hold").textContent +
-      ", quarterly " + byId("reset").textContent);
+      ", quarterly " + byId("reset").textContent + ", " + trade);
   }
   function draw() {
     const w = chart.clientWidth, h = chart.clientHeight;
@@ -60,17 +62,19 @@
     const sameYear = dates[0].slice(0,4) === dates[last].slice(0,4);
     const sections = Math.max(1,Math.min(last,Math.floor((right-left)/85)));
     const yearSpan = Number(dates[last].slice(0,4)) - Number(dates[0].slice(0,4));
+    const shortCrossYear = !sameYear && last < 252;
     const stepYears = Math.max(1,Math.ceil(yearSpan / sections));
     let previous = -Infinity;
     dates.forEach((day,i) => {
-      if (sameYear) {
+      if (sameYear || shortCrossYear) {
         if (i !== last && i % Math.ceil(last/sections) !== 0) return;
       } else if (i && i !== last) {
         if (day.slice(0,4) === dates[i+1].slice(0,4) ||
             (Number(day.slice(0,4))-Number(dates[0].slice(0,4))) % stepYears) return;
       }
-      if (i !== last && (x(i)-previous<55 || right-x(i)<58)) return;
-      const label = sameYear ? day.slice(5) : day.slice(0,4);
+      const gap = shortCrossYear ? 100 : 60;
+      if (i !== last && (x(i)-previous < gap || right-x(i) < gap)) return;
+      const label = shortCrossYear ? day : sameYear ? day.slice(5) : day.slice(0,4);
       add("text",{x:x(i),y:h-6,"text-anchor":i===last?"end":i?"middle":"start"},label);
       previous=x(i);
     });
@@ -90,6 +94,14 @@
     tabs.forEach((t,k)=>t.setAttribute("aria-pressed",String(k===i)));
     draw();
   }));
+  for (const button of document.querySelectorAll("[data-session]")) {
+    button.addEventListener("click", () => {
+      slider.value = button.dataset.session;
+      tabs[1].click();
+      slider.focus({preventScroll:true});
+      chart.scrollIntoView({block:"center"});
+    });
+  }
   function inspect(e){
     const offset = e.clientX-chart.getBoundingClientRect().left-left;
     select(Math.max(0,Math.min(last,Math.round(last*offset/(right-left)))));
