@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="quantlab-token" content="__SESSION_TOKEN__">
+<title>ETF backtesting · QuantLab</title>
+<link rel="stylesheet" href="/studio.css">
+<script defer src="/studio.js"></script>
+</head>
+<body>
+<header><div class="wrap">
+  <strong><svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true">
+    <path d="M2 20L10 8L17 15L27 3M2 25L10 17L17 22L27 12" fill="none" stroke="currentColor" stroke-width="3"/>
+  </svg>QuantLab</strong>
+  <span>Portfolio research</span><small>Exploratory</small>
+</div></header>
+<main>
+  <div class="wrap">
+    <div class="heading">
+      <div><h1>ETF backtesting</h1><p id="source">Reading the local archive…</p></div>
+      <div class="history">
+        <label for="saved">Saved comparisons</label>
+        <div class="row"><select id="saved" disabled><option>Loading…</option></select>
+          <button id="open" disabled>Reopen</button></div>
+      </div>
+    </div>
+    <p id="warning" role="alert" hidden></p>
+    <form id="builder" autocomplete="off">
+      <fieldset id="fields" disabled>
+        <div class="grid">
+          <section aria-labelledby="allocation">
+            <h2 id="allocation">Allocation</h2>
+            <div class="finder">
+              <label for="search">Find an ETF</label>
+              <span id="count"></span>
+              <input id="search" type="search" placeholder="Search by ticker or fund name" aria-controls="matches" maxlength="100">
+              <div id="matches" hidden></div>
+            </div>
+            <table aria-label="Target allocations in percent">
+              <thead><tr><th scope="col">ETF</th><th scope="col">Benchmark</th><th scope="col">Portfolio</th><th></th></tr></thead>
+              <tbody id="weights"></tbody>
+              <tfoot><tr><th scope="row">Total</th><td id="benchmark-total"></td><td id="portfolio-total"></td><td></td></tr></tfoot>
+            </table>
+            <p class="hint">Each column must add up to 100%. Use 0% to hold a fund in only one column.</p>
+          </section>
+          <section aria-labelledby="settings">
+            <h2 id="settings">Comparison settings</h2>
+            <div class="pairs">
+              <label class="full">Variant name<input id="name" required maxlength="100"></label>
+              <label>Start date<input id="start" type="date" min="1900-01-01" max="2100-12-31" required></label>
+              <label>End date<input id="through" type="date" min="1900-01-01" max="2100-12-31" required></label>
+              <label>Starting capital ($)<input id="capital" inputmode="decimal" maxlength="24" required></label>
+              <label>Trading fee (bp)<input id="fee" inputmode="decimal" maxlength="20" required></label>
+              <label>Benchmark schedule<select id="benchmark"></select></label>
+              <label>Portfolio schedule<select id="portfolio"></select></label>
+            </div>
+            <p class="hint">Use US trading dates. Fees apply to every purchase and sale, including entry. One basis point is 0.01%.</p>
+          </section>
+        </div>
+        <div class="submit">
+          <button id="run" type="submit">Run backtest</button>
+          <p>Each run saves a private comparison with its original inputs. Reopen it to verify the result.</p>
+        </div>
+      </fieldset>
+    </form>
+    <div class="feedback">
+      <p id="status" role="status" tabindex="-1"></p>
+      <a id="download" hidden>Download offline report</a>
+    </div>
+    <noscript>Enable JavaScript to run a comparison.</noscript>
+  </div>
+  <iframe id="report" hidden sandbox="allow-scripts" title="Backtest report" height="1200"></iframe>
+</main>
+</body>
+</html>

@@ -1,7 +1,15 @@
 "use strict";
 (() => {
   const byId = id => document.getElementById(id);
-  const {dates, paths, trades} = JSON.parse(byId("paths").textContent);
+  if (window.parent !== window) {
+    document.body.classList.add("embedded");
+    new ResizeObserver(() => {
+      const height = Math.ceil(document.body.getBoundingClientRect().height);
+      window.parent.postMessage({type:"quantlab-height", height}, "*");
+    }).observe(document.body);
+  }
+  if (!byId("paths")) return;
+  const {dates, paths, trades, pair} = JSON.parse(byId("paths").textContent);
   const chart = byId("plot"), slider = document.querySelector("input");
   const tabs = [...document.querySelectorAll(".tabs button")];
   const labels = ["Wealth after costs in USD", "Loss from each portfolio’s prior high",
@@ -9,7 +17,7 @@
   const dollars = new Intl.NumberFormat("en-US", {style:"currency", currency:"USD"});
   const percent = new Intl.NumberFormat("en-US", {style:"percent", minimumFractionDigits:2});
   const ns = "http://www.w3.org/2000/svg";
-  const keys = ["hold", "reset"], last = dates.length - 1, left = 54;
+  const keys = pair.map(([key])=>key), last = dates.length - 1, left = 54;
   let metric = 0, right, x, y, marker, dots;
   function add(tag, attrs, label) {
     const el = document.createElementNS(ns, tag);
@@ -30,8 +38,8 @@
     });
     const trade = trades[dates[index]] || "No trades at this close";
     byId("trade").textContent = trade;
-    slider.setAttribute("aria-valuetext", dates[index] + ", buy and hold " + byId("hold").textContent +
-      ", quarterly " + byId("reset").textContent + ", " + trade);
+    const readings = pair.map(([key,label])=>label + " " + byId(key).textContent);
+    slider.setAttribute("aria-valuetext", [dates[index], ...readings, trade].join(", "));
   }
   function draw() {
     const w = chart.clientWidth, h = chart.clientHeight;

@@ -2,6 +2,21 @@
 
 Use the workspace to trace a question from the [combined review](STUDY_REVIEW.md) through approval, registration and replay. The index shows the two questions independently. Every export is a dated snapshot of the available inputs. It never downloads data, registers a study or starts a new run.
 
+## Interactive ETF backtesting
+
+Start the studio from the [checkout](README.md#interactive-etf-backtesting). It listens only on 127.0.0.1 and prints a local address. Omit `--open-browser` to choose a browser yourself. The studio uses your Mac’s verified projection and quality snapshot. No provider request or account credential is needed.
+
+1. Find funds by ticker or name. The list contains addressable US ETF listings with started histories. It does not certify coverage for your dates. Include up to 12 ETFs across both columns.
+2. Give the comparison a name and enter weights in percent. Each column must total exactly 100%. Use zero in one column to hold a fund only in the other. Set the start and end to NYSE sessions. Choose buy and hold, monthly, quarterly or annual rebalancing separately for each column. Set initial dollars and trading costs per leg in basis points.
+3. **Run backtest** checks one common calendar, reconstructs distributions and splits and saves the settings, pinned inputs, warnings and both ledgers locally. A blocked period shows the specific gaps without a score. An invalid source or malformed request can fail before a receipt is created. Reload when the source advances during editing.
+4. **Reopen** restores the settings and recomputes the saved result against its original pin, even if the archive has changed. Editing hides the previous result. Running again uses the currently displayed source. Use **Download offline report** for a private, read-only HTML copy. The downloaded page alone cannot replay the inputs.
+
+The default example repeats the [P16 engineering comparison](ROADMAP.md#first-backtest). A simulation is exploratory. The results reflect the chosen period, surviving data and single-provider event assumptions. Do not treat repeated edits as independent studies.
+
+Keep `~/.quantlab/history/exploration-p17/pins` and `runs` together. The library uses private, content-addressed files. Identical receipts share a run ID. Back up both directories and verify recovery separately. The original R5 recovery proof covers the P16 example only.
+
+To use another private library pass `--out PATH`. Use `--database PATH --quality-snapshot PATH` for a custom projection, or `--bundle PATH` to limit selection to a saved v2 pin. A D5 bundle additionally requires its independent `--handoff-sha256 DIGEST`. A saved run can be reopened when live inputs are unavailable. A fresh run requires a verified current source.
+
 ## Inspect a saved ETF comparison
 
 The exploratory view runs separately from Q1 and Q2. Follow the [CLI example](README.md#inspect-the-exploratory-workspace) and open the resulting HTML file directly. It loads no remote resources. The page includes portfolio paths, assumptions, source identifiers and hashes, so keep it private.

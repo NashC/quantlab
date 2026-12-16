@@ -1,0 +1,195 @@
+"""Local interactive exploration. Only explicit saved-run IDs cross the browser boundary."""
+
+import base64
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import secrets
+import threading
+
+import duckdb
+
+from quantlab import explore_inputs, explore_workspace, world_clean_dataset, world_quality, world_trade_dates
+from quantlab.codec import digest, json_bytes
+from quantlab.historian import require
+from quantlab.history_sources import _unique
+
+ASSETS = Path(__file__).parent
+MAX_REQUEST = 16 * 1024
+DEFAULT_ROOT = Path.home() / ".quantlab/history/exploration-p17"
+
+
+def catalog(*, database=None, quality=None, bundle=None, handoff_sha256=None):
+    """Display addressable US ETFs. Eligibility remains specific to a selected period."""
+    if bundle is not None:
+        dataset, _ = explore_inputs.read_bundle(bundle, handoff_sha256)
+        instruments = [dict(code=h["code"], name=h["listing"]["name"], venue=h["listing"]["venue"])
+                       for h in dataset["histories"] if h["market"] == "US" and h["listing"]["asset_class"] == "ETF"]
+        return dataset["checkpoint"], instruments
+    report = world_quality.read_snapshot(quality)["report"]
+    require(report["report_version"] == world_quality.VERSION and report["research_authorized"] is False,
+            "Unsupported quality snapshot")
+    with duckdb.connect(str(database), read_only=True, config=world_clean_dataset.CONFIG) as db:
+        db.begin()
+        checkpoint = world_trade_dates.verified_checkpoint(db, report)
+        lineage, _ = world_quality.receipt_lineage(db, through=checkpoint["responses"])
+        require(lineage == report["checkpoint"]["receipt_lineage_sha256"], "Different receipt history")
+        checkpoint["receipt_lineage_sha256"] = lineage
+        instruments = world_quality.rows(db, """
+            SELECT l.code, any_value(l.name) AS name, any_value(l.venue) AS venue
+            FROM listings l JOIN coverage c USING (market, code)
+            WHERE l.market='US' AND l.addressable
+            GROUP BY l.code HAVING count(*)=1 AND any_value(l.asset_class)='ETF'
+            ORDER BY l.code
+        """)
+    return checkpoint, instruments
+
+
+def prepare_root(root, bundle=None):
+    root = explore_inputs.private_output(root.expanduser())
+    resolved = root.resolve()
+    require(not root.is_symlink() and not any((p / ".git").exists() for p in (resolved, *resolved.parents))
+            and not resolved.is_relative_to(Path.home() / ".quantlab/recovery")
+            and (bundle is None or not resolved.is_relative_to(bundle.resolve())),
+            "Choose a private folder outside Git, recovery and the input bundle")
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for directory in (resolved, resolved / "pins", resolved / "runs"):
+        require(not directory.is_symlink() and (not directory.exists() or
+                directory.is_dir() and directory.stat().st_mode & 0o077 == 0), "Use a private studio directory")
+    return resolved
+
+
+class Studio:
+    def __init__(self, root, *, database=None, quality=None, bundle=None, handoff_sha256=None):
+        require(bundle is None or database is quality is None, "Use a bundle or an archive, not both")
+        require(handoff_sha256 is None or bundle is not None, "A D5 digest needs a bundle")
+        self.root = prepare_root(root, bundle)
+        self.source = (dict(bundle=bundle, handoff_sha256=handoff_sha256) if bundle is not None else
+                       dict(database=database or world_trade_dates.DEFAULT_DATABASE,
+                            quality=quality or world_trade_dates.DEFAULT_QUALITY))
+        self.checkpoint = None
+
+    def call(self, path, request, catalog_id=None):
+        from quantlab import explore_variants
+
+        require(isinstance(request, dict), "Expected an object")
+        if path == "/api/catalog":
+            require(not request, "Catalog takes no parameters")
+            saved = explore_variants.saved(self.root)
+            self.checkpoint = None
+            try:
+                checkpoint, instruments = catalog(**self.source)
+            except (duckdb.Error, OSError, ValueError, TypeError, KeyError):
+                return dict(saved=saved, instruments=[], catalog_id="", source="Unavailable",
+                            vintage=None, responses=0, warning="Cannot verify the current inputs. Check the bundle "
+                            "or reload after archive maintenance. You can still reopen saved comparisons.")
+            self.checkpoint = checkpoint
+            return dict(saved=saved, instruments=instruments, catalog_id=digest(json_bytes(checkpoint)),
+                        source="Pinned bundle" if "bundle" in self.source else "Local archive",
+                        vintage=checkpoint["vintage"], responses=checkpoint["responses"])
+        if path == "/api/run":
+            require(self.checkpoint is not None and catalog_id == digest(json_bytes(self.checkpoint)),
+                    "Archive changed. Reload the ETF list before running.")
+            report = explore_variants.run(self.root, request, expected_checkpoint=self.checkpoint, **self.source)
+        else:
+            require(path == "/api/open" and request.keys() == {"id"}, "Expected a saved comparison ID")
+            report = explore_variants.reopen(self.root, request["id"])
+        identifier = explore_variants.identifier(report)
+        return dict(id=identifier, name=report["variant"]["name"], variant=report["variant"],
+                    start=report["start"], through=report["through"], state=report["state"],
+                    html=explore_workspace.render(report, identifier))
+
+
+class Handler(BaseHTTPRequestHandler):
+    # No request logging. Paths, variants and dataset details stay local.
+    def log_message(self, *args):
+        pass
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(15)
+
+    def send_body(self, status, body, mime="application/json"):
+        self.send_response(status)
+        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Content-Security-Policy", self.server.csp)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def error(self, status, message):
+        self.send_body(status, json_bytes(dict(error=message)))
+
+    def local(self):
+        return self.headers.get_all("Host") == [self.server.authority]
+
+    def do_GET(self):
+        if not self.local():
+            return self.error(403, "Local requests only")
+        if self.path not in self.server.assets:
+            return self.error(404, "Not found")
+        self.send_body(200, *self.server.assets[self.path])
+
+    def do_POST(self):
+        if (not self.local() or self.headers.get_all("Origin") != [self.server.url]
+                or self.headers.get_all("X-QuantLab-Token") != [self.server.token]):
+            return self.error(403, "Reload the local studio before continuing")
+        if self.path not in ("/api/catalog", "/api/run", "/api/open"):
+            return self.error(404, "Not found")
+        lengths = self.headers.get_all("Content-Length", [])
+        if (self.headers.get_content_type() != "application/json" or "Transfer-Encoding" in self.headers
+                or len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit()
+                or len(lengths[0]) > 5 or int(lengths[0]) > MAX_REQUEST):
+            return self.error(400, "Expected a small JSON request")
+        try:
+            data = self.rfile.read(int(lengths[0]))
+            require(len(data) == int(lengths[0]), "Incomplete request")
+            request = json.loads(data.decode("utf-8"), object_pairs_hook=_unique)
+            with self.server.lock:
+                response = self.server.studio.call(self.path, request, self.headers.get("X-QuantLab-Catalog"))
+            self.send_body(200, json_bytes(response))
+        except (ValueError, ArithmeticError, KeyError, TypeError, AttributeError, RecursionError) as exc:
+            message = str(exc) if isinstance(exc, ValueError) else ""
+            if not message or "/" in message or len(message) > 300:
+                message = "Invalid request or saved evidence. Check the settings and original input files."
+            self.error(400, message)
+        except (duckdb.Error, OSError):
+            self.error(503, "Storage unavailable. Check the saved inputs and retry after archive maintenance.")
+
+
+def server(studio, port=0):
+    require(0 <= port <= 65535, "Invalid local port")
+    token = secrets.token_hex(32)
+    assets = {"/": ((ASSETS / "explore_studio.html").read_text().replace("__SESSION_TOKEN__", token).encode(),
+                    "text/html"),
+              "/studio.js": ((ASSETS / "explore_studio.js").read_bytes(), "text/javascript"),
+              "/studio.css": ((ASSETS / "explore_studio.css").read_bytes(), "text/css")}
+    # A sandboxed srcdoc inherits this policy as well as the standalone report's CSP.
+    script = (ASSETS / "explore_workspace.js").read_text().encode()
+    sha = base64.b64encode(hashlib.sha256(script).digest()).decode()
+    http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    http.authority = f"127.0.0.1:{http.server_port}"
+    http.url = "http://" + http.authority
+    http.token, http.assets, http.studio, http.lock = token, assets, studio, threading.Lock()
+    http.csp = (f"default-src 'none'; script-src 'self' 'sha256-{sha}'; style-src 'self' 'unsafe-inline'; "
+                "connect-src 'self'; frame-src 'self' about:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+    return http
+
+
+def serve(args):
+    studio = Studio(args.out or DEFAULT_ROOT, database=args.database, quality=args.quality_snapshot,
+                    bundle=args.bundle, handoff_sha256=args.handoff_sha256)
+    with server(studio, args.port) as http:
+        print(f"QuantLab studio at {http.url}/  (Ctrl+C to stop)", flush=True)
+        if args.open_browser:
+            import webbrowser
+            webbrowser.open(http.url + "/")
+        try:
+            http.serve_forever()
+        except KeyboardInterrupt:
+            pass

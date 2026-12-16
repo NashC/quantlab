@@ -28,6 +28,14 @@ def arguments(commands):
     check = actions.add_parser("check", help="Check a pinned panel without scoring a portfolio")
     compare = actions.add_parser("run", help="Check and simulate portfolio configurations in one command")
     compare.add_argument("--config", type=Path, help="Engine JSON configuration (default: quarterly QQQ/BIL example)")
+    studio = actions.add_parser("studio", help="Open the local interactive ETF backtester")
+    studio.add_argument("--out", type=Path, help="Private run library (default ~/.quantlab/history/exploration-p17)")
+    studio.add_argument("--port", type=int, default=0, help="Loopback port, automatically selected by default")
+    studio.add_argument("--open-browser", action="store_true", help="Open the local address in your browser")
+    studio.add_argument("--database", type=Path)
+    studio.add_argument("--quality-snapshot", type=Path)
+    studio.add_argument("--bundle", type=Path, help="Use only a previously pinned ETF bundle")
+    studio.add_argument("--handoff-sha256", help="Independent manifest digest for a Data handoff")
     workspace = actions.add_parser("workspace", help="Verify a saved QQQ/BIL comparison and export offline HTML")
     workspace.add_argument("--receipt", required=True, type=Path, help="Recorded run or data check")
     for item in check, compare, workspace:
@@ -171,6 +179,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "studio":
+            from quantlab.explore_studio import serve
+            return serve(args)
         private_output(args.out)
         if args.operation == "workspace":
             from quantlab.explore_workspace import export

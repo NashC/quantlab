@@ -1,0 +1,263 @@
+"use strict";
+(() => {
+  const $ = id => document.getElementById(id);
+  const sides = ["benchmark", "portfolio"];
+  const catalog = new Map();
+  let checkpoint, busy = false;
+  const example = {
+    name: "QQQ and BIL · Quarterly rebalance", start: "2015-12-31", through: "2025-12-31",
+    starting_cash_usd: "10000", fee_bp: "5",
+    benchmark: {frequency: "buy_and_hold", weights: {QQQ:"80", BIL:"20"}},
+    portfolio: {frequency: "quarterly", weights: {QQQ:"80", BIL:"20"}}
+  };
+  for (const side of sides) {
+    for (const [value,label] of Object.entries({
+      buy_and_hold:"Buy and hold", monthly:"Monthly", quarterly:"Quarterly", annual:"Annual"
+    })) $(side).add(new Option(label, value));
+  }
+  async function api(endpoint, payload) {
+    const headers = {"Content-Type":"application/json",
+      "X-QuantLab-Token":document.querySelector('meta[name="quantlab-token"]').content};
+    if (endpoint === "run") headers["X-QuantLab-Catalog"] = checkpoint;
+    const response = await fetch("/api/" + endpoint, {
+      method:"POST", headers, body: JSON.stringify(payload), redirect:"error", cache:"no-store"
+    });
+    const result = await response.json();
+    if (!response.ok || result.error) throw new Error(result.error || "The comparison could not be loaded.");
+    return result;
+  }
+  function message(text, error = false) {
+    $("status").textContent = text;
+    $("status").classList.toggle("invalid", error);
+  }
+  function clearResult() {
+    $("report").hidden = $("download").hidden = true;
+    $("report").removeAttribute("srcdoc");
+    if ($("download").hasAttribute("href")) URL.revokeObjectURL($("download").href);
+    $("download").removeAttribute("href");
+    message("");
+  }
+  function controls() {
+    $("fields").disabled = busy || !catalog.size;
+    $("saved").disabled = busy || !$("saved").value;
+    $("open").disabled = $("saved").disabled;
+  }
+  function remember(item) {
+    const label = item.name + " · " + item.start + " – " + item.through +
+      (item.state === "BLOCKED" ? " · Blocked" : "") + " · " + item.id.slice(0,8);
+    $("saved").add(new Option(label,item.id));
+  }
+  function rows() { return Array.from($("weights").rows); }
+  function allocations() {
+    const result = {};
+    for (const [index,side] of sides.entries()) {
+      let total = 0;
+      const entries = [];
+      for (const row of rows()) {
+        const value = row.querySelectorAll("input")[index].value.trim();
+        if (!/^(?:\d{1,3}|\d{0,3}\.\d{1,8})$/.test(value) || Number(value)>100) {
+          total = NaN;
+          continue;
+        }
+        // Scale each term before summing so fractional percentage totals are exact.
+        const units = Math.round(Number(value)*1e8);
+        total += units;
+        if (units) entries.push([row.dataset.symbol, (units/1e8).toFixed(8).replace(/\.?0+$/, "")]);
+      }
+      const cell = $(side+"-total");
+      cell.textContent = Number.isFinite(total) ? (total/1e8).toLocaleString("en-US",{maximumFractionDigits:8})+"%" : "Invalid";
+      cell.classList.toggle("invalid",total!==1e10);
+      if (total===1e10) result[side] = {weights:Object.fromEntries(entries), frequency:$(side).value};
+    }
+    $("count").textContent = rows().length + " of 12";
+    return result;
+  }
+  function addFund(code, values) {
+    const row = $("weights").insertRow();
+    row.dataset.symbol = code;
+    const heading = document.createElement("th");
+    heading.scope = "row";
+    heading.textContent = code;
+    const fund = document.createElement("span");
+    fund.className = "fund";
+    fund.textContent = catalog.get(code)?.name || "Saved ETF";
+    fund.title = fund.textContent;
+    heading.append(fund);
+    row.append(heading);
+    for (const [index,side] of sides.entries()) {
+      const input = document.createElement("input");
+      input.setAttribute("aria-label",code + " " + side + " weight (%)");
+      input.inputMode = "decimal";
+      input.maxLength = 12;
+      input.value = values[index];
+      input.required = true;
+      const cell = row.insertCell();
+      cell.className = "weight";
+      cell.append(input);
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "remove";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label","Remove "+code);
+    remove.addEventListener("click",()=>{
+      row.remove(); clearResult(); allocations(); $("search").focus();
+    });
+    row.insertCell().append(remove);
+    return row;
+  }
+  function fill(data) {
+    for (const key of ["name","start","through"]) $(key).value = data[key];
+    $("capital").value = data.starting_cash_usd;
+    $("fee").value = data.fee_bp;
+    $("search").value = "";
+    $("matches").hidden = true;
+    $("weights").replaceChildren();
+    const codes = new Set();
+    for (const side of sides) {
+      $(side).value = data[side].frequency;
+      Object.keys(data[side].weights).forEach(code=>codes.add(code));
+    }
+    for (const code of codes) addFund(code, sides.map(side=>data[side].weights[code] ?? "0"));
+    allocations();
+  }
+  const finder = document.querySelector(".finder");
+  function find() {
+    const query = $("search").value.trim().toUpperCase();
+    const matches = $("matches");
+    matches.replaceChildren();
+    matches.hidden = !query;
+    if (!query) return;
+    const used = new Set(rows().map(row=>row.dataset.symbol));
+    const found = [];
+    if (used.size<12) {
+      for (const item of catalog.values()) {
+        if (used.has(item.code)) continue;
+        const rank = item.code === query ? 0 : item.code.startsWith(query) ? 1 :
+          (item.code+" "+item.name).toUpperCase().includes(query) ? 2 : 3;
+        if (rank<3) found.push({item,rank});
+      }
+    }
+    if (!found.length) {
+      const note = document.createElement("p");
+      note.textContent = used.size>=12 ? "Remove a fund to add another." :
+        used.has(query) ? "Already included." : "No available match in this archive.";
+      matches.append(note);
+    }
+    for (const {item} of found.sort((a,b)=>a.rank-b.rank).slice(0,12)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.setAttribute("aria-label","Add "+item.code);
+      const code = document.createElement("strong"), detail = document.createElement("span");
+      code.textContent = item.code;
+      detail.textContent = [item.name,item.venue].filter(Boolean).join(" · ");
+      button.append(code,detail);
+      button.addEventListener("click",()=>{
+        clearResult();
+        const row = addFund(item.code,["0","0"]);
+        allocations();
+        $("search").value = "";
+        matches.hidden = true;
+        row.querySelector("input").select();
+      });
+      matches.append(button);
+    }
+  }
+  $("search").addEventListener("input",find);
+  $("search").addEventListener("focus",find);
+  finder.addEventListener("keydown",e=>{
+    if (e.key==="Escape") {
+      e.preventDefault();
+      $("search").focus();
+      $("matches").hidden = true;
+    } else if (e.key==="Enter" && e.target===$("search")) {
+      e.preventDefault();
+      if (!$("matches").hidden) $("matches").querySelector("button")?.click();
+    } else if (["ArrowUp","ArrowDown"].includes(e.key)) {
+      e.preventDefault();
+      if ($("matches").hidden) find();
+      const choices = [$("search"),...$("matches").querySelectorAll("button")];
+      const i = choices.indexOf(e.target);
+      choices[(i+(e.key==="ArrowDown"?1:choices.length-1))%choices.length].focus();
+    }
+  });
+  for (const event of ["focusin","pointerdown"]) document.addEventListener(event,e=>{
+    if (!finder.contains(e.target)) $("matches").hidden = true;
+  });
+  $("builder").addEventListener("input",e=>{
+    if (e.target!==$("search")) { clearResult(); allocations(); }
+  });
+  window.addEventListener("message",e=>{
+    const frame = $("report");
+    if (e.source === frame.contentWindow && e.origin==="null" && e.data?.type==="quantlab-height" &&
+        Number.isFinite(e.data.height)) frame.height = Math.min(20000, Math.max(300,Math.ceil(e.data.height)+2));
+  });
+  async function compare(endpoint,payload) {
+    if (busy) return;
+    busy = true;
+    clearResult();
+    controls();
+    message(endpoint==="run" ? "Checking coverage and running the comparison…" : "Verifying the saved inputs and replaying both portfolios…");
+    try {
+      const result = await api(endpoint,payload);
+      if (endpoint==="open") fill(result.variant);
+      if (!$("saved").value) $("saved").replaceChildren();
+      if (![...$("saved").options].some(option=>option.value===result.id)) remember(result);
+      $("saved").value = result.id;
+      $("download").href = URL.createObjectURL(new Blob([result.html],{type:"text/html"}));
+      $("download").download = "quantlab-"+result.id.slice(0,12)+".html";
+      $("download").hidden = false;
+      $("report").hidden = false;
+      $("report").srcdoc = result.html;
+      const blocked = result.state==="BLOCKED";
+      message(blocked ? "Blocked · Review the data gaps below." :
+        endpoint==="run" ? "Comparison saved" : "Saved comparison verified", blocked);
+    } catch(error) {
+      message(error.message,true);
+    } finally {
+      busy = false;
+      controls();
+      $("status").focus({preventScroll:true});
+      $("status").scrollIntoView({block:"start"});
+    }
+  }
+  $("open").addEventListener("click",()=>compare("open",{id:$("saved").value}));
+  $("builder").addEventListener("submit",e=>{
+    e.preventDefault();
+    if (busy || !catalog.size) return;
+    clearResult();
+    const config = allocations();
+    const start = $("start").value, through = $("through").value;
+    const name = $("name").value.trim();
+    if (!name) return message("Enter a variant name.",true);
+    if (start>=through) return message("Choose a start date before the end date.",true);
+    if (!config.benchmark || !config.portfolio)
+      return message("Use weights from 0 to 100 with up to eight decimal places. Both columns must total 100%.",true);
+    if (rows().some(row=>sides.every(side=>!Object.hasOwn(config[side].weights,row.dataset.symbol))))
+      return message("Remove any ETF with zero weight in both columns or give it a positive weight.",true);
+    compare("run",{...config,name,start,through,starting_cash_usd:$("capital").value.trim(),fee_bp:$("fee").value.trim()});
+  });
+  async function init() {
+    try {
+      const data = await api("catalog",{});
+      checkpoint = data.catalog_id;
+      for (const item of data.instruments) catalog.set(item.code,item);
+      $("source").textContent = [data.source, data.vintage, data.responses != null ?
+        data.responses.toLocaleString("en-US")+" responses" : "", catalog.size.toLocaleString("en-US")+" ETFs"].filter(Boolean).join(" · ");
+      if (data.warning || !catalog.size) {
+        $("warning").textContent = data.warning || "Archive unavailable. Reopen a saved comparison to verify it.";
+        $("warning").hidden = false;
+      }
+      $("saved").replaceChildren();
+      data.saved.forEach(remember);
+      if (!data.saved.length) $("saved").add(new Option("No saved comparisons",""));
+      const available = catalog.has("QQQ") && catalog.has("BIL");
+      fill(available ? example : {...example,name:"",benchmark:{...example.benchmark,weights:{}},portfolio:{...example.portfolio,weights:{}}});
+      controls();
+    } catch (error) {
+      $("source").textContent = "Archive unavailable";
+      message(error.message,true);
+    }
+  }
+  init();
+})();
