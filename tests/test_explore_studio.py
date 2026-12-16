@@ -28,9 +28,15 @@ class StudioTests(unittest.TestCase):
         catalog = self.app.call("/api/catalog", {})
         self.assertEqual(len(catalog["instruments"]), 6)
         self.assertEqual(catalog["saved"], [])
+        listed = {item["code"]: item for item in catalog["instruments"]}
+        self.assertEqual(listed["PART"]["screen"], "PARTIAL")
+        self.assertEqual(listed["ZERO"]["first_close"], "2025-03-31")
+        self.assertEqual(listed["GAP"]["last_close"], "2025-04-02")
         with self.assertRaisesRegex(ValueError, "Reload"):
             self.app.call("/api/run", self.request, "other")
         scored = self.app.call("/api/run", self.request, catalog["catalog_id"])
+        self.assertEqual(scored["listings"], {"QQQ": "QQQ", "BIL": "BIL"})
+        self.assertEqual(scored["checkpoint"], catalog["responses"])
         self.assertIn("Two paths", scored["html"])
         self.assertIn("$13,000", scored["html"])
         self.assertIn('id="paths"', scored["html"])
@@ -56,6 +62,8 @@ class StudioTests(unittest.TestCase):
         self.fx.database.unlink()
         source = offline.call("/api/catalog", {})
         self.assertEqual([i["code"] for i in source["instruments"]], ["GAP", "QQQ"])
+        self.assertEqual(source["instruments"][0]["first_close"], "2025-03-31")
+        self.assertEqual(source["instruments"][0]["last_close"], "2025-04-02")
         self.request["portfolio"]["weights"] = {"GAP": "100"}
         result = offline.call("/api/run", self.request, source["catalog_id"])
         self.assertEqual(result["state"], "BLOCKED")

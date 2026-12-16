@@ -17,7 +17,7 @@ from quantlab.world_trade_dates import VINTAGE
 
 
 class ExplorationTests(unittest.TestCase):
-    def setUp(self):
+    def setUp(self, *, closes=None):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         source = self.source = self.root / f"{VINTAGE}.sqlite"
         self.database = self.root / "world.duckdb"
@@ -44,6 +44,9 @@ class ExplorationTests(unittest.TestCase):
                 dates = ("03-31", "04-02") if symbol == "GAP" else ("03-31", "04-01", "04-02")
                 bars = [dict(date="2025-"+day, open=10, high=10, low=10,
                              close=10, adjusted_close=10, volume=100) for day in dates]
+                if closes and symbol in closes:
+                    for row, price in zip(bars, closes[symbol], strict=True):
+                        row.update(open=price, high=price, low=price, close=price, adjusted_close=price)
                 if symbol in ("ZERO", "BAD"):
                     bars.insert(0, dict(date="2025-03-28", open=0, high=0, low=0, close=0,
                                         adjusted_close=0, volume=0 if symbol == "ZERO" else -1))

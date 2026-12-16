@@ -90,7 +90,7 @@ def load(bundle):
     return read_bundle(bundle)[0]
 
 
-def pin(database, quality_path, output, *, addresses=None, dataset_path=None):
+def pin(database, quality_path, output, *, addresses=None, dataset_path=None, expected_checkpoint=None):
     """Verify the producer's complete row and receipt mapping before publishing."""
     require(bool(addresses) != (dataset_path is not None), "Specify addresses or an existing export")
     private_output(output).mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -104,6 +104,9 @@ def pin(database, quality_path, output, *, addresses=None, dataset_path=None):
             stream.flush()
             os.fsync(stream.fileno())
         report = world_quality.read_snapshot(snapshot)["report"]
+        if expected_checkpoint is not None:
+            require(json_bytes(report["checkpoint"]) == json_bytes(expected_checkpoint),
+                    "Archive changed. Reload the ETF list before running.")
         artifact = stage / "dataset.json"
         if dataset_path is not None:
             raw = _read(dataset_path, clean.MAX_ARTIFACT_BYTES)

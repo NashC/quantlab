@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -24,8 +25,16 @@ def catalog(*, database=None, quality=None, bundle=None, handoff_sha256=None):
     """Display addressable US ETFs. Eligibility remains specific to a selected period."""
     if bundle is not None:
         dataset, _ = explore_inputs.read_bundle(bundle, handoff_sha256)
-        instruments = [dict(code=h["code"], name=h["listing"]["name"], venue=h["listing"]["venue"])
-                       for h in dataset["histories"] if h["market"] == "US" and h["listing"]["asset_class"] == "ETF"]
+        instruments = []
+        for h in dataset["histories"]:
+            listing = h["listing"]
+            if h["market"] != "US" or listing["asset_class"] != "ETF":
+                continue
+            days = [bar["session"] for bar in h["prices"] if bar["session"] and bar["close_price"]
+                    and Decimal(bar["close_price"]) > 0]
+            instruments.append(dict(code=h["code"], name=listing["name"], venue=listing["venue"],
+                                    first_close=min(days, default=None), last_close=max(days, default=None),
+                                    screen=h["screen_status"]))
         return dataset["checkpoint"], instruments
     report = world_quality.read_snapshot(quality)["report"]
     require(report["report_version"] == world_quality.VERSION and report["research_authorized"] is False,
@@ -37,11 +46,17 @@ def catalog(*, database=None, quality=None, bundle=None, handoff_sha256=None):
         require(lineage == report["checkpoint"]["receipt_lineage_sha256"], "Different receipt history")
         checkpoint["receipt_lineage_sha256"] = lineage
         instruments = world_quality.rows(db, """
-            SELECT l.code, any_value(l.name) AS name, any_value(l.venue) AS venue
-            FROM listings l JOIN coverage c USING (market, code)
-            WHERE l.market='US' AND l.addressable
-            GROUP BY l.code HAVING count(*)=1 AND any_value(l.asset_class)='ETF'
-            ORDER BY l.code
+            WITH bounds AS (
+                SELECT code, min(session)::VARCHAR AS first_close, max(session)::VARCHAR AS last_close
+                FROM world_prices WHERE market='US' AND close_price > 0 GROUP BY code
+            ), funds AS (
+                SELECT code, any_value(name) AS name, any_value(venue) AS venue
+                FROM listings WHERE market='US' AND addressable
+                GROUP BY code HAVING count(*)=1 AND any_value(asset_class)='ETF'
+            )
+            SELECT f.*, b.first_close, b.last_close, c.screen_status AS screen
+            FROM funds f JOIN coverage c USING (code) LEFT JOIN bounds b USING (code)
+            WHERE c.market='US' ORDER BY f.code
         """)
     return checkpoint, instruments
 
@@ -69,6 +84,7 @@ class Studio:
                        dict(database=database or world_trade_dates.DEFAULT_DATABASE,
                             quality=quality or world_trade_dates.DEFAULT_QUALITY))
         self.checkpoint = None
+        self.startup_provenance = None
 
     def call(self, path, request, catalog_id=None):
         from quantlab import explore_variants
@@ -91,12 +107,14 @@ class Studio:
         if path == "/api/run":
             require(self.checkpoint is not None and catalog_id == digest(json_bytes(self.checkpoint)),
                     "Archive changed. Reload the ETF list before running.")
-            report = explore_variants.run(self.root, request, expected_checkpoint=self.checkpoint, **self.source)
+            report = explore_variants.run(self.root, request, expected_checkpoint=self.checkpoint,
+                                          expected_provenance=self.startup_provenance, **self.source)
         else:
             require(path == "/api/open" and request.keys() == {"id"}, "Expected a saved comparison ID")
             report = explore_variants.reopen(self.root, request["id"])
         identifier = explore_variants.identifier(report)
-        return dict(id=identifier, name=report["variant"]["name"], variant=report["variant"],
+        listings = {key.removeprefix("US:"): item["listing"]["name"] for key, item in report["instruments"].items()}
+        return dict(id=identifier, checkpoint=report["checkpoint"]["responses"], listings=listings, name=report["variant"]["name"], variant=report["variant"],
                     start=report["start"], through=report["through"], state=report["state"],
                     html=explore_workspace.render(report, identifier))
 
@@ -163,7 +181,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def server(studio, port=0):
+    from quantlab import explore_variants
     require(0 <= port <= 65535, "Invalid local port")
+    # Bind new runs to the code loaded at startup, even after a Git switch.
+    studio.startup_provenance = explore_variants._provenance()
     token = secrets.token_hex(32)
     assets = {"/": ((ASSETS / "explore_studio.html").read_text().replace("__SESSION_TOKEN__", token).encode(),
                     "text/html"),

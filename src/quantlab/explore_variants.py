@@ -123,20 +123,27 @@ def identifier(report):
 
 
 def run(root: Path, request: dict, *, database=None, quality=None, bundle=None, handoff_sha256=None,
-        expected_checkpoint=None):
+        expected_checkpoint=None, expected_provenance=None):
     """Pin a single verified source and save one immutable scored or blocked comparison."""
     request = deepcopy(request)
     settings = _configuration(request)
+    selected = set(request["benchmark"]["weights"]) | set(request["portfolio"]["weights"])
+    require(len(selected) == len(settings[1]), "Remove funds with zero weight in both portfolios")
+    provenance = _provenance()
+    if expected_provenance is not None:
+        require(expected_provenance == provenance, "QuantLab changed. Restart the studio before running.")
     _folder(explore_inputs.private_output(root), create=True)
     pins = _folder(root / "pins", create=True)
     if bundle is None:
         require(database is not None and quality is not None and handoff_sha256 is None,
                 "Choose a verified database with its quality snapshot or one pinned bundle")
-        pin = explore_inputs.pin(database, quality, pins, addresses=settings[1])
+        pin = explore_inputs.pin(database, quality, pins, addresses=settings[1],
+                                 expected_checkpoint=expected_checkpoint)
     else:
         require(database is None and quality is None, "Choose a single data source")
         pin = _retain(pins, bundle, handoff_sha256)
-    report = _evaluate(pin, handoff_sha256, request, settings, _provenance(), expected_checkpoint)
+    report = _evaluate(pin, handoff_sha256, request, settings, provenance, expected_checkpoint)
+    require(_provenance() == provenance, "QuantLab changed during this run. Restart the studio and retry.")
     raw = json_bytes(report)
     require(len(raw) <= _MAX_RECEIPT, "Comparison too large to save. Shorten the window or reduce the holdings")
     path = _folder(root / "runs", create=True) / (digest(raw) + ".json")

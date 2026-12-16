@@ -3,7 +3,7 @@
   const $ = id => document.getElementById(id);
   const sides = ["benchmark", "portfolio"];
   const catalog = new Map();
-  let checkpoint, busy = false;
+  let checkpoint, busy = false, automaticName = true;
   const example = {
     name: "QQQ and BIL · Quarterly rebalance", start: "2015-12-31", through: "2025-12-31",
     starting_cash_usd: "10000", fee_bp: "5",
@@ -48,6 +48,53 @@
     $("saved").add(new Option(label,item.id));
   }
   function rows() { return Array.from($("weights").rows); }
+  function dateSpan(item) {
+    if (!item) return "Outside current selection";
+    if (item.screen==="PARTIAL") return "Incomplete price or action history";
+    if (!item.first_close) return "No positive closes";
+    return item.first_close+" – "+item.last_close;
+  }
+  function updateRange() {
+    const symbols = rows().map(row=>row.dataset.symbol);
+    $("range").parentElement.hidden = !symbols.length || !catalog.size;
+    $("use-range").hidden = true;
+    if (!symbols.length || !catalog.size) return;
+    const items = symbols.map(code=>catalog.get(code));
+    const missing = symbols.filter((_,i)=>!items[i]?.first_close || items[i].screen==="PARTIAL");
+    let note = "The date range can include gaps. Each run checks prices and corporate actions.";
+    if (missing.length) {
+      $("range").textContent = "Incomplete current inputs for "+missing.join(", ");
+      note = "Choose other funds or check again after an archive update.";
+    } else {
+      const first = items.map(item=>item.first_close).sort().at(-1);
+      const last = items.map(item=>item.last_close).sort()[0];
+      if (first >= last) {
+        $("range").textContent = "Fewer than two overlapping price dates";
+        note = "Choose funds with overlapping histories.";
+      } else {
+        $("range").textContent = "Current price range · "+first+" – "+last;
+        $("use-range").hidden = first===$("start").value && last===$("through").value;
+        $("use-range").onclick = () => {
+          clearResult();
+          $("start").value = first;
+          $("through").value = last;
+          updateRange();
+        };
+        const outside = items.filter(item=>item.first_close>$("start").value || item.last_close<$("through").value);
+        if (outside.length) note = "Selected dates exceed the price history for "+outside.map(item=>item.code).join(", ")+".";
+      }
+    }
+    $("range-note").textContent = note;
+  }
+  function proposedTitle() {
+    const codes = rows().map(row=>row.dataset.symbol).sort();
+    const label = codes.join(" / ");
+    const title = label.length>60 ? codes.length+" ETFs" : label;
+    return title ? title+" · "+$("portfolio").selectedOptions[0].textContent : "";
+  }
+  function suggestName() {
+    if (automaticName) $("name").value = proposedTitle();
+  }
   function allocations() {
     const result = {};
     for (const [index,side] of sides.entries()) {
@@ -70,9 +117,10 @@
       if (total===1e10) result[side] = {weights:Object.fromEntries(entries), frequency:$(side).value};
     }
     $("count").textContent = rows().length + " of 12";
+    updateRange();
     return result;
   }
-  function addFund(code, values) {
+  function addFund(code, values, recordedName) {
     const row = $("weights").insertRow();
     row.dataset.symbol = code;
     const heading = document.createElement("th");
@@ -80,7 +128,11 @@
     heading.textContent = code;
     const fund = document.createElement("span");
     fund.className = "fund";
-    fund.textContent = catalog.get(code)?.name || "Saved ETF";
+    const item = catalog.get(code);
+    fund.textContent = recordedName || item?.name || "Saved ETF";
+    if (recordedName && item?.name && recordedName!==item.name) {
+      fund.textContent += " · Current listing: "+item.name;
+    }
     fund.title = fund.textContent;
     heading.append(fund);
     row.append(heading);
@@ -101,12 +153,12 @@
     remove.textContent = "×";
     remove.setAttribute("aria-label","Remove "+code);
     remove.addEventListener("click",()=>{
-      row.remove(); clearResult(); allocations(); $("search").focus();
+      row.remove(); clearResult(); allocations(); suggestName(); $("search").focus();
     });
     row.insertCell().append(remove);
     return row;
   }
-  function fill(data) {
+  function fill(data, listings) {
     for (const key of ["name","start","through"]) $(key).value = data[key];
     $("capital").value = data.starting_cash_usd;
     $("fee").value = data.fee_bp;
@@ -118,7 +170,8 @@
       $(side).value = data[side].frequency;
       Object.keys(data[side].weights).forEach(code=>codes.add(code));
     }
-    for (const code of codes) addFund(code, sides.map(side=>data[side].weights[code] ?? "0"));
+    for (const code of codes) addFund(code, sides.map(side=>data[side].weights[code] ?? "0"), listings?.[code]);
+    automaticName = !listings || data.name===example.name || data.name===proposedTitle();
     allocations();
   }
   const finder = document.querySelector(".finder");
@@ -150,12 +203,13 @@
       button.setAttribute("aria-label","Add "+item.code);
       const code = document.createElement("strong"), detail = document.createElement("span");
       code.textContent = item.code;
-      detail.textContent = [item.name,item.venue].filter(Boolean).join(" · ");
+      detail.textContent = [item.name,item.venue,dateSpan(item)].filter(Boolean).join(" · ");
       button.append(code,detail);
       button.addEventListener("click",()=>{
         clearResult();
         const row = addFund(item.code,["0","0"]);
         allocations();
+        suggestName();
         $("search").value = "";
         matches.hidden = true;
         row.querySelector("input").select();
@@ -185,11 +239,16 @@
     if (!finder.contains(e.target)) $("matches").hidden = true;
   });
   $("name").addEventListener("input", e=>{
+    automaticName = false;
     const name = e.target;
     if (name.value.includes("\n")) name.value = name.value.replace(/[\r\n]+/g," ");
   });
   $("builder").addEventListener("input",e=>{
-    if (e.target!==$("search")) { clearResult(); allocations(); }
+    if (e.target!==$("search")) {
+      clearResult();
+      allocations();
+      if (sides.includes(e.target.id) || e.target.closest("#weights")) suggestName();
+    }
   });
   window.addEventListener("message",e=>{
     const frame = $("report");
@@ -204,7 +263,7 @@
     message(endpoint==="run" ? "Checking coverage and running the comparison…" : "Verifying the saved inputs and replaying both portfolios…");
     try {
       const result = await api(endpoint,payload);
-      if (endpoint==="open") fill(result.variant);
+      if (endpoint==="open") fill(result.variant, result.listings);
       if (!$("saved").value) $("saved").replaceChildren();
       if (![...$("saved").options].some(option=>option.value===result.id)) remember(result);
       $("saved").value = result.id;
@@ -214,8 +273,9 @@
       $("report").hidden = false;
       $("report").srcdoc = result.html;
       const blocked = result.state==="BLOCKED";
-      message(blocked ? "Blocked · Review the data gaps below." :
-        endpoint==="run" ? "Comparison saved" : "Saved comparison verified", blocked);
+      const status = blocked ? "Blocked · Review the data gaps below." :
+        endpoint==="run" ? "Comparison saved" : "Saved comparison verified";
+      message(status + " · "+result.checkpoint.toLocaleString("en-US")+" responses at capture", blocked);
     } catch(error) {
       message(error.message,true);
     } finally {
@@ -225,6 +285,10 @@
       $("status").scrollIntoView({block:"start"});
     }
   }
+  $("saved").addEventListener("change",()=>{
+    clearResult();
+    message("Reopen to load the selected comparison and verify its original inputs.");
+  });
   $("open").addEventListener("click",()=>compare("open",{id:$("saved").value}));
   $("builder").addEventListener("submit",e=>{
     e.preventDefault();

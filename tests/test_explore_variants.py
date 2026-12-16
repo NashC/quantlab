@@ -3,6 +3,7 @@
 from contextlib import closing
 from copy import deepcopy
 from datetime import datetime
+from decimal import Decimal
 import unittest
 from unittest.mock import patch
 
@@ -27,6 +28,35 @@ class VariantTests(unittest.TestCase):
         self.root = self.fx.root / "p17"
         self.source = dict(database=self.fx.database, quality=self.fx.quality)
         self.lineage = self.enterContext(patch.object(variants, "_provenance", return_value={"commit": "one"}))
+
+    def test_two_leg_costs_against_hand_calculated_drifting_portfolio(self):
+        # $10,100 buys $10,000 after the 1% entry charge. By quarter end + 1,
+        # QQQ and BIL mark to $6,000 and $5,000. Selling $505 and buying $495
+        # costs $10. Each sleeve then holds $5,495 before returns of -25% and +10%.
+        moving = fixtures.ExplorationTests()
+        self.addCleanup(moving.doCleanups)
+        moving.setUp(closes={"QQQ": [10, 12, 9], "BIL": [10, 10, 11]})
+        settings = request() | dict(starting_cash_usd="10100", fee_bp="100")
+        settings["portfolio"]["weights"] = {"QQQ": "50", "BIL": "50"}
+        report = variants.run(self.root, settings, database=moving.database, quality=moving.quality)
+        result = report["result"]
+        reset = result["ledgers"]["portfolio"][1]
+        self.assertEqual(Decimal(reset["traded_usd"]), 1000)
+        self.assertEqual(Decimal(reset["cost_usd"]), 10)
+        self.assertEqual(Decimal(reset["wealth_usd"]), 10990)
+        self.assertEqual(Decimal(result["summary"]["portfolio"]["ending_wealth_usd"]), Decimal("10165.75"))
+        self.assertEqual(Decimal(result["summary"]["portfolio"]["cost_usd"]), 110)
+        self.assertEqual(Decimal(result["summary"]["benchmark"]["ending_wealth_usd"]), 9000)
+        self.assertEqual(Decimal(result["summary"]["benchmark"]["max_drawdown"]), Decimal("0.25"))
+        self.assertEqual(variants.reopen(self.root, variants.identifier(report)), report)
+
+    def test_loaded_revision_and_request_must_agree_before_publication(self):
+        with self.assertRaisesRegex(ValueError, "Restart"):
+            variants.run(self.root, request(), expected_provenance={"commit": "stale"}, **self.source)
+        self.lineage.side_effect = [{"commit": "one"}, {"commit": "two"}]
+        with self.assertRaisesRegex(ValueError, "during this run"):
+            variants.run(self.root, request(), **self.source)
+        self.assertEqual(variants.saved(self.root), [])
 
     def test_distinct_schedules_costs_and_exact_replay_after_archive_replacement(self):
         self.assertEqual(variants.saved(self.root), [])
@@ -175,6 +205,7 @@ class VariantTests(unittest.TestCase):
                 ValueError, "Archive changed"):
             variants.run(self.root, request(), expected_checkpoint=initial, **self.source)
         sim.assert_not_called()
+        self.assertEqual(len(list((self.root / "pins").iterdir())), 1)
         self.assertEqual(len(variants.saved(self.root)), 1)
         newer = variants.run(self.root, request(), **self.source)
         self.assertEqual(newer["checkpoint"]["responses"], initial["responses"] + 1)
@@ -188,7 +219,7 @@ class VariantTests(unittest.TestCase):
                             dict(start="2025-04-02"), dict(through="9999-12-31"), dict(approved=True)):
                 with self.assertRaises(ValueError, msg=changes):
                     variants.run(self.root, request() | changes, **self.source)
-            for weights in ({"A": "99.99999999"}, {"A": "100", "B": ".00000001"}, {"A": "NaN"},
+            for weights in ({"A": "100", "UNUSED": "0"}, {"A": "99.99999999"}, {"A": "100", "B": ".00000001"}, {"A": "NaN"},
                             {"A": 100}, {"A": "1E2"}, {"../A": "100"}, {"A": "100.000000001"},
                             {"A": "110", "B": "-10"}, {"A": "100", **{str(i): "0" for i in range(12)}}):
                 req = request()
