@@ -4,7 +4,7 @@
 
 **The objective is to learn which portfolio choices justify their cost and complexity.** These are proposed retrospective questions, with no historical scores or authorizations implied. Q1 has a fixed draft protocol. Q2 has a proposed configuration below. Record both questions and prior exposure before reviewing overlapping outcomes. Each requires its own approved inputs, owner registration and decision to run.
 
-## First decision
+## Q1 Treasury substitution
 
 Compare a 60% SPY / 20% IEF / 20% BIL portfolio with 80% SPY / 20% BIL. Buy and hold from May 30, 2007 through December 11, 2026. Use 60% SPY / 40% BIL to distinguish the effect of intermediate Treasuries from simply reducing equity exposure. Include SPY alone for context.
 
@@ -45,11 +45,13 @@ The [engine](RESEARCH_ENGINE.md) takes the dates and eligible symbols from the v
 
 ## Treasury-reserve fallback
 
+**Parked by owner direction.** The [roadmap](ROADMAP.md#from-evidence-to-the-first-result) governs reopening. Keep the original scope below.
+
 **Question.** How much extra annualized growth and maximum drawdown would a 20% allocation to intermediate Treasury notes add to a Treasury bill reserve? Compare **80% BIL / 20% IEF** with **100% BIL**. Use buy and hold, $10,000 starting cash and a 5 bp entry fee with zero additional slippage in both paths. Report full-precision candidate-minus-baseline growth and drawdown magnitude in percentage points and show both paths. Resolve any disagreement in the direction of either contrast before counting the study. This draft describes a trade-off. Any proposed allocation change requires the owner's decision criteria before scoring.
 
 **Fixed scope.** January 3, 2022 through December 11, 2026 covers the rate-hiking cycle and the subsequent period available in the retained capture. The choice was made before scoring. Interpret it as a recent rate-cycle study. The same [buy-and-hold version 1 policy](RESEARCH_POLICY.md) returned 1,241 sessions and two blocker lines, both for the original raw/adjusted pair's missing receipt. The scoped cash, adjustment and raw-price checks cleared. The mechanical split checks used archived EODHD records for both funds. Confirm the source lineage of those action records and review data rights before approving. Recheck the exact scope with the new receipt, then use the [general runner](RESEARCH.md#register-and-run) if eligible. Keep the window and benchmark fixed when retrying.
 
-## Ten questions in priority order
+## Ten research questions
 
 | ID | Question | Comparison and next dependency |
 |---|---|---|
@@ -64,7 +66,7 @@ The [engine](RESEARCH_ENGINE.md) takes the dates and eligible symbols from the v
 | Q9 | Does minimum variance survive estimation error? | Freeze windows, covariance methods and constraints. Compare with simple controls on the same walk-forward periods and report turnover and weight instability. |
 | Q10 | Does volatility targeting reduce downside after trading costs? | Compare with fixed exposure. Require a separately approved signal workflow, dated inputs, next eligible fills, realistic costs and a record of all trials. |
 
-Start with the first eligible original question or the fallback. If Q3–Q5 need additional histories, move Q6 forward only after a separate [periodic qualification](RESEARCH_POLICY.md) passes. Q8–Q10 need historical fitting and execution support in P17–P18. The [47-fund inventory](ETF_UNIVERSE.md) is retrospective. Use dated listings and availability records before admitting instruments to a historical signal universe.
+Question IDs identify protocols. Follow the [integrated roadmap](ROADMAP.md#next-milestones) for sequencing. Q6 requires [periodic qualification](RESEARCH_POLICY.md) for a formal study. Q8–Q10 need historical fitting and execution support in P19–P20. The [47-fund inventory](ETF_UNIVERSE.md) is retrospective. Use dated listings and availability records before admitting instruments to a historical signal universe.
 
 ### Match one exposure at a time
 
@@ -83,6 +85,8 @@ Start with one rule after there is a reproduced, relevant passive control. Speci
 After historical replay and separate owner approval, freeze the rule and paper observation schedule. Retain decision and input timestamps, planned and observed fills, cash, cost, drift and missing or revised observations. Define the review horizon, risk limits and pause conditions before starting. Record a missed decision if a required input is stale or missing and follow the frozen holdings rule. Require an isolated recovery drill and a paper review before making another decision. The archived trend experiment keeps its original records.
 
 ## What counts as progress
+
+Count verified portfolio questions here. Record [exploratory runs](ROADMAP.md#first-backtest) in the trial history, including earlier exposure to overlapping outcomes. Track descriptive studies and engineering checks separately.
 
 | Result | What to record | Count toward the milestone? |
 |---|---|---|

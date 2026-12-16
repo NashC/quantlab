@@ -2,7 +2,7 @@
 
 [Current priorities](ROADMAP.md) · [Study sequence](RESEARCH_AGENDA.md) · [Operations](ROADMAP.md#live-collection-checks) · [Verification](ROADMAP.md#verify-the-combined-build-offline)
 
-**Historical record through P14.** The sections below preserve the original sprint assignments, conditional decisions and evidence at each checkpoint. Earlier reports describe different captures and software revisions. Their pending items are historical context. Use the current roadmap for work assignments and the private journal for actual research decisions. The original weekly experiment is archived.
+**Historical record through P15.** The sections below preserve the original sprint assignments, conditional decisions and evidence at each checkpoint. Earlier reports describe different captures and software revisions. Their pending items are historical context. Use the current roadmap for work assignments and the private journal for actual research decisions. The original weekly experiment is archived.
 
 [Original handoff](#original-handoff) · [Dashboard](#research-dashboard-roadmap) · [Research tools](#p4-research-tools) · [Weekly experiment](#paper-observation) · [Original dependencies](#weekend-dependencies)
 
@@ -373,3 +373,36 @@ These were the original build dependencies. The initial estimate was 380–760 a
 | S1 · D1, Q1, V1, I1 → I2 → H1 | Parallel import, ledger, independent examples and CLI. Integrated synthetic checks, bounded development, replay and owner decision. |
 | S2 · D2, Q2, V2, I3 → I4 | Revision checks, stresses, failure tests and paper records. Compare the replayed candidate to H1 on the identical snapshot, including decisions, fills, costs and passive paths. |
 | S2 · H2 | Freeze completed at `3ad80b7`. Follow the [private state](#historical-decision) for any remaining steps. |
+
+## P15 research workflow
+
+P15.1–P15.4 are implemented and reviewed on `codex/p15-workflow`. The combined baseline passed the full offline suite, with the Linux export test run separately on the Pi. Review commit `f52d1c1` passed 38 targeted Python tests and six Chrome configurations. The December 14 evidence replay blocked both historical studies. [Workspace guide](P15_WORKSPACE.md)
+
+| Workstream | What the review established | What carries forward |
+|---|---|---|
+| **P15.1 · Workspace** | A common review can support two different readiness states. Evidence links retain the selected question on desktop and mobile. | Use separate next actions and verify each link against the study’s source IDs. |
+| **P15.2 · Designer** | Drafts round-trip through the registration validator. Equivalent decimal formats produce the same plan. The Treasury protocol and registered plans stay read-only. | Give any changed assumptions their own proposal and bind approved drafts to the exact qualification and release. |
+| **P15.3 · Integration** | Shared fixtures let interface work progress in parallel after both runner handoffs were defined. Archive tests covered swapped releases, changed evidence, missing registrations, corrupted ledgers and single-credit dividend accounting. | Use the shared lifecycle cases for future runner changes. Retain independent qualification, approval and replay checks for each route. |
+| **P15.4 · Results** | Q1 uses its unrounded 5 bp decision and a separate 15 bp sensitivity case. Q2 can replay exactly while the price paths disagree on the direction of drawdown relief or growth cost. A tie on only one path also warrants review. | Keep Q2 in `REVIEW` until the direction agrees on both paths and the runner clears review. Preserve the original receipt, and compare portfolios within the same return convention. |
+| **P15.5 · Reliability** | Mac backup version 3 passed the upgrade, rollback rehearsal and encrypted restore. Both study runners passed isolated encrypted recovery tests, including Treasury issuer evidence and all eight ledgers. | Close [O1–O3](ROADMAP.md#live-collection-checks) using scheduled evidence. Use the [recovery audit](collector/backup/README.md#restore-and-replay-a-study) on the first completed study’s backed-up receipt and its original inputs. [Operations record](P15_OPERATIONS.md) |
+
+Track engineering verification, operational delivery and completed research questions as distinct milestones. Count a historical question only when it meets the [study completion rules](RESEARCH_AGENDA.md#what-counts-as-progress). Use the same timing record across three distinct studies, including failed attempts. Review the first recurring burden after two studies and select the automation after three completions using hands-on time and frequency. Compare the result with the original evidence on replay.
+
+## Wave 1 completed
+
+Commit `09de3e8` passed 278 targeted tests in a clean checkout. The [combined study review](STUDY_REVIEW.md) reproduced the archived qualification and preflight. The private bundle contains checksummed reports for Q1 (SPY/IEF/BIL) and Q2 (SPY/BIL).
+
+| Workstream | Available now |
+|---|---|
+| [Provenance](HISTORY_ACQUISITION.md#recover-transfer-evidence) | Validate reviewed receipts and check recovered completion times against each ZIP’s earliest observed copy. Recheck a replacement plan against the archive before spending free quota. |
+| [Split verification](SPLIT_HISTORY.md) | Report unsupported dates, flagged receipts and conflicting events. Reject extracted price files reused as issuer evidence. |
+| [Corporate actions](P14_ACTIONS.md) | Rank cash differences by economic impact and check the full adjustment path even where amounts agree. |
+| [Study readiness](STUDY_REVIEW.md) | Replay both qualification paths, generate scoped follow-ups and rehearse the decision rule on invented prices. |
+
+## Lessons from the first audit
+
+| Observation | Lesson for future checks |
+|---|---|
+| The December 13 Marilux delivery repeated five of six price CSVs. Only adjusted IEF added new data. Both original three-fund ZIPs still lack exact transfer times. | Check the exact study scope in the archive before any export. For a new request, record the missing evidence, how the proposed delivery would supply it and how to capture a verifiable receipt. [Acquisition guide](HISTORY_ACQUISITION.md#check-the-shared-inventory) |
+| The 4,666 SPY sessions share one coverage gap. Issuer NAV and both price series support continuity, and the five return flags on the long EODHD receipts fit dividend adjustment. A complete eligible independent action record is still missing. The same NAV audit reproduced BIL’s known reverse split. | Seek one dated, eligible SPY trust-unit action history spanning the gap. Preserve the NAV and price cross-checks as corroboration. Use BIL’s known split as a positive control for candidate action feeds. [Split review](SPLIT_HISTORY.md#closing-the-gaps) |
+| IEF’s missing payment changes the reconstructed one-day fund return by 39.65 bp. The other 19 amount differences fit quoted precision and each changes a single-day return by at most 0.0043 bp. Five of 268 raw close differences affect ex-date reinvestment under common issuer cash. | Prioritize cash, opening and ending prices, trade or reinvestment dates, and observations that could move drawdown across the study threshold. Preserve the other findings and apply the study’s policy to the remaining path. [Cash reconciliation](P14_ACTIONS.md) · [Price review](P14_PRICES.md) |

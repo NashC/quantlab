@@ -1,6 +1,6 @@
 # QuantLab
 
-QuantLab runs a local comparison of a weekly SPY/BIL trend rule against buy-and-hold SPY and a buy-and-hold 80/20 SPY/BIL portfolio. [Design](DESIGN.md) · [Roadmap](ROADMAP.md) · [Protocol](PROTOCOL.md)
+QuantLab archives EODHD histories and supports local portfolio research. The [integrated roadmap](ROADMAP.md) assigns work on acquisition and exploratory backtesting. The original [weekly trend experiment](PROTOCOL.md) is archived. [Design](DESIGN.md)
 
 The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICATION.md) share a synthetic dataset and weight format. Try the examples to trace rebalancing fees, rolling correlations and exposure to benchmark declines. These Python tools are separate from the archived strategy and the live secondary feed.
 
@@ -8,7 +8,7 @@ The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICA
 
 [Open the research workspace](P15_WORKSPACE.md) to inspect Q1 and Q2 separately, edit a draft or review an existing study. Try the offline examples first. See [backup and delivery status](P15_OPERATIONS.md).
 
-Use the [data roadmap](DATA_ROADMAP.md) to plan research. [Review SPY/IEF/BIL and the SPY/BIL fallback together](STUDY_REVIEW.md) to see which evidence to obtain next.
+See the [current study decisions](ROADMAP.md#from-evidence-to-the-first-result) and [review both original ETF studies](STUDY_REVIEW.md) for missing evidence and release requirements.
 
 [Check the 47-ETF universe](ETF_UNIVERSE.md) and [grade an exact research window](RESEARCH_GRADES.md). For the Treasury comparison, [measure the missing IEF payment separately from price uncertainty](IEF_RECONSTRUCTION.md). A grade never authorizes a study.
 
