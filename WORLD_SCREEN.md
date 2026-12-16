@@ -177,3 +177,34 @@ After both manual checks pass on a new verified checkpoint, the [Mac installer](
 The separate `local.quantlab.world-batch-review` job checks at minute 5 each hour. It uses the same verified projection and quality report for the queue and cleaned dataset replay. Each successful checkpoint writes one private, checksummed bundle under `Market/Historian/batch-review` in the QuantLab app folder. The bundle retains its quality snapshot, comparison baseline, queue, cleaned dataset and replay summary. Subsequent batches compare against the previous successful checkpoint. The automated dataset scope starts with BNE's reviewed trading dates. A busy or changing projection defers publication until another check. Errors are recorded in the installed `WorldBatchReview` release log.
 
 The bundle records the restore coverage available when it ran. Use the latest [maintenance status](WORLD_MAINTENANCE.md#inspect-the-last-run) to track recovery as backups catch up. The downloader and backup schedules continue independently.
+
+## Pin and recover an exploratory handoff
+
+Use the locked environment and an exact private SQLite restore from the research vault. Keep the verified snapshot ID and receipt fingerprint from the restore audit. Confirm the vintage, count and source hash against the audit before sharing. A newer snapshot with additional receipts is a different input.
+
+```sh
+# DATABASE is the separate private projection at that count. BUNDLE must be a fresh path.
+python -m quantlab.world_handoff --source "$RESTORED_SQLITE" --database "$DATABASE" \
+  --bundle "$BUNDLE" --address US:QQQ --address US:BIL
+# Record the printed manifest digest independently in the research run.
+python -m quantlab.world_handoff --source "$RESTORED_SQLITE" --bundle "$BUNDLE" \
+  --rebuild "$MANIFEST_SHA256"
+```
+
+Pinning replays the projection against the source, regenerates a full quality snapshot with no earlier comparison window, then exports and replays the scoped v2 dataset. Only a complete directory with a matching `manifest.json` is consumable. Research reads `cleaned-dataset.json` with `batch-quality.json.gz` and retains the exact manifest digest. The export contains all available dates. Research owns study date selection, action assumptions and eligibility. Exploratory files retain `research_authorized=false`.
+
+Rebuild creates a new temporary projection alongside the private restored SQLite file, then compares both file hashes and the manifest against the independent pin. This verifies reproducibility. A local copy alone provides no evidence of encrypted recovery. For a durable delivery, publish the completed directory under a new private `~/.quantlab/recovery/` name. After the next successful research backup, compare all three file digests with the matching snapshot's `authority` in `Backup/research.json` and check the snapshot ID and restore status in `Backup/status.json`. Keep the original archive snapshot available for future recovery. Test the restored bundle against the independently recorded manifest digest.
+
+For a bundle with the private `source-restore.json` audit receipt, run
+`python -B collector/backup/handoff_coverage.py "$BUNDLE" "$MANIFEST_SHA256"`.
+The check matches the restored source fingerprint to the manifest, checks the
+independent pin and compares all four files with the verified research inventory.
+Exit 0 means covered, 2 means coverage is pending and 1 indicates a failed check.
+
+For a quick read-only check before a study, use
+`python -B -m quantlab.world_handoff --bundle "$BUNDLE" --verify "$MANIFEST_SHA256"`.
+This binds both files to the same scope, verified checkpoint and rule metadata.
+The digest must come from the original pin. This check alone cannot establish
+backup coverage. The recurring review validator also compares the stored
+baseline, quality report, queue, maintenance evidence and replay to reject
+individually intact files from different batches.

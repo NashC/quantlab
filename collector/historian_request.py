@@ -62,12 +62,16 @@ def allowance(profile, day):
     return 100000 - (used if date == day else 0)
 
 
+class TransportFailure(c.Reject):
+    """Paid request may have reached the provider."""
+
+
 def fetch(quota, path, params, token):
     try:
         status, retry, data = get(path, params, token, LIMIT)
     except (OSError, http.client.HTTPException):
         quota.defer(10)
-        raise c.Reject("Transport failed") from None
+        raise TransportFailure("Transport failed") from None
     if status == 429 or 500 <= status < 600:
         try:
             quota.defer(c.backoff(retry, 0))
@@ -107,7 +111,13 @@ def handle(root, job, *, window=None, daily_limit=None):
         quota.preflight(1, cutoff)
         token = c.token()
         # /user is free. Only return the numerical headroom, never the account record.
-        status, _, body = get("user", {}, token, 65536)
+        try:
+            status, _, body = get("user", {}, token, 65536)
+        except (OSError, http.client.HTTPException):
+            # Only this free lookup can prove we never reached reserve().
+            if daily_limit is not None:
+                return dict(status="unreserved", reason="usage_lookup_transport"), b""
+            raise
         if status != 200:
             raise c.Reject("Cannot confirm paid usage")
         left = allowance(json.loads(body, object_pairs_hook=c._unique_keys), clock.date())
@@ -125,7 +135,10 @@ def handle(root, job, *, window=None, daily_limit=None):
                 return dict(status="stop", reason="time or size"), output
             try:
                 status, data = fetch(quota, path, params, token)
-            except c.Reject:
+            except c.Reject as exc:
+                if daily_limit is not None:
+                    reason = "transport" if isinstance(exc, TransportFailure) else "response rejected"
+                    return dict(status="stop", reason=reason), output
                 if output:
                     return dict(status="stop", reason="provider or transport"), output
                 raise

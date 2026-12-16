@@ -87,6 +87,8 @@ class DailyTests(unittest.TestCase):
             self.assertEqual(d.run(),"run_limit")
             self.assertEqual(d.run(),"run_limit")
             self.assertEqual(len(self.received),13)
+            stopped = json.loads((self.base / "2026-12-15.json").read_bytes())
+            self.assertEqual(stopped["reason_code"], "worldwide_run_limit")
         self.clock.return_value += timedelta(days=1)
         self.audit.return_value = 15
         self.assertEqual(d.run(),"eligible_queue_finished")
@@ -147,6 +149,35 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(d.run(),"eligible_queue_finished")
         self.assertEqual(self.audit.call_count,2)
 
+    def test_ssh_failures_and_budget_refusal_remain_distinct(self):
+        failures = (
+            (255, b"ssh: connect to host unit-test port 22: Connection refused", "ssh_connection_failed"),
+            (255, b"user@unit-test: Permission denied (publickey).", "ssh_authentication_failed"),
+            (255, b"Host key verification failed.", "ssh_host_key_failed"),
+            (1, b"Historian daily request rejected.", "pi_command_failed"),
+        )
+        for exit_code, diagnostic, cause in failures:
+            with self.subTest(cause=cause):
+                self.exchange.side_effect = subprocess.CalledProcessError(
+                    exit_code, "ssh", stderr=diagnostic
+                )
+                with self.assertRaises(subprocess.CalledProcessError):
+                    d.run()
+                saved = json.loads((self.base / "2026-12-15.json").read_bytes())
+                self.assertEqual(saved["state"], "unavailable")
+                self.assertEqual(saved["reason_code"], cause)
+                self.assertEqual(saved["requested"], 0)
+                self.assertNotIn(diagnostic.decode(), json.dumps(saved))
+
+        self.exchange.side_effect = lambda payload: (
+            self.reply(payload) if payload == "probe" else ({"status": "budget"}, b"")
+        )
+        self.assertEqual(d.run(), "quota_stop")
+        saved = json.loads((self.base / "2026-12-15.json").read_bytes())
+        self.assertEqual(saved["reason_code"], "pi_budget_refused")
+        self.assertNotIn("error", saved)
+        self.assertNotIn("in_flight", saved)
+
     def test_killed_writer_must_await_new_restore_before_resuming(self):
         # Simulate exit after the first commit but before the next checkpoint.
         real_save = h.save
@@ -187,6 +218,8 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(len(self.received), 1)
         saved = json.loads((self.base/"2026-12-15.json").read_bytes())
         self.assertEqual(saved["in_flight"], self.received)
+        self.assertEqual(saved["reason_code"], "ssh_timeout")
+        self.assertIn("No same-day replay", saved["reason"])
 
     def test_interrupted_group_cannot_replay_uncertain_tail(self):
         real_save = h.save
@@ -235,3 +268,180 @@ class DailyTests(unittest.TestCase):
         self.assertNotIn("active INDX", self.received)
         self.assertEqual(len(self.received),4)
         self.assertIn("active INDX", self.verify())
+
+    def test_stop_log_preserves_first_observation_across_backup_retries(self):
+        start = self.clock.return_value
+        self.ready.side_effect = ValueError("Check collector backup timestamp for checked")
+        for minutes in (0, 10):
+            self.clock.return_value = start + timedelta(minutes=minutes)
+            with self.assertRaises(ValueError):
+                d.run()
+        self.ready.side_effect = None
+        self.clock.return_value = start + timedelta(minutes=20)
+        self.assertEqual(d.run(), "eligible_queue_finished")
+        wait, done = json.loads((self.base/"2026-12-15.json").read_bytes())["stops"]
+        self.assertEqual(wait["reason_code"], "backup_wait")
+        self.assertEqual(wait["observations"], 2)
+        self.assertEqual(wait["started"], start.isoformat())
+        self.assertEqual(wait["last_observed"], (start + timedelta(minutes=10)).isoformat())
+        self.assertEqual(wait["ended"], self.clock.return_value.isoformat())
+        self.assertEqual(wait["local_requested_units"], 0)
+        self.assertEqual(done["last_confirmed_job"], self.received[-1])
+        self.assertEqual(done["saved_responses"], len(self.received))
+
+    def test_partial_stop_preserves_reservation_and_confirmed_prefix(self):
+        self.stop, self.code = "div US BBB", 429
+        self.assertEqual(d.run(), "provider_stop")
+        saved = json.loads((self.base/"2026-12-15.json").read_bytes())
+        stop, = saved["stops"]
+        self.assertEqual(stop["reason_code"], "provider_http_429")
+        self.assertEqual(stop["next_action"], "reconcile_before_next_utc_window")
+        self.assertEqual(stop["last_confirmed_job"], "eod US BBB")
+        self.assertEqual(stop["saved_responses"], len(self.received)-1)
+        self.assertEqual(stop["group_reserved_units"], 6)
+        self.assertEqual(stop["local_requested_units"], saved["requested"])
+        self.assertNotIn("ended", stop)
+
+    def test_disk_stop_is_distinct_from_restore(self):
+        self.ready.side_effect = ValueError("50 GiB floor or restore reserve reached")
+        with self.assertRaises(ValueError):
+            d.run()
+        self.ready.side_effect = None
+        self.audit.side_effect = ValueError("restore failed")
+        with self.assertRaises(ValueError):
+            d.run()
+        stops = json.loads((self.base/"2026-12-15.json").read_bytes())["stops"]
+        self.assertEqual([stop["reason_code"] for stop in stops], ["disk_reserve", "restore_check_failed"])
+        self.assertTrue(all(stop["group_reserved_units"] is None for stop in stops))
+        self.exchange.assert_not_called()
+
+    def test_restart_prepared_group_rechecks_gates_without_charging(self):
+        def interrupt(clock):
+            if self.ready.call_count == 2:
+                raise KeyboardInterrupt
+        self.ready.side_effect = interrupt
+        with self.assertRaises(KeyboardInterrupt):
+            d.run()
+        before = json.loads((self.base/"2026-12-15.json").read_bytes())
+        self.assertEqual((before["state"], before["requested"]), ("checking", 0))
+        from quantlab import world_monitor
+        status, issues = world_monitor.acquisition(self.clock.return_value)
+        self.assertEqual((status["state"], status["in_flight"], issues), ("checking", 0, []))
+        self.assertNotIn("in_flight", before)
+        self.assertEqual(self.received, [])
+        self.ready.side_effect = ValueError("backup pending")
+        with self.assertRaises(ValueError):
+            d.run()
+        self.assertFalse(self.received)
+        self.ready.side_effect = None
+        self.assertEqual(d.run(), "eligible_queue_finished")
+        self.assertEqual(len(set(self.received)), len(self.received))
+
+    def test_next_day_audits_interrupted_group_and_rejects_changed_tail(self):
+        original = h.save
+        def interrupt(db, job, *args, **kwargs):
+            original(db, job, *args, **kwargs)
+            if job == "eod US BBB":
+                raise KeyboardInterrupt
+        with patch.object(h, "save", side_effect=interrupt), self.assertRaises(KeyboardInterrupt):
+            d.run()
+        path = self.base/"2026-12-15.json"
+        prior = json.loads(path.read_bytes())
+        self.clock.return_value += timedelta(days=1)
+        self.audit.return_value = prior["baseline"]+prior["directories"]+prior["histories"]+1
+        changed = dict(prior, in_flight=prior["in_flight"][:-1])
+        path.write_text(json.dumps(changed))
+        self.exchange.reset_mock()
+        with self.assertRaisesRegex(ValueError, "archived reservation"):
+            d.run()
+        self.exchange.assert_not_called()
+        self.assertEqual(json.loads(path.read_bytes())["requested"], prior["requested"])
+
+    def test_next_day_requeues_only_missing_after_interrupted_write(self):
+        original = h.save
+        def interrupt(db, job, *args, **kwargs):
+            original(db, job, *args, **kwargs)
+            if job == "eod US BBB":
+                raise KeyboardInterrupt
+        with patch.object(h, "save", side_effect=interrupt), self.assertRaises(KeyboardInterrupt):
+            d.run()
+        prior = json.loads((self.base/"2026-12-15.json").read_bytes())
+        self.clock.return_value += timedelta(days=1)
+        self.audit.return_value = prior["baseline"]+prior["directories"]+prior["histories"]+1
+        self.received.clear()
+        self.assertEqual(d.run(), "eligible_queue_finished")
+        self.assertEqual(self.received, prior["in_flight"][1:])
+        current = json.loads((self.base/"2026-12-16.json").read_bytes())
+        self.assertEqual(current["prior_recovery"]["saved_prefix"], 1)
+        self.assertEqual(current["prior_recovery"]["charged_group_units"], len(prior["in_flight"]))
+
+    def test_retry_only_explicit_unreserved_lookup_on_next_wake(self):
+        def unavailable(request):
+            if request == "probe":
+                return self.reply(request)
+            return dict(status="unreserved", reason="usage_lookup_transport"), b""
+        self.exchange.side_effect = unavailable
+        self.assertEqual(d.run(), "unavailable")
+        self.assertFalse(self.received)
+        self.exchange.side_effect = self.reply
+        self.assertEqual(d.run(), "eligible_queue_finished")
+        checkpoint = json.loads((self.base/"2026-12-15.json").read_bytes())
+        self.assertEqual(checkpoint["requested"], len(self.received)+1)
+        self.assertEqual(checkpoint["unreserved_units"], 1)
+        self.assertEqual(checkpoint["stops"][0]["group_reserved_units"], 0)
+        self.assertEqual(len(self.received), len(set(self.received)))
+
+    def test_paid_transport_remains_terminal_even_without_receipts(self):
+        def failure(request):
+            if request == "probe":
+                return self.reply(request)
+            return dict(status="stop", reason="transport"), b""
+        self.exchange.side_effect = failure
+        self.assertEqual(d.run(), "provider_stop")
+        self.exchange.reset_mock()
+        self.assertEqual(d.run(), "provider_stop")
+        self.exchange.assert_not_called()
+        stop, = json.loads((self.base/"2026-12-15.json").read_bytes())["stops"]
+        self.assertEqual((stop["reason_code"], stop["group_reserved_units"]), ("paid_transport", 1))
+
+    def test_unreserved_reply_with_body_never_retries(self):
+        def malformed(request):
+            if request == "probe":
+                return self.reply(request)
+            return dict(status="unreserved", reason="usage_lookup_transport"), b"unexpected"
+        self.exchange.side_effect = malformed
+        with self.assertRaisesRegex(ValueError, "Unexpected response"):
+            d.run()
+        self.exchange.reset_mock()
+        self.assertEqual(d.run(), "stopped")
+        self.exchange.assert_not_called()
+
+    def test_fully_committed_group_reconciles_before_probe(self):
+        real_checkpoint = d.resume.checkpoint
+        def interrupt(day, progress, state):
+            if state == "saved" and progress["histories"] == 3:
+                raise KeyboardInterrupt
+            real_checkpoint(day, progress, state)
+        with patch.object(d.resume, "checkpoint", side_effect=interrupt), self.assertRaises(KeyboardInterrupt):
+            d.run()
+        self.exchange.reset_mock()
+        self.exchange.side_effect = subprocess.TimeoutExpired("ssh", 1)
+        self.assertEqual(d.run(), "awaiting_restore")
+        self.exchange.assert_not_called()
+        saved = json.loads((self.base/"2026-12-15.json").read_bytes())
+        self.assertEqual(saved["histories"], 3)
+        self.assertEqual(saved["group_reserved_units"], 3)
+        self.audit.return_value = saved["restore_count"]
+        self.exchange.side_effect = self.reply
+        self.assertEqual(d.run(), "eligible_queue_finished")
+        self.assertEqual(len(self.received), len(set(self.received)))
+
+    def test_corrupt_daily_checkpoint_cannot_inflate_allowance(self):
+        path = self.base/"2026-12-15.json"
+        progress = d.initial(self.clock.return_value.date())
+        for change in (dict(requested=-1), dict(group=301), dict(requested=True),
+                       dict(unreserved_units=1), dict(ends="2026-12-15T21:00:00+00:00")):
+            path.write_text(json.dumps(dict(progress, **change)))
+            with self.assertRaisesRegex(ValueError, "Invalid acquisition checkpoint"):
+                d.run()
+        self.exchange.assert_not_called()

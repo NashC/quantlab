@@ -18,10 +18,29 @@
 | ID | Status | Deliverable | Acceptance check |
 |---|---|---|---|
 | P16.D1 | Active | Distinguish lost operating time, backup waits, Pi connectivity, provider errors and disk stops. | Each new stop records the last confirmed job, reserved units, saved receipts and next safe action. Preserve unknown causes on old incidents. |
-| P16.D2 | Planned | Use D1 evidence to improve recovery under the [collector rules](HISTORIAN.md#recurring-acquisition). | Simulate a restart before dispatch, after a partial write and after the final write. Avoid duplicate downloads. Reconcile uncertain delivery before resuming and preserve the full reservation. |
+| P16.D2 | Verified | Use D1 evidence to improve recovery under the [collector rules](HISTORIAN.md#recurring-acquisition). | Simulate a restart before dispatch, after a partial write and after the final write. Avoid duplicate downloads. Reconcile uncertain delivery before resuming and preserve the full reservation. |
 | P16.D3 | Active | Track the [acquisition priorities](#acquisition-priorities) during D1–D2. | Close each window against the ledger, archive, projection and restore. Apply the [pace decision](#pace-decision) even on days with zero intake. |
 | P16.D4 | Active | Run the [batch review](WORLD_SCREEN.md#run-the-batch-review-automatically) on verified checkpoints. | Separate new coverage from revised findings. Count missing, empty and rejected records. Rebuild corrections twice with identical results and zero unrelated changes. |
-| P16.D5 | Planned | Preserve one versioned [export and quality snapshot](WORLD_SCREEN.md#group-the-findings-and-replay-a-cleaned-dataset) for R1. Confirm backup coverage with Research. | After the live database advances, restore the pinned receipts and quality evidence privately. Rebuild the same export, verify its hash and pass it to R5. |
+| P16.D5 | Verified | Preserve one versioned [export and quality snapshot](WORLD_SCREEN.md#group-the-findings-and-replay-a-cleaned-dataset) for R1. Confirm backup coverage with Research. | After the live database advances, restore the pinned receipts and quality evidence privately. Rebuild the same export, verify its hash and pass it to R5. |
+
+**Data checks, December 16.** The [operating-time report](HISTORIAN.md#diagnose-lost-collection-time)
+attributes 15 h 12 min of available time on December 15 UTC to the terminal
+provider or transport stop. Its underlying cause is unknown. D1 and D2 passed
+restart tests for unissued, partially written and fully written groups. Both
+recovery workers were upgraded during the scheduled break. The Pi probe and
+restored-ledger audit passed at 25,633 receipts. The 09:42 Eastern restart
+saved the next 300 jobs in order. All 300 receipt hashes, row counts and intake
+flags matched replay. The [pace report](HISTORIAN_FORECAST.md#compare-closed-recurring-windows)
+reconciled 327 linked units, 196 receipts and 65 restored histories for December 15.
+The second closed window is pending. D4 published the 21,733-receipt review and
+replayed the BNE control. Both published bundles passed the new consistency checks.
+
+**D5 handoff.** The first private QQQ/BIL v2 bundle uses the 21,133-receipt
+checkpoint. After the live projection advanced, a fresh projection from the
+encrypted source restored the same dataset, quality snapshot and manifest.
+A separate [backup check](WORLD_SCREEN.md#pin-and-recover-an-exploratory-handoff)
+restored all four bundle files, including source recovery evidence, byte for byte.
+R1 can use this pin for exploration. R2 owns action terms and R5 owns ledger replay.
 
 ### Research agent
 
@@ -70,7 +89,7 @@ After each [closed window](HISTORIAN_FORECAST.md#daily-window-report), divide re
 
 **Engineering comparison proposed before viewing returns.** Use the 31 December 2015 close through 31 December 2025. Compare holding 80% QQQ / 20% BIL at entry with resetting the same weights quarterly. The fixed pair tests accounting on two surviving ETFs. It cannot establish historical universe performance.
 
-**Input check, 16 December.** Two in-memory builds of the v2 export at 21,733 receipts matched by checksum. Each fund had 2,515 expected closes. QQQ had 41 reported distributions and BIL had 87 plus one split. The same date and event counts were present in the first 21,133 archived responses. This checks dates and counts. Pin the first durable export to a checkpoint covered by backup. D5 must demonstrate recovery and R2 must reconcile the action terms.
+**Input check, 16 December.** Two in-memory builds of the v2 export at 21,733 receipts matched by checksum. Each fund had 2,515 expected closes. QQQ had 41 reported distributions and BIL had 87 plus one split. The same date and event counts were present in the first 21,133 archived responses. This checks dates and counts. D5 verified recovery at the earlier checkpoint. R2 must reconcile the action terms.
 
 1. **Fix the example.** Proposed settings are $10,000, fractional holdings, 5 bp per dollar bought or sold, zero extra slippage and buy and hold as benchmark. Use the first close of each new quarter after earning the preceding interval. Expect 40 scheduled resets, including the first trading day of 2016. Use 252-session rolling windows and an empty stress list. Charge entry and both trade legs. Leave the final holdings invested.
 2. **Build the economic return series.** Start the index at one with no opening distribution. For each later interval use [raw closes and ex-date terms](RESEARCH_ACTIONS.md). Confirm new shares per old share and cash per new share, including [BIL's 0.5 share ratio on 30 November 2017](SPLIT_HISTORY.md). Use vendor-adjusted returns as a diagnostic. Explain convention differences and stop on unresolved material conflicts. Never credit a distribution twice.
