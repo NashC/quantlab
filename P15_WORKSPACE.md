@@ -2,6 +2,32 @@
 
 Use the workspace to trace a question from the [combined review](STUDY_REVIEW.md) through approval, registration and replay. The index shows the two questions independently. Every export is a dated snapshot of the available inputs. It never downloads data, registers a study or starts a new run.
 
+## Inspect a saved ETF comparison
+
+The exploratory view runs separately from Q1 and Q2. Follow the [CLI example](README.md#inspect-the-exploratory-workspace) and open the resulting HTML file directly. It loads no remote resources. The page includes portfolio paths, assumptions, source identifiers and hashes, so keep it private.
+
+Select wealth, drawdown, cumulative turnover or cumulative costs. Move across the chart, tap a close or use the slider with arrow keys. The chart shows each day's trading costs and gross amount traded when a trade occurs. Select a prior high, drawdown low or recovery date in the table to move directly to that close on the drawdown chart. Initial cash refers to the starting balance before entry costs. The table always covers the full period. The series uses one step per common trading session. Turnover includes the initial purchase and both sides of every rebalance. The recovery date follows the worst drawdown. Open means that the portfolio did not regain its peak by the last close.
+
+Use the current R3 run receipt with its original local or D5 bundle. The exporter checks the source, window, warning list, fixed allocation settings and every line of the replayed ledgers. A valid blocked receipt yields a page with the reasons and exits 2. A data check without a run shows no score. Altered receipts and mismatched pins fail before publication. The original pre-handoff receipt is handled only by the recovery verifier below. The exploratory workspace cannot authorize a formal study.
+
+## Reproduce the first exploratory comparison
+
+The first package has two receipts, the original local pin and a verification record. The separate D5 handoff has the same dataset and a quality report bound to its exact restored snapshot. Use the package directory directly under `~/.quantlab/recovery` and the SHA-256 of `verification.json` retained in the private attempt log. Do not take the expected digest from the copy under test. Use a clean, trusted checkout and a new private output path outside the recovery directories.
+
+```sh
+umask 077
+audit_comparison() { uv run --locked --offline python -IB collector/backup/audit_exploration.py "$@"; }
+audit_comparison --package "$PACKAGE" --sha256 "$PACKAGE_SHA256" --out "$WORK/local.json"
+# After the scheduled research snapshot covers both packages
+audit_comparison --package "$PACKAGE" --sha256 "$PACKAGE_SHA256" --restore --out "$WORK/recovered.json"
+```
+
+`LOCAL_VERIFIED` requires a matching replay and [independent share accounting](src/quantlab/explore_audit.py) for both original and D5 inputs. The independent account reads raw closes, distributions and split terms. It solves post-cost allocations iteratively and checks every trade, wealth, drawdown, recovery, rolling comparison and hash. The original comparison uses a fixed pair of surviving funds. Replaying it is one question and introduces no new investment evidence.
+
+`RESTORE_VERIFIED` additionally requires the current verified research snapshot, both exact file inventories and a selective encrypted restore of all ten files. The verifier only reads the two packages from the restored snapshot during replay. It runs code from the trusted checkout, removes temporary copies and rejects a changed checkpoint. It uses the existing Mac backup credentials. It does not start backup or collection jobs. If coverage is incomplete, wait for the next successful scheduled backup. Keep the new proof separate from the original receipts.
+
+If the live packages are unavailable, add `--vault-only` to the restore command. Keep the original package path and independent digest. This mode still requires the current verified Mac backup checkpoint and vault credentials. It obtains the package plan from the encrypted snapshot, verifies the pin before selecting the handoff and checks space against the snapshot listing. It never writes files back to the live archive. The proof records `live_files_checked: false`. Ordinary `--restore` also requires both live packages to match the protected inventory. Both modes reject a dirty checkout or a revision change during verification.
+
 ## Try the offline examples
 
 From the checkout with the cached research environment, choose a new private directory outside Git and cloud sync.

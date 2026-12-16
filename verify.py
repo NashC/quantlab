@@ -71,14 +71,12 @@ def verify(tmp, prepare, browser):
         print(f"Running {directory if directory != '.' else start}", flush=True)
         subprocess.run([*interpreter, "-B", "-m", "unittest", "discover", "-s", start, "-v"],
                        cwd=ROOT / directory, env=env, check=True)
-    print("Running Mac to Pi integration tests", flush=True)
-    subprocess.run([research, "-B", "-m", "unittest", "discover", "-p", "*_tests.py", "-v"],
-                   cwd=ROOT / "collector", env=env, check=True)
-    # Mac quota and handoff reports import the locked research stack. Keep the rest
-    # of backup discovery runnable with only the standard library on the Pi.
-    print("Running quota and handoff report tests", flush=True)
-    subprocess.run([research, "-B", "-m", "unittest", "discover", "-p", "*_tests.py", "-v"],
-                   cwd=ROOT / "collector/backup", env=env, check=True)
+    # Mac integrations depend on the research stack. Ordinary test_*.py
+    # discovery in these directories must still work on a standard-library Pi.
+    for directory in ("collector", "collector/backup"):
+        print(f"Running Mac integrations in {directory}", flush=True)
+        subprocess.run([research, "-B", "-m", "unittest", "discover", "-p", "*_tests.py", "-v"],
+                       cwd=ROOT / directory, env=env, check=True)
     print("Running dashboard JavaScript tests", flush=True)
     scripts = sorted((ROOT / "tests").glob("dashboard*.test.cjs"))
     if not scripts:
@@ -88,7 +86,8 @@ def verify(tmp, prepare, browser):
     if browser:
         print("Running offline dashboard browser tests", flush=True)
         env["QUANTLAB_MARKET_PYTHON"] = str(market)
-        for suite in ("run.cjs", "history_audit.cjs", "command_center.cjs", "explorer.cjs", "research_workspace.cjs"):
+        for suite in ("run.cjs", "history_audit.cjs", "command_center.cjs", "explorer.cjs",
+                      "research_workspace.cjs", "explore_workspace.cjs"):
             subprocess.run(["node", "tests/browser/" + suite], cwd=ROOT, env=env, check=True)
     if revision() != head:
         raise SystemExit("The checkout changed during verification.")

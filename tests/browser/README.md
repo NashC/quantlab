@@ -82,3 +82,5 @@ The [ETF explorer](../../P13_EXPLORER.md) test uses the market interpreter suppl
 A failure reports the viewport, theme, page and failing assertion. Check console
 or network errors in the output. The suite also rejects unnamed controls,
 unreachable controls and clipped content in the tested views.
+
+The [exploratory workspace test](explore_workspace.cjs) creates fresh v2 exports from synthetic data. It checks metric switching, keyboard navigation, the full-period table, warnings and the blocked page without scores at 1360, 390 and 320 pixels in both color schemes. It runs under `verify.py --browser`.

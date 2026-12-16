@@ -7,6 +7,7 @@ from pathlib import Path
 from quantlab import research_engine
 from quantlab.calendar import xnys
 from quantlab.codec import digest, json_bytes
+from quantlab.historian import require
 from quantlab.history_sources import _read, _unique
 from quantlab.lineage import _provenance
 from quantlab.records import record
@@ -27,13 +28,15 @@ def arguments(commands):
     check = actions.add_parser("check", help="Check a pinned panel without scoring a portfolio")
     compare = actions.add_parser("run", help="Check and simulate portfolio configurations in one command")
     compare.add_argument("--config", type=Path, help="Engine JSON configuration (default: quarterly QQQ/BIL example)")
-    for item in check, compare:
+    workspace = actions.add_parser("workspace", help="Verify a saved QQQ/BIL comparison and export offline HTML")
+    workspace.add_argument("--receipt", required=True, type=Path, help="Recorded run or data check")
+    for item in check, compare, workspace:
         item.add_argument("--bundle", type=Path, required=True)
         item.add_argument("--handoff-sha256", help="Independent manifest digest for a Data handoff")
     for item in search, check, compare:
         item.add_argument("--start", required=True, type=date.fromisoformat)
         item.add_argument("--through", required=True, type=date.fromisoformat)
-    for item in search, pin, check, compare:
+    for item in search, pin, check, compare, workspace:
         item.add_argument("--out", required=True, type=Path, help="New private JSON file, or parent directory for pin")
 
 
@@ -94,6 +97,48 @@ def example_config():
                 })
 
 
+def describe_inputs(report, inputs):
+    report.update(schema=1, **inputs)
+    if inputs["database_state"] != "caught_up":
+        report["limitations"].append(
+            f"Verified prefix only. Projection lag at capture was {inputs['projection_lag_receipts']} receipts.")
+
+
+def replay(dataset, inputs, receipt, *, legacy=False):
+    """Recompute the diagnostics and compare all ledger fields before displaying anything."""
+    require(receipt["research_authorized"] is False and type(receipt["schema"]) is int
+            and receipt["schema"] == 1, "Unsupported receipt")
+    require(receipt["bundle_sha256"] == inputs["bundle_sha256"], "Receipt belongs to another bundle")
+    sessions = sessions_for(date.fromisoformat(receipt["start"]), date.fromisoformat(receipt["through"]))
+    report, panel = inspect_panel(dataset, sessions)
+    describe_inputs(report, inputs)
+    if not legacy:
+        for field, value in report.items():
+            if field != "state":
+                require(json_bytes(receipt[field]) == json_bytes(value), f"Receipt differs on {field}")
+        expected = set(report) | {"provenance"}
+        if receipt["state"] == "EXPLORATORY":
+            expected.update(("config", "result", "result_sha256"))
+        elif receipt["state"] == "BLOCKED" and "config" in receipt:
+            expected.add("config")
+        require(set(receipt) == expected, "Unexpected or missing receipt fields")
+    else:
+        require(inputs["input_format"] == "local_pin" and "input_format" not in receipt
+                and receipt["checkpoint"] == report["checkpoint"]
+                and receipt["common_sessions"] == sessions, "Legacy receipt differs from the pin")
+    if not panel or receipt["state"] == "READY":
+        require(receipt["state"] == report["state"] and not {"result", "result_sha256"} & receipt.keys(),
+                "A blocked or unscored receipt cannot contain results")
+        return report
+    require(receipt["state"] == "EXPLORATORY" and json_bytes(receipt["config"]) == json_bytes(example_config()),
+            "This workspace supports the recorded QQQ/BIL comparison")
+    result = research_engine.simulate(panel, receipt["config"])
+    require(digest(json_bytes(result)) == receipt["result_sha256"]
+            and json_bytes(result) == json_bytes(receipt["result"]), "Ledger or result differs from replay")
+    report.update(state="EXPLORATORY", config=receipt["config"], result=result, result_sha256=receipt["result_sha256"])
+    return report
+
+
 def _execute(args):
     from quantlab import explore_inputs, explore_search, world_trade_dates
 
@@ -109,10 +154,8 @@ def _execute(args):
 
     dataset, inputs = explore_inputs.read_bundle(args.bundle, args.handoff_sha256)
     report, panel = inspect_panel(dataset, sessions_for(args.start, args.through))
-    report.update(schema=1, **inputs, provenance=_provenance())
-    if inputs["database_state"] != "caught_up":
-        report["limitations"].append(
-            f"Verified prefix only. Projection lag at capture was {inputs['projection_lag_receipts']} receipts.")
+    describe_inputs(report, inputs)
+    report["provenance"] = _provenance()
     if args.operation == "run":
         config = (json.loads(_read(args.config), object_pairs_hook=_unique)
                   if args.config else example_config())
@@ -129,6 +172,9 @@ def run(args, home):
 
     try:
         private_output(args.out)
+        if args.operation == "workspace":
+            from quantlab.explore_workspace import export
+            return export(args)
         report = _execute(args)
     except duckdb.Error as exc:
         raise ValueError(f"Cannot read the requested archive checkpoint: {exc}") from exc
