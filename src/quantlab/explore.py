@@ -16,7 +16,8 @@ from quantlab.records import record
 def arguments(commands):
     parser = commands.add_parser("explore", help="Screen or compare historical US ETF portfolios offline")
     actions = parser.add_subparsers(dest="operation", required=True)
-    from quantlab import explore_strategy, explore_studies
+    from quantlab import explore_robustness, explore_strategy, explore_studies
+    explore_robustness.arguments(actions)
     explore_strategy.arguments(actions)
     explore_studies.arguments(actions)
     search = actions.add_parser("search", help="Screen the archive for candidate US ETFs")
@@ -182,6 +183,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "robustness":
+            from quantlab.explore_robustness import run as robust
+            return robust(args)
         if args.operation == "strategy":
             from quantlab.explore_strategy import run as strategy
             return strategy(args)

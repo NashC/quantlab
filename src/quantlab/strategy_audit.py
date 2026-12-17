@@ -21,7 +21,8 @@ def _estimate(rule, factors):
     # Exact second moment of gross returns, independent of the signal's
     # centered sum of squares and rounded total-return index.
     require(rule == "volatility", "Unknown strategy audit rule")
-    variance = (sum(x*x for x in factors) - sum(factors)**2 / 63) * 252 / 62
+    n = len(factors)
+    variance = (sum(x*x for x in factors) - sum(factors)**2 / n) * 252 / (n - 1)
     sigma = (D(variance.numerator) / D(variance.denominator)).sqrt()
     weight = min(D(".8"), D(".10") / sigma) if sigma else D(".8")
     return sigma, weight.quantize(D("1e-12"))
@@ -55,7 +56,7 @@ def _signals(rows, result):
     return {day: item[-1] for day, item in expected.items()}
 
 
-def _scope(rows, previous, summary):
+def _scope(rows, previous, summary, *, cost_bp=D(5)):
     require((summary["start"], summary["through"]) == (rows[0]["date"], rows[-1]["date"]),
             "Incorrect strategy summary dates")
     initial = peak = wealth = D(previous["wealth_usd"]) if previous else D(10000)
@@ -67,7 +68,7 @@ def _scope(rows, previous, summary):
             intervals += 1
         traded = sum(abs(D(x["trade_usd"])) for x in row["sleeves"].values())
         turnover += traded / (wealth * (1 + D(row["gross_return"])))
-        costs += traded / 2000
+        costs += traded * cost_bp / 10000
         wealth *= 1 + D(row["net_return"])
         peak = max(peak, wealth)
         drawdown = max(drawdown, 1 - wealth / peak)

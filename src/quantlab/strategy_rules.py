@@ -9,18 +9,21 @@ _TARGET = Decimal("0.10")
 _STEP = Decimal("1e-12")
 
 
-def signal(rule: str, levels: tuple[Decimal, ...]) -> tuple[Decimal, Decimal]:
+def signal(rule: str, levels: tuple[Decimal, ...], *, lookback: int | None = None) -> tuple[Decimal, Decimal]:
     """Return the measured statistic and target SPY fraction as decimals.
 
     Supply consecutive reconstructed SPY total-return levels ending at the
-    decision close. The caller enforces the calendar and delays execution.
+    decision close. The optional lookback changes only the interval count.
+    The caller enforces the calendar and delays execution.
     Momentum uses a strictly positive trailing return. Volatility targets 10%
     annualized SPY risk using sample dispersion of daily simple returns.
     Neither rule borrows. BIL risk and covariance are outside the sizing rule.
     """
     if not isinstance(rule, str) or rule not in LOOKBACK:
         raise ValueError("Unknown SPY strategy rule")
-    periods = LOOKBACK[rule]
+    periods = LOOKBACK[rule] if lookback is None else lookback
+    if type(periods) is not int or periods < 2:
+        raise ValueError("Expected a lookback of at least two return intervals")
     if len(levels) <= periods:
         raise ValueError(f"{rule} needs {periods + 1} closing levels")
     window = levels[-(periods + 1):]

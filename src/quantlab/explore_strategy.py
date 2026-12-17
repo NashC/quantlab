@@ -45,13 +45,18 @@ def _panel(root, source):
     return panel, warnings
 
 
-def _compute(root, frozen):
+def _validate(frozen):
     require(set(frozen) == {"creator", "frozen_utc", "policy"} and frozen["creator"]["dirty"] is False
             and datetime.fromisoformat(frozen["frozen_utc"]).utcoffset() == timedelta(0),
             "Invalid strategy freeze record")
     plan = frozen["policy"]
     require(json_bytes(plan) == json_bytes(strategy_walk.policy(plan["rule"], plan["source_sha256"])),
             "Frozen strategy differs from this implementation")
+    return plan
+
+
+def _compute(root, frozen):
+    plan = _validate(frozen)
     panel, warnings = _panel(root, plan["source_sha256"])
     return dict(strategy_walk.evaluate(panel, plan), warnings=warnings, research_authorized=False)
 

@@ -22,6 +22,8 @@ Use the [P18 guide](P18_PORTFOLIOS.md) for the fixed gold, Nasdaq and internatio
 
 Use the [P19 guide](P19_STRATEGIES.md) to freeze a momentum or volatility-targeting trial, replay a passive control and inspect signals, trades, exposure and annual results offline. The historical comparison reuses a saved P18 packet.
 
+The [P20 robustness dashboard](P20_ROBUSTNESS.md) compares both rules with four controls across lookbacks, rebalancing schedules, costs, fill delays and historical stress periods. Start with a saved P19 momentum result.
+
 ## Explore EODHD portfolios offline
 
 Use `quantlab explore` for retrospective US ETF comparisons on one provider's archive. All commands run locally and use private files. The [formal study workflow](RESEARCH.md) requires separate evidence and registration. The exploratory files retain `research_authorized=false`.
