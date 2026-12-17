@@ -11,44 +11,45 @@ revision=$(git rev-parse HEAD)
 release="$base/StudyReadiness-$revision"
 case "${1:-}" in
   --stage)
-    test -z "$(git status --porcelain -- src/quantlab uv.lock pyproject.toml .python-version)"
+    test -z "$(git status --porcelain -- src/quantlab collector/install-study-readiness-mac.sh uv.lock pyproject.toml .python-version)"
     python3 -IB - "$release" "$label" <<'PY'
 from pathlib import Path
 import plistlib
-import subprocess
 import sys
 
 release, label = Path(sys.argv[1]), sys.argv[2]
 if release.parent.resolve() != release.parent or release.parent.stat().st_mode & 0o077:
     raise SystemExit("Use the private QuantLab application support directory")
 release.mkdir(mode=0o700)
-for path in subprocess.check_output(["git", "ls-files", "src/quantlab"], text=True).splitlines():
-    if Path(path).suffix not in {".py", ".css"}:
-        continue
-    target = release / path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(Path(path).read_bytes())
 config = dict(Label=label, ProcessType="Background", Umask=0o077, RunAtLoad=True,
               StartCalendarInterval=dict(Minute=12),
-              ProgramArguments=[str(release / "venv/bin/python"), "-IB", "-c",
-                                "import sys; sys.path.insert(0, sys.argv.pop(1)); from quantlab.cli import main; main()",
-                                str(release / "src"), "explore", "studies", "check"],
+              ProgramArguments=[str(release / "venv/bin/python"), "-IB", "-m", "quantlab",
+                                "explore", "studies", "check"],
               StandardErrorPath=str(release / "errors.log"))
 with (release / "readiness.plist").open("xb") as stream:
     plistlib.dump(config, stream)
 PY
-    UV_PROJECT_ENVIRONMENT="$release/venv" uv sync --locked --offline --no-install-project
+    UV_PROJECT_ENVIRONMENT="$release/venv" uv sync --locked --offline --no-editable
     /usr/bin/plutil -lint "$release/readiness.plist"
     "$release/venv/bin/python" -IB - "$release" <<'PY'
 import plistlib
 from pathlib import Path
 import subprocess
 import sys
-args = plistlib.loads((Path(sys.argv[1]) / "readiness.plist").read_bytes())["ProgramArguments"]
-subprocess.run([*args, "--help"], check=True)
+import quantlab
+release = Path(sys.argv[1])
+package = Path(quantlab.__file__).resolve().parent
+if not package.is_relative_to(release) or not all(
+    (package / f"explore_{name}.css").is_file() for name in ("report", "workspace")
+):
+    raise SystemExit("Incomplete standalone installation")
+args = plistlib.loads((release / "readiness.plist").read_bytes())["ProgramArguments"]
+subprocess.run([*args, "--help"], cwd=release, check=True)
+(release / "tested").touch(exist_ok=False)
 PY
     ;;
   --activate)
+    test -f "$release/tested"
     /usr/bin/plutil -lint "$release/readiness.plist"
     test ! -e "$plist" && test ! -L "$plist" || exit 1
     /bin/ln "$release/readiness.plist" "$plist"
