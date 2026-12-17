@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 import fcntl
 import json
 import os
+import time
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
@@ -42,6 +43,9 @@ def arguments(actions):
         item = steps.add_parser(step, help=help_text)
         item.add_argument("--out", type=Path, default=explore_studio.DEFAULT_ROOT,
                           help="Private studio library containing pins and saved runs")
+        if step == "check":
+            item.add_argument("--wait-for-writer", action="store_true",
+                              help="Retry a conflicting database lock for up to five one-minute intervals")
         if step == "replay":
             item.add_argument("--sha256", required=True, help="Study packet digest printed by run")
         else:
@@ -215,6 +219,21 @@ def replay(root, folder, identifier):
     return dict(body, results=packet["results"])
 
 
+def _monitor(folder, args):
+    # An hourly projection update can own DuckDB at login or on wake. Restart
+    # the whole check, including the quality snapshot, after a lock conflict.
+    retries = 5 if args.wait_for_writer else 0
+    while True:
+        try:
+            with TemporaryDirectory() as scratch:
+                return _refresh(Path(scratch), folder, args.database, args.quality_snapshot)
+        except duckdb.IOException as exc:
+            if not retries or "Conflicting lock is held" not in str(exc):
+                raise
+            retries -= 1
+            time.sleep(60)
+
+
 def run(args):
     from quantlab.explore_report import render
 
@@ -231,8 +250,7 @@ def run(args):
         try:
             # A scheduled check should never fill the permanent library with new raw copies.
             if args.step == "check":
-                with TemporaryDirectory() as scratch:
-                    body = _refresh(Path(scratch), folder, args.database, args.quality_snapshot)
+                body = _monitor(folder, args)
             else:
                 body = _refresh(root, folder, args.database, args.quality_snapshot)
             _publish(folder, body)

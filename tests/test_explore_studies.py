@@ -45,6 +45,29 @@ class StudyTests(unittest.TestCase):
             self.assertNotIn("READY", page.read_text())
             self.assertFalse((self.library / "runs").exists())
 
+    def test_monitor_restarts_on_writer_lock_only_and_bounds_retries(self):
+        original = batch._refresh
+        busy = batch.duckdb.IOException("Conflicting lock is held in writer")
+        scratch = []
+
+        def once(root, *args):
+            scratch.append(root)
+            if len(scratch) == 1:
+                raise busy
+            self.assertFalse(scratch[0].exists())
+            return original(root, *args)
+
+        with patch.object(batch.time, "sleep") as pause, patch.object(batch, "_refresh", side_effect=once):
+            self.assertEqual(self.invoke("check", "--wait-for-writer")["studies"]["gold"], "READY")
+            pause.assert_called_once_with(60)
+            self.assertNotEqual(*scratch)
+        for error, options, sleeps in ((busy, [], 0), (busy, ["--wait-for-writer"], 5),
+                                       (batch.duckdb.IOException("bad data"), ["--wait-for-writer"], 0)):
+            with patch.object(batch.time, "sleep") as pause, patch.object(batch, "_refresh", side_effect=error):
+                self.invoke("check", *options, exit_code=1)
+                self.assertEqual(pause.call_count, sleeps)
+                self.assertIn("Readiness unavailable", (self.folder / "readiness.html").read_text())
+
     def test_save_and_restore_with_incomplete_peer_and_corruption(self):
         self.requests["gold-2025"] = self.requests["gold"]
         result = self.invoke("run")
