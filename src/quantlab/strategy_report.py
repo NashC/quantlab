@@ -1,12 +1,14 @@
 """Self-contained P19 report for a replayed exploratory strategy receipt."""
 
 import base64
+from datetime import date
 from decimal import Context, Decimal as D, localcontext
 import hashlib
 from html import escape
 import json
 from pathlib import Path
 
+from quantlab.diagnostics import drawdown_detail
 from quantlab.explore_workspace import _changes, _money, _percent, _series, _trades
 
 _ASSETS = Path(__file__).parent
@@ -41,10 +43,13 @@ def _chart(body, statistic):
             point.append(float(row["sleeves"]["SPY"]["weight"]))
     trades = _trades(ledgers, _LABELS)
     fills = []
+    if [d["fill_date"] for d in body["decisions"]] != [
+            r["date"] for r in ledgers["strategy"] if r["action"] in {"entry", "rebalance"}]:
+        raise ValueError("Expected exactly one decision for each scheduled fill")
     for decision in body["decisions"]:
         day = decision["fill_date"]
         signal = decision["signal_date"]
-        if day not in index or signal >= day:
+        if day not in index or signal >= day or (index[day] and signal != dates[index[day] - 1]):
             raise ValueError("Expected a signal before a matching fill")
         note = (f"{statistic} on {signal} · {_percent(decision['statistic'])} "
                 f"→ {_percent(decision['spy_weight'])} SPY target")
@@ -82,6 +87,40 @@ def _overview(summary):
     Turnover sums purchases and sales relative to wealth before costs at each fill.</p></section>"""
 
 
+def _drawdowns(ledgers):
+    rows = []
+    for key, label in _LABELS.items():
+        account = ledgers[key]
+        dates = [date.fromisoformat(r["date"]) for r in account]
+        indices = {d: i for i, d in enumerate(dates)}
+        episode = drawdown_detail(["initial_cash", *dates], [D(10000), *(D(r["wealth_usd"]) for r in account)])
+        if episode is None:
+            rows.append(f'<tr><th scope="row">{label}</th><td colspan="5">No decline</td></tr>')
+            continue
+
+        def link(field):
+            day = episode[field]
+            if day is None:
+                return "Still below peak"
+            if day == "initial_cash":
+                return "Opening cash"
+            return (f'<button data-session="{indices[day]}" aria-label="{label} {field} {day}">'
+                    f'{day}</button>')
+
+        elapsed = episode["days_from_trough"]
+        duration = f"{elapsed} days" if episode["recovery"] else f"At least {elapsed} days"
+        rows.append(f'<tr><th scope="row">{label}</th><td>{_percent(-episode["loss"])}</td>'
+                    f'<td>{link("peak")}</td><td>{link("trough")}</td>'
+                    f'<td>{link("recovery")}</td><td>{duration}</td></tr>')
+    return f"""<section class="episodes lower"><h2>Deepest drawdowns</h2>
+    <div class="metrics" role="region" aria-label="Drawdown dates" tabindex="0"><table>
+    <thead><tr><th scope="col">Account</th><th scope="col">Loss</th><th scope="col">Peak</th>
+    <th scope="col">Trough</th><th scope="col">Recovery</th><th scope="col">From trough</th></tr></thead>
+    <tbody>{''.join(rows)}</tbody></table></div>
+    <p>Select a date to inspect both accounts on the chart. Each row uses its own worst decline.
+    Recovery is the first close back at or above that account’s prior high.</p></section>"""
+
+
 def _years(folds):
     options, sections = [], []
     for field, label, fmt in _FIELDS:
@@ -117,6 +156,7 @@ def render(body):
         chart = _chart(body, statistic)
         overview = _overview(body["summary"])
         years = _years(body["folds"])
+        episodes = _drawdowns(body["ledgers"])
     warnings = "".join(f"<li>{escape(w)}</li>" for w in body.get("warnings", ()))
     css = "\n".join((_ASSETS / f"{name}.css").read_text() for name in ("explore_workspace", "strategy_report"))
     script = "\n".join((_ASSETS / f"{name}.js").read_text() for name in ("explore_workspace", "strategy_report"))
@@ -133,10 +173,13 @@ def render(body):
     <p class="intro">{rule} BIL holds the balance.
     The passive account starts at 80% SPY and 20% BIL and lets the weights drift.</p>
     <div class="grid">{chart}{overview}</div>
+    {episodes}
     <div class="grid lower">{years}<section class="notes"><h2>What the test measures</h2>
     <p>The rule uses SPY total returns through each month’s last close.
     Each new allocation takes effect at the next trading close, after that day’s return.
     Weights drift until the next fill. Both accounts reinvest distributions on the ex-date.</p>
+    <p>SPY exposure and rebalancing differ between accounts. A smaller drawdown alone cannot
+    establish that the signals improved timing.</p>
     <p>Parameters stay fixed across all years. This historical sample was already seen.
     Chronological testing here cannot establish future performance.</p>
     {'<h2>Data warnings</h2><ul>' + warnings + '</ul>' if warnings else ''}

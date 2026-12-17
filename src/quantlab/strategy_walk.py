@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Context, Decimal as D, localcontext
 from itertools import groupby
 
-from quantlab import explore, strategy_account, strategy_rules
+from quantlab import explore, strategy_account, strategy_audit, strategy_rules
 from quantlab.codec import digest, json_bytes
 from quantlab.historian import require
 
@@ -101,5 +101,7 @@ def evaluate(panel, plan):
             for fold in folds:
                 compound *= 1 + D(fold[key]["total_return"])
             require(abs(compound - 1 - D(metrics["total_return"])) < D("1e-40"), "Fold reconciliation failed")
-    return dict(rule=plan["rule"], source_sha256=plan["source_sha256"], decisions=choices,
-                ledgers=ledgers, folds=folds, summary=summary)
+    result = dict(rule=plan["rule"], source_sha256=plan["source_sha256"], decisions=choices,
+                  ledgers=ledgers, folds=folds, summary=summary)
+    strategy_audit.verify(panel, result)
+    return result

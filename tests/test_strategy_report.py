@@ -40,6 +40,20 @@ class StrategyPageTests(unittest.TestCase):
         self.assertNotIn("<img", page)
         self.assertNotIn("SPY volatility targeting", page)
 
+    def test_drawdown_dates_include_unrecovered_and_initial_cash(self):
+        page = strategy_report.render(self.data)
+        for text in ("Opening cash", "Still below peak", "At least", "Rule trough 2020-02-03",
+                     "Passive recovery 2019-01-02"):
+            self.assertIn(text, page)
+        for field in ("duplicate", "wrong_session"):
+            body = deepcopy(self.data)
+            if field == "duplicate":
+                body["decisions"].append(body["decisions"][-1])
+            else:
+                body["decisions"][1]["signal_date"] = "2017-01-30"
+            with self.assertRaises(ValueError):
+                strategy_report.render(body)
+
     def test_other_policy_has_distinct_labels(self):
         page = strategy_report.render(dict(self.data, rule="volatility"))
         self.assertIn("Annualized volatility", page)

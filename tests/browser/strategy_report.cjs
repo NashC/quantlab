@@ -45,6 +45,11 @@ async function main() {
       assert.equal(await page.locator("time").innerText(), "2019-02-01");
       assert.match(await page.locator("#trade").innerText(), /2019-01-31 · 100.00%/);
       assert.equal(await page.locator("#strategy").textContent(), "80.00%");
+      const trough = page.locator(".episodes button[aria-label^='Rule trough']");
+      const deepest = await trough.innerText();
+      await trough.click();
+      assert.equal(await page.locator("time").innerText(), deepest);
+      assert.equal(await page.getByRole("button",{name:"Drawdown",exact:true}).getAttribute("aria-pressed"),"true");
       await page.locator("summary").click();
       const measure = page.getByRole("combobox", {name:"Compare"});
       assert.match(await page.locator(".years").innerText(), /−80.08 pp/);

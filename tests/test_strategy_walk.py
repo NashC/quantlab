@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from quantlab import explore, explore_strategy as trials, explore_studies, strategy_walk as walk
+from quantlab import strategy_audit, explore, explore_strategy as trials, explore_studies, strategy_walk as walk
 from quantlab.codec import digest, json_bytes
 
 
@@ -78,6 +78,41 @@ class StrategyWalkTests(unittest.TestCase):
         self.assertEqual(D(second["benchmark"]["cost_usd"]), 0)
         self.assertEqual(D(second["strategy"]["mean_spy_weight"]), 0)
 
+    def test_raw_audit_rejects_consistent_but_wrong_orders_and_fold_results(self):
+        panel = self.set_short_window()
+        for rule in ("momentum", "volatility"):
+            plan = walk.policy(rule, "a" * 64)
+            choices = walk.decisions(panel["SPY"], plan)
+            choices[0]["spy_weight"] = "0.1"
+            # Accounting could execute the wrong target perfectly. Reconstruct
+            # from raw prices, without consulting the signal function.
+            with patch.object(walk, "decisions", return_value=choices), self.assertRaisesRegex(
+                    ValueError, "Incorrect strategy target"):
+                walk.evaluate(panel, plan)
+        body = walk.evaluate(panel, plan)
+        for field in ("max_drawdown", "mean_spy_weight", "turnover", "cost_usd", "total_return"):
+            damaged = deepcopy(body)
+            damaged["folds"][1]["benchmark"][field] = "99"
+            with self.assertRaisesRegex(ValueError, field):
+                strategy_audit.verify(panel, damaged)
+        body["decisions"][0]["signal_date"] = body["decisions"][0]["fill_date"]
+        with self.assertRaisesRegex(ValueError, "signal window"):
+            strategy_audit.verify(panel, body)
+
+    def test_signals_use_economic_returns_across_splits_and_cash(self):
+        panel = self.set_short_window()
+        # Last two warm-up sessions. The split has zero economic impact.
+        # A $1 payment on a $50 close contributes exactly a 2% return.
+        rows = panel["SPY"]
+        rows[251].update(close="50", split="2")
+        rows[252].update(close="50", cash="1", total_index="1.02", total_return="0.02")
+        for r in rows[253:]:
+            r.update(close="50", cash="0", total_index="1.02", total_return="0")
+        for rule, statistic, weight in (("momentum", ".02", ".8"), ("volatility", ".04", ".8")):
+            body = walk.evaluate(panel, walk.policy(rule, "b" * 64))
+            self.assertAlmostEqual(D(body["decisions"][0]["statistic"]), D(statistic), delta=D("1e-45"))
+            self.assertEqual(D(body["decisions"][0]["spy_weight"]), D(weight))
+
     def test_calendar_and_parameter_tampering(self):
         panel = self.set_short_window()
         plan = walk.policy("volatility", "b" * 64)
@@ -111,6 +146,12 @@ class StrategyWalkTests(unittest.TestCase):
         receipt = explore_studies._get(folder, result["sha256"])
         self.assertFalse(receipt["research_authorized"])
         self.assertEqual(invoke("replay", sha256=result["sha256"])["state"], "REPLAY_VERIFIED")
+        # Refuse a re-hashed result pointing at an altered freeze record.
+        plan = explore_studies._get(folder, freeze["sha256"])
+        plan["creator"]["dirty"] = True
+        bad = dict(receipt, plan_sha256=explore_studies._put(folder, plan))
+        with self.assertRaisesRegex(ValueError, "freeze record"):
+            invoke("replay", sha256=explore_studies._put(folder, bad))
         receipt["result"]["summary"]["strategy"]["turnover"] = "0"
         changed = explore_studies._put(folder, receipt)
         with self.assertRaisesRegex(ValueError, "differs"):

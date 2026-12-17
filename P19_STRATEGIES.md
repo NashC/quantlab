@@ -29,4 +29,21 @@ strategy replay --sha256 "$RESULT"
 
 Freeze writes the source identity, policy, timing, exact folds, costs and code environment before any simulation. Run checks that environment and records the two daily ledgers and all decisions. Replay verifies the stored plan, reproduces the source studies and recomputes the complete result before regenerating the private HTML. A different rule requires its own freeze. Record each trial in the private attempt log, including unfavorable outcomes.
 
-Open the returned HTML locally. Select a chart measure and use the slider or fill selector to inspect a date. Use the annual comparison menu to check when an apparent benefit occurred. The page makes no network requests. Historical replay does not check the current collector or establish encrypted recovery of the new receipt. Preserve the original P18 library plus the new `strategies` plan and receipt for recovery.
+Open the returned HTML locally. Select a chart measure and use the slider or fill selector to inspect a date. Use the annual comparison menu to check when an apparent benefit occurred. Select the peak, trough or recovery date in the drawdown table to see both accounts at that close. An open drawdown shows elapsed time through the final observation. The page makes no network requests.
+
+## What replay checks
+
+The ledger audit checks accounting against the requested weights. A separate audit locates month ends from session dates and constructs exact daily growth factors from split terms, raw prices and distributions. It checks momentum by multiplying those factors and volatility using the second moment of daily returns. It then checks the signal window, next-close order, actual exposure and each account's wealth, trading costs, turnover, drawdown and annual statistics. The same provider supplied both sets of inputs. These checks cannot establish that every event was reported.
+
+## Verify encrypted recovery
+
+The standard Mac research backup covers the default private library. Retain the P18 recovery package prepared with the [P18 guide](P18_PORTFOLIOS.md#verify-encrypted-recovery) alongside the original plan and result. After a verified backup includes all three, use the original result SHA-256 and a new proof path outside Git and the archive.
+
+```sh
+uv run --offline --locked python -IB collector/backup/audit_strategy.py \
+  --sha256 "$RESULT" --out "$WORK/strategy-restore.json"
+```
+
+The verifier uses the installed Restic connection to the Pi. It checks the current research snapshot, extracts the result and follows its authenticated plan and source digests in that same snapshot. It restores the protected P18 package in a private temporary directory, checks the exact file inventory and replays both studies and strategy without the working library. The proof records the snapshot, original and verifier revisions, receipt, both ledger digests and regenerated HTML digest. The report can change with the presentation code. The result must match byte for byte. A missing file, a changed checkpoint or a failed calculation prevents a proof. Temporary files are removed on exit.
+
+The recovery command targets the default library path only. A local replay or an export to a custom directory does not prove encrypted recovery.

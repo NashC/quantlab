@@ -2,6 +2,7 @@
 
 import fcntl
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from quantlab import explore, explore_inputs, explore_studies, explore_studio, explore_variants, strategy_walk
@@ -45,11 +46,25 @@ def _panel(root, source):
 
 
 def _compute(root, frozen):
+    require(set(frozen) == {"creator", "frozen_utc", "policy"} and frozen["creator"]["dirty"] is False
+            and datetime.fromisoformat(frozen["frozen_utc"]).utcoffset() == timedelta(0),
+            "Invalid strategy freeze record")
     plan = frozen["policy"]
     require(json_bytes(plan) == json_bytes(strategy_walk.policy(plan["rule"], plan["source_sha256"])),
             "Frozen strategy differs from this implementation")
     panel, warnings = _panel(root, plan["source_sha256"])
     return dict(strategy_walk.evaluate(panel, plan), warnings=warnings, research_authorized=False)
+
+
+def replay(root, folder, result_id):
+    """Verify a result without publishing HTML or consulting the working archive."""
+    receipt = explore_studies._get(folder, result_id)
+    key = receipt["plan_sha256"]
+    frozen = explore_studies._get(folder, key)
+    body = _compute(root, frozen)
+    expected = dict(schema=1, plan_sha256=key, research_authorized=False, result=body)
+    require(digest(json_bytes(expected)) == result_id, "Strategy result differs from replay")
+    return key, body
 
 
 def _process(root, folder, args):
@@ -76,12 +91,7 @@ def _process(root, folder, args):
         state = "EXPLORATORY"
     else:
         result_id = args.sha256
-        receipt = get(folder, result_id)
-        key = receipt["plan_sha256"]
-        frozen = get(folder, key)
-        body = _compute(root, frozen)
-        expected = dict(schema=1, plan_sha256=key, research_authorized=False, result=body)
-        require(digest(json_bytes(expected)) == result_id, "Strategy result differs from replay")
+        key, body = replay(root, folder, result_id)
         state = "REPLAY_VERIFIED"
 
     from quantlab.strategy_report import render
