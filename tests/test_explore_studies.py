@@ -1,5 +1,6 @@
 """Integration checks for a fixed batch, ephemeral monitoring and archive-independent replay."""
 
+import fcntl
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -57,7 +58,12 @@ class StudyTests(unittest.TestCase):
             self.assertFalse(scratch[0].exists())
             return original(root, *args)
 
-        with patch.object(batch.time, "sleep") as pause, patch.object(batch, "_refresh", side_effect=once):
+        def backup_during_wait(seconds):
+            with (self.folder / ".lock").open("rb") as lock:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+
+        with patch.object(batch.time, "sleep", side_effect=backup_during_wait) as pause, \
+                patch.object(batch, "_refresh", side_effect=once):
             self.assertEqual(self.invoke("check", "--wait-for-writer")["studies"]["gold"], "READY")
             pause.assert_called_once_with(60)
             self.assertNotEqual(*scratch)

@@ -35,7 +35,7 @@ A manual run preserves the full screen before scoring. Only ready ten-year rows 
 
 ## Automatic reporting on the Mac
 
-The dedicated login job refreshes the default library at load and at minute 12 of each hour while the Mac is available. It uses a private source copy and a locked offline environment. It has no downloader, backup trigger or scoring step. The existing collector and backup schedules are independent. If the database writer holds a conflicting lock, the job retries the entire check up to five times at one-minute intervals. Other errors fail immediately. Check the displayed timestamp after sleep. Use the same release checkout to deactivate a job before installing a replacement. Staging expects the existing private QuantLab application support folder and cached dependencies.
+The dedicated login job refreshes the default library at load and at minute 12 of each hour while the Mac is available. It uses a private source copy and a locked offline environment. It has no downloader, backup trigger or scoring step. The existing collector and backup schedules are independent. If the database writer holds a conflicting lock, the job retries the entire check up to five times at one-minute intervals, releasing the research lock between attempts so backups can proceed. Other errors fail immediately. Check the displayed timestamp after sleep. Use the same release checkout to deactivate a job before installing a replacement. Staging expects the existing private QuantLab application support folder and cached dependencies.
 
 ```sh
 /bin/sh collector/install-study-readiness-mac.sh --stage

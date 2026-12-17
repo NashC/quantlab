@@ -219,26 +219,24 @@ def replay(root, folder, identifier):
     return dict(body, results=packet["results"])
 
 
-def _monitor(folder, args):
-    # An hourly projection update can own DuckDB at login or on wake. Restart
-    # the whole check, including the quality snapshot, after a lock conflict.
-    retries = 5 if args.wait_for_writer else 0
-    while True:
-        try:
-            with TemporaryDirectory() as scratch:
-                return _refresh(Path(scratch), folder, args.database, args.quality_snapshot)
-        except duckdb.IOException as exc:
-            if not retries or "Conflicting lock is held" not in str(exc):
-                raise
-            retries -= 1
-            time.sleep(60)
-
-
 def run(args):
-    from quantlab.explore_report import render
-
     root = explore_studio.prepare_root(args.out)
     folder = explore_variants._folder(root / "studies", create=True)
+    # A sleeping readiness job must not hold the research lock. Backups
+    # inspect all .lock files, and other runs can publish between attempts.
+    retries = 5 if args.step == "check" and args.wait_for_writer else 0
+    while True:
+        if _attempt(root, folder, args, retries):
+            retries -= 1
+            time.sleep(60)
+        else:
+            return
+
+
+def _attempt(root, folder, args, retries):
+    """Return True only for a retryable lock collision."""
+    from quantlab.explore_report import render
+
     with (folder / ".lock").open("a+b") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if args.step == "replay":
@@ -250,11 +248,14 @@ def run(args):
         try:
             # A scheduled check should never fill the permanent library with new raw copies.
             if args.step == "check":
-                body = _monitor(folder, args)
+                with TemporaryDirectory() as scratch:
+                    body = _refresh(Path(scratch), folder, args.database, args.quality_snapshot)
             else:
                 body = _refresh(root, folder, args.database, args.quality_snapshot)
             _publish(folder, body)
-        except (OSError, ValueError, TypeError, KeyError, ArithmeticError, duckdb.Error):
+        except (OSError, ValueError, TypeError, KeyError, ArithmeticError, duckdb.Error) as exc:
+            if retries and isinstance(exc, duckdb.IOException) and "Conflicting lock is held" in str(exc):
+                return True
             notice = ("<!doctype html><meta charset=utf-8><title>Readiness unavailable</title>"
                       "<h1>Readiness unavailable</h1><p>Check the archive and quality snapshot, then retry. "
                       f"Refresh failed at {now().isoformat()}.</p>")
