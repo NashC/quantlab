@@ -2,7 +2,7 @@
 .cards,.pair{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .card{display:flex;flex-direction:column;font-size:14px;overflow-wrap:anywhere}
 .card h2{line-height:1.24}
-.allocations{color:var(--dim);flex:1}
+.allocations{color:var(--dim)}
 .allocations b{display:inline-block;color:var(--ink);margin-top:6px}
 .check{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
 .check strong{font-size:12px;letter-spacing:.04em}
@@ -11,7 +11,7 @@
 .change{font-size:13px;color:var(--dim)}
 .check details{margin-top:6px;padding:0;border:0;font-size:13px}
 a{font-weight:620;text-underline-offset:3px}
-.card a{margin-top:16px}
+.card a{margin-top:auto;padding-top:16px}
 .result{margin-top:18px;scroll-margin-top:16px}
 .result .metrics{margin-top:12px}
 .pair{grid-template-columns:repeat(2,minmax(0,1fr));gap:32px;margin-top:20px}
@@ -43,4 +43,26 @@ a{font-weight:620;text-underline-offset:3px}
  .cards,.pair{display:block}
  section{margin:12px 0}
  a{display:none}
+}
+
+.feed{padding:12px 16px;margin:12px 0 18px;border-left:4px solid var(--a);background:var(--wash);font-size:14px}
+.feed.warning{border-color:var(--b);background:var(--paper)}
+.feed.warning b{color:var(--b)}
+.feed span{display:inline-block;margin-left:16px}
+.feed div,.overview p,.result>p{color:var(--dim);margin:4px 0 0;font-size:14px}
+.overview{margin:0 0 18px}
+.overview tbody tr:first-child td{font-size:inherit}
+.overview th:first-child{white-space:normal}
+.result>h3{font-size:17px;margin:24px 0 0}
+@media(max-width:720px){
+ .feed span{display:block;margin:4px 0 0}
+ .overview table,.overview thead,.overview tbody,.overview tr{display:block}
+ .overview tr{display:grid;grid-template-columns:1fr 1.1fr 1.1fr 1.45fr;gap:3px}
+ .overview th,.overview td{display:block;white-space:normal;font-size:11px;padding:8px 0}
+ .overview tr th:first-child{grid-column:1/-1;border:0;padding:10px 0 0;font-weight:620;font-size:13px}
+ .overview thead th:first-child{display:none}
+ .overview thead tr{align-items:end}
+ .overview tr td{font-size:clamp(10px,2.9vw,14px)}
+ .overview tbody tr:first-child td{font-size:clamp(10px,2.9vw,14px)}
+ .overview td:last-child{overflow-wrap:anywhere}
 }

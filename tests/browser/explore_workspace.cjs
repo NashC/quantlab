@@ -15,6 +15,9 @@ async function main(){
     execFileSync(process.env.QUANTLAB_TEST_PYTHON || "python3.13",
       ["-B", path.resolve(__dirname, "../test_explore_workspace.py"), temp],
       {env:{...process.env, QL_HOME:path.join(temp,"empty")}});
+    execFileSync(process.env.QUANTLAB_TEST_PYTHON || "python3.13",
+      ["-B", path.resolve(__dirname, "../test_explore_report.py"), temp],
+      {env:{...process.env, QL_HOME:path.join(temp,"empty")}});
     browser=await chromium.launch({channel:"chrome", headless:true, args:["--disable-background-networking"]});
     for (const width of [1360,390,320]) for (const colorScheme of ["light","dark"]){
       const mobile=width<600, errors=[];
@@ -56,6 +59,21 @@ async function main(){
       assert.match(await page.locator("main").innerText(),/No score/);
       assert.match(await page.locator("main").innerText(),/2025-04-01/);
       assert.equal(await page.locator("table,#paths,#plot").count(),0);
+      await audit(page);
+      await open("readiness");
+      assert.match(await page.locator(".feed.warning").innerText(), /Provider stop/);
+      assert.equal(await page.locator(".check").count(), 6);
+      assert.equal(await page.locator(".blocked").count(), 1);
+      assert.equal(await page.locator("table,.result").count(), 0);
+      await page.locator("details").evaluateAll(nodes => nodes.forEach(node => node.open = true));
+      await audit(page);
+      await open("studies");
+      assert.equal(await page.locator(".overview tbody tr").count(), 2);
+      assert.equal(await page.locator(".result").count(), 1);
+      await page.locator(".overview a").click();
+      assert.ok(page.url().endsWith("#gold"));
+      assert.match(await page.locator("#gold").innerText(), /Largest shortfall/);
+      assert.match(await page.locator("#gold").innerText(), /−5.75 pp/);
       await audit(page);
       assert.deepEqual(errors,[]);
       await page.close();

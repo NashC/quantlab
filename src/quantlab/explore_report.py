@@ -1,5 +1,6 @@
 """Private, self-contained P18 readiness and matched portfolio report."""
 
+from datetime import datetime, timezone
 from decimal import Context, Decimal as D, localcontext
 from html import escape
 from pathlib import Path
@@ -20,7 +21,7 @@ def _check(body, key):
     plan = body["plans"][key]
     coverage = (f"{study['common_sessions']:,} of {study['expected_sessions']:,} common sessions"
                 if study["bundle_sha256"] else "No complete pin")
-    change = body["changes"].get(key)
+    change = None if key in body["results"] else body["changes"].get(key)
     notes = ""
     for field in ("blockers", "warnings"):
         messages = study[field]
@@ -109,6 +110,77 @@ def _episode(name, event):
     {timing}</p>{_table("Peak to low", rows)}<p class="caption">{note}</p>"""
 
 
+def _stamp(raw):
+    return datetime.fromisoformat(raw).astimezone(timezone.utc).strftime("%d %b %Y · %H:%M UTC")
+
+
+def _maintenance(body):
+    status = body.get("maintenance")
+    if not status:
+        return '<p class="caption">Snapshot only. Check the latest readiness report for collection status.</p>'
+    issues = status["issues"]
+    warning = bool(issues) or status["collection"] in {"provider_stop", "failed", "stopped"}
+    collection = escape(status["collection"].replace("_", " "))
+    if collection == "provider stop":
+        collection = "Provider stop · Review the last collection before retrying"
+        issues = [issue for issue in issues if issue != "collection_stopped"]
+    issues = ", ".join(escape(issue.replace("_", " ")) for issue in issues)
+    verification = escape(status["verification"].replace("_", " "))
+    detail = f" · {issues}" if issues else ""
+    return f"""<aside class="feed{' warning' if warning else ''}">
+    <b>Collection · {collection}</b>{detail}
+    <span>Archive · {verification} · {_stamp(status['finished'])}</span>
+    <div>Readiness applies to the requested dates. Import lag counts saved receipts only.</div></aside>"""
+
+
+def _overview(body):
+    results = body["results"]
+    if not results:
+        return ""
+    scores = [(key, results[key]["summary"]) for key in _STUDIES if key in results]
+    accounts = [("Benchmark", scores[0][1]["benchmark"])]
+    accounts += [(f'<a href="#{key}">{escape(body["plans"][key]["name"])}</a>', summary["portfolio"])
+                 for key, summary in scores]
+    rows = []
+    for name, metrics in accounts:
+        rolling = metrics.get("rolling")
+        worst = f'{D(rolling["worst_return"]):z.2%}' if rolling else "—"
+        rows.append(f"""<tr><th scope="row">{name}</th><td>{D(metrics["cagr"]):z.2%}</td>
+        <td>{-D(metrics["max_drawdown"]):z.2%}</td><td>{worst}</td>
+        <td>${D(metrics["ending_wealth_usd"]):,.2f}</td></tr>""")
+    plan = body["plans"][scores[0][0]]
+    return f"""<section class="overview"><h2>Growth and downside</h2>
+    <p class="caption">{escape(plan['start'])} → {escape(plan['through'])} · Benchmark · {_allocation(plan["benchmark"])}</p>
+    <div class="metrics" role="region" aria-label="Portfolio overview" tabindex="0"><table>
+    <thead><tr><th scope="col">Starting allocation</th><th scope="col">CAGR</th>
+    <th scope="col">Max drawdown</th><th scope="col">Worst 252 sessions</th>
+    <th scope="col">Ending wealth</th></tr></thead><tbody>{''.join(rows)}</tbody></table></div>
+    <p class="caption">Each row shows its own worst period. See the same-date comparisons below.
+    Starting weights drift over time.</p></section>"""
+
+
+def _rolling(summary):
+    stats = summary["portfolio"].get("rolling")
+    if not stats:
+        return '<p class="caption">Fewer than 252 return intervals available.</p>'
+    rows = []
+    for label, start, end, benchmark, portfolio in (
+        ("Worst portfolio return", "worst_start", "worst_end", "benchmark_same_window", "worst_return"),
+        ("Largest shortfall", "worst_excess_start", "worst_excess_end", "benchmark_at_worst_excess",
+         "portfolio_at_worst_excess"),
+    ):
+        b, p = D(stats[benchmark]), D(stats[portfolio])
+        if start == "worst_excess_start" and p >= b:
+            label = "Smallest lead" if p > b else "Smallest difference"
+        rows.append(f"""<tr><th scope="row">{label}<br><span class="caption">{escape(stats[start])}
+        → {escape(stats[end])}</span></th><td>{b:z.2%}</td><td>{p:z.2%}</td><td>{_delta(p-b)}</td></tr>""")
+    return f"""<h3>Rolling 252-session returns</h3>
+    <p>The portfolio beat the benchmark in {stats['wins']:,} of {stats['windows']:,} windows
+    ({D(stats['win_rate']):.1%}). Median difference was {_delta(D(stats['median_excess_return']))}.
+    Windows overlap, so these observations are dependent.</p>
+    {_table("Same dates", rows)}"""
+
+
 def _result(body, key):
     plan, result = body["plans"][key], body["results"][key]
     episodes = "".join(f'<div>{_episode(k, result["episodes"][k])}</div>' for k in _ARMS)
@@ -118,6 +190,7 @@ def _result(body, key):
     ${D(plan['starting_cash_usd']):,.2f} each · {escape(plan['fee_bp'])} bp per dollar bought or sold,
     including entry. No final sale.</div>
     {_metrics(result['summary'])}
+    {_rolling(result['summary'])}
     <div class="pair">{episodes}</div></section>"""
 
 
@@ -130,6 +203,8 @@ def _sources(body):
         rows.append(f'<dt>{escape(key)} · bundle</dt><dd>{escape(pin)}</dd>')
         if key in body["results"]:
             rows.append(f'<dt>{escape(key)} · run</dt><dd>{escape(body["results"][key]["id"])}</dd>')
+    if body.get("temporary_export"):
+        notes += "<li>Bundle IDs identify the temporary shared export. This check does not retain it.</li>"
     return (f'<details><summary>Assumptions, bundles and run identifiers</summary>'
             f'<ul>{notes}</ul><dl>{"".join(rows)}</dl></details>')
 
@@ -137,10 +212,23 @@ def _sources(body):
 def render(body: dict) -> str:
     """Render verified local data only. 2025 checks and blocked studies must never show scores."""
     studies, results = body["studies"], body["results"]
-    allowed = {k for k in _STUDIES if studies[k]["state"] == "READY" and not studies[k]["blockers"]}
-    if body["research_authorized"] is not False or not results.keys() <= allowed:
+    if set(studies) != {k + suffix for k in _STUDIES for suffix in ("", "-2025")}:
+        raise ValueError("Expected all study windows")
+    for row in studies.values():
+        if row.get("research_authorized", False) is not False:
+            raise ValueError("Expected exploratory windows")
+        if row["state"] == "READY":
+            if (row["blockers"] or not row["bundle_sha256"] or row["common_sessions"] != row["expected_sessions"]
+                    or row["common_sessions"] < 2):
+                raise ValueError("Inconsistent ready window")
+        elif row["state"] != "BLOCKED" or not row["blockers"]:
+            raise ValueError("Unexplained study state")
+    allowed = {k for k in _STUDIES if studies[k]["state"] == "READY"}
+    if (body["research_authorized"] is not False or not results.keys() <= allowed
+            or (results and body.get("temporary_export"))):
         raise ValueError("Expected exploratory results for ready full-period studies only")
     with localcontext(Context(prec=60)):
+        overview = _overview(body)
         cards = "".join(_card(body, k) for k in _STUDIES)
         scores = "".join(_result(body, k) for k in _STUDIES if k in results)
     title = "Matched portfolio comparisons" if results else "Dataset readiness"
@@ -160,13 +248,14 @@ def render(body: dict) -> str:
     <title>{title} · QuantLab</title><style>{css}</style></head><body>
     <header><div><strong>QuantLab</strong><span>Portfolio research</span><small>Exploratory only</small></div></header>
     <main id="overview"><div class="period">P18 · Private offline report
-    <span>Checked {escape(body['checked_utc'])}</span></div>
+    <span>Checked {_stamp(body['checked_utc'])}</span></div>
     <h1>{title}</h1>
     <p class="intro">These histories come from one provider (EODHD). A fixed set of surviving ETFs can bias results.
     Ready means the data passed local checks. No formal approval or automatic trading.
     The 2025 checks are for readiness only. That year overlaps the full comparison.</p>
     <div class="source"><b>{len(allowed)} of {len(_STUDIES)} full periods ready</b>
-    <span>Checkpoint {escape(checkpoint['vintage'])} · {checkpoint['responses']:,} responses</span>
-    <span>Database {escape(body['database_state'])} · Projection lag {body['projection_lag_receipts']:,} receipts</span></div>
+    <span>Archive vintage {escape(checkpoint['vintage'])} · {checkpoint['responses']:,} responses</span>
+    <span>Database {escape(body['database_state'].replace('_', ' '))} · Projection lag {body['projection_lag_receipts']:,} receipts</span></div>
+    {_maintenance(body)}{overview}
     <div class="cards">{cards}</div><p class="takeaway">{mode}</p>{scores}
     <footer>{_sources(body)}</footer></main></body></html>"""

@@ -26,6 +26,12 @@ def result():
                  benchmark=dict(net_return="-.3", sleeves=dict(SPY="-.299", GLD="0"), costs="-.001"),
                  portfolio=dict(net_return="-.25", sleeves=dict(SPY="-.299", GLD=".05"), costs="-.001"),
                  difference=dict(net_return=".05", sleeves=dict(SPY="0", GLD=".05"), costs="0"))
+    summary["portfolio"]["rolling"] = dict(
+        windows=200, wins=150, win_rate=".75", median_excess_return=".015",
+        worst_return="-.22", benchmark_same_window="-.18", worst_start="2019-04-02",
+        worst_end="2020-04-01", worst_excess_start="2020-05-04", worst_excess_end="2021-05-04",
+        benchmark_at_worst_excess="-.08", portfolio_at_worst_excess="-.1375")
+    summary["benchmark"]["rolling"] = dict(worst_return="-.25")
     return dict(id="e" * 64, summary=summary,
                 episodes=dict(portfolio=event, benchmark=event | dict(loss=".3", recovery="2020-10-06",
                                                                       days_from_trough=200)))
@@ -79,3 +85,37 @@ class OfflineReportTests(unittest.TestCase):
             body["results"][key] = result()
             with self.subTest(key=key), self.assertRaises(ValueError):
                 explore_report.render(body)
+
+    def test_rolling_drawdown_tradeoff_uses_same_dates_and_correct_sign(self):
+        body = readiness()
+        score = result()
+        body["results"]["gold"] = score
+        page = explore_report.render(body)
+        for text in ("Growth and downside", "150 of 200", "Windows overlap", "2019-04-02",
+                     "-18.00%</td><td>-22.00%</td><td>−4.00 pp", "−5.75 pp", "2021-05-04", "+1.50 pp"):
+            self.assertIn(text, page)
+
+    def test_incomplete_or_blocked_checks_never_display_ready(self):
+        for change in (dict(common_sessions=249), dict(bundle_sha256=None), dict(blockers=["gap"]),
+                       dict(research_authorized=True)):
+            body = readiness()
+            body["studies"]["gold-2025"].update(change)
+            with self.assertRaises(ValueError):
+                explore_report.render(body)
+        body = readiness()
+        body["temporary_export"] = True
+        body["results"]["gold"] = result()
+        with self.assertRaises(ValueError):
+            explore_report.render(body)
+
+if __name__ == "__main__":
+    from pathlib import Path
+    import sys
+
+    output = Path(sys.argv[1])
+    body = readiness()
+    body["maintenance"] = dict(collection="provider_stop", issues=["collection_stopped"],
+                               verification="verified", finished=body["checked_utc"])
+    (output / "readiness.html").write_text(explore_report.render(body))
+    body["results"]["gold"] = result()
+    (output / "studies.html").write_text(explore_report.render(body))

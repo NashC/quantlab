@@ -16,6 +16,12 @@ Both paths use the same sessions, reconstructed returns and costs. Each comparis
 
 This is a retrospective, single-provider comparison of selected surviving funds. The 2025 windows overlap the full comparisons and are checked for data readiness only. The comparisons expose outcomes in that period. Preserve that fact in the trial log before further research. Readiness grants no formal qualification, owner approval or authorization to trade. See the [remaining evidence requirements](ROADMAP.md#from-evidence-to-the-first-result) and [completion rules](RESEARCH_AGENDA.md#what-counts-as-progress). BIL/IEF stays parked.
 
+## How to read the comparison
+
+The overview reports each account's worst 252-session return. Those lows may fall on different dates. The two rolling rows per study compare the same dates on both sides. The first uses the portfolio's worst return. The second uses its lowest excess return, even if both accounts made money. These windows overlap. The fraction of wins describes this sample and cannot establish a probability of future outperformance. Compare this with maximum drawdown, which has no fixed length.
+
+Every scored replay independently reconstructs fractional shares from raw closing prices, original cash payments and split terms. A second calculation checks daily holdings, fees, turnover, returns, drawdowns, recovery dates and rolling statistics. It uses the same source data, so errors at the provider can still affect both paths.
+
 ## Check, run and replay
 
 From the locked checkout use the following commands. For a different private library pass `--out PATH` consistently. Use `--database PATH --quality-snapshot PATH` on check or run for a custom projection. Replay needs no database.
@@ -27,9 +33,13 @@ studies check
 studies run
 # Retain the sha256 printed by run separately from the library.
 studies replay --sha256 "$PACKET"
+# Optionally regenerate just the comparison HTML after a successful replay
+studies replay --sha256 "$PACKET" --render
 ```
 
-Open `~/.quantlab/history/exploration-p17/studies/readiness.html` for the latest check. The timestamp and lag refer to a specific verified checkpoint. A failed refresh replaces the readiness page with an unavailable notice. The last successful JSON report remains for comparison. New observations, changes in identity and eligibility findings trigger a recheck notice for the latest saved batch. A growing archive alone need not change a historical window. Scheduled checks use temporary exports and keep no new copies of raw input bundles.
+Open `~/.quantlab/history/exploration-p17/studies/readiness.html` for the latest check. The timestamp and lag refer to a specific verified checkpoint. A failed refresh replaces the readiness page with an unavailable notice. The last successful JSON report remains for comparison. New observations, changes in identity and eligibility findings trigger a recheck notice for the last successful comparison for each study, including when a later batch scored only some studies. A growing archive alone need not change a historical window. Scheduled checks verify one temporary export of the available ETFs and inspect each study separately. A missing ETF blocks only studies that require it. The check keeps no new raw bundles. Manual runs retain separate, exact inputs for each study.
+
+The installed job checks the maintenance record against the archive and quality checkpoint. A failed, mismatched, future or stale record (100 minutes or older) makes the page unavailable. The monitor shows collection problems separately from study eligibility. Zero import lag means all saved receipts were imported. It says nothing about requests that produced no receipt. For custom projections, pass `--maintenance-status PATH` to `check` to require this check. A saved comparison always describes its original checkpoint.
 
 A manual run preserves the full screen before scoring. Only ready ten-year rows proceed. Exit 2 means no ten-year comparison passed. Every saved comparison must reopen with the same ledger, benchmark path, metrics and attribution. The batch prints the path of its immutable-ID report. Use the studio to inspect or reopen the individual comparisons. An unavailable source with no complete pin can only be reported as blocked. Replay verifies the sealed record of that blocker. It cannot regenerate the missing evidence.
 

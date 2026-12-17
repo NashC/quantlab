@@ -159,3 +159,17 @@ class ReadinessTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.assess(plans)
         self.assertFalse(self.root.exists())
+
+    def test_temporary_joint_export_matches_individual_scopes_even_with_missing_peers(self):
+        plans = dict(good=study("QQQ", "BIL"), gap=study("QQQ", "GAP"), excluded=study("ZERO"))
+        with patch.object(explore_inputs, "pin", wraps=explore_inputs.pin) as pin:
+            shared = readiness.assess(self.root, plans, shared=True, **self.source)
+            self.assertEqual(pin.call_count, 1)
+        plans.update(missing=study("MISSING", "QQQ"), partial=study("PART"))
+        ordinary = self.assess(plans)
+        partial = readiness.assess(self.root, plans, shared=True, **self.source)
+        for report in shared, partial:
+            for key, row in report["studies"].items():
+                other = ordinary["studies"][key]
+                self.assertEqual(bool(row["bundle_sha256"]), bool(other["bundle_sha256"]))
+                self.assertEqual(row | dict(bundle_sha256=None), other | dict(bundle_sha256=None))

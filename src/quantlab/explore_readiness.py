@@ -72,7 +72,7 @@ def _window_hash(histories, sessions):
     return digest(json_bytes(dict(sessions=sessions, observations=scope)))
 
 
-def _inspect(bundle, addresses, sessions, checkpoint, unavailable):
+def _inspect(bundle, addresses, sessions, checkpoint, unavailable, *, shared=False):
     """A subset can diagnose peers of unavailable ETFs but can never authorize that study."""
     instruments = {a: unavailable[a] for a in addresses if a in unavailable}
     complete = not instruments
@@ -80,7 +80,13 @@ def _inspect(bundle, addresses, sessions, checkpoint, unavailable):
     if bundle is not None:
         data, inputs = explore_inputs.read_bundle(bundle)
         require(json_bytes(data["checkpoint"]) == json_bytes(checkpoint), "Readiness checkpoint changed")
-        require(data["scope"] == [a for a in addresses if a not in instruments], "Readiness scope changed")
+        expected = [a for a in addresses if a not in instruments]
+        if shared:
+            # The ephemeral monitor verifies the union once. Never let a peer's
+            # listing, missing sessions, or events affect a different study.
+            histories = [h for h in data["histories"] if f"{h['market']}:{h['code']}" in expected]
+            data = dict(data, histories=histories, scope=[a for a in data["scope"] if a in expected])
+        require(data["scope"] == expected, "Readiness scope changed")
         diagnostics, panel = explore.inspect_panel(data, sessions)
         explore.describe_inputs(diagnostics, inputs)
         quality_hash = inputs["quality_sha256"]
@@ -110,7 +116,7 @@ def _inspect(bundle, addresses, sessions, checkpoint, unavailable):
                 blockers=blockers, warnings=messages("warnings"), limitations=limitations)
 
 
-def assess(root: Path, plans: dict[str, dict], *, database: Path, quality: Path) -> dict:
+def assess(root: Path, plans: dict[str, dict], *, database: Path, quality: Path, shared=False) -> dict:
     """Bind all named studies to a single quality snapshot. Integrity failures abort the batch."""
     require(isinstance(plans, dict) and plans and all(isinstance(k, str) and k.strip() for k in plans),
             "Choose at least one named study")
@@ -129,7 +135,12 @@ def assess(root: Path, plans: dict[str, dict], *, database: Path, quality: Path)
         require(report["report_version"] == world_quality.VERSION and report["projection_verified"] is True
                 and report["research_authorized"] is False, "Expected a verified exploratory quality snapshot")
         checkpoint = report["checkpoint"]
-        for addresses, _ in scopes.values():
+        # Manual research keeps exact, independently replayable per-study pins.
+        # A score-free check discards its files and needs only one joint export.
+        groups = [addresses for addresses, _ in scopes.values()]
+        if shared:
+            groups = [sorted({a for addresses in groups for a in addresses})]
+        for addresses in groups:
             remaining = tuple(a for a in addresses if a not in errors)
             while remaining and remaining not in bundles:
                 try:
@@ -145,8 +156,10 @@ def assess(root: Path, plans: dict[str, dict], *, database: Path, quality: Path)
     quality_hash = digest(raw)
     for key, (addresses, sessions) in scopes.items():
         remaining = tuple(a for a in addresses if a not in errors)
-        bundle = bundles[remaining] if remaining else None
-        row = _inspect(bundle, addresses, sessions, checkpoint, unavailable)
+        bundle = None
+        if remaining:
+            bundle = next(iter(bundles.values())) if shared else bundles[remaining]
+        row = _inspect(bundle, addresses, sessions, checkpoint, unavailable, shared=shared)
         require(bundle is None or row["quality_sha256"] == quality_hash, "Readiness quality snapshot changed")
         row.update(quality_sha256=quality_hash, request_sha256=digest(json_bytes(plans[key])))
         studies[key] = row

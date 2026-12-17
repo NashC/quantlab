@@ -77,7 +77,7 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P17 Research merged at `d0decef`, 16 December.** R4 and R5 merged at `98e45b4`. The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) supports US ETF search, independent benchmark and portfolio settings, date checks, fees and replay of saved comparisons. At `ab90427`, the original QQQ/BIL ledgers and every summary field matched on both the 21,133-response handoff and the 37,933-response local archive. The studio reopened the original pin while the later archive was active. The later checkpoint listed 9,045 searchable ETFs before date and eligibility checks. A synthetic update test also rejected a stale selection before scoring. Keep P17 Data’s incremental coverage and affected-run reporting separate from these Research checks.
 
-**P18 Research active, 16 December.** The [matched batch](P18_PORTFOLIOS.md) fixes three ten-year comparisons before scoring. The separate readiness job checks both the full windows and overlapping 2025 panels. Where inputs change, review the affected saved run before interpreting a new comparison. The registered-study milestone still requires independent evidence, approval and replay.
+**P18 exploratory comparisons, 16 December.** All three [fixed ten-year comparisons](P18_PORTFOLIOS.md) replayed from the encrypted backup. Review both peak-to-trough losses and matched 252-session returns. The hourly check separates collection health from historical eligibility and flags changes against each study's last successful run. All six windows include 2025, which is now seen. Independent corporate-action evidence, approval and registration are still required for the formal milestone. Keep BIL/IEF parked.
 
 ## Who works where
 

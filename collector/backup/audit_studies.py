@@ -85,7 +85,8 @@ def restore(package, key):
         require(b.manifest(home, [root]) == protected, "Restored files changed during replay")
     require(checkpoint == _checkpoint(), "Research checkpoint changed during replay")
     return dict(state="RESTORE_VERIFIED", snapshot=checkpoint["snapshot"], files=len(protected),
-                comparisons=len(result["results"]), inventory_sha256=digest(json_bytes(protected)),
+                comparisons=len(result["results"]), independent_accounts=2 * len(result["results"]),
+                inventory_sha256=digest(json_bytes(protected)),
                 results={k: row["result_sha256"] for k, row in result["results"].items()})
 
 

@@ -24,7 +24,8 @@ release.mkdir(mode=0o700)
 config = dict(Label=label, ProcessType="Background", Umask=0o077, RunAtLoad=True,
               StartCalendarInterval=dict(Minute=12),
               ProgramArguments=[str(release / "venv/bin/python"), "-IB", "-m", "quantlab",
-                                "explore", "studies", "check", "--wait-for-writer"],
+                                "explore", "studies", "check", "--wait-for-writer",
+                                "--maintenance-status", str(release.parent / "Market/Historian/maintenance/status.json")],
               StandardErrorPath=str(release / "errors.log"))
 with (release / "readiness.plist").open("xb") as stream:
     plistlib.dump(config, stream)

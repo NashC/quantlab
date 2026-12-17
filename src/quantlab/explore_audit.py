@@ -1,4 +1,4 @@
-"""Independent checks for the fixed P16 QQQ/BIL example. No simulator calls."""
+"""Independent checks for P16 QQQ/BIL and P18 matched studies. No simulator calls."""
 
 from datetime import date
 from decimal import Context, Decimal as D, DecimalException, localcontext
@@ -80,12 +80,12 @@ def _source(history, days, review):
     return prices, dividends, splits
 
 
-def _invest(gross, marked):
+def _invest(gross, marked, weights):
     # Fixed-point iteration on the cash left after both trade legs. The update
     # contracts by at most 0.0005, independent of which sleeve is sold.
     net = gross
     for _ in range(25):
-        targets = {s: w * net for s, w in _WEIGHTS.items()}
+        targets = {s: w * net for s, w in weights.items()}
         cost = _RATE * sum(abs(targets[s] - marked[s]) for s in targets)
         if abs(gross - cost - net) < D("1e-60"):
             return targets
@@ -93,9 +93,9 @@ def _invest(gross, marked):
     raise ValueError("Post-trade wealth did not converge")
 
 
-def _ledger(mode, entries, days, closes, source):
+def _ledger(mode, entries, days, closes, source, weights):
     _require(len(entries) == len(days), f"{mode}: ledger length mismatch")
-    shares = dict.fromkeys(_WEIGHTS, D(0))
+    shares = dict.fromkeys(weights, D(0))
     unit = {s: 1 / source[s][0][days[0]] for s in shares}
     path = []
     peak = previous = _CASH
@@ -114,7 +114,7 @@ def _ledger(mode, entries, days, closes, source):
             unit[s] *= multiplier
             marked[s] = shares[s] * prices[day]
         gross = sum(marked.values()) if i else _CASH
-        after = _invest(gross, marked) if not i or rebalance else marked
+        after = _invest(gross, marked, weights) if not i or rebalance else marked
         net = sum(after.values())
         peak = max(peak, net)
         sleeves = {}
@@ -218,19 +218,26 @@ def _verify(dataset, receipt):
         source[s] = _source(history, days, review)
     _require(source["BIL"][2] == {"2017-11-30": D("0.5")} and not source["QQQ"][2],
              "Expected the 2017-11-30 BIL reverse split")
+    return _accounts(dataset, receipt, days, closes, source, {"hold": _WEIGHTS, "reset": _WEIGHTS})
+
+
+def _accounts(dataset, receipt, days, closes, source, accounts):
+    """Rebuild shares from raw events, including each account's zero-weight sleeves."""
+    start, end = date.fromisoformat(days[0]), date.fromisoformat(days[-1])
+    benchmark = next(iter(accounts))
     result = receipt["result"]
     ledgers, summaries = result["ledgers"], result["summary"]
-    _require(set(result) == {"ledgers", "summary"} and set(ledgers) == set(summaries) == {"hold", "reset"},
+    _require(set(result) == {"ledgers", "summary"} and set(ledgers) == set(summaries) == set(accounts),
              "Unexpected comparison fields")
     hashes, portfolios = {}, {}
-    for mode in ("hold", "reset"):
+    for mode, weights in accounts.items():
         ledger = ledgers[mode]
-        path, resets, fees, turnover, closing = _ledger(mode, ledger, days, closes, source)
+        path, resets, fees, turnover, closing = _ledger(mode, ledger, days, closes, source, weights)
         _require(resets == (40 if mode == "reset" else 0), f"{mode}: unexpected rebalance count")
         hashes[mode] = digest(json_bytes(ledger))
         drawdown = _drawdown(days, path)
         daily = [y / x - 1 for x, y in pairwise(path)]
-        if mode == "hold":
+        if mode == benchmark:
             reference, final = daily, path[-1]
         active = [x - y for x, y in zip(daily, reference, strict=True)]
         metrics = dict(sessions=len(days), ending_wealth_usd=path[-1], total_return=path[-1] / _CASH - 1,
@@ -239,7 +246,7 @@ def _verify(dataset, receipt):
                        annualized_tracking_error=_volatility(active),
                        max_drawdown=drawdown["loss"] if drawdown else D(0), drawdown=drawdown,
                        turnover=turnover, cost_usd=fees, fees_usd=fees, slippage_usd=D(0),
-                       closing_weights=closing, rolling=_rolling(days, ledger, ledgers["hold"]),
+                       closing_weights=closing, rolling=_rolling(days, ledger, ledgers[benchmark]),
                        stress={}, ledger_sha256=hashes[mode])
         _match(summaries[mode], metrics, f"{mode} summary")
         portfolios[mode] = {k: summaries[mode][k] for k in
@@ -265,3 +272,39 @@ def audit(dataset, receipt):
             return _verify(dataset, receipt)
     except (KeyError, TypeError, AttributeError, IndexError, DecimalException) as exc:
         raise ValueError("Malformed P16 source or comparison receipt") from exc
+
+
+def audit_study(dataset, receipt, plan):
+    """Independently reconstruct a fixed P18 pair without the simulator or its return index."""
+    with localcontext(Context(prec=80)):
+        _require(receipt["variant"] == plan and plan["fee_bp"] == "5" and plan["starting_cash_usd"] == "10000"
+                 and receipt["state"] == "EXPLORATORY" and receipt["research_authorized"] is False
+                 and dataset["research_authorized"] is False and dataset["checkpoint"] == receipt["checkpoint"],
+                 "Expected matched exploratory study inputs")
+        start, end = date.fromisoformat(plan["start"]), date.fromisoformat(plan["through"])
+        calendar = xnys(start, end)
+        stamps = calendar.sessions_in_range(start, end)
+        days = [s.date().isoformat() for s in stamps]
+        closes = [calendar.session_close(s).isoformat() for s in stamps]
+        _require(days == receipt["common_sessions"] and len(days) == receipt["expected_sessions"]
+                 and (days[0], days[-1]) == (plan["start"], plan["through"]), "Incomplete study calendar")
+        arms = ("benchmark", "portfolio")
+        symbols = sorted(set().union(*(plan[k]["weights"] for k in arms)))
+        _require(dataset["scope"] == ["US:" + s for s in symbols] == sorted(receipt["instruments"]),
+                 "Unexpected study scope")
+        accounts = {}
+        for k in arms:
+            weights = {s: D(plan[k]["weights"].get(s, "0")) / 100 for s in symbols}
+            _require(plan[k]["frequency"] == "buy_and_hold" and min(weights.values()) >= 0
+                     and sum(weights.values()) == 1, "Unexpected study allocation")
+            accounts[k] = weights
+        source = {}
+        for history in dataset["histories"]:
+            symbol = history["code"]
+            review = receipt["instruments"]["US:" + symbol]
+            _require(symbol not in source and history["market"] == "US"
+                     and history["listing"] == review["listing"] and not review["blockers"],
+                     "Invalid study instrument")
+            source[symbol] = _source(history, days, review)
+        _require(sorted(source) == symbols, "Missing study history")
+        return _accounts(dataset, receipt, days, closes, source, accounts)
