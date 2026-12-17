@@ -3,7 +3,11 @@
   const byId = id => document.getElementById(id);
   const {rules, dates, controls, metrics} = JSON.parse(byId("data").textContent);
   const rule = byId("rule"), scenario = byId("case"), control = byId("control"), metric = byId("metric");
-  const tone = n => n > 0 ? "positive" : n < 0 ? "negative" : "";
+  function tone(n, key = metric.value) {
+    if (key === "mean_spy_weight" || !n) return "";
+    const lowerIsBetter = key === "cost_usd" || key === "turnover";
+    return (n < 0) === lowerIsBetter ? "positive" : "negative";
+  }
   const el = (tag, text, kind) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -58,7 +62,7 @@
     for (const [key, name] of Object.entries(metrics)) {
       const [display, differences] = row.periods[0][key], [gap, delta] = differences[control.value];
       const card = el("article",undefined,key===metric.value?"selected":"");
-      card.append(el("h3",name),el("strong",display),el("p","Control " + other.periods[0][key][0]),el("b",gap,tone(delta)));
+      card.append(el("h3",name),el("strong",display),el("p","Control " + other.periods[0][key][0]),el("b",gap,tone(delta,key)));
       cards.push(card);
     }
     byId("cards").replaceChildren(...cards);
@@ -72,7 +76,8 @@
       const previous = menu.value;
       const rows = options.filter(x=>controls.includes(x.key)===(menu===control));
       menu.replaceChildren(...rows.map(x=>new Option(x.label, x.key)));
-      menu.value = rows.some(x=>x.key===previous) ? previous : menu===control ? "passive" : "base";
+      if (menu === control) menu.add(new Option("Original rule", "base"));
+      menu.value = Array.from(menu.options).some(x=>x.value===previous) ? previous : menu===control ? "passive" : "base";
     }
     render();
   }

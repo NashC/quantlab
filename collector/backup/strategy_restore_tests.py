@@ -21,9 +21,10 @@ class StrategyRestoreTests(unittest.TestCase):
             self.files[digest(raw)] = raw
             return digest(raw)
 
+        self.put = put
         source = {"schema": 1}
-        packet = put(source)
-        self.plan = put(dict(policy=dict(source_sha256=packet), creator=dict(commit="original")))
+        packet = self.packet = put(source)
+        self.plan = put(dict(policy=dict(source_sha256=packet, rule="momentum"), creator=dict(commit="original")))
         self.result = dict(source_sha256=packet, decisions=[{}], folds=[{}], rule="momentum",
                            ledgers=dict(strategy=[{}], benchmark=[{}]))
         self.key = put(dict(plan_sha256=self.plan, result=self.result))
@@ -87,3 +88,48 @@ class StrategyRestoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ledger mismatch"):
             audit.restore(self.key)
         self.assertFalse(self.restored.exists())
+
+    def comparison(self, other=None):
+        self.vol_plan = self.put(dict(policy=dict(source_sha256=other or self.packet, rule="volatility")))
+        self.vol = self.put(dict(plan_sha256=self.vol_plan, result=dict(source_sha256=other or self.packet)))
+        frozen = self.put(dict(source_sha256=self.packet, creator=dict(commit="trial"),
+                               momentum_sha256=self.key, volatility_plan_sha256=self.vol_plan))
+        rules = dict(momentum=dict(trial_sha256=self.key), volatility=dict(trial_sha256=self.vol))
+        return self.put(dict(plan_sha256=frozen, result=dict(source_sha256=self.packet, rules=rules)))
+
+    def test_robustness_requires_both_trials_from_the_same_source(self):
+        with patch.object(audit, "_comparison_proof") as replay:
+            with self.assertRaisesRegex(ValueError, "Trial differs"):
+                audit.restore(self.comparison("d" * 64), robustness=True)
+            key = self.comparison()
+            self.files[self.vol_plan] = self.files[self.vol_plan] + b" "
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                audit.restore(key, robustness=True)
+            replay.assert_not_called()
+
+    def test_restores_six_linked_files_without_live_fallback(self):
+        key = self.comparison()
+
+        def inspect(root, identifier):
+            self.assertEqual(key, identifier)
+            self.assertEqual(root.relative_to(self.restored).parts[-1], "p18-" + self.packet)
+            self.assertEqual({p.stem for p in (root / "strategies").glob("*.json")},
+                             {self.plan, self.key, self.vol, self.vol_plan})
+            self.assertEqual(len(list((root / "robustness").glob("*.json"))), 2)
+            return dict(comparisons=22)
+
+        with patch.object(audit, "_comparison_proof", side_effect=inspect):
+            proof = audit.restore(key, robustness=True)
+        self.assertEqual((proof["files"], proof["original_revision"]), (7, "trial"))
+        self.assertFalse(self.restored.exists())
+
+    def test_missing_remote_file_is_not_replaced_by_a_live_copy(self):
+        key = self.comparison()
+        path = audit.b.LAB / "history/exploration-p17/strategies" / (self.vol + ".json")
+        path.parent.mkdir(parents=True)
+        path.write_bytes(self.files[self.vol])
+        self.sizes.side_effect = lambda snap, folders, expected: 0 if folders[0] == path else sum(
+            len(self.files[v]) for v in expected.values())
+        with self.assertRaisesRegex(ValueError, "size"):
+            audit.restore(key, robustness=True)
+        self.assertFalse(hasattr(self, "restored"))

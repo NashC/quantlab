@@ -1,6 +1,7 @@
 """P20 freezes and replays all rows, including adverse variants and controls."""
 
 from argparse import Namespace
+from copy import deepcopy
 from decimal import Decimal as D
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -51,6 +52,14 @@ class RobustnessTests(unittest.TestCase):
             self.assertEqual(len(rows["quarterly"]["targets"]), 36)
             self.assertEqual(rows["lagged"]["targets"]["2017-01-03"], "0.8")
             self.assertEqual(rows["base"]["stress"][0]["start"], "2020-02-19")
+        saved = packet["result"]["rules"]["momentum"]["rows"]
+        for key in ("cost", "combined", "delay", "quarterly"):
+            copy = deepcopy(saved)
+            row = next(r for r in copy if r["key"] == key)
+            row["targets"][next(iter(row["targets"]))] = "0.1234"
+            days = [r["date"] for r in self.original["result"]["ledgers"]["strategy"]]
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                robust_matrix._check_pairs(copy, days)
         replay = self.run_step("replay", sha256=run["sha256"])
         self.assertEqual(replay["state"], "REPLAY_VERIFIED")
         self.assertEqual(self.read.call_count, 2)
@@ -58,6 +67,30 @@ class RobustnessTests(unittest.TestCase):
         self.assertEqual(linked["plan_sha256"], plan["volatility_plan_sha256"])
         key, body = explore_strategy.replay(self.root, self.trials, run["volatility_sha256"])
         self.assertEqual(json_bytes(body), json_bytes(linked["result"]))
+
+    def test_wrong_execution_and_incorrect_fee_split_are_rejected(self):
+        trial = self.original["result"]
+        settings = batch.robust_cases.cases("momentum")["base"]
+        weights = {r["fill_date"]: D(r["spy_weight"]) for r in trial["decisions"]}
+        for fault in ("weight", "slip", "trade"):
+            rows = deepcopy(trial["ledgers"]["strategy"])
+            if fault == "weight":
+                rows[0]["sleeves"]["SPY"]["weight"] = "0.42"
+            elif fault == "slip":
+                rows[0]["fees_usd"], rows[0]["slippage_usd"] = "0", rows[0]["fees_usd"]
+            else:
+                rows[1]["action"] = "rebalance"
+            with self.subTest(fault=fault), self.assertRaises(ValueError):
+                robust_matrix._check_fills(rows, weights, settings)
+
+    def test_replay_rejects_volatility_from_another_freeze_before_computing(self):
+        frozen = self.run_step("freeze", momentum_sha256=self.key)
+        wrong = batch._put(self.trials, self.original)
+        rules = dict(momentum=dict(trial_sha256=self.key), volatility=dict(trial_sha256=wrong))
+        packet = dict(plan_sha256=frozen["sha256"], result=dict(rules=rules, source_sha256="a" * 64))
+        with self.assertRaisesRegex(ValueError, "links differ"):
+            batch.replay(self.root, batch._put(self.folder, packet))
+        self.read.assert_not_called()
 
     def test_tampered_plan_or_code_cannot_start(self):
         result = self.run_step("freeze", momentum_sha256=self.key)

@@ -51,6 +51,19 @@ async function main() {
         assert.match(await page.locator("#cases").innerText(),/−\$1,889.13/);
         await audit(page);
       }
+      await select("Control","base");
+      await select("Scenario","cost");
+      await select("Chart metric","cost_usd");
+      await select("Rule","momentum");
+      assert.equal(await page.locator("#control").inputValue(),"base");
+      assert.equal(await page.locator("#cases tbody tr").count(),7);
+      assert.equal(await page.locator("#cards b.negative").innerText(),"+$2.15");
+      for(const table of ["years","stress","cases"]) {
+        assert.match(await page.locator("#"+table).innerText(),/\+\$2\.15/);
+      }
+      await select("Scenario","base");
+      assert.equal(await page.locator("#cards b.negative,#cards b.positive").count(),0);
+      await audit(page);
       assert.deepEqual(errors,[]);
       await page.close();
       console.log("Passed robustness report",width,colorScheme);

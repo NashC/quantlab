@@ -14,7 +14,7 @@ def synthetic():
             return dict(start=a, through=b, ending_wealth_usd="22000.25" if control else "20111.12",
                         total_return="0.14503" if control else "0.12497",
                         max_drawdown="0.17" if control else "0.12", turnover="3.1",
-                        mean_spy_weight="0.700001" if control else "0.70", cost_usd="3.17")
+                        mean_spy_weight="0.700001" if control else "0.70", cost_usd="5.32" if key == "cost" else "3.17")
         return dict(key=key, label=key.title(), description="Signal at the prior month end",
                     summary=scope("2017-01-03", "2025-12-31"),
                     folds=[scope(f"{y}-01-03", f"{y}-12-31") for y in range(2017, 2026)],
@@ -40,6 +40,22 @@ class RobustReportTests(unittest.TestCase):
         self.assertEqual(scope["max_drawdown"][1]["monthly"][0], "+5.00 pp")
         self.assertEqual(scope["mean_spy_weight"][1]["matched"][0], "−<0.01 pp")
         self.assertEqual(scope["ending_wealth_usd"][1]["lagged"][0], "−$1,889.13")
+
+    def test_original_rule_is_a_reference_in_every_window(self):
+        for rows in robust_report._prepare(synthetic())["rules"].values():
+            cases = {row["key"]: row["periods"] for row in rows}
+            for period in cases["base"]:
+                self.assertTrue(all(gaps["base"][1] == 0 for _, gaps in period.values()))
+            for period in cases["cost"]:
+                self.assertEqual(period["cost_usd"][1]["base"][0], "+$2.15")
+
+    def test_impossible_values(self):
+        for key, value in (("turnover", "-0.1"), ("cost_usd", "-0.01"),
+                           ("ending_wealth_usd", "0"), ("total_return", "-1")):
+            body = synthetic()
+            body["rules"]["momentum"]["rows"][0]["stress"][1][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                robust_report.render(body)
 
     def test_sealed_offline_page(self):
         body = synthetic()

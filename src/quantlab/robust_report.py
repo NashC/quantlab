@@ -30,7 +30,11 @@ def _periods(row):
 
 def _number(item, key):
     value = D(item[key])
-    if not value.is_finite() or (key in ("max_drawdown", "mean_spy_weight") and not 0 <= value <= 1):
+    if (not value.is_finite()
+            or (key in ("max_drawdown", "mean_spy_weight") and not 0 <= value <= 1)
+            or (key in ("cost_usd", "turnover") and value < 0)
+            or (key == "ending_wealth_usd" and value <= 0)
+            or (key == "total_return" and value <= -1)):
         raise ValueError("Invalid robustness metric")
     return -value if key == "max_drawdown" else value
 
@@ -79,7 +83,7 @@ def _prepare(body):
                 raise ValueError("Misaligned robustness periods")
             if not re.fullmatch("[0-9a-f]{64}", row["ledger_sha256"]):
                 raise ValueError("Invalid ledger digest")
-        controls = {k: _periods(by_key[k]) for k in _CONTROLS}
+        controls = {k: _periods(by_key[k]) for k in (*_CONTROLS, "base")}
         payload[rule] = [_row(r, controls) for r in rows]
     return dict(rules=payload, dates=dates, controls=_CONTROLS, metrics=_METRICS)
 
@@ -112,8 +116,9 @@ def render(body):
     <label>Control<select id="control"></select></label>
     <label>Chart metric<select id="metric"></select></label>
     <div class="assumptions"><p id="scenario-note"></p><p id="control-note"></p></div>
-    <p id="diagnostic">Both exposure controls use the original rule, even when inspecting a variant. The matched control uses full-period exposure known only in hindsight.
-    It is a retrospective diagnostic. The lagged control starts at 80% SPY and uses prior-year exposure thereafter.</p>
+    <p id="diagnostic">Select Original rule as the control to isolate a change in assumptions.
+    The matched control targets only the original rule’s full-period mean SPY exposure. Individual years and variants may differ.
+    It is a retrospective diagnostic that uses hindsight. The lagged control starts at 80% SPY and uses prior-year exposure thereafter.</p>
     </section>
     <h2 class="comparison" aria-live="polite" id="selection"></h2><div id="cards"></div>
     <p class="guide">Gap = scenario minus control. Positive drawdown gaps mean smaller losses.

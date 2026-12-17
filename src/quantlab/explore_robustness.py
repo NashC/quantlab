@@ -56,7 +56,9 @@ def freeze(strategies, folder, momentum):
 
 
 def _evaluate(root, strategies, plan):
-    require(json_bytes(plan["settings"]) == json_bytes(_settings()) and plan["creator"]["dirty"] is False,
+    require(set(plan) == {"settings", "momentum_sha256", "source_sha256", "volatility_plan_sha256",
+                          "creator", "frozen_utc"}
+            and json_bytes(plan["settings"]) == json_bytes(_settings()) and plan["creator"]["dirty"] is False,
             "Frozen sensitivity settings differ")
     momentum = plan["momentum_sha256"]
     first_id, first = _original(strategies, momentum)
@@ -89,29 +91,52 @@ def _evaluate(root, strategies, plan):
     return output, volatility_receipt
 
 
+def replay(root, result_id):
+    """Recompute both trial receipts and the complete matrix without writing to the library."""
+    folder = explore_variants._folder(root / "robustness")
+    strategies = explore_variants._folder(root / "strategies")
+    packet = _get(folder, result_id)
+    key = packet["plan_sha256"]
+    plan = _get(folder, key)
+    rules = packet["result"]["rules"]
+    trial = rules["volatility"]["trial_sha256"]
+    stored = _get(strategies, trial)
+    require(stored["plan_sha256"] == plan["volatility_plan_sha256"]
+            and rules["momentum"]["trial_sha256"] == plan["momentum_sha256"]
+            and stored["result"]["source_sha256"] == packet["result"]["source_sha256"] == plan["source_sha256"],
+            "Robustness packet links differ from the frozen plans")
+    body, volatility = _evaluate(root, strategies, plan)
+    expected = dict(schema=1, plan_sha256=key, result=body, research_authorized=False)
+    require(digest(json_bytes(expected)) == result_id and digest(json_bytes(volatility)) == trial,
+            "Robustness results differ from replay")
+    return expected, volatility
+
+
 def process(root, strategies, folder, args):
     if args.step == "freeze":
         return freeze(strategies, folder, args.momentum_sha256)
-    replay = args.step == "replay"
-    key = _get(folder, args.sha256)["plan_sha256"] if replay else args.sha256
-    plan = _get(folder, key)
+    checking = args.step == "replay"
     before = _provenance()
-    require(not before["dirty"] and (replay or before == plan["creator"]), "Use the clean frozen revision to run P20")
-    body, volatility = _evaluate(root, strategies, plan)
-    packet = dict(schema=1, plan_sha256=key, result=body, research_authorized=False)
+    require(not before["dirty"], "Use a clean revision for P20")
+    if checking:
+        packet, volatility = replay(root, args.sha256)
+    else:
+        plan = _get(folder, args.sha256)
+        require(before == plan["creator"], "Use the clean frozen revision to run P20")
+        body, volatility = _evaluate(root, strategies, plan)
+        packet = dict(schema=1, plan_sha256=args.sha256, result=body, research_authorized=False)
+    body = packet["result"]
     trial = body["rules"]["volatility"]["trial_sha256"]
-    if replay:
-        require(digest(json_bytes(packet)) == args.sha256 and _get(strategies, trial) == volatility,
-                "Robustness results differ from replay")
     from quantlab import robust_report
     page = robust_report.render(body).encode()
     require(_provenance() == before, "Code changed during P20")
-    if not replay:
+    if not checking:
         require(_put(strategies, volatility) == trial, "Volatility receipt changed")
-    result_id = args.sha256 if replay else _put(folder, packet)
+    result_id = args.sha256 if checking else _put(folder, packet)
     output = folder / (result_id + ".html")
     _replace(output, page)
-    return dict(state="REPLAY_VERIFIED" if replay else "EXPLORATORY", sha256=result_id, plan_sha256=key,
+    return dict(state="REPLAY_VERIFIED" if checking else "EXPLORATORY", sha256=result_id,
+                plan_sha256=packet["plan_sha256"],
                 volatility_sha256=trial, results=str(output), comparisons=sum(len(r["rows"]) for r in body["rules"].values()))
 
 

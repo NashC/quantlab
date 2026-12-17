@@ -431,3 +431,7 @@ prefix or changes the maintenance record, acquisition queue or research grades.
 ## Verify a P19 strategy result
 
 Use the [P19 encrypted recovery check](../../P19_STRATEGIES.md#verify-encrypted-recovery) to replay the strategy receipt, its frozen plan and the protected P18 inputs from a single verified research snapshot. The check reads the existing vault and leaves backup and acquisition schedules unchanged.
+
+## Verify a P20 robustness comparison
+
+Use the [P20 encrypted recovery check](../../P20_ROBUSTNESS.md#verify-encrypted-recovery) with the comparison result digest. The `--robustness` option checks both strategies, the comparison and the shared P18 inputs together in the same snapshot.

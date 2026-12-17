@@ -52,6 +52,42 @@ def _check_orders(spy, settings, rule, targets):
     require(expected == targets, "Scenario differs from independent signal or fill calculation")
 
 
+def _check_fills(rows, weights, settings):
+    """Tie actual marks to the requested orders and separate commission from slippage."""
+    require([r["date"] for r in rows if r["action"] != "hold"] == sorted(weights),
+            "Ledger fills differ from the requested dates")
+    for i, row in enumerate(rows):
+        day = row["date"]
+        if day in weights:
+            require(row["action"] == ("rebalance" if i else "entry"), "Unexpected strategy trade")
+            strategy_audit._same(row["sleeves"]["SPY"]["weight"], weights[day], "executed exposure")
+        else:
+            require(not D(row["traded_usd"]), "Turnover outside a fill")
+        traded = D(row["traded_usd"])
+        strategy_audit._same(row["fees_usd"], traded * D(settings["fee_bp"]) / 10000, "commission")
+        strategy_audit._same(row["slippage_usd"], traded * D(settings["slippage_bp"]) / 10000, "slippage")
+
+
+def _check_pairs(results, dates):
+    """The delayed path must use the old signals. Costs cannot change order dates or weights."""
+    rows = {r["key"]: r for r in results}
+    base = rows["base"]["targets"]
+    following = dict(pairwise(dates))
+    shifted = {day if day == dates[0] else following[day]: weight for day, weight in base.items()}
+    require(rows["delay"]["targets"] == shifted, "Delay changed the source signals")
+    quarterly = {day: value for day, value in base.items() if day[5:7] in ("01", "04", "07", "10")}
+    require(rows["quarterly"]["targets"] == quarterly, "Quarterly signals differ from month ends")
+    for original, stressed in (("base", "cost"), ("delay", "combined")):
+        left, right = rows[original], rows[stressed]
+        require(left["targets"] == right["targets"], "Costs changed the signal path")
+        require(D(right["summary"]["ending_wealth_usd"]) < D(left["summary"]["ending_wealth_usd"]),
+                "Higher execution costs failed to reduce identical-trade wealth")
+        # Proportional costs scale post-trade balances, leaving interval weights unchanged.
+        for a, b in zip([left["summary"], *left["folds"], *left["stress"]],
+                        [right["summary"], *right["folds"], *right["stress"]], strict=True):
+            strategy_audit._same(b["mean_spy_weight"], D(a["mean_spy_weight"]), "cost-only exposure")
+
+
 def _measure(rows, previous, cost):
     with localcontext(Context(prec=50)):
         metrics = strategy_walk._summary(rows, previous)
@@ -106,6 +142,7 @@ def compare(panel, reference, scenarios):
             rows = strategy_account.ledger(panel, weights, fee_bp=settings["fee_bp"],
                                            slippage_bp=settings["slippage_bp"])
             require([r["date"] for r in rows] == dates, "Unmatched scenario sessions")
+            _check_fills(rows, weights, settings)
             row = _row(key, settings, weights, rows)
             if key in ("base", "passive"):
                 account = "strategy" if key == "base" else "benchmark"
@@ -124,4 +161,5 @@ def compare(panel, reference, scenarios):
                     for day, weight in weights.items():
                         strategy_audit._same(weight, prior.get(int(day[:4]), D(".8")), "lagged exposure")
             result.append(row)
+        _check_pairs(result, dates)
     return dict(rows=result)
