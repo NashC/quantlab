@@ -33,6 +33,11 @@ def _economics(row):
     return tuple(values)
 
 
+def _copy(row):
+    # Keep validated evidence separate from caller-owned dictionaries.
+    return dict(row, SPY=row["SPY"].copy(), BIL=row["BIL"].copy())
+
+
 def validate(sessions, observations):
     """Index complete deliveries in receipt order. An outage leaves an empty list."""
     if not isinstance(sessions, list) or not sessions or not isinstance(observations, list):
@@ -56,7 +61,7 @@ def validate(sessions, observations):
         if utc(row["received_utc"]) < closes[day]:
             raise ValueError(f"Observation received before the XNYS close on {day}")
         _economics(row)
-        index[day].append(row)
+        index[day].append(_copy(row))
     for day, deliveries in index.items():
         deliveries.sort(key=lambda row: row["received_utc"])
         if any(a["received_utc"] == b["received_utc"] for a, b in pairwise(deliveries)):
@@ -77,7 +82,7 @@ def snapshot(index, days, as_of_utc):
         if not visible:
             missing.append(day)
             continue
-        rows[day] = visible[0]
+        rows[day] = _copy(visible[0])
         evidence.extend(visible)
         if len(visible) > 1 and len({_economics(row) for row in visible}) > 1:
             revisions.append(day)

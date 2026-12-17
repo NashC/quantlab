@@ -27,6 +27,9 @@ async function main() {
       await page.goto(pathToFileURL(result.results).href);
       assert.match(await page.locator("header").innerText(),/Synthetic only/);
       assert.equal(await page.locator("section > .metrics tbody tr").count(),18);
+      assert.match(await page.locator("#revision .takeaway").innerText(),/2025-02-03.*2024-12-31/);
+      assert.match(await page.locator("#outage .takeaway").innerText(),/Pending fill on 2025-03-03/);
+      assert.match(await page.locator("#routine details").first().textContent(),/252-session return/);
       assert.equal(await page.locator("#routine td:text-is('FILLED')").count(),6);
       assert.equal(await page.locator("#revision td:text-is('MISSED')").count(),1);
       assert.equal(await page.locator("#revision td:text-is('PAUSED')").count(),2);

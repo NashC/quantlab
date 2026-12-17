@@ -76,6 +76,17 @@ class ObservationInputTests(unittest.TestCase):
                               evidence_sha256=digest(json_bytes([first, late, current]))))
         self.assertEqual(snapshot(validate(DAYS, []), DAYS, cutoff)["missing"], DAYS)
 
+    def test_later_mutation_cannot_rewrite_validated_evidence(self):
+        day = DAYS[0]
+        original = delivery(day)
+        index = validate([day], [original])
+        original["SPY"]["close"] = "700"
+        visible = snapshot(index, [day], original["received_utc"])
+        self.assertEqual(visible["rows"][day], delivery(day))
+        visible["rows"][day]["BIL"]["cash"] = "15"
+        self.assertEqual(index[day], [delivery(day)])
+        self.assertEqual(visible["evidence_sha256"], digest(json_bytes([delivery(day)])))
+
     def test_first_visible_economics_survive_revisions_and_reversion(self):
         day = DAYS[0]
         first = delivery(day)
@@ -96,7 +107,7 @@ class ObservationInputTests(unittest.TestCase):
                     for end in (changed, reverted):
                         result = snapshot(index, [day], end["received_utc"])
                         self.assertEqual(result["revisions"], [day])
-                        self.assertIs(result["rows"][day], first)
+                        self.assertEqual(result["rows"][day], first)
                     self.assertEqual(result["evidence_sha256"], digest(json_bytes(deliveries)))
 
     def test_opening_anchor_and_reinvestment_under_hostile_context(self):

@@ -101,7 +101,7 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P20 merged at `1ff6051`, 17 December.** One encrypted research snapshot reproduced both trials and all 22 comparison rows. Both original rules trailed their hindsight exposure controls in ending wealth. That comparison cannot prove a prospective timing benefit.
 
-**P21.1–P21.5 · [Paper observation rehearsal](P21_OBSERVATION.md).** Freeze the synthetic monthly schedule, validate paired deliveries by receipt time, record decisions and misses, reconcile simulated fills against a passive account, then review and recover each exercise. Both rules reproduced all three delivery cases in disposable encrypted storage. The outage deliberately leaves an open order. No live series has been approved or started. Keep BIL/IEF parked.
+**P21.1–P21.5 · [Paper observation rehearsal](P21_OBSERVATION.md).** Freeze the synthetic monthly schedule, validate paired deliveries by receipt time, record decisions and misses, reconcile simulated fills against a passive account, then review and recover each exercise. Both rules reproduced all three delivery cases in disposable encrypted storage. Verify both original result digests together from a [retained research snapshot](P21_OBSERVATION.md#recover-both-exercises-from-the-retained-research-backup). The outage deliberately leaves an open order. No live series has been approved or started. Keep BIL/IEF parked.
 
 ## Who works where
 

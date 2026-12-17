@@ -38,7 +38,7 @@ def _table(title, columns, data):
     <table><thead><tr>{head}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"""
 
 
-def _case(name, case):
+def _case(name, case, rule):
     account = case["account"]
     marks = account["marks"]
     fills = {f["fill_date"]: f for f in account["fills"]}
@@ -51,6 +51,10 @@ def _case(name, case):
                         fill.get("status", "—"), day, _time(ticket["cutoff_utc"]),
                         _time(fill.get("received_utc")), _money(fill.get("cost_usd"))))
         findings = [ticket["reason"]]
+        if ticket["statistic"] is not None:
+            metric = "252-session return" if rule == "momentum" else "63-session annualized volatility"
+            findings.append(f"{metric} from {ticket['window_start']} through {ticket['signal_date']} "
+                            f"was {_weight(ticket['statistic'])}.")
         for label, key in (("Missing", "missing"), ("Revised", "revisions")):
             if ticket[key]:
                 findings.append(label + " " + ", ".join(ticket[key]) + ".")
@@ -70,12 +74,19 @@ def _case(name, case):
                       _money(m["bil_usd"]), f'{D(m["drift"])*100:+.2f} pp', _money(m["cost_usd"]),
                       _money(m["wealth_usd"]), _money(m["benchmark_usd"]), _time(m["reconciled_utc"]))
                      for m in marks))
+    action = _ACTIONS[case["review"]]
+    if case["pending"]:
+        action = "Pending fill on " + ", ".join(case["pending"]) + ". " + action
+    elif case["review"] == "REVIEW_REQUIRED":
+        missed = [d["fill_date"] for d in case["decisions"] if d["status"] == "MISSED"]
+        corrected = sorted({day for d in case["decisions"] for day in d["revisions"]})
+        action = f"Missed {', '.join(missed)}. Review the correction to {', '.join(corrected)}. Earlier decisions stand."
     label = case["review"].replace("_", " ").title()
     last = marks[-1]["date"] if marks else "none"
     return f"""<section id="{name}"><h2>{title} <span>{label}</span></h2>
     <p class="caption">{case['timely']} orders · {case['missed']} missed · {case['paused']} paused ·
     {len(case['pending'])} pending · Last verified close {last}</p>
-    <p class="takeaway">{_ACTIONS[case['review']]}</p>
+    <p class="takeaway">{escape(action)}</p>
     <p class="caption narrow">Scroll the table for planned dates, timestamps and fees.</p>{table}
     <details><summary>Decision evidence and exceptions</summary><ul>{''.join(evidence)}</ul></details>
     <details><summary>Daily ledger · {len(marks)} closes</summary>{ledger}</details></section>"""
@@ -87,7 +98,7 @@ def render(body):
             "Expected rehearsal only")
     style = Path(__file__).with_name("explore_workspace.css").read_text()
     links = "".join(f'<a href="#{k}">{v}</a>' for k, v in _LABELS.items())
-    cases = "".join(_case(name, body["cases"][name]) for name in CASES)
+    cases = "".join(_case(name, body["cases"][name], body["rule"]) for name in CASES)
     rule = {"momentum": "Momentum", "volatility": "Volatility targeting"}[body["rule"]]
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">

@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 from quantlab import explore_observation as exercise, explore_studies, observation_plan, observation_report
+from quantlab.observation_audit import verify
 from quantlab.codec import digest, json_bytes
 from quantlab.records import record
 
@@ -95,6 +96,25 @@ class ObservationWorkflowTests(unittest.TestCase):
         self.assertEqual(proof["result_sha256"], self.key)
         self.assertEqual(proof["report_sha256"], digest(observation_report.render(self.body).encode()))
         self.assertEqual(set(self.folder.iterdir()), before)
+
+    def test_raw_audit_rejects_internally_consistent_but_wrong_tickets(self):
+        for field, replacement in (("cutoff_utc", "2025-01-02T13:00:01+00:00"),
+                                   ("statistic", "3"), ("spy_weight", "0.4321"),
+                                   ("evidence_sha256", "0" * 64), ("status", "MISSED")):
+            body, plan, inputs = exercise.documents(self.folder, self.key)
+            case = body["cases"]["routine"]
+            case["decisions"][0][field] = replacement
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify(plan, inputs["routine"], case["decisions"], case["account"])
+
+    def test_audit_rejects_unobserved_fill_rewritten_balances_and_fee_drift(self):
+        for row, field in (("fills", "spy_close"), ("marks", "cost_usd"), ("marks", "cash_usd"),
+                           ("marks", "drift"), ("marks", "reconciled_utc")):
+            body, plan, inputs = exercise.documents(self.folder, self.key)
+            case = body["cases"]["outage"]
+            case["account"][row][-1][field] = "999"
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify(plan, inputs["outage"], case["decisions"], case["account"])
 
     def test_display_and_authority_are_separate(self):
         page = observation_report.render(self.body)

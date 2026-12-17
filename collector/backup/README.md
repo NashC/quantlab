@@ -435,3 +435,7 @@ Use the [P19 encrypted recovery check](../../P19_STRATEGIES.md#verify-encrypted-
 ## Verify a P20 robustness comparison
 
 Use the [P20 encrypted recovery check](../../P20_ROBUSTNESS.md#verify-encrypted-recovery) with the comparison result digest. The `--robustness` option checks both strategies, the comparison and the shared P18 inputs together in the same snapshot.
+
+## Verify retained P21 rehearsals
+
+Use [P21 recovery](../../P21_OBSERVATION.md#recover-both-exercises-from-the-retained-research-backup) with both original result digests. Preparation adds the six immutable rehearsal documents to the existing recovery tree. Restore requires a single verified research snapshot covering both rules and never consults the original rehearsal directories. The disposable local rehearsal drill remains available separately.

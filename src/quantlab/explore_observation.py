@@ -26,7 +26,7 @@ def _key(obj):
 
 
 def _review(plan, case, delivered):
-    from quantlab import observation_account, observation_decisions, observation_inputs
+    from quantlab import observation_account, observation_audit, observation_decisions, observation_inputs
 
     # Rebuild every decision twice. One pass physically omits all future deliveries.
     cutoff = plan["review_utc"]
@@ -43,6 +43,7 @@ def _review(plan, case, delivered):
         previous = _key(dict(case=case, previous=previous, decision=decisions[n]))
         chain.append(previous)
     account = observation_account.reconcile(plan, index, decisions, cutoff)
+    observation_audit.verify(plan, delivered, decisions, account)
     orders = [d for d in decisions if d["status"] == "ORDER"]
     require([(f["fill_date"], f["spy_weight"]) for f in account["fills"]] ==
             [(d["fill_date"], d["spy_weight"]) for d in orders], "Unmatched paper orders")
