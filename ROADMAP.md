@@ -32,8 +32,22 @@ restored-ledger audit passed at 25,633 receipts. The 09:42 Eastern restart
 saved the next 300 jobs in order. All 300 receipt hashes, row counts and intake
 flags matched replay. The [pace report](HISTORIAN_FORECAST.md#compare-closed-recurring-windows)
 reconciled 327 linked units, 196 receipts and 65 restored histories for December 15.
-The second closed window is pending. D4 published the 21,733-receipt review and
+December 16 UTC delivered 16,800 endpoints and 5,600 complete histories.
+All 56 Pi reservations matched. The last 300 locally requested units reached
+the Pi during the backup break and had no reservation. Keep venue expansion
+on hold. The first two windows averaged 8,498 saved endpoints against 39,933
+needed per remaining window at that close. D4 published the 21,733-receipt review and
 replayed the BNE control. Both published bundles passed the new consistency checks.
+
+**Recovery, December 17 UTC.** The 30-second dispatch margin is installed
+on the Mac. The prior 300 jobs arrived first in order. Collection resumed
+after two backup breaks. A separate paid transport stop at 02:46 UTC left
+135 of the last 300 responses saved. All 7,800 reserved units stay charged.
+The [recovery audit](collector/backup/README.md#verify-an-interrupted-history-group-while-the-mac-keeps-collecting)
+matched 7,635 new receipts, including 2,545 completed histories, to the ledger.
+Replay and encrypted recovery covered 45,568 receipts. Leave the 165 unsaved
+jobs for the next eligible day. Track backup delays when the scheduled study
+check holds its research lock during database maintenance.
 
 **Acquisition uptime, 16 December.** The collector and research checks
 finished at 16:13 and 16:50 UTC on opposite sides of the 16:35 deadline.
@@ -49,9 +63,11 @@ serialized. Overlapping unverified writes remain out of scope.
 
 **Pi acquisition pilot, disabled.** The [pilot and independence plan](PI_ACQUISITION.md#removing-the-hourly-mac-dependency)
 describes the ownership fence, encrypted transfer rehearsal and remaining
-backup requirements. Keep the Mac as sole live writer. Next test the ledger
-and research checks from a separate verifier, then prove a clean restore
-including the queue, cursor and sealed receipts before any switch.
+backup requirements. The Pi passed a synthetic encrypted recovery exercise
+for the queue, cursor, ledger and receipts. Keep the Mac as sole live writer.
+Test the [R2 pilot](PI_ACQUISITION.md#cloudflare-r2-standard-pilot) with
+a separate reader, then prove independent hourly verification, recovery of
+the research base and a complete offline rebuild before any switch.
 
 **D5 handoff.** The first private QQQ/BIL v2 bundle uses the 21,133-receipt
 checkpoint. After the live projection advanced, a fresh projection from the

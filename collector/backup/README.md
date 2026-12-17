@@ -399,3 +399,31 @@ during catch-up, the downloader still waits for fresh evidence. For worldwide
 installations the research job holds the shared archive lock throughout its
 snapshot and restore checks. A busy writer causes a failed check without
 interrupting acquisition. The hourly schedule stays unchanged.
+
+### Verify an interrupted history group while the Mac keeps collecting
+
+For the first UTC day after a stopped history group, wait for both hourly
+backups to cover the retried jobs. From the repository root, run this
+example with the research environment on the Mac.
+
+```sh
+PYTHONPATH=src .venv/bin/python -B collector/backup/audit_world_recovery.py 2026-12-17
+```
+
+This check is for an ordered restart with a missing tail followed by complete
+history groups. A later partial group is allowed only at a documented
+terminal paid transport stop. Match its full reservation, exact failure
+position and saved count. Unsaved units never count as recovered receipts.
+It requires the previous and current daily checkpoints. It
+restores both encrypted snapshots into a private temporary directory, validates
+the collector export and research manifest, matches the newly saved groups
+against distinct ledger slots, and compares the restored prefix to the live
+archive. It updates a disposable copy of the projection and independently
+replays every row. Leave room for the restore and copy above the usual floor.
+
+Only the reported prefix is covered. Newer receipts, unexplained partial deliveries,
+reordered jobs, standalone requests and missing checkpoint evidence require
+separate reconciliation. If either backup is pending or replaced, the live projection changes
+during copying, or the projection has already advanced past the restored
+prefix, wait for a matching backup pair. The check never certifies a later
+prefix or changes the maintenance record, acquisition queue or research grades.
