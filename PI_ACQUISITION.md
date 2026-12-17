@@ -132,3 +132,53 @@ alone cannot establish that the research data can be used.
    passes. Any later pilot needs a fresh UTC day and exactly one owner.
    The replacement verifier and autonomous rollover are proposals. The
    committed pilot only accepts the existing signed Mac readiness evidence.
+
+## Cloudflare R2 Standard pilot
+
+Use a dedicated private bucket named `quantlab-pi-pilot` with Standard storage,
+default jurisdiction and public access disabled. Check account-wide included
+storage and operations before the trial. R2 is metered. Do not proceed with
+unknown headroom or enable recurring uploads. Create an Object Read & Write
+credential scoped only to this pilot bucket. Keep it and an independent random
+Restic password (at least 24 characters) in a password manager.
+
+From collector/ in a private terminal with Restic installed, run
+`python3 -B pi_r2_trial.py --initialize` once against the empty pilot bucket.
+Save the printed repository ID. For a second trial use
+`python3 -B pi_r2_trial.py --repository-id ID` with that trusted ID.
+Each of these commands writes one small randomized synthetic snapshot and restores it
+with the cache disabled. No real receipts or ledger files are read. The
+fixture uses the spool naming convention but contains no CMS data. Restic
+encrypts it. The trial leaves the repository intact and never authorizes
+dispatch. No credentials belong in the checkout or command line.
+
+Before production, prove recovery from a second host with independently
+retained keys, measure storage and request costs, enforce a budget, protect
+against deletion with separate recovery controls, and complete the ownership,
+ledger and research safeguards above. The scheduled vault remains SFTP only.
+
+### Second-client recovery and ownership evidence
+
+Retain the repository ID, full snapshot ID and SHA-256 from the trial separately.
+On another machine use a bucket-scoped Object Read credential, the original
+Restic password and `python3 -B pi_r2_trial.py --repository-id ID --restore SNAPSHOT SHA256`.
+This checks the repository and dumps the exact sample with locking and cache
+disabled. It does not create another snapshot. It cannot sign a live gate.
+
+The offline [recovery helper](collector/pi_recovery.py) captures the journal
+through SQLite backup under both scheduler and account locks. The journal
+contains the queue, pin, attempts, pending intents and acknowledged snapshots.
+The helper includes exact quota files, cooldown marker and sealed receipt
+inventory. Treat the returned bytes as private and encrypt immediately into
+a separate checkpoint directory. Keep the trusted checkpoint digest and
+operator pin outside the backup. The receipt objects themselves must be
+backed up separately. Verification reconstructs the ledger in scratch space,
+checks the restored journal against each batch and ciphertext, and decrypts
+each available receipt using a separately supplied recovery key. It checks
+job order, slot, timestamps, framing and payload hashes. A valid partial
+receipt remains pending. Verification writes nothing to the collector.
+
+The synthetic scheduler tests exercise these steps. Live publication, retention
+and rollback protection, full database replay, scheduled feed
+coverage and the hourly independent verifier remain cutover gates. Neither
+the trial nor this helper enables the Pi timer.

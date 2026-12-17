@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pi_scheduler as s
-from quantlab import historian as h
+import pi_recovery as recovery
 
 
 class SchedulerTests(unittest.TestCase):
@@ -56,6 +56,115 @@ class SchedulerTests(unittest.TestCase):
         return s.tick(self.root, self.spool, self.cert, self.plan, gate=lambda _: self.gate,
                       vault=dict(repository_id="d"*64), restore_bytes=0)
 
+    def recipient(self):
+        subprocess.run([s.pi_stage.OPENSSL, "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                        "-days", "1", "-subj", "/CN=offline", "-keyout", str(self.key),
+                        "-out", str(self.cert)], check=True, capture_output=True)
+        self.key.chmod(0o600)
+        self.cert.chmod(0o600)
+
+    def test_capture_repeated_attempt_and_verify_restored_state(self):
+        self.recipient()
+        def restored(path, **kwargs):
+            return dict(verified=True, restored=True, repository_id="d"*64, filename=path.name,
+                        snapshot="e"*64, bytes=path.stat().st_size, sha256=kwargs["expected_sha256"])
+        self.protect.side_effect = restored
+        self.get.side_effect = TimeoutError()
+        self.assertEqual(self.tick(), "stopped")
+        self.get.side_effect = self.fetch
+        self.assertEqual(self.tick(), "restored")
+        raw = recovery.capture(self.root, self.spool)
+        expected = s.digest(raw)
+        state = self.root / "state"
+        state.mkdir(mode=0o700)
+        checkpoint = s.pi_stage.stage(state, expected, raw, self.cert)
+        copied = s.pi_stage.read(checkpoint, self.key)
+        sealed, = self.spool.glob("*.cms")
+        s.pi_stage.sync(sealed, self.inbox, self.key)
+        report = recovery.verify(copied, expected, self.evidence, self.inbox, self.root, key=self.key)
+        self.assertEqual(report, dict(cursor=3, pending=False, requested=6, slots=1,
+                                      receipts=1, ready_for_cutover=False))
+        with self.assertRaisesRegex(ValueError, "Untrusted"):
+            recovery.verify(raw, "0"*64, self.evidence, self.inbox, self.root, key=self.key)
+        with self.assertRaisesRegex(ValueError, "handoff"):
+            recovery.verify(raw, expected, dict(self.evidence, day="2026-12-17"), self.inbox, self.root, key=self.key)
+        (self.inbox / sealed.name).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "spool"):
+            recovery.verify(raw, expected, self.evidence, self.inbox, self.root, key=self.key)
+
+    def test_decrypted_receipts_must_match_reservation(self):
+        self.recipient()
+        self.protect.side_effect = OSError("remote unavailable")
+        with self.assertRaises(OSError):
+            self.tick()
+        sealed, = self.spool.glob("*.cms")
+        frame = s.pi_stage.read(sealed, self.key)
+        slot = json.loads(frame.split(b"\n", 2)[1])["slot"]
+        recovery._check_frame(frame, self.jobs, slot, True)
+        for modified in (frame.replace(b"eod US AAA", b"eod US BBB"), frame[:-1]+b"x",
+                         frame+b"x", frame[:-1]):
+            with self.assertRaises(ValueError):
+                recovery._check_frame(modified, self.jobs, slot, True)
+        first = frame.partition(b"\n")[2]
+        end = first.index(b"\n") + 1 + 2
+        partial = b'{"status":"stop"}\n' + first[:end]
+        recovery._check_frame(partial, self.jobs, slot, False)
+        with self.assertRaises(ValueError):
+            recovery._check_frame(partial, self.jobs, slot, True)
+
+    def test_capture_interrupted_delivery_cannot_clear_pending(self):
+        self.recipient()
+        self.protect.side_effect = OSError("remote unavailable")
+        with self.assertRaises(OSError):
+            self.tick()
+        raw = recovery.capture(self.root, self.spool)
+        report = recovery.verify(raw, s.digest(raw), self.evidence, self.spool, self.root, key=self.key)
+        self.assertEqual(report, dict(cursor=0, pending=True, requested=3, slots=1,
+                                      receipts=1, ready_for_cutover=False))
+        with self.assertRaisesRegex(s.worker.c.Reject, "pending delivery"):
+            self.tick()
+        self.assertEqual(self.get.call_count, 4)
+
+    @unittest.skipUnless(shutil.which("restic"), "requires local restic")
+    def test_recover_from_local_vault_only(self):
+        self.recipient()
+        key = self.root / "offline-password"
+        key.write_text("temporary local repository only")
+        key.chmod(0o600)
+        def client():
+            return s.pi_vault._client(shutil.which("restic"), str(self.root/"vault"), key, [])
+        writer = client()
+        writer("init")
+        pin = json.loads(writer("cat", "config"))["id"]
+        proof = {}
+        def simulate(path, **kwargs):
+            proof.update(s.pi_vault._roundtrip(path, kwargs["expected_sha256"], pin, writer))
+            # Keep this test repository ineligible for dispatch.
+            raise OSError("simulated interruption before acknowledgement")
+        self.protect.side_effect = simulate
+        with self.assertRaisesRegex(OSError, "interruption"):
+            self.tick()
+        state = self.root / "checkpoint"
+        state.mkdir(mode=0o700)
+        raw = recovery.capture(self.root, self.spool)
+        expected = s.digest(raw)
+        sealed = s.pi_stage.stage(state, expected, raw, self.cert)
+        journal = s.pi_vault._roundtrip(sealed, s.pi_vault._digest(sealed), pin, writer)
+        reader = client()
+        s.pi_vault._pin(pin, reader)
+        for entry, dest in [(journal, self.inbox), (proof, self.inbox/"receipts")]:
+            dest.mkdir(mode=0o700, exist_ok=True)
+            reader("restore", entry["snapshot"], "--verify", "--target", str(dest))
+            path = dest / entry["filename"]
+            path.chmod(0o600)
+            self.assertEqual(s.pi_vault._digest(path), entry["sha256"])
+        restored = s.pi_stage.read(self.inbox / journal["filename"], self.key)
+        report = recovery.verify(restored, expected, self.evidence, dest, self.inbox, key=self.key)
+        self.assertEqual(report, dict(cursor=0, pending=True, requested=3, slots=1,
+                                      receipts=1, ready_for_cutover=False))
+        frame = s.pi_stage.read(dest / proof["filename"], self.key)
+        self.assertEqual(json.loads(frame.partition(b"\n")[0]), dict(status="group", count=3))
+
     def test_calendar(self):
         for now in [self.start.replace(minute=28), self.start.replace(hour=20),
                     self.start.replace(day=19, hour=13, minute=52), self.start.replace(day=19, hour=14),
@@ -74,6 +183,7 @@ class SchedulerTests(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("restic"), "requires local restic")
     def test_staged_group_requires_independent_restore(self):
+        from quantlab import historian as h
         subprocess.run([s.pi_stage.OPENSSL, "req", "-x509", "-newkey", "rsa:3072", "-nodes",
                         "-days", "1", "-subj", "/CN=offline", "-keyout", str(self.key),
                         "-out", str(self.cert)], check=True, capture_output=True)

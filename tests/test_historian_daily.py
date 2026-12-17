@@ -251,6 +251,70 @@ class DailyTests(unittest.TestCase):
             d.run()
         self.assertEqual(len(self.received), 1)
 
+    def test_dispatch_margin_and_reopening(self):
+        for moment in ("2026-12-16T18:27:30", "2026-12-16T19:59:59",
+                       "2026-12-19T13:51:45", "2026-12-19T14:42:00"):
+            clock = datetime.fromisoformat(moment).replace(tzinfo=UTC)
+            self.assertFalse(d.dispatch_open(clock, clock.date()))
+        self.clock.return_value = datetime(2026, 12, 16, 18, 27, 58, tzinfo=UTC)
+        self.assertEqual(d.run(), "paused")
+        self.assertFalse(self.received)
+        checkpoint = json.loads((self.base/"2026-12-16.json").read_bytes())
+        self.assertEqual(checkpoint["requested"], 0)
+        self.assertNotIn("in_flight", checkpoint)
+        self.clock.return_value = self.clock.return_value.replace(minute=42)
+        self.assertEqual(d.run(), "eligible_queue_finished")
+
+    def test_sleep_during_dispatch_checkpoint_does_not_send(self):
+        save = d.resume.checkpoint
+        def slow(day, progress, state):
+            save(day, progress, state)
+            if state == "downloading":
+                self.clock.return_value += timedelta(hours=1)
+        with patch.object(d.resume, "checkpoint", side_effect=slow):
+            self.assertEqual(d.run(), "paused")
+        self.assertFalse(self.received)
+        checkpoint = json.loads((self.base/"2026-12-15.json").read_bytes())
+        self.assertNotIn("in_flight", checkpoint)
+        self.assertEqual(checkpoint["requested"], checkpoint["unreserved_units"])
+        self.assertGreater(checkpoint["requested"], 0)
+        self.assertEqual(d.run(), "eligible_queue_finished")
+
+    def test_empty_reply_crossing_break_stays_charged_until_next_day(self):
+        def late(request):
+            if request != "probe" and isinstance(request["jobs"], list):
+                self.clock.return_value = self.clock.return_value.replace(minute=28)
+                raise ValueError("Invalid daily Pi frame")
+            return self.reply(request)
+        self.exchange.side_effect = late
+        with self.assertRaisesRegex(ValueError, "Invalid daily Pi frame"):
+            d.run()
+        prior = json.loads((self.base/"2026-12-15.json").read_bytes())
+        self.assertTrue(prior["in_flight"])
+        self.assertIsNone(prior["group_reserved_units"])
+        self.exchange.reset_mock()
+        self.clock.return_value = self.clock.return_value.replace(minute=42)
+        self.assertEqual(d.run(), "stopped")
+        self.exchange.assert_not_called()
+        self.clock.return_value += timedelta(days=1)
+        self.audit.return_value = prior["baseline"] + prior["directories"] + prior["histories"]
+        self.received.clear()
+        self.exchange.side_effect = self.reply
+        self.assertEqual(d.run(), "eligible_queue_finished")
+        jobs = prior["in_flight"]
+        self.assertEqual(self.received[:len(jobs)], jobs)
+        current = json.loads((self.base/"2026-12-16.json").read_bytes())
+        self.assertEqual(current["prior_recovery"], dict(starts=prior["starts"],
+                         saved_prefix=0, charged_group_units=len(jobs)))
+
+    def test_preflight_cannot_sleep_through_a_backup(self):
+        def preflight(clock):
+            if self.ready.call_count == 2:
+                self.clock.return_value = clock + timedelta(hours=1)
+        self.ready.side_effect = preflight
+        self.assertEqual(d.run(), "paused")
+        self.assertFalse(self.received)
+
     def test_backup_window_begins_during_preflight(self):
         def preflight(clock):
             if self.ready.call_count == 2:

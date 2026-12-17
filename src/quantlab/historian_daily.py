@@ -136,6 +136,12 @@ def window(clock):
     return not (clock.weekday() == 5 and (clock.hour == 13 and clock.minute >= 52 or clock.hour == 14))
 
 
+def dispatch_open(clock, day):
+    # SSH startup, checkpoint fsync and socket activation take time. The Pi
+    # rejects a late arrival without a reply. Never infer refusal from EOF.
+    return clock.date() == day and window(clock) and window(clock + timedelta(seconds=30))
+
+
 def audit(progress):
     import audit_world
     result = audit_world.reconcile(prior=progress.get("verified"))
@@ -227,19 +233,28 @@ def download(db, day, progress, log):
             if is_pilot:
                 h.require(len(group) == 3 and job.startswith("eod US "), "Expected a complete US pilot")
         clock = h.now()
-        if clock.date() != day or not window(clock):
+        if not dispatch_open(clock, day):
             return "paused"
         # A prepared checkpoint is durable evidence that dispatch has NOT
         # started. After a restart, rebuild from the archive and repeat gates.
         progress.update(current=job, phase="readiness", group_reserved_units=None)
         log("checking")
-        resume.ensure_ready(clock)
+        checked_at = clock
+        resume.ensure_ready(checked_at)
         clock = h.now()
-        if clock.date() != day or not window(clock):
+        if not dispatch_open(clock, day) or not timedelta() <= clock - checked_at < timedelta(seconds=30):
             return "paused"
         progress.update(current=job, in_flight=group, requested=progress["requested"]+len(group))
         progress["phase"] = "dispatch"
         log("downloading")
+        # A slow checkpoint or sleep can cross the break. Only this path
+        # knows exchange has not started. Keep the local charge conservative.
+        now = h.now()
+        if not dispatch_open(now, day) or not timedelta() <= now - clock < timedelta(seconds=30):
+            progress.pop("in_flight")
+            progress["group_reserved_units"] = 0
+            progress["unreserved_units"] = progress.get("unreserved_units", 0) + len(group)
+            return "paused"
         reply, raw = exchange(dict(day=str(day), jobs=group if len(group)>1 else job))
         status = reply["status"]
         if reply == dict(status="unreserved", reason="usage_lookup_transport") and not raw:

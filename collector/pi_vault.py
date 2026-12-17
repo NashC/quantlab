@@ -64,13 +64,19 @@ def _remote(repository, password_file, identity_file):
     return ["-o", "sftp.command=" + shlex.join(command)]
 
 
-def _client(binary, repository, password_file, options):
+def _client(binary, repository, password_file, options, *, s3_keys=None):
+    env = {"HOME": str(Path.home()), "PATH": "/usr/bin:/bin", "LANG": "C"}
+    if s3_keys is not None:
+        require(re.fullmatch(r"s3:https://[0-9a-f]{32}\.r2\.cloudflarestorage\.com/quantlab-pi-pilot/v1",
+                             repository), "Unexpected R2 pilot endpoint")
+        env["AWS_ACCESS_KEY_ID"], env["AWS_SECRET_ACCESS_KEY"] = s3_keys
+
     def run(*args, stream=None):
         result = subprocess.run([binary, "--no-cache", "--repo", repository,
                                  "--password-file", str(password_file), *options, *args],
                                 stdin=stream if stream is not None else subprocess.DEVNULL,
                                 capture_output=True, timeout=600,
-                                env={"HOME": str(Path.home()), "PATH": "/usr/bin:/bin", "LANG": "C"})
+                                env=env)
         require(result.returncode == 0, "Restic operation failed. Retain the sealed object.")
         return result.stdout
     return run

@@ -24,10 +24,13 @@ LAB = HOME / ".quantlab"
 AUTHORITY = HOME / "..quantlab-trend-v1-2016-2025"
 ROOTS = (LAB, AUTHORITY)
 PROTECTION_VERSION = 3
-TOOLS = Path(__file__).resolve().parent
-# Use the bundled verifier on the Mac and the adjacent collector in a checkout.
-# Never import code under the restored export directory.
-sys.path.insert(0, str(TOOLS if (TOOLS / "collect.py").is_file() else TOOLS.parent))
+BACKUP_TOOLS = Path(__file__).resolve().parent
+# Only the source checkout splits the verifier and quality programs. Never
+# search the parent of an incomplete installed release for executable code.
+TOOLS = (BACKUP_TOOLS.parent if BACKUP_TOOLS.name == "backup"
+         and BACKUP_TOOLS.parent.name == "collector" and not (BACKUP_TOOLS / "collect.py").exists()
+         else BACKUP_TOOLS)
+sys.path.insert(0, str(TOOLS))
 import collect
 
 RESTIC = "/opt/homebrew/bin/restic"
@@ -597,7 +600,7 @@ def due_week(now):
 def daily_status(checkpoint, export_at):
     # Re-evaluate freshness even when the verified archive has not changed.
     try:
-        sys.path.insert(0, str(TOOLS))
+        sys.path.insert(0, str(BACKUP_TOOLS))
         import daily_quality
         return daily_quality.status(checkpoint, now=export_at)
     except Exception:
@@ -607,7 +610,7 @@ def daily_status(checkpoint, export_at):
 def quality_status(through):
     # Never turn a review or a broken analyzer into a failed backup.
     try:
-        raw = run([sys.executable, "-I", "-B", str(TOOLS / "quality.py")],
+        raw = run([sys.executable, "-I", "-B", str(BACKUP_TOOLS / "quality.py")],
                   timeout=240, label="quality")
         result = json.loads(raw)
         require(result["week"] == through and result["status"] in {"CLEAR", "REVIEW", "INVESTIGATE"},

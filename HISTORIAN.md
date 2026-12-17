@@ -108,8 +108,17 @@ the worker's wait, not continuous proof of the underlying outage. Check
 `phase`, `reason_code`, `last_confirmed_job`, `saved_responses` and `next_action`.
 Local requested units remain charged conservatively. The last group's
 `group_reserved_units` is null when unknown, zero on explicit pre-reservation
-refusal, or the full acknowledged size. The shared Pi ledger remains authoritative.
+refusal or cancellation before SSH, or the full acknowledged size. The shared Pi ledger remains authoritative.
 Historical generic stops retain their original uncertainty.
+
+The Mac stops starting groups 30 seconds before each protected break and
+window close. A launch at 18:27:58 UTC on December 16 reached the Pi at
+18:28:00. The Pi rejected it before reservation, producing no reply. All
+56 restored slots matched 16,800 saved responses. The final 300 remained
+charged locally. Check the time again after writing the dispatch checkpoint.
+If the process pauses too long before SSH, keep the local charge and record
+zero reserved units. Once SSH starts, an empty reply still blocks same-day
+retries regardless of arrival time.
 
 The worker saves `checking` before checking readiness and `downloading` before
 sending. Rebuild an unissued queue from the archive. After dispatch, only an
