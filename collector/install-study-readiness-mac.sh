@@ -29,7 +29,11 @@ config = dict(Label=label, ProcessType="Background", Umask=0o077, RunAtLoad=True
 with (release / "readiness.plist").open("xb") as stream:
     plistlib.dump(config, stream)
 PY
-    UV_PROJECT_ENVIRONMENT="$release/venv" uv sync --locked --offline --no-editable
+    UV_PROJECT_ENVIRONMENT="$release/venv" uv sync --locked --offline --no-install-project
+    # Build explicitly. Reusing a cached local wheel can silently install an
+    # earlier revision if only the Python sources or report styles changed.
+    uv build --offline --wheel --out-dir "$release"
+    uv pip install --offline --no-deps --python "$release/venv/bin/python" "$release"/quantlab-*.whl
     /usr/bin/plutil -lint "$release/readiness.plist"
     "$release/venv/bin/python" -IB - "$release" <<'PY'
 import plistlib
@@ -43,6 +47,13 @@ if not package.is_relative_to(release) or not all(
     (package / f"explore_{name}.css").is_file() for name in ("report", "workspace")
 ):
     raise SystemExit("Incomplete standalone installation")
+tracked = subprocess.check_output(["git", "ls-files", "-z", "src/quantlab"], text=True)
+for name in tracked.split("\0"):
+    source = Path(name)
+    if source.suffix in {".py", ".css"}:
+        target = package / source.relative_to("src/quantlab")
+        if target.read_bytes() != source.read_bytes():
+            raise SystemExit(f"Staged file differs from checkout: {name}")
 args = plistlib.loads((release / "readiness.plist").read_bytes())["ProgramArguments"]
 subprocess.run([*args, "--help"], cwd=release, check=True)
 (release / "tested").touch(exist_ok=False)
