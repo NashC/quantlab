@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**P20 Research · 17 December 2026**
+**P21 Research · 17 December 2026**
 
 [Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P22](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
@@ -9,7 +9,7 @@
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Use the [P20 robustness checks](P20_ROBUSTNESS.md) to compare momentum and volatility targeting at similar SPY exposure. | Reproduce P19, reconcile every control, variant, year and stress period, and replay the frozen comparison. Keep prospective testing separate. |
+| **2. Backtest the existing archive** | Research | Review the [P20 robustness checks](P20_ROBUSTNESS.md) alongside the [P21 synthetic rehearsal](P21_OBSERVATION.md). | Reproduce both historical results and all three delivery cases per rule. Require a separate owner decision before prospective observation. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -98,6 +98,10 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 **P18 merged at `daddfea`, 17 December.** P19.1–P19.5 use the [strategy workflow](P19_STRATEGIES.md). Evaluate momentum first. Volatility targeting was deferred to a separate P20 trial. Measure changes in exposure and trading costs before attributing drawdown differences to timing. The P18 period is already seen. No formal release or prospective claim follows.
 
 **P19 merged at `ef7bca2`, 17 December.** The momentum result, plan and P18 inputs replayed from a single verified encrypted snapshot. P20.1–P20.5 now freeze the separate volatility trial alongside exposure controls and fixed parameter and execution scenarios. Treat a full-period exposure match as a retrospective diagnostic. Preserve the negative findings and original settings. Only separately approved future observations can supply new evidence on unseen dates.
+
+**P20 merged at `1ff6051`, 17 December.** One encrypted research snapshot reproduced both trials and all 22 comparison rows. Both original rules trailed their hindsight exposure controls in ending wealth. That comparison cannot prove a prospective timing benefit.
+
+**P21.1–P21.5 · [Paper observation rehearsal](P21_OBSERVATION.md).** Freeze the synthetic monthly schedule, validate paired deliveries by receipt time, record decisions and misses, reconcile simulated fills against a passive account, then review and recover each exercise. Both rules reproduced all three delivery cases in disposable encrypted storage. The outage deliberately leaves an open order. No live series has been approved or started. Keep BIL/IEF parked.
 
 ## Who works where
 

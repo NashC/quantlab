@@ -24,6 +24,8 @@ Use the [P19 guide](P19_STRATEGIES.md) to freeze a momentum or volatility-target
 
 The [P20 robustness dashboard](P20_ROBUSTNESS.md) compares both rules with four controls across lookbacks, rebalancing schedules, costs, fill delays and historical stress periods. Start with a saved P19 momentum result.
 
+The [P21 paper rehearsal](P21_OBSERVATION.md) uses invented deliveries to test monthly decisions, missed cutoffs, corrected data, unresolved fills and encrypted recovery. Open its standalone report to inspect the order history and daily balances. Prospective observation remains disabled.
+
 ## Explore EODHD portfolios offline
 
 Use `quantlab explore` for retrospective US ETF comparisons on one provider's archive. All commands run locally and use private files. The [formal study workflow](RESEARCH.md) requires separate evidence and registration. The exploratory files retain `research_authorized=false`.
