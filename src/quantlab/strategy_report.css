@@ -1,0 +1,13 @@
+.lower{margin-top:20px}
+label{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:600}
+select{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;max-width:100%;padding:8px;cursor:pointer}
+.plot label{margin:14px 0 8px;border-top:1px solid var(--line);padding-top:14px}
+.years label{margin:8px 0}
+.years tbody tr:first-child td{font:inherit}
+section p:not(.takeaway){font-size:14px;color:var(--dim)}
+code{overflow-wrap:anywhere}
+@media(max-width:600px){
+ .lower{margin-top:12px}
+ label,select{font-size:13px}
+ .tabs{justify-content:flex-start;gap:6px}
+}

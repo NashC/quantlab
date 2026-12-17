@@ -88,7 +88,8 @@ def verify(tmp, prepare, browser):
         print("Running offline dashboard browser tests", flush=True)
         env["QUANTLAB_MARKET_PYTHON"] = str(market)
         for suite in ("run.cjs", "history_audit.cjs", "command_center.cjs", "explorer.cjs",
-                      "research_workspace.cjs", "explore_workspace.cjs", "explore_studio.cjs"):
+                      "research_workspace.cjs", "explore_workspace.cjs", "explore_studio.cjs",
+                      "strategy_report.cjs"):
             subprocess.run(["node", "tests/browser/" + suite], cwd=ROOT, env=env, check=True)
     if revision() != head:
         raise SystemExit("The checkout changed during verification.")

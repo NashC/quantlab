@@ -13,7 +13,8 @@
   const chart = byId("plot"), slider = document.querySelector("input");
   const tabs = [...document.querySelectorAll(".tabs button")];
   const labels = ["Wealth after costs in USD", "Loss from each portfolio’s prior high",
-    "Cumulative turnover including entry", "Cumulative costs in USD including entry"];
+    "Cumulative turnover including entry", "Cumulative costs in USD including entry",
+    "SPY allocation after the close"];
   const dollars = new Intl.NumberFormat("en-US", {style:"currency", currency:"USD"});
   const percent = new Intl.NumberFormat("en-US", {style:"percent", minimumFractionDigits:2});
   const ns = "http://www.w3.org/2000/svg";
@@ -60,7 +61,7 @@
     chart.replaceChildren();
     chart.setAttribute("aria-label",labels[metric]);
     byId("caption").textContent = labels[metric] + " · Move across the chart or use the slider to inspect a close.";
-    const axis = new Intl.NumberFormat("en-US",{style:metric === 1 || metric === 2 ? "percent" : "currency",
+    const axis = new Intl.NumberFormat("en-US",{style:metric === 0 || metric === 3 ? "currency" : "percent",
       currency:"USD", maximumFractionDigits:step < 1 ? 2 : 1, minimumFractionDigits:0, notation:"compact"});
     for(let i=0; i<=Math.round((hi-lo)/step); i++) {
       const value = lo + i*step, pos = y(value);
@@ -77,7 +78,7 @@
       if (sameYear || shortCrossYear) {
         if (i !== last && i % Math.ceil(last/sections) !== 0) return;
       } else if (i && i !== last) {
-        if (day.slice(0,4) === dates[i+1].slice(0,4) ||
+        if (day.slice(0,4) === dates[0].slice(0,4) || day.slice(0,4) === dates[i+1].slice(0,4) ||
             (Number(day.slice(0,4))-Number(dates[0].slice(0,4))) % stepYears) return;
       }
       const gap = shortCrossYear ? 100 : 60;

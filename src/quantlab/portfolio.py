@@ -218,7 +218,8 @@ def _account(manifest, panel, symbols, target, frequency, starting_cash_usd, fee
         )
 
 
-def _account_marks(panel, symbols, target, frequency, starting_cash_usd, fee_basis_points_per_leg):
+def _account_marks(panel, symbols, target, frequency, starting_cash_usd, fee_basis_points_per_leg,
+                   *, fill_targets=None):
     """Shared arithmetic only. Callers validate the panel, mandate and data eligibility."""
 
     with localcontext(Context(prec=50)):
@@ -247,7 +248,12 @@ def _account_marks(panel, symbols, target, frequency, starting_cash_usd, fee_bas
                     for amount, current, start in zip(anchor_values, row, anchor, strict=True)
                 )
                 pretrade = sum(marked)
-                if _period(session, frequency) != _period(ledger[-1].session, frequency):
+                reset = _period(session, frequency) != _period(ledger[-1].session, frequency)
+                if fill_targets is not None:
+                    reset = session in fill_targets
+                    if reset:
+                        target = fill_targets[session]
+                if reset:
                     action = "rebalance"
                     balances = _rebalance(marked, target, rate)
                 else:

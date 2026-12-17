@@ -180,7 +180,7 @@ def _ledger_number(record, field):
     raise ValueError(f"Invalid portfolio ledger value for {field}")
 
 
-def _audit_ledger(panel, config, spec, ledger):
+def _audit_ledger(panel, config, spec, ledger, *, fill_weights=None):
     """Reconcile emitted balances from raw closes and actions without using the total index."""
     with localcontext(Context(prec=90)):
         wealth = peak = cash = Decimal(config["starting_cash_usd"])
@@ -196,6 +196,11 @@ def _audit_ledger(panel, config, spec, ledger):
             bucket = (day.year, (day.month - 1) // period) if period else None
             action = "entry" if not i else "rebalance" if bucket != previous else "hold"
             previous = bucket
+            if fill_weights is not None:
+                if i:
+                    action = "rebalance" if bar["date"] in fill_weights else "hold"
+                if action != "hold":
+                    targets = fill_weights[bar["date"]]
             if row["date"] != bar["date"] or row["action"] != action or row["sleeves"].keys() != panel.keys():
                 raise ValueError(f"Portfolio calendar or holdings mismatch on {day}")
             if row.get("close_utc") != calendar.session_close(day).isoformat():
@@ -220,7 +225,10 @@ def _audit_ledger(panel, config, spec, ledger):
                 before = _ledger_number(sleeve, "marked_usd")
                 trade = _ledger_number(sleeve, "trade_usd")
                 after = _ledger_number(sleeve, "after_usd")
-                if not targets[symbol] and (before or trade or after or _ledger_number(sleeve, "weight")):
+                # A dynamic mandate can liquidate a previously owned sleeve at this close.
+                liquidating = fill_weights is not None and action == "rebalance"
+                if not targets[symbol] and (after or _ledger_number(sleeve, "weight")
+                                            or (not liquidating and (before or trade))):
                     raise ValueError(f"Unexpected exposure to zero-weight {symbol} on {day}")
                 check(before, marked)
                 if action == "hold" and trade:

@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**P16 · 16 December 2026**
+**P19 Research · 17 December 2026**
 
 [Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P22](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
@@ -9,7 +9,7 @@
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Use the [P18 checks](P18_PORTFOLIOS.md) to measure availability and compare gold, Nasdaq and international equity against a common control. | Reproduce the matched results and drawdown attribution from the encrypted vault. Keep formal qualification separate. |
+| **2. Backtest the existing archive** | Research | Freeze one [monthly momentum comparison](P19_STRATEGIES.md) using the reproduced P18 control. | Verify next-session fills, reconcile annual folds, then replay the original receipt. Keep formal qualification separate. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -94,6 +94,8 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 **P17 Research merged at `d0decef`, 16 December.** R4 and R5 merged at `98e45b4`. The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) supports US ETF search, independent benchmark and portfolio settings, date checks, fees and replay of saved comparisons. At `ab90427`, the original QQQ/BIL ledgers and every summary field matched on both the 21,133-response handoff and the 37,933-response local archive. The studio reopened the original pin while the later archive was active. The later checkpoint listed 9,045 searchable ETFs before date and eligibility checks. A synthetic update test also rejected a stale selection before scoring. Keep P17 Data’s incremental coverage and affected-run reporting separate from these Research checks.
 
 **P18 exploratory comparisons, 16 December.** All three [fixed ten-year comparisons](P18_PORTFOLIOS.md) replayed from the encrypted backup. Review both peak-to-trough losses and matched 252-session returns. The hourly check separates collection health from historical eligibility and flags changes against each study's last successful run. All six windows include 2025, which is now seen. Independent corporate-action evidence, approval and registration are still required for the formal milestone. Keep BIL/IEF parked.
+
+**P18 merged at `daddfea`, 17 December.** P19.1–P19.5 use the [strategy workflow](P19_STRATEGIES.md). Evaluate momentum first. Keep volatility targeting on synthetic examples until a separate trial is chosen. Measure changes in exposure and trading costs before attributing drawdown differences to timing. The P18 period is already seen. No formal release or prospective claim follows.
 
 ## Who works where
 
