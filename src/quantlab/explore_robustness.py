@@ -88,11 +88,17 @@ def _evaluate(root, strategies, plan):
 
     require(common("momentum") == common("volatility"), "Common controls differ between rules")
     output = dict(source_sha256=source, rules=results, warnings=warnings, research_authorized=False)
-    return output, volatility_receipt
+    return output, volatility_receipt, panel
 
 
 def replay(root, result_id):
     """Recompute both trial receipts and the complete matrix without writing to the library."""
+    packet, volatility, _ = replay_panel(root, result_id)
+    return packet, volatility
+
+
+def replay_panel(root, result_id):
+    """Return the identical verified inputs alongside both receipts for linked comparisons."""
     folder = explore_variants._folder(root / "robustness")
     strategies = explore_variants._folder(root / "strategies")
     packet = _get(folder, result_id)
@@ -105,11 +111,11 @@ def replay(root, result_id):
             and rules["momentum"]["trial_sha256"] == plan["momentum_sha256"]
             and stored["result"]["source_sha256"] == packet["result"]["source_sha256"] == plan["source_sha256"],
             "Robustness packet links differ from the frozen plans")
-    body, volatility = _evaluate(root, strategies, plan)
+    body, volatility, panel = _evaluate(root, strategies, plan)
     expected = dict(schema=1, plan_sha256=key, result=body, research_authorized=False)
     require(digest(json_bytes(expected)) == result_id and digest(json_bytes(volatility)) == trial,
             "Robustness results differ from replay")
-    return expected, volatility
+    return expected, volatility, panel
 
 
 def process(root, strategies, folder, args):
@@ -123,7 +129,7 @@ def process(root, strategies, folder, args):
     else:
         plan = _get(folder, args.sha256)
         require(before == plan["creator"], "Use the clean frozen revision to run P20")
-        body, volatility = _evaluate(root, strategies, plan)
+        body, volatility, _ = _evaluate(root, strategies, plan)
         packet = dict(schema=1, plan_sha256=args.sha256, result=body, research_authorized=False)
     body = packet["result"]
     trial = body["rules"]["volatility"]["trial_sha256"]

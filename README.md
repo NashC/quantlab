@@ -26,6 +26,8 @@ The [P20 robustness dashboard](P20_ROBUSTNESS.md) compares both rules with four 
 
 The [P21 paper rehearsal](P21_OBSERVATION.md) uses invented deliveries to test monthly decisions, missed cutoffs, corrected data, unresolved fills and encrypted recovery. Open its standalone report to inspect the order history and daily balances. Prospective observation remains disabled.
 
+The [P22 forecast comparison](P22_FORECAST.md) tests whether giving more weight to recent SPY returns improves volatility estimates and portfolio outcomes. The report separates forecast errors, changes in exposure and trading costs.
+
 ## Explore EODHD portfolios offline
 
 Use `quantlab explore` for retrospective US ETF comparisons on one provider's archive. All commands run locally and use private files. The [formal study workflow](RESEARCH.md) requires separate evidence and registration. The exploratory files retain `research_authorized=false`.

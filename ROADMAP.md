@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**P21 Research · 17 December 2026**
+**P22 Research · 17 December 2026**
 
 [Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P22](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
@@ -9,7 +9,7 @@
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review the [P20 robustness checks](P20_ROBUSTNESS.md) alongside the [P21 synthetic rehearsal](P21_OBSERVATION.md). | Reproduce both historical results and all three delivery cases per rule. Require a separate owner decision before prospective observation. |
+| **2. Backtest the existing archive** | Research | Test the [P22 volatility forecast](P22_FORECAST.md) against the P20 rule using the archived SPY and BIL histories. | Validate forecast timing and net portfolio results, record the outcome and replay the saved comparison. Keep prospective approval separate. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -102,6 +102,10 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 **P20 merged at `1ff6051`, 17 December.** One encrypted research snapshot reproduced both trials and all 22 comparison rows. Both original rules trailed their hindsight exposure controls in ending wealth. That comparison cannot prove a prospective timing benefit.
 
 **P21.1–P21.5 · [Paper observation rehearsal](P21_OBSERVATION.md).** Freeze the synthetic monthly schedule, validate paired deliveries by receipt time, record decisions and misses, reconcile simulated fills against a passive account, then review and recover each exercise. Both rules reproduced all three delivery cases in disposable encrypted storage. Verify both original result digests together from a [retained research snapshot](P21_OBSERVATION.md#recover-both-exercises-from-the-retained-research-backup). The outage deliberately leaves an open order. No live series has been approved or started. Keep BIL/IEF parked.
+
+**P21 merged at `6a5fcce`, 17 December.** The retained Pi research snapshot reproduced both synthetic exercises, all 36 decisions and six ledgers. The deliberately unresolved March fill stayed pending.
+
+**P22.1–P22.5 · [Forecast comparison](P22_FORECAST.md).** Start with one fixed alternative to the existing volatility forecast. Freeze the methods and decision rule, reconstruct both estimators, compare errors over complete monthly holding periods, audit portfolio outcomes after costs and replay the offline report. Reuse the current private archive. Reconsider new data or more complex models only for a specific remaining decision.
 
 ## Who works where
 

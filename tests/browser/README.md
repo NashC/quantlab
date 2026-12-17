@@ -88,3 +88,5 @@ The [exploratory workspace test](explore_workspace.cjs) creates fresh v2 exports
 The [interactive backtester test](explore_studio.cjs) starts a disposable loopback server against synthetic ETF histories. Chrome can reach that one local address. It applies overlapping price dates, checks suggested and custom titles, edits allocations and schedules, checks invalid totals, switches charts, exercises a blocked history and reopens an earlier comparison after a reload. Changing the saved selection hides the previous chart and download. It runs with the same viewport and theme matrix under `verify.py --browser`.
 
 The [paper rehearsal test](observation.cjs) checks synthetic order counts, the missing fill and the final verified ledger row at desktop and two phone widths in both color schemes. It verifies that the simulated fill status is visible without horizontal scrolling.
+
+The [forecast comparison test](forecast.cjs) opens the 108 synthetic forecasts, nine year omissions, six portfolio paths and the incomplete last window at 1360, 390 and 320 pixels in both color schemes. It runs under `verify.py --browser`.
