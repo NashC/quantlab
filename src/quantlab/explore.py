@@ -16,6 +16,8 @@ from quantlab.records import record
 def arguments(commands):
     parser = commands.add_parser("explore", help="Screen or compare historical US ETF portfolios offline")
     actions = parser.add_subparsers(dest="operation", required=True)
+    from quantlab import explore_studies
+    explore_studies.arguments(actions)
     search = actions.add_parser("search", help="Screen the archive for candidate US ETFs")
     search.add_argument("--symbols", nargs="+", help="Also check an exact shortlist of up to 12 symbols")
     pin = actions.add_parser("pin", help="Freeze and verify a private v2 export for offline use")
@@ -179,6 +181,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "studies":
+            from quantlab.explore_studies import run as studies
+            return studies(args)
         if args.operation == "studio":
             from quantlab.explore_studio import serve
             return serve(args)

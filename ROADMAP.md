@@ -9,7 +9,7 @@
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Use the [P17 studio](P15_WORKSPACE.md#interactive-etf-backtesting) to compare ETF portfolios and verify replay across archive updates. | Save an eligible comparison, advance the archive and reproduce its original ledgers from pinned inputs. |
+| **2. Backtest the existing archive** | Research | Use the [P18 checks](P18_PORTFOLIOS.md) to measure availability and compare gold, Nasdaq and international equity against a common control. | Reproduce the matched results and drawdown attribution from the encrypted vault. Keep formal qualification separate. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -75,7 +75,9 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **Research checks, 16 December.** R1–R3 merged at `b70bc88`. At `f20b2aa`, the R4 page passed desktop and mobile checks for the comparison and blocked inputs. The [R5 verifier](P15_WORKSPACE.md#reproduce-the-first-exploratory-comparison) independently reconciled both local receipts. At 17:38 UTC it restored all ten protected files from the encrypted research vault and reproduced both ledger hashes and the complete result hash. At `2cacd58`, a vault-only replay reproduced both ledgers without reading the live packages. The private attempt log retains separate local and recovery proofs.
 
-**P17 Research verified, 16 December.** R4 and R5 merged at `98e45b4`. The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) supports US ETF search, independent benchmark and portfolio settings, date checks, fees and replay of saved comparisons. At `ab90427`, the original QQQ/BIL ledgers and every summary field matched on both the 21,133-response handoff and the 37,933-response local archive. The studio reopened the original pin while the later archive was active. The later checkpoint listed 9,045 searchable ETFs before date and eligibility checks. A synthetic update test also rejected a stale selection before scoring. Keep P17 Data’s incremental coverage and affected-run reporting separate from these Research checks.
+**P17 Research merged at `d0decef`, 16 December.** R4 and R5 merged at `98e45b4`. The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) supports US ETF search, independent benchmark and portfolio settings, date checks, fees and replay of saved comparisons. At `ab90427`, the original QQQ/BIL ledgers and every summary field matched on both the 21,133-response handoff and the 37,933-response local archive. The studio reopened the original pin while the later archive was active. The later checkpoint listed 9,045 searchable ETFs before date and eligibility checks. A synthetic update test also rejected a stale selection before scoring. Keep P17 Data’s incremental coverage and affected-run reporting separate from these Research checks.
+
+**P18 Research active, 16 December.** The [matched batch](P18_PORTFOLIOS.md) fixes three ten-year comparisons before scoring. The separate readiness job checks both the full windows and overlapping 2025 panels. Where inputs change, review the affected saved run before interpreting a new comparison. The registered-study milestone still requires independent evidence, approval and replay.
 
 ## Who works where
 

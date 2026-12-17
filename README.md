@@ -14,6 +14,10 @@ uv run --offline --locked python -IB -m quantlab explore studio --open-browser
 
 The [local studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches the verified US ETF archive, checks your chosen dates and saves each comparison privately. Set a benchmark and portfolio with independent weights and schedules. Reopen a saved comparison to replay the original inputs. Press Ctrl+C in Terminal to stop the server.
 
+### Matched comparisons and readiness
+
+Use the [P18 guide](P18_PORTFOLIOS.md) for the fixed gold, Nasdaq and international equity comparisons, automated dataset checks and encrypted recovery. Run `uv run --offline --locked python -IB -m quantlab explore studies check` for a private readiness report without scoring any portfolios.
+
 ## Explore EODHD portfolios offline
 
 Use `quantlab explore` for retrospective US ETF comparisons on one provider's archive. All commands run locally and use private files. The [formal study workflow](RESEARCH.md) requires separate evidence and registration. The exploratory files retain `research_authorized=false`.
