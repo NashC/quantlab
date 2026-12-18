@@ -29,7 +29,8 @@ class AnnualAccountTests(unittest.TestCase):
         cls.slots = strategy_walk.schedule(days, "volatility")
         cls.predictions = forecast_model.predict(cls.panel, cls.slots, symbol="QQQ")
         cls.fills = [s["fill_date"] for s in cls.slots if s["fill_date"] >= "2020-01-01"]
-        cls.choices = [dict(year=2020+i, weight_percent=w, fill_date=cls.fills[i*12])
+        cls.choices = [dict(year=2020+i, weight_percent=w, fill_date=cls.fills[i*12],
+                            through=cls.slots[36+i*12]["signal_date"])
                        for i, w in enumerate([50, 0, 80, 20, 20, 60])]
         with localcontext(prec=3, rounding=ROUND_DOWN):
             cls.ledgers = [annual_accounts.evaluate(cls.panel, "QQQ", cls.predictions, cls.choices, slip)
@@ -74,6 +75,10 @@ class AnnualAccountTests(unittest.TestCase):
                         dict(year=2021), dict(through="2020-01-02"), dict(fill_date="2020-01-03")):
             with patch.dict(self.choices[0], changes), self.assertRaisesRegex(ValueError, "mandate"):
                 annual_accounts._orders(self.slots, self.choices, self.predictions)
+        missing = self.choices[0].copy()
+        missing.pop("through")
+        with self.assertRaisesRegex(ValueError, "mandate"):
+            annual_accounts._orders(self.slots, [missing, *self.choices[1:]], self.predictions)
         for stream in (self.choices[:-1], self.choices[::-1]):
             with self.assertRaises(ValueError):
                 annual_accounts._orders(self.slots, stream, self.predictions)

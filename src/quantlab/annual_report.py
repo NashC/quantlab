@@ -28,6 +28,26 @@ def _overview(results):
                   "vs forecast", "vs first choice", "vs hold"], rows)
 
 
+def _updates(results):
+    rows = []
+    for symbol in SYMBOLS:
+        study = results[symbol]
+        weights = [d["weight_percent"] for d in study["choices"]]
+        changed = sum(a != b for a, b in zip(weights, weights[1:]))
+        for case in study["cases"]:
+            a, b = (case["accounts"][k] for k in ("annual", "initial"))
+            wealth = D(a["ending_wealth_usd"]) - D(b["ending_wealth_usd"])
+            relief = D(case["full"]["initial"]["drawdown_relief"])
+            later = [year["pairs"]["initial"] for year in case["years"][1:]]
+            better = sum(D(p["drawdown_relief"]) > D("1e-40") for p in later)
+            worse = sum(D(p["drawdown_relief"]) < D("-1e-40") for p in later)
+            rows.append((f"{symbol} · {case['cost_bp']} bp", str(changed), _signed_cash(wealth),
+                         _pp(relief, signed=True), a["trough"] or "—", b["trough"] or "—",
+                         str(better), str(worse)))
+    return _table("Annual updates", ["ETF · cost", "Changes", "Wealth gap", "Drawdown relief",
+                  "Annual low", "First choice low", "Milder years", "Deeper years"], rows)
+
+
 def _weights(results):
     rows = []
     for symbol in SYMBOLS:
@@ -93,6 +113,7 @@ def render(packet):
                           for k, name in _NAMES.items())
     with localcontext(prec=60):
         overview = _overview(results)
+        updates = _updates(results)
         details = "".join(_detail(s, results[s]) for s in SYMBOLS)
     warnings = "".join(f"<li>{escape(w)}</li>" for w in body["warnings"])
     provenance = "".join(f"<dt>{escape(k)}</dt><dd>{escape(v)}</dd>" for k, v in hashes)
@@ -121,6 +142,13 @@ def render(packet):
     <p class="caption">Annual or Control means that method led on at least one measure and did no worse
     on the other. A trade-off means greater wealth came with a deeper drawdown. Each control is named
     in its column heading.</p></section>
+    <section><h2>Did changing the first choice help?</h2>
+    <p>Both accounts rebalance monthly. Only Annual changes its target after 2020.
+    Positive gaps favor Annual over keeping the first weight. The change count records shifts in the
+    target across five January reviews.</p>{updates}
+    <p class="caption">Low dates mark the worst drawdown in each account. A loss before the first
+    weight change can determine both six-year drawdowns. Milder and deeper years compare the two
+    accounts within each calendar year from 2021 through 2025, excluding ties.</p></section>
     <section><h2>What weight did the rule choose?</h2>
     <p>Each January, take the highest ETF weight from 0% to 80% in ten-point steps whose maximum drawdown
     over the prior three years was no deeper than the forecast’s. Put the remainder in BIL. Reset to these

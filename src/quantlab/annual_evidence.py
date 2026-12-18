@@ -69,6 +69,32 @@ def _summary(symbol, key, slip, rows, days, sessions):
     return dict(ledger_sha256=account["ledger_sha256"], **summary, **risk)
 
 
+def _audit_period(ledgers, accounts, pairs, start, stop):
+    # Rebuild each interval from daily net changes, without using closing
+    # balances inside the window or the P25 comparison classifier.
+    stats = {}
+    for key, rows in ledgers.items():
+        growth = peak = D(1)
+        loss = D(0)
+        for row in rows[start:stop]:
+            growth *= 1 + D(row["net_return"])
+            peak = max(peak, growth)
+            loss = max(loss, (peak - growth) / peak)
+        stats[key] = growth, loss
+        _same(accounts[key]["total_return"], growth - 1, "annual linked return")
+        _same(accounts[key]["max_drawdown"], loss, "annual linked drawdown")
+    require(set(pairs) == set(_CONTROLS), "Incomplete annual controls")
+    for key in _CONTROLS:
+        gap = (stats["annual"][0] - stats[key][0]) / stats[key][0]
+        relief = stats[key][1] - stats["annual"][1]
+        _same(pairs[key]["relative_growth"], gap, "annual growth gap")
+        _same(pairs[key]["drawdown_relief"], relief, "annual drawdown gap")
+        wins = gap > D("1e-40") or relief > D("1e-40")
+        loses = gap < D("-1e-40") or relief < D("-1e-40")
+        expected = (("tie", "control"), ("annual", "tradeoff"))[wins][loses]
+        require(pairs[key]["outcome"] == expected, "Incorrect annual comparison outcome")
+
+
 def evaluate(symbol, slip, ledgers):
     """Compare annual sizing against each control. Positive gaps favor annual sizing."""
     require(symbol in transfer_forecast.SYMBOLS and slip in ("0", "10"), "Unknown annual ETF or cost")
@@ -86,9 +112,12 @@ def evaluate(symbol, slip, ledgers):
                         "Annual and initial allocations differ before the first update")
             metrics = {k: _year(ledgers[k], first, stop) for k in accounts}
             years.append(dict(year=year, accounts=metrics, pairs=_pairs(metrics)))
+            _audit_period(ledgers, metrics, years[-1]['pairs'], first, stop)
             first = stop
         require([y["year"] for y in years] == list(range(2020, 2026)), "Expected six scoring years")
         for key, summary in accounts.items():
             growth = prod(1 + D(y["accounts"][key]["total_return"]) for y in years)
             _same(10000 * growth, D(summary["ending_wealth_usd"]), "linked calendar years")
-        return dict(cost_bp=5 + int(slip), accounts=accounts, full=_pairs(accounts), years=years)
+        full = _pairs(accounts)
+        _audit_period(ledgers, accounts, full, 0, len(days))
+        return dict(cost_bp=5 + int(slip), accounts=accounts, full=full, years=years)

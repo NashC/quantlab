@@ -31,6 +31,12 @@ def _policy(root, pin):
     packet = _get(folder, pin)
     body = packet["result"]
     parent = _get(folder, packet["plan_sha256"])["policy"]
+    days = strategy_walk.sessions()
+    schedule = strategy_walk.schedule(days, "volatility")
+    require(parent["reset_dates"] == [s["fill_date"] for s in schedule]
+            and parent["fee_bp"] == "5" and parent["extra_slippage_bp"] == ["0", "10"]
+            and parent["starting_cash_usd"] == "10000" and parent["terminal_sale"] is False,
+            "Incorrect P25 training calendar or costs")
     require(packet["research_authorized"] is body["research_authorized"] is body["prospective_approved"] is False
             and body["retrospective"] is True and set(body["results"]) == set(SYMBOLS)
             and all(parent[k] == body[k] for k in ("transfer_sha256", "source_sha256", "fixed_percent"))
@@ -39,8 +45,7 @@ def _policy(root, pin):
             and parent["reserve"] == "BIL" and parent["symbols"] == list(SYMBOLS)
             and all([c["cost_bp"] for c in cases] == [5, 15] for cases in body["results"].values()),
             "Expected the original P25 result and plan")
-    days = strategy_walk.sessions()
-    fills = [s for s in strategy_walk.schedule(days, "volatility") if s["fill_date"] >= "2020"]
+    fills = [s for s in schedule if s["fill_date"] >= "2020"]
     require(len(fills) == 72, "Expected six allocation years")
     return dict(schema=1, allocation_sha256=pin, allocation_plan_sha256=packet["plan_sha256"],
                 transfer_sha256=parent["transfer_sha256"], source_sha256=parent["source_sha256"],

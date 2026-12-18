@@ -18,7 +18,7 @@ def _orders(slots, choices, predictions):
     for year, slot, choice in zip(range(2020, 2026), fills[::12], choices, strict=True):
         require(isinstance(choice, dict) and type(choice.get("year")) is int and choice["year"] == year
                 and choice.get("fill_date") == slot["fill_date"]
-                and choice.get("through", slot["signal_date"]) == slot["signal_date"]
+                and choice.get("through") == slot["signal_date"]
                 and type(choice.get("weight_percent")) is int and choice["weight_percent"] in WEIGHTS,
                 "Incorrect annual mandate or execution date")
         weights[year] = D(choice["weight_percent"]) / 100

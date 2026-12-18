@@ -33,6 +33,10 @@ The primary comparison asks whether Annual matched or beat Forecast on both endi
 
 Annual and First choice must coincide in 2020. This leaves five annual updates, overlapping training samples and a common reserve holding. The ETFs survived the study period. No result changes the original P25 record, creates unseen evidence or authorizes trading.
 
+## Review the effect of updates
+
+The dashboard isolates changes from the first target. It marks each account’s worst drawdown date and counts years with milder or deeper losses after the shared 2020 period. A common early loss can mask differences in subsequent years. The counts are descriptive and do not alter the frozen comparison. A separate daily calculation compounds net returns and verifies all full-period and yearly growth gaps, losses and outcomes.
+
 ## Reproduce locally
 
 Use a clean checkout and a private library with the original P25 chain. Set P25 to the separately retained P25 result digest. For a custom library, add the same `--out PATH` to each step.

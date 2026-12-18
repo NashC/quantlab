@@ -38,7 +38,9 @@ class AnnualWorkflowTests(unittest.TestCase):
         link = study._put(transfers, dict(plan_sha256=prior, result=dict(results=forecasts)))
         allocations = cls.root / "allocations"
         common = dict(source_sha256="a"*64, transfer_sha256=link, fixed_percent=list(range(0, 81, 10)))
-        policy = dict(common, symbols=list(study.SYMBOLS), rolling_months=36, tie_tolerance="1e-40",
+        policy = dict(common, reset_dates=[s["fill_date"] for s in slots], fee_bp="5",
+                      extra_slippage_bp=["0", "10"], starting_cash_usd="10000", terminal_sale=False,
+                      symbols=list(study.SYMBOLS), rolling_months=36, tie_tolerance="1e-40",
                       comparison="ewma", reserve="BIL")
         plan = study._put(allocations, dict(policy=policy))
         warnings = ["Synthetic source", "</li><img src='https://example.invalid'>"]
@@ -80,6 +82,15 @@ class AnnualWorkflowTests(unittest.TestCase):
             with patch.dict(self.creator, commit="other"), self.assertRaisesRegex(ValueError, "revision"):
                 self.step("run", sha256=self.plan)
             read.assert_not_called()
+
+    def test_reject_shifted_source_calendar_before_freeze(self):
+        folder = self.root / "allocations"
+        packet = study._get(folder, self.pin)
+        plan = study._get(folder, packet["plan_sha256"])
+        plan["policy"]["reset_dates"][0] = "2017-01-04"
+        packet["plan_sha256"] = study._put(folder, plan)
+        with self.assertRaisesRegex(ValueError, "training calendar"):
+            self.step("freeze", allocation_sha256=study._put(folder, packet))
 
     def test_changed_training_receipt_and_ledger_fail(self):
         with patch.dict(self.read.return_value, research_authorized=True):

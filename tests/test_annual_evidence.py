@@ -99,3 +99,13 @@ class AnnualEvidenceTests(unittest.TestCase):
             with self.subTest(changes=changes), patch.dict(self.ledgers["annual"][i], changes):
                 with self.assertRaises(ValueError):
                     annual_evidence.evaluate("EFA", "0", self.ledgers)
+
+    def test_daily_reconstruction_rejects_incorrect_labels_and_drawdowns(self):
+        case = annual_evidence.evaluate("EFA", "0", self.ledgers)
+        y = case["years"][0]
+        stop = sum(d.startswith("2020") for d in self.days)
+        with localcontext(prec=80):
+            with patch.dict(y["pairs"]["initial"], outcome="annual"), self.assertRaisesRegex(ValueError, "outcome"):
+                annual_evidence._audit_period(self.ledgers, y["accounts"], y["pairs"], 0, stop)
+            with patch.dict(y["accounts"]["initial"], max_drawdown="1"), self.assertRaisesRegex(ValueError, "drawdown"):
+                annual_evidence._audit_period(self.ledgers, y["accounts"], y["pairs"], 0, stop)

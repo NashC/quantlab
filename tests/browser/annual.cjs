@@ -27,6 +27,13 @@ async function main() {
       assert.match(await page.locator("h1").innerText(), /January/);
       const table = title => page.getByRole("region",{name:title,exact:true});
       assert.equal(await table("Comparison summary").locator("tbody tr").count(),8);
+      const updates = table("Annual updates").locator("tbody tr");
+      assert.equal(await updates.count(),8);
+      for (const row of await updates.all()) {
+        const values = await row.locator("td").allTextContents();
+        assert.equal(values.length,7);
+        assert.ok(Number(values[0]) <= 5 && Number(values[5])+Number(values[6]) <= 5);
+      }
       assert.equal(await table("January weights").locator("tbody td").count(),24);
       await audit(page);
       for(const item of await page.locator("summary").all()) {
