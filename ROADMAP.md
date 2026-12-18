@@ -9,7 +9,7 @@
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Compare [diversified portfolios](P27_MULTI.md) with matched SPY/BIL benchmarks. | Verify the screen, targets, accounts and stress periods. Review the sizing rules against equal weight and reproduce the result. |
+| **2. Backtest the existing archive** | Research | Compare [diversified portfolios](P27_MULTI.md) with matched SPY/BIL benchmarks. | Review the growth and drawdown trade-off, check the warnings and run full P27 integration verification before merge. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -124,6 +124,8 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 **P26 merged and pushed at `c1ec0d6`, 18 December.** The revised calculation reproduced the original results and all decisions from encrypted storage. Annual SPY and EFA allocations reduced drawdowns in all five years after 2020 versus the first weight. Both full-period losses still date to March 2020. All 1,652 Python tests across Mac and Pi, 29 JavaScript tests and 83 Chrome checks passed.
 
 **P27.1–P27.5 · [Diversified portfolios](P27_MULTI.md).** Screen twelve ETFs as one fixed group. Compare equal weighting, inverse volatility and risk parity using the same 20% BIL reserve. Separate the impact of changing holdings from the impact of changing weights. Preserve both cost scenarios, all stress periods and data warnings. BIL/IEF stays parked.
+
+**P27 local verification, 18 December.** All twelve ETFs passed the exploratory screen with 28 warnings in total. At 5 bp the equal-weight account reduced maximum drawdown from 27.34% for monthly 80/20 to 17.47%, with lower ending wealth. Risk parity reduced it further to 15.91% and again gave up wealth. The same ordering held at 15 bp. The [encrypted replay](P27_MULTI.md#verify-encrypted-recovery) at `f26f679` reproduced the 72 decisions, all ten accounts and the offline report. These tests use previously seen data and the same surviving instruments across methods.
 
 ## Who works where
 
