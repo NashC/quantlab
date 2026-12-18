@@ -43,3 +43,16 @@ multi replay --sha256 "$RESULT"
 ```
 
 Keep the private plan and result in `multi` and the three bundle files in `pins`. A new run requires the clean freeze revision. Replay rechecks the original history and recomputes all 72 decisions and ten ledger hashes before rewriting the report. The HTML includes its own data and viewer and can be opened offline. Local replay alone cannot establish encrypted recovery.
+
+## Verify encrypted recovery
+
+Use the result and report SHA-256 values retained at run time after the encrypted research snapshot has captured both receipts, the page and the full pin. Use a new proof path outside Git and the research library.
+
+```sh
+umask 077
+uv run --offline --locked python -IB collector/backup/audit_strategy.py \
+  --multi --sha256 "$RESULT" --saved-report-sha256 "$REPORT" \
+  --out "$WORK/multi-restore.json"
+```
+
+Verify the archived and regenerated report hashes at the same presentation revision. P27 restores its own pin independently of P18. The five input files exclude the separately checked HTML.

@@ -459,3 +459,7 @@ Use the [P25 recovery check](../../P25_ALLOCATIONS.md#verify-encrypted-recovery)
 ## Verify a P26 annual allocation result
 
 The [P26 recovery check](../../P26_ANNUAL.md#verify-encrypted-recovery) takes `--annual` and the original result digest. Include `--saved-report-sha256` to check the archived dashboard separately. It requires the complete P25 chain and checks the 24 January decisions and 32 accounts.
+
+## Verify P27 diversified portfolios
+
+Use the [P27 recovery check](../../P27_MULTI.md#verify-encrypted-recovery) with `--multi`. The two receipts and three-file ETF pin must be in a single verified snapshot. Use the saved report digest to verify the archived HTML too.

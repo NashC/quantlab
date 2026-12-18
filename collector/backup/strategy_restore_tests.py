@@ -451,3 +451,65 @@ class StrategyRestoreTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "snapshot changed"):
                 audit.restore(key, annual=True)
         self.assertFalse(self.restored.exists())
+
+    def multi(self):
+        data = {"manifest.json": self.put({"id": "manifest"}), "dataset.json": self.put({"id": "data"}),
+                "quality.json.gz": self.put({"id": "quality"})}
+        inputs = dict(bundle_sha256=data["manifest.json"], dataset_sha256=data["dataset.json"],
+                      quality_sha256=data["quality.json.gz"])
+        screen = dict(state="READY", inputs=inputs)
+        plan = self.put(dict(creator=dict(commit="p27"), policy=dict(screen=screen)))
+        accounts = {k: dict(ledger_sha256=self.packet) for k in ["equal", "inverse", "parity", "benchmark", "passive"]}
+        body = dict(screen=screen, cases=[dict(cost_bp=bp, accounts=accounts) for bp in (5, 15)], decisions=[{}]*72)
+        packet = dict(plan_sha256=plan, result=body)
+        key = self.put(packet)
+        original = self.vault.side_effect
+
+        def restore(repo, command, snapshot, *args):
+            if command == "dump":
+                return original(repo, command, snapshot, *args)
+            self.assertEqual((repo, command, snapshot), ("research", "restore", "snapshot"))
+            self.restored = Path(args[args.index("--target")+1])
+            target = self.restored / Path(args[-1]).relative_to("/")
+            target.mkdir(mode=0o700, parents=True)
+            for name, h in data.items():
+                (target / name).write_bytes(self.files[h])
+
+        self.vault.side_effect = restore
+        return key, packet
+
+    def test_multi_restores_its_own_pin_and_checks_every_account(self):
+        from quantlab import explore_multi, multi_report
+
+        key, packet = self.multi()
+
+        def inspect(root, identifier):
+            self.assertEqual(identifier, key)
+            self.assertTrue(root.is_relative_to(self.restored))
+            self.assertEqual(len(list((root / "multi").glob("*.json"))), 2)
+            self.assertEqual(len(list((root / "pins").glob("*/manifest.json"))), 1)
+            return packet
+
+        with patch.object(explore_multi, "replay", side_effect=inspect), \
+                patch.object(multi_report, "render", return_value="report"):
+            proof = audit.restore(key, multi=True)
+            self.assertEqual(proof["files"], 5)
+            self.assertEqual(len(proof["ledger_sha256"]["5"]), 5)
+            self.assertEqual(proof["report_sha256"], digest(b"report"))
+            self.check.side_effect = [self.checkpoint, dict(self.checkpoint, snapshot="later")]
+            with self.assertRaisesRegex(ValueError, "snapshot changed"):
+                audit.restore(key, multi=True)
+        self.assertFalse(self.restored.exists())
+
+    def test_multi_missing_or_changed_pin_stops_before_replay(self):
+        from quantlab import explore_multi
+
+        key, packet = self.multi()
+        with patch.object(explore_multi, "replay") as replay:
+            with self.assertRaisesRegex(ValueError, "single result"):
+                audit.restore(key, multi=True, annual=True)
+            self.files[packet["result"]["screen"]["inputs"]["quality_sha256"]] += b"x"
+            with self.assertRaisesRegex(ValueError, "bundle changed"):
+                audit.restore(key, multi=True)
+            replay.assert_not_called()
+        self.assertFalse(self.restored.exists())
