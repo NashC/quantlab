@@ -73,6 +73,7 @@ def _evaluate(root, frozen):
             require(account["ledger_sha256"] == digest(json_bytes(ledgers[name]))
                     and [p["name"] for p in periods[name]] == policy["periods"]
                     and [p["name"] for p in account["stress"]] == policy["stress"], "Incomplete P29 account")
+            history_periods.audit_summary(account, periods[name])
             account["periods"] = periods[name]
         cases.append(case)
         del ledgers

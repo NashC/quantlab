@@ -26,6 +26,25 @@ def _entry_year(rows, marks, linked, stop):
                 total_return=growth, max_drawdown=str(loss))
 
 
+def audit_summary(rows, account):
+    """Check the reported loss episode from recorded drawdowns and absolute balances."""
+    with localcontext(Context(prec=80)):
+        balances = [D(10000), *(D(row["wealth_usd"]) for row in rows)]
+        dates = ["initial_cash", *(row["date"] for row in rows)]
+        losses = [D(row["drawdown"]) for row in rows]
+        trough = losses.index(max(losses)) + 1
+        high = max(balances[:trough+1])
+        peak = next(i for i in range(trough, -1, -1) if balances[i] == high)
+        recovery = next((dates[i] for i in range(trough+1, len(balances)) if balances[i] >= high), None)
+        _same(account["max_drawdown"], 1 - balances[trough] / high, "maximum loss")
+        require((account["peak"], account["trough"], account["recovery"]) == (dates[peak], dates[trough], recovery),
+                "Incorrect peak, trough or recovery")
+        elapsed = (date.fromisoformat(dates[-1]) - date.fromisoformat(dates[1])).days
+        growth = balances[-1] / balances[0]
+        _same(account["total_return"], growth - 1, "total return")
+        _same((1 + D(account["cagr"])) ** (D(elapsed) / D("365.25")), growth, "annual growth")
+
+
 def evaluate(ledgers, slip, days):
     """Use the P28 benchmark and capture convention on all 216 calendar months."""
     require(isinstance(ledgers, dict) and ledgers.keys() == set(equity_capture._KEYS),
@@ -51,6 +70,7 @@ def evaluate(ledgers, slip, days):
             # P28 verifies every rolling interval and all three later stress periods
             # against daily net changes. Only the worst rolling interval is published.
             account = equity_capture._summary(rows, days, sessions, marks, linked, costs, turnover)
+            audit_summary(rows, account)
             del account["rolling"]
             account["stress"].insert(0, _entry_year(rows, marks, linked, ends[11]))
             accounts[key] = account

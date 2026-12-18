@@ -56,6 +56,12 @@ class HistoryMetricsTests(unittest.TestCase):
         self.assertEqual(self.account["worst_rolling_start"], "2008-01-02")
         self.assertEqual(self.account["worst_rolling_through"], "2008-12-30")
 
+    def test_reject_substituted_loss_episode_and_annual_growth(self):
+        for field, value in (("peak", "2008-01-02"), ("trough", "2008-09-16"),
+                             ("recovery", "2008-12-31"), ("cagr", "0")):
+            with self.subTest(field=field), patch.dict(self.account, {field: value}), self.assertRaises(ValueError):
+                history_metrics.audit_summary(self.rows, self.account)
+
     def test_changed_evidence(self):
         for changes in (dict(drawdown=".4"), dict(net_return=".2"), dict(action="hold")):
             with patch.dict(self.rows[0], changes), self.assertRaises(ValueError):

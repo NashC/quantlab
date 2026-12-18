@@ -61,6 +61,20 @@ def _account(rows, days, bounds):
     return periods + years
 
 
+def audit_summary(account, periods):
+    """Compare independently aggregated annual, stress and whole-account evidence."""
+    years = {p["name"]: p for p in periods[2:]}
+    with localcontext(Context(prec=80)):
+        _link(list(years.values()), 1 + D(account["total_return"]), D(account["cost_usd"]))
+        for event in account["stress"]:
+            if event["name"] in years:
+                year = years[event["name"]]
+                require((event["start"], event["through"]) == (year["start"], year["through"]),
+                        "Mismatched annual stress dates")
+                for field in ("total_return", "max_drawdown"):
+                    _same(event[field], D(year[field]), "annual stress " + field)
+
+
 def evaluate(ledgers, days):
     """Keep positions across the 2020 boundary, resetting only the local drawdown peak."""
     require(days == explore.sessions_for(date(2008, 1, 2), date(2025, 12, 31)), "Unexpected P29 calendar")

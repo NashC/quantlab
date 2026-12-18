@@ -9,7 +9,7 @@
 | P29.1 · Coverage | Reopen the same P27 archive through its P28 receipt. Require all 12 ETFs on all 4,529 XNYS closes from 2 January 2008 to 31 December 2025. A blocker stops the study without dropping a fund or shortening the window. Freeze the question and reproduce P28 before calculating P29. |
 | P29.2 · Accounts | Start each of the twelve P28 accounts with $10,000. Pay 5 or 15 bp per dollar bought or sold, including entry. Reconcile raw closes, splits, distributions, positions, fees and trades each day. |
 | P29.3 · Risk and participation | Audit 216 months of arithmetic capture relative to monthly 80% SPY and 20% BIL. Check each rolling 252-session return, retain the worst and show calendar 2008, 2020 Q1, 2022 and 2025 Q2 separately. |
-| P29.4 · Periods | Link 18 calendar years and two intervals, 2008–2019 and 2020–2025, back to the full result. Recompute returns and peak losses independently from daily net changes. |
+| P29.4 · Periods | Link 18 calendar years and two intervals, 2008–2019 and 2020–2025, back to the full result. Recompute returns and peak losses independently from daily net changes. Cross-check annual stress windows, annualized growth and the dates of the deepest loss and recovery. |
 | P29.5 · Review and replay | Compare the same five equity weights across periods and costs in an offline report. Rebuild all three studies from a single encrypted checkpoint and compare all 24 P29 ledger hashes. |
 
 ## Interpretation

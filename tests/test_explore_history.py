@@ -55,6 +55,13 @@ class HistoricalComparisonTests(unittest.TestCase):
         self.assertNotIn("<img>", page)
         self.assertIn("script-src 'sha256-", page)
 
+    def test_reject_contradictory_annual_and_stress_evidence(self):
+        from quantlab import history_periods
+        account = self.packet["result"]["cases"][0]["accounts"]["spy_60"]
+        for changes in (dict(start="2008-01-03"), dict(max_drawdown=".9"), dict(total_return=".5")):
+            with patch.dict(account["stress"][0], changes), self.assertRaisesRegex(ValueError, "annual stress"):
+                history_periods.audit_summary(account, account["periods"])
+
     def test_blocked_or_changed_policy(self):
         with patch.dict(self.screen, state="BLOCKED"), patch.dict(self.screen["instruments"]["TIP"], blockers=["gap"]):
             self.assertEqual(self.step("freeze")["blocked"], ["TIP"])
