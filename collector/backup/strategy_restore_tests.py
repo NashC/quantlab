@@ -320,3 +320,77 @@ class StrategyRestoreTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "snapshot changed"):
                 audit.restore(key, transfer=True)
         self.assertFalse(self.restored.exists())
+
+    def allocation(self, *, wrong_plan=False):
+        transfer = self.transfer()
+        body = dict(transfer_sha256=transfer, source_sha256=self.packet, fixed_percent=list(range(0, 81, 10)))
+        policy = dict(body, transfer_plan_sha256=self.plan if wrong_plan else self.transfer_plan,
+                      forecast_sha256=self.forecast_key)
+        self.allocation_plan = self.put(dict(policy=policy, creator=dict(commit="p25")))
+        return self.put(dict(plan_sha256=self.allocation_plan, result=body))
+
+    def test_allocation_recovery_follows_p24_and_checks_all_costs(self):
+        from quantlab import explore_allocations, allocation_report
+
+        key = self.allocation()
+        page = b"saved allocations"
+        saved = digest(page)
+        self.files[saved] = page
+        dump = self.vault.side_effect
+
+        def with_page(repo, command, snapshot, *args):
+            if command == "dump" and args[0].endswith(".html"):
+                self.assertEqual((repo, snapshot), ("research", "snapshot"))
+                self.assertEqual(Path(args[0]), audit.b.LAB / "history/exploration-p17/allocations" / (key + ".html"))
+                return page
+            return dump(repo, command, snapshot, *args)
+
+        self.vault.side_effect = with_page
+        accounts = {name: dict(ledger_sha256=key) for name in
+                    ["ewma", "baseline", "passive", *(f"fixed_{i}" for i in range(0, 81, 10))]}
+
+        def inspect(root, identifier):
+            self.assertTrue(root.is_relative_to(self.restored))
+            self.assertEqual(key, identifier)
+            self.assertEqual({p.stem for p in (root / "allocations").glob("*.json")}, {key, self.allocation_plan})
+            self.assertEqual(len(list((root / "transfers").glob("*.json"))), 2)
+            self.assertFalse((root / "diagnostics").exists())
+            cases = [dict(accounts=accounts, cost_bp=bp, analysis=dict(windows=[{}]*73)) for bp in (5, 15)]
+            body = json.loads(self.files[key])["result"]
+            return dict(result=dict(body, results=dict.fromkeys(["QQQ", "GLD", "SPY", "EFA"], cases)))
+
+        with patch.object(explore_allocations, "replay", side_effect=inspect), \
+                patch.object(allocation_report, "render", return_value="reviewed"):
+            proof = audit.restore(key, allocations=True, saved_report=saved)
+            self.assertEqual((proof["files"], proof["original_revision"]), (13, "p25"))
+            self.assertEqual(proof["report_sha256"], digest(b"reviewed"))
+            self.assertEqual(proof["saved_report_sha256"], saved)
+            self.assertEqual(sum(len(row) for row in proof["ledger_sha256"].values()), 96)
+            accounts.pop("fixed_0")
+            with self.assertRaisesRegex(ValueError, "Incomplete allocation"):
+                audit.restore(key, allocations=True)
+        self.assertFalse(self.restored.exists())
+
+    def test_allocation_wrong_plan_corrupt_parent_and_missing_pin(self):
+        with patch.object(audit, "_allocation_proof") as replay:
+            with self.assertRaisesRegex(ValueError, "differ from restored P24"):
+                audit.restore(self.allocation(wrong_plan=True), allocations=True)
+            key = self.allocation()
+            with self.assertRaisesRegex(ValueError, "single result"):
+                audit.restore(key, allocations=True, transfer=True)
+            self.files[self.transfer_plan] += b" "
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                audit.restore(key, allocations=True)
+            key = self.allocation()
+            self.checkpoint["authority"].clear()
+            with self.assertRaisesRegex(ValueError, "protected source"):
+                audit.restore(key, allocations=True)
+            replay.assert_not_called()
+
+    def test_allocation_changed_checkpoint_prevents_proof(self):
+        key = self.allocation()
+        self.check.side_effect = [self.checkpoint, dict(self.checkpoint, snapshot="later")]
+        with patch.object(audit, "_allocation_proof", return_value={}):
+            with self.assertRaisesRegex(ValueError, "snapshot changed"):
+                audit.restore(key, allocations=True)
+        self.assertFalse(self.restored.exists())
