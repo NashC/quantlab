@@ -26,6 +26,12 @@ Annualized growth uses calendar days with a 365.25-day year. Volatility uses the
 
 For rolling windows, the first month starts from cash or the prior month’s closing balance. Positions carry forward. Only the drawdown peak resets. Each window compares growth factors from its own starting balances. Adjacent windows overlap by 35 months. The count for any fixed weight can include different weights at different times. It is a hindsight diagnostic and cannot be interpreted as a strategy or probability.
 
+## Independent checks and interpretation
+
+Before freezing, verify the complete P24 calendar including signal dates and the start of each lookback. On run and replay, a second calculation reconstructs monthly fixed holdings from raw closing prices, splits and distributions. It solves directly for the balance left after trading both legs and checks daily wealth, exposure, costs and turnover. For all 96 accounts the audit derives growth and volatility from successive wealth marks. It scans daily peaks and troughs directly for every full and rolling comparison, then checks dates, numerical gaps, outcome labels and totals against the monthly calculation.
+
+Read the full-period trade-off counts before interpreting a missing match. The cross-cost table intersects the matching weights on identical dates. Its middle column follows each full-period match individually. The last column counts each window once if any single weight qualified at both costs in that window. A weight that qualified only at the low cost and a different one that qualified only at the high cost cannot form a match. This additional breakdown describes the original results after seeing them.
+
 ## Reproduce the result
 
 Use a clean checkout with locked dependencies and the original P24 library. Set P24 to the independently retained **result** digest. Add the same `--out PATH` to each command when using a custom library.
@@ -41,3 +47,16 @@ allocations replay --sha256 "$RESULT"
 ```
 
 Keep both JSON receipts in `allocations` alongside the P24 recovery chain. The dashboard opens offline. Local replay verifies the frozen result. A separate restore is required to establish encrypted recovery. This exercise uses no provider calls, adds no unseen history and grants no prospective approval.
+
+## Verify encrypted recovery
+
+Use a clean checkout after the research backup has captured the result, its linked inputs and the page. Set RESULT and REPORT to the separately retained result and HTML digests. Set WORK to a private directory outside the library and Git.
+
+```sh
+umask 077
+uv run --offline --locked python -IB collector/backup/audit_strategy.py \
+  --allocations --sha256 "$RESULT" --saved-report-sha256 "$REPORT" \
+  --out "$WORK/allocations-restore.json"
+```
+
+The verifier rebuilds the study from 26 files in one encrypted Pi snapshot. These comprise the protected P18 inputs and six plan/result pairs for P25, P24, P22, P20 and both P19 trials. It checks all 96 ledger identities and records eight comparison digests. The optional HTML check authenticates the archived bytes separately. For the same presentation revision, require the regenerated and saved page hashes to agree. After a presentation change, compare numerical results and input inventories across revisions and check each page against its own digest.

@@ -36,13 +36,15 @@ def _policy(root, pin):
     receipt = _get(folder, pin)
     body = receipt["result"]
     policy = _get(folder, receipt["plan_sha256"])["policy"]
-    fills = [s["fill_date"] for s in strategy_walk.schedule(strategy_walk.sessions(), "volatility")]
+    schedule = strategy_walk.schedule(strategy_walk.sessions(), "volatility")
+    fills = [s["fill_date"] for s in schedule]
     require(receipt["research_authorized"] is body["research_authorized"] is body["prospective_approved"] is False
             and body["retrospective"] is True and set(body["results"]) == set(SYMBOLS)
             and all(body[k] == policy[k] for k in ("forecast_sha256", "source_sha256", "bundles", "transfers"))
             and policy["costs_bp"] == [5, 15] and policy["starting_cash_usd"] == "10000"
             and policy["terminal_sale"] is False and policy["reserve"] == "BIL"
-            and [s["fill_date"] for s in policy["fills"]] == fills and len(fills) == 108,
+            and body["transfers"] == list(SYMBOLS[1:]) and set(body["bundles"]) == set(SYMBOLS[1:])
+            and policy["fills"] == schedule and len(fills) == 108,
             "Expected the original four-ETF P24 result and plan")
     return dict(schema=1, transfer_sha256=pin, transfer_plan_sha256=receipt["plan_sha256"],
                 source_sha256=body["source_sha256"], forecast_sha256=body["forecast_sha256"],
@@ -91,7 +93,7 @@ def _check(summaries, analysis, policy):
 
 
 def _case(panel, symbol, original, slip, policy):
-    from quantlab import allocation_grid, allocation_stats, allocation_tradeoffs
+    from quantlab import allocation_audit, allocation_grid, allocation_stats, allocation_tradeoffs
 
     predictions = original["predictions"]
     ledgers = allocation_grid.evaluate(panel, symbol, predictions, slip)
@@ -100,6 +102,7 @@ def _case(panel, symbol, original, slip, policy):
         _replicate(original["accounts"], summaries, slip)
         analysis = allocation_tradeoffs.evaluate(ledgers)
         _check(summaries, analysis, policy)
+        allocation_audit.verify(panel, symbol, slip, ledgers, summaries, analysis)
     return dict(cost_bp=5 + int(slip), accounts=summaries, analysis=analysis)
 
 

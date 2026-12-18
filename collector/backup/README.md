@@ -451,3 +451,7 @@ Use the [P23 encrypted recovery check](../../P23_DIAGNOSTICS.md#verify-encrypted
 ## Verify the P24 ETF comparison
 
 Use the [P24 recovery check](../../P24_TRANSFER.md#verify-encrypted-recovery) with `--transfer` and the original result digest. It requires the P22 chain and all three P18 bundles together. The P23 result is outside this dependency chain. Supply `--saved-report-sha256` to check the archived page independently of the new rendering.
+
+## Verify the P25 fixed allocations
+
+Use the [P25 recovery check](../../P25_ALLOCATIONS.md#verify-encrypted-recovery) with `--allocations` and the original result digest. One verified research snapshot must contain both P25 receipts and the complete P24 chain. Supply `--saved-report-sha256` to authenticate the archived HTML alongside the 96 ledger hashes and eight comparison digests.

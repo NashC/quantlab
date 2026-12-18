@@ -85,6 +85,16 @@ class AllocationWorkflowTests(unittest.TestCase):
                 self.step("replay", sha256=study._put(self.folder, altered))
             read.assert_not_called()
 
+    def test_changed_signal_date_rejected_before_freeze(self):
+        folder = self.root / "transfers"
+        receipt = study._get(folder, self.pin)
+        parent = study._get(folder, receipt["plan_sha256"])
+        slot = parent["policy"]["fills"][0]
+        slot["signal_date"] = slot["fill_date"]
+        receipt["plan_sha256"] = study._put(folder, parent)
+        with self.assertRaisesRegex(ValueError, "original four-ETF"):
+            self.step("freeze", transfer_sha256=study._put(folder, receipt))
+
     def test_changed_control_or_window_count_fails_closed(self):
         policy = study._get(self.folder, self.frozen)["policy"]
         account = self.packet["result"]["results"]["SPY"][0]

@@ -29,6 +29,37 @@ def _overview(results):
     return _table("Full period", ["ETF", "5 bp", "15 bp", "Both costs"], rows)
 
 
+def _shared(low, high):
+    """A match needs the very same weight, dates and ETF under both costs."""
+    shared = []
+    for a, b in zip(low, high, strict=True):
+        require((a["start"], a["through"]) == (b["start"], b["through"]),
+                "Misaligned allocation windows")
+        shared.append(set(a["fixed_no_worse"]).intersection(b["fixed_no_worse"]))
+    return shared
+
+
+def _consistency(results):
+    rows = []
+    for symbol in SYMBOLS:
+        low, high = (case["analysis"] for case in results[symbol])
+        shared = _shared(low["windows"], high["windows"])
+        common = set(low["full"]["fixed_no_worse"]).intersection(high["full"]["fixed_no_worse"])
+        repeat = [f"{name} in {sum(key in w for w in shared)}/73" for key, name in _FIXED.items() if key in common]
+        rows.append((symbol, ", ".join(repeat) or "No full-period match", f"{sum(map(bool, shared))}/73"))
+    return _table("Same weight at both costs", ["ETF", "Full-period weight", "Any weight"], rows)
+
+
+def _outcomes(results):
+    rows = []
+    for symbol in SYMBOLS:
+        for case in results[symbol]:
+            pairs = case["analysis"]["full"]["pairs"]
+            outcomes = [pairs[k]["outcome"] for k in _FIXED]
+            rows.append((f"{symbol} · {case['cost_bp']} bp", *(outcomes.count(k) for k in _OUTCOMES)))
+    return _table("Full-period outcomes", ["ETF · cost", "Fixed", "Recent", "Trade-off", "Tie"], rows)
+
+
 def _matrix(results):
     cells = []
     for symbol in SYMBOLS:
@@ -125,12 +156,22 @@ def render(packet):
     exposure using the last 63 daily returns, a 10% volatility target and an 80% cap.</p>{_overview(results)}
     <p class="caption">Both costs requires the same weight at 5 and 15 basis points per traded dollar.
     None means no tested weight met both conditions. A portfolio may still lead on one measure.</p></section>
+    <section><h2>How often was there a trade-off?</h2>
+    <p>Each row covers all nine fixed weights over the full period. Fixed or Recent means that method
+    led on at least one measure and did no worse on the other. For a trade-off, the account with more
+    wealth also had the deeper drawdown.</p>{_outcomes(results)}</section>
+    <section><h2>Did the same weight hold up at both costs?</h2>
+    <p>Each count uses 73 overlapping three-year windows. The middle column follows only weights that
+    matched over the full period. The last allows the weight to vary by window. Both require a single
+    weight to match at both costs in the same window.</p>{_consistency(results)}
+    <p class="caption">These weights were identified in hindsight. Adjacent windows share 35 months,
+    so these counts are not independent trials or estimates of future success.</p></section>
     <section><h2>How often did a fixed weight match or improve both?</h2>
     <p>Each cell counts qualifying three-year windows out of 73. Bars show that count on the same scale.
     The last column counts each window once if any weight qualified, even when several did.</p>
     {_matrix(results)}
     <p class="caption">Each window begins at the previous close or initial capital. Holdings carry forward.
-    The peak resets for measuring daily drawdowns. Adjacent windows share 35 months.
+    The peak resets for measuring daily drawdowns.
     The “Any” column permits a different weight in each window and cannot describe a single investable rule.</p></section>
     <h2>Inspect each comparison</h2><p class="caption">Equal uses the slower volatility forecast.
     Hold 80/20 buys once and lets the weights drift. The 80% fixed account rebalances monthly.

@@ -29,6 +29,12 @@ async function main() {
       assert.equal(await table("Full period").locator("tbody tr").count(),4);
       assert.equal(await table("Three-year windows").locator("tbody tr").count(),8);
       assert.equal(await table("Three-year windows").locator("tbody td").count(),80);
+      const outcomes = table("Full-period outcomes").locator("tbody tr");
+      assert.equal(await outcomes.count(),8);
+      for (const row of await outcomes.all()) {
+        assert.equal((await row.locator("td").allTextContents()).reduce((n,x)=>n+Number(x),0),9);
+      }
+      assert.equal(await table("Same weight at both costs").locator("tbody tr").count(),4);
       await audit(page);
       for(const item of await page.locator("summary").all()) {
         if(mobile) await item.tap(); else await item.click();
