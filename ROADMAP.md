@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P28 Research · 18 December 2026**
+**P29 Research · 18 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P28](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P29](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Test [higher equity allocations](P28_EQUITY.md) using the same P27 history and costs. | Review matched comparisons and the six shared P27 controls, then run full P28 integration verification before merging. |
+| **2. Backtest the existing archive** | Research | Review the [2008–2025 comparison](P29_HISTORY.md) on the same 12 ETFs. | Check the interpretation of the two periods, cost sensitivity and drawdown recovery. Run full P29 integration verification before merging. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -131,7 +131,11 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P28.1–P28.5 · [Equity allocations](P28_EQUITY.md).** Compare five equity levels from 40% to 80%, with SPY alone and a five-fund equity basket. Retain 20% in BIL and compare with P27 controls. Check monthly capture, wealth and drawdowns at both costs. Keep BIL/IEF parked.
 
-**P28 local verification, 18 December.** In 2020–2025, the SPY equity sleeve had greater ending wealth and a smaller maximum drawdown than the five-fund equity basket at all five matched equity weights and both costs. At 5 bp, 60% SPY with 20% diversifiers and 20% BIL earned 10.60% annualized with a 21.80% maximum drawdown. Monthly 80% SPY and 20% BIL earned 12.57% with a 27.34% drawdown. These are descriptive comparisons on previously seen history. The [encrypted replay](P28_EQUITY.md#verify-encrypted-recovery) at `1f1bda0` reproduced the 24 accounts, including six exact P27 controls, and the saved dashboard.
+**P28 integrated, 18 December.** In 2020–2025, the SPY equity sleeve had greater ending wealth and a smaller maximum drawdown than the five-fund equity basket at all five matched equity weights and both costs. At 5 bp, 60% SPY with 20% diversifiers and 20% BIL earned 10.60% annualized with a 21.80% maximum drawdown. Monthly 80% SPY and 20% BIL earned 12.57% with a 27.34% drawdown. These are descriptive comparisons on previously seen history. The [encrypted replay](P28_EQUITY.md#verify-encrypted-recovery) at `8c068ad` reproduced the 24 accounts, including six exact P27 controls, and the revised dashboard. Full integration passed on that revision. The Linux export check passed separately on the Pi.
+
+**P29.1–P29.5 · [Longer history](P29_HISTORY.md).** The original 12 ETFs covered all 4,529 closes from 2 January 2008 through 31 December 2025. P29 keeps all holdings across calendar boundaries. The 2020–2025 interval includes the return on positions held at the end of 2019. P28 starts from cash in 2020.
+
+**P29 local verification, 18 December.** At `2888978`, local and encrypted replay reproduced all 24 accounts and the offline report from the same nine study files. SPY produced higher returns and smaller maximum drawdowns than Broad at all five weights and both costs across 2008–2019 and 2020–2025. SPY led in 14 of 18 calendar years for each pair. At 5 bp the 60% SPY allocation earned 7.97% annualized with a 35.50% drawdown over 18 years. Monthly 80/20 earned 9.27% with a 43.51% drawdown. The longer sample highlights how a six-year comparison can understate losses. Results remain exploratory given surviving funds, overlapping samples, single-provider action gaps and adjustment warnings. Keep BIL/IEF parked.
 
 ## Who works where
 
@@ -214,6 +218,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P26 · Annual allocations** | Preserve the historical P25 chain. | Choose exposure using only trailing drawdowns, then test 2020–2025 at both costs. | Independently verify 24 decisions, 32 accounts, calendar returns and encrypted recovery. |
 | **P27 · Diversified portfolios** | Preserve the 12-ETF pin with its source quality snapshot. | Compare three monthly allocation rules and two SPY/BIL controls. | Verify the 72 decisions, 10 accounts, rolling returns, stress windows and recovery. |
 | **P28 · Equity allocations** | Preserve the existing P27 pin. | Compare higher equity weights and the effect of broadening equity exposure. | Verify all six prior control histories, the 24 accounts, monthly capture and encrypted replay. |
+| **P29 · Equity history** | Reuse the same frozen twelve-fund archive. | Compare continuous accounts since 2008 by era and year. | Check 216 months, four stress periods, linked annual returns, all 24 accounts and nine-file recovery. |
 
 ## From evidence to the first result
 
