@@ -34,11 +34,16 @@ def _policy(root, pin):
     plan = _get(folder, receipt["plan_sha256"])
     body = receipt["result"]
     screen = body["screen"]
-    require(receipt["research_authorized"] is body["research_authorized"] is body["prospective_approved"] is False
+    require(receipt.get("schema") == 1 and plan["creator"]["dirty"] is False
+            and screen["research_authorized"] is False
+            and receipt["research_authorized"] is body["research_authorized"] is body["prospective_approved"] is False
             and body["retrospective"] is True and screen["state"] == "READY"
             and set(screen["instruments"]) == set(explore_multi.UNIVERSE)
             and json_bytes(plan["policy"]) == json_bytes(explore_multi._policy(screen))
-            and [case["cost_bp"] for case in body["cases"]] == [5, 15], "Invalid P27 source")
+            and [case["cost_bp"] for case in body["cases"]] == [5, 15]
+            and all(set(case["accounts"]) == {"equal", "inverse", "parity", "benchmark", "passive"}
+                    and all({"ledger_sha256", "ending_wealth_usd", "max_drawdown", "stress", "rolling"} <= set(a)
+                            for a in case["accounts"].values()) for case in body["cases"]), "Invalid P27 source")
     targets = equity_mix.targets()
     equity_mix.verify(targets)
     return dict(schema=1, multi_sha256=pin, multi_plan_sha256=receipt["plan_sha256"],
@@ -75,6 +80,7 @@ def _evaluate(root, frozen):
     for slip, source in zip(policy["slippage_bp"], original["result"]["cases"], strict=True):
         ledgers = equity_accounts.evaluate(panel, policy["targets"], slip)
         case = equity_capture.evaluate(ledgers, slip)
+        equity_capture.audit(case, ledgers)
         _replicate(case, source)
         require(case["accounts"].keys() == ledgers.keys() == policy["targets"].keys()
                 and case["up_months"] + case["down_months"] + case["flat_months"] == 72

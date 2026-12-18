@@ -28,6 +28,9 @@ async function main() {
       const table = title => page.getByRole("region",{name:title,exact:true});
       assert.equal(await table("Portfolio comparison").locator("tbody tr").count(),12);
       assert.equal(await table("Stress periods").locator("tbody tr").count(),12);
+      const matched = table("Matched equity weights").locator("tbody tr");
+      assert.equal(await matched.count(),5);
+      assert.match(await matched.first().innerText(),/^40%/);
       assert.equal(await page.locator("#plot circle").count(),13);
       await audit(page);
       await page.locator("#model").selectOption("spy_80");
@@ -37,6 +40,8 @@ async function main() {
       assert.match(await page.locator("#allocation").innerText(), /VNQ 12.00%/);
       const wealth = await page.locator("#wealth").innerText();
       await page.locator("#cost").selectOption("15");
+      assert.equal(await matched.count(),5);
+      assert.match(await matched.last().innerText(),/^80%/);
       assert.notEqual(wealth,await page.locator("#wealth").innerText());
       assert.equal(await page.locator("#model").inputValue(),"broad_60");
       await page.locator("#plot circle").first().dispatchEvent("click");

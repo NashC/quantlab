@@ -66,6 +66,15 @@ class EquityCaptureTests(unittest.TestCase):
             self.assertIsNone(accounts["equal"][absent + "_capture"])
             self.assertEqual(D(accounts["equal"][present + "_capture"]), 2)
 
+    def test_independent_audit_rejects_misclassified_months_and_wrong_gaps(self):
+        equity_capture.audit(self.case, self.ledgers)
+        with patch.dict(self.case, up_months=3, down_months=1), self.assertRaisesRegex(ValueError, "counts"):
+            equity_capture.audit(self.case, self.ledgers)
+        for field in ("upside_capture", "downside_capture", "wealth_gap_usd", "drawdown_relief"):
+            with self.subTest(field=field), patch.dict(self.case["accounts"]["spy_40"], {field: "23"}):
+                with self.assertRaisesRegex(ValueError, "audit mismatch"):
+                    equity_capture.audit(self.case, self.ledgers)
+
     def test_control_statistics_reproduce_p27(self):
         original = multi_stress.evaluate(dict(benchmark=self.base, equal=self.opposite, passive=self.hold,
                                               inverse=self.opposite, parity=self.base), "0")

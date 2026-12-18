@@ -9,7 +9,7 @@
 | P28.1 · Freeze the question | Pin the original P27 result, plan, bundle, exact targets, calendar and both cost levels. Reproduce P27 and the joint screen before calculating any P28 results. |
 | P28.2 · Construct portfolios | Use five equity levels and two equity compositions. Independently verify the twelve complete target vectors including two additional controls. |
 | P28.3 · Rebalance and audit | Reconcile daily holdings from raw price and action terms. Reproduce all six P27 control histories and summaries across both costs. |
-| P28.4 · Measure participation | Compare wealth and drawdown, monthly up and down capture, stress periods and 252-session returns. Link months and calendar years back to daily balances. |
+| P28.4 · Measure participation | Compare wealth and drawdown, monthly up and down capture, stress periods and 252-session returns. Rebuild sign groups and ratios from daily net returns and check wealth gaps and drawdown relief against the ledgers. |
 | P28.5 · Review and replay | Show every portfolio and cost, exact starting allocations in the receipt and rounded weights in the dashboard. Recompute the study before publishing a replay. |
 
 ## Portfolio design
@@ -20,7 +20,7 @@ Reset at each month’s first trading close. The SPY 80% endpoint is the monthly
 
 ## Read the results
 
-- Within a group, compare increasing equity while decreasing the same six-fund diversifier allocation. Across groups at a common weight, compare equity composition.
+- Within a group, compare increasing equity while decreasing the same six-fund diversifier allocation. Across groups the matched table subtracts Broad from SPY. A negative drawdown difference means a smaller loss for SPY. In the selection card, drawdown relief instead subtracts the selection’s loss from the benchmark loss.
 - The chart shows final wealth versus maximum daily drawdown on common axes. A positive wealth gap or drawdown relief favors the selected account relative to monthly 80/20. No account is chosen for its performance.
 - For each cost, identify months when the monthly 80/20 benchmark rose and fell. Divide the sum of a portfolio’s monthly returns in each set by the corresponding benchmark sum. These are arithmetic capture ratios. Flat benchmark months within 10⁻⁴⁰ of zero are excluded. An empty group has undefined capture. Negative downside capture means the portfolio gained on average in falling benchmark months.
 - Stress periods use the preceding close or starting cash, resetting only the drawdown peak. Worst rolling periods use overlapping 252-session intervals. They share dates and cannot be counted as independent experiments.

@@ -45,6 +45,13 @@ class EquityStudyTests(unittest.TestCase):
         self.assertNotIn("<img", page)
         self.assertIn(self.pin, page)
 
+    def test_incomplete_parent_blocked_at_freeze(self):
+        parent = self.root / "multi"
+        damaged = study._get(parent, self.pin)
+        del damaged["result"]["cases"][1]["accounts"]["benchmark"]["ledger_sha256"]
+        with self.assertRaisesRegex(ValueError, "Invalid P27 source"):
+            study._policy(self.root, study._put(parent, damaged))
+
     def test_reject_plan_changes_before_replay(self):
         with patch.object(study.explore_multi, "replay") as read:
             for field, value in (("fee_bp", "0"), ("targets", {}), ("start", "2021-01-04")):

@@ -74,6 +74,42 @@ def _compare(accounts, monthly):
     return dict(up_months=len(up), down_months=len(down), flat_months=len(base) - len(up) - len(down))
 
 
+def audit(case, ledgers):
+    """Rebuild sign cohorts by calendar month from net changes, independently of mark ratios."""
+    with localcontext(Context(prec=80)):
+        def changes(rows):
+            factors = {}
+            for row in rows:
+                month = row["date"][:7]
+                factors[month] = factors.get(month, D(1)) * (1 + D(row["net_return"]))
+            return {month: factor - 1 for month, factor in factors.items()}
+
+        base = changes(ledgers["spy_80"])
+        groups = {sign: [] for sign in ("up", "down", "flat")}
+        for month, value in base.items():
+            sign = "flat" if abs(value) <= D("1e-40") else "up" if value > 0 else "down"
+            groups[sign].append(month)
+        require(all(case[sign + "_months"] == len(months) for sign, months in groups.items()),
+                "Incorrect benchmark month counts")
+        benchmark = ledgers["spy_80"]
+        loss = max(D(row["drawdown"]) for row in benchmark)
+        for key, rows in ledgers.items():
+            a = case["accounts"][key]
+            series = changes(rows)
+            require(series.keys() == base.keys(), "Unmatched comparison months")
+            for sign in ("up", "down"):
+                months = groups[sign]
+                value = a[sign + "side_capture"]
+                if not months:
+                    require(value is None, "Expected unavailable capture")
+                    continue
+                require(value is not None, "Missing capture")
+                expected = sum(series[m] for m in months) / sum(base[m] for m in months)
+                _same(value, expected, sign + " capture")
+            _same(a["wealth_gap_usd"], D(rows[-1]["wealth_usd"]) - D(benchmark[-1]["wealth_usd"]), "wealth gap")
+            _same(a["drawdown_relief"], loss - max(D(r["drawdown"]) for r in rows), "drawdown relief")
+
+
 def evaluate(ledgers, slip):
     """P27 account statistics plus ratios of arithmetic monthly returns in matched months."""
     require(isinstance(ledgers, dict) and set(ledgers) == set(_KEYS), "Expected all twelve equity accounts")

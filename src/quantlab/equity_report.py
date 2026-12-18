@@ -22,6 +22,22 @@ def _capture(ratio):
     return _pct(ratio) if ratio is not None else "Unavailable"
 
 
+def _pairs(accounts):
+    rows = []
+    for level in LEVELS:
+        spy, broad = accounts[f"spy_{level}"], accounts[f"broad_{level}"]
+
+        def gap(field):
+            if spy[field] is None or broad[field] is None:
+                return "Unavailable"
+            return _pp(D(spy[field]) - D(broad[field]), signed=True)
+
+        wealth = D(spy["ending_wealth_usd"]) - D(broad["ending_wealth_usd"])
+        rows.append((f"{level}%", _signed_cash(wealth), gap("max_drawdown"),
+                     gap("upside_capture"), gap("downside_capture")))
+    return _table("Matched equity weights", ["Equity", "Wealth", "Max drawdown", "Up capture", "Down capture"], rows)
+
+
 def _case(case, targets):
     cost = case["cost_bp"]
     entries, returns, losses = {}, [], []
@@ -37,17 +53,21 @@ def _case(case, targets):
                         _money(a["cost_usd"]), _pct(a["turnover"])))
         losses.append((label, *(_pct(s["total_return"]) + " / " + _pct(s["max_drawdown"]) for s in a["stress"]),
                        _pct(a["worst_rolling_return"]), a["worst_rolling_through"], a["trough"] or "—",
-                       a["recovery"] or "Pending"))
+                       a["recovery"] or ("Pending" if a["trough"] else "—")))
     comparison = _table("Portfolio comparison", ["Portfolio", "Wealth", "CAGR", "Max drawdown", "Up capture",
                         "Down capture", "Volatility", "Costs", "Turnover"], returns)
     stress = _table("Stress periods", ["Portfolio", "2020 Q1", "2022", "2025 Q2", "Worst 252", "Ending",
-                    "Full-period low", "Recovery"], losses)
+                    "Drawdown trough", "Recovery"], losses)
     return entries, f"""<div data-cost="{cost}" hidden>
     <section><h2>All portfolios · {cost} bp per traded dollar</h2>{comparison}
     <p class="caption">The monthly benchmark had {case["up_months"]} up, {case["down_months"]} down
     and {case["flat_months"]} flat months. Capture divides the sum of portfolio returns in each group
     by the benchmark’s sum. Below 100% on the downside means smaller average losses.
     A negative downside value indicates an average gain in those months.</p></section>
+    <section><h2>SPY minus Broad at the same equity weight</h2>
+    <p>Each row holds BIL and the six diversifiers constant. Positive wealth means SPY finished ahead.
+    Negative drawdown means a smaller loss for SPY. Rate differences are in percentage points.</p>
+    {_pairs(case["accounts"])}</section>
     <section><h2>Stress and recovery</h2>
     <p>Each stress column shows return / maximum drawdown. Worst 252 is the lowest rolling 252-session return.
     The last two dates refer to the deepest full-period loss and recovery of its prior peak.</p>{stress}
