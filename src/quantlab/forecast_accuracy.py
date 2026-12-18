@@ -1,4 +1,4 @@
-"""P22 retrospective accuracy of paired SPY volatility forecasts."""
+"""P22 retrospective accuracy of paired volatility forecasts."""
 
 from decimal import Context, Decimal as D, localcontext
 from itertools import groupby, pairwise
@@ -8,7 +8,7 @@ from quantlab import research_engine, strategy_walk
 from quantlab.historian import require
 
 
-def _validate(panel, predictions, days):
+def _validate(panel, predictions, days, symbol):
     fills = strategy_walk.schedule(days, "volatility")
     require(len(predictions) == len(fills) >= 2, "Expected all monthly forecasts including the final fill")
     for prediction, slot in zip(predictions, fills, strict=True):
@@ -16,7 +16,7 @@ def _validate(panel, predictions, days):
         for key in ("baseline_vol", "ewma_vol"):
             require(research_engine._amount(prediction.get(key), computed=True) >= 0, "Negative volatility forecast")
 
-    require(set(panel) == {"SPY", "BIL"}, "Expected a SPY/BIL panel")
+    require(symbol != "BIL" and set(panel) == {symbol, "BIL"}, f"Expected a {symbol}/BIL panel")
     for rows in panel.values():
         require([r.get("date") for r in rows] == days, "Incomplete forecast sessions")
         # Independently check both daily returns and index ratios against
@@ -59,7 +59,7 @@ def _summary(windows):
     return result
 
 
-def evaluate(panel, predictions):
+def evaluate(panel, predictions, *, symbol="SPY"):
     """Give each completed fill-to-fill period equal weight, grouped by entry year.
 
     Errors are forecast minus realized annualized volatility in fractional
@@ -67,14 +67,14 @@ def evaluate(panel, predictions):
     Year omissions summarize the same forecasts without refitting.
     """
     days = strategy_walk.sessions()
-    _validate(panel, predictions, days)
+    _validate(panel, predictions, days, symbol)
     positions = {day: i for i, day in enumerate(days)}
     with localcontext(Context(prec=50)):
         windows = []
         for current, following in pairwise(predictions):
             start = positions[current["fill_date"]]
             end = positions[following["fill_date"]]
-            windows.append(_window(current, following["fill_date"], panel["SPY"][start + 1:end + 1]))
+            windows.append(_window(current, following["fill_date"], panel[symbol][start + 1:end + 1]))
         by_year = {}
         omissions = {}
         for year, group in groupby(windows, lambda w: w["fill_date"][:4]):

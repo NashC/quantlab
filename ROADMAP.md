@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P23 Research · 17 December 2026**
+**P24 Research · 17 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P23](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P24](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Explain the [P22 forecast comparison](P22_FORECAST.md) using [P23 diagnostics](P23_DIAGNOSTICS.md) on the same SPY and BIL histories. | Reconcile the dollar gap, quantify dependence on unusual months and replay both cost cases. Keep prospective approval separate. |
+| **2. Backtest the existing archive** | Research | Repeat the [P22 comparison](P22_FORECAST.md) across the [three other P18 exposures](P24_TRANSFER.md). | Reproduce SPY first, report the entire fixed set and replay both costs. Keep prospective approval separate. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -111,6 +111,10 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P23.1–P23.5 · [Forecast diagnostics](P23_DIAGNOSTICS.md).** Verify the original paths, separate average exposure from timing and costs, resample paired differences, measure concentration and compare matched declines, then replay the offline report. Use the [reviewed version](P23_DIAGNOSTICS.md#december-17-review) for monthly counts and [verify encrypted recovery](P23_DIAGNOSTICS.md#verify-encrypted-recovery). Treat these as follow-up checks on one historical sample. Keep BIL/IEF parked.
 
+**P23 merged at `e9cbfbc`, 17 December.** Both diagnostic versions reproduced from the same encrypted snapshot. The revised counts exclude rounding ties. Omitting the three best months reduced the 5 bp advantage from 5.48% to 0.44%.
+
+**P24.1–P24.5 · [Forecast transfer](P24_TRANSFER.md).** Freeze QQQ, GLD and EFA against BIL, retain the original forecast and trade rules, reproduce SPY and review every exposure. Record the result and reproduce it from encrypted storage before broader experimentation. Keep BIL/IEF parked.
+
 ## Who works where
 
 Data owns the D rows, acquisition, quota, Pi and Mac jobs, source records, quality rules and backup operations. Research owns the R rows, integration, backtests, analytics and study records. Research supplies failing examples with dates and impact. Data publishes a versioned correction or quarantine. Research reruns affected comparisons and retains the original results.
@@ -187,6 +191,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P21 · Paper observation** | Monitor timely inputs, outages and revisions. | Record scheduled signals, orders, observed fills, cash, drift and missed decisions. | Separate prospective approval, recovery rehearsal and review at the frozen horizon. |
 | **P22 · Advanced research** | Assess dated fundamentals, macro vintages, alternative data and [contract samples](DATA.md#futures-and-options-pilots). | Evaluate factor models, forecasting, tax-aware optimization or machine learning for a named decision. | Demonstrate incremental value against a simple control and justify rights, storage and cost before wider acquisition. |
 | **P23 · Forecast diagnostics** | Maintain the existing inputs and their recovery chain. | Explain the P22 result on its frozen trades and measure dependence on particular periods. | Verify the linked dollar contributions, uncertainty ranges and month omissions under both costs. |
+| **P24 · Forecast transfer** | Maintain the archived P18 bundles and their recovery chain. | Check the same forecast and trading rule on three additional exposures. | Reproduce the six SPY ledgers, review all transfers and verify the full result after recovery. |
 
 ## From evidence to the first result
 
