@@ -66,6 +66,11 @@ class MultiStudyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "screen or policy"):
                 self.step("run", self.plan)
 
+    def test_misreported_session_count_blocks_freeze(self):
+        with patch.dict(self.report["instruments"]["US:TIP"], observed_sessions=10):
+            with self.assertRaisesRegex(ValueError, "coverage"):
+                self.step("freeze")
+
     def test_changed_cost_code_and_receipt(self):
         plan = study._get(self.folder, self.plan)
         plan["policy"]["fee_bp"] = "0"

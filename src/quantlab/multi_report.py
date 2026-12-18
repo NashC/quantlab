@@ -92,6 +92,10 @@ def render(packet):
     <option value="parity">Risk parity</option></select></label>
     <label>Comparison<select id="control"><option value="benchmark">Monthly 80/20</option>
     <option value="passive">Hold 80/20</option><option value="equal">Equal weight</option></select></label></div>
+    <section><h2>Selected portfolio versus comparison</h2>
+    <output id="difference" for="cost method control" aria-live="polite"></output>
+    <p class="caption">Positive gaps mean more ending wealth or a smaller maximum drawdown for the selected portfolio.</p>
+    <p id="frequency"></p></section>
     <section><h2>Rolling 252-session returns</h2>
     <div class="readings"><b class="legendA" id="legendA"></b><b class="legendB" id="legendB"></b></div>
     <svg id="history" viewBox="0 0 1000 250" preserveAspectRatio="none" aria-label="Rolling net returns" role="img">

@@ -49,6 +49,14 @@
     document.querySelectorAll('[data-cost]').forEach(section=>{
       section.hidden = section.dataset.cost !== get('cost').value;
     });
+    const first = a[get('method').value], second = a[get('control').value];
+    const money = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',signDisplay:'exceptZero'});
+    const relief = 100*(Number(second.max_drawdown)-Number(first.max_drawdown));
+    get('difference').textContent = 'Ending wealth '+money.format(Number(first.ending_wealth_usd)-Number(second.ending_wealth_usd))
+      + ' · Drawdown relief '+(relief>0?'+':'')+relief.toFixed(2)+' pp';
+    const matched = first.rolling.filter((v,i)=>Number(v.total_return)>Number(second.rolling[i].total_return)+1e-12);
+    get('frequency').textContent = 'Higher return in '+matched.length+' of '+first.rolling.length
+      +' overlapping windows. These observations share dates.';
     point();
     targets();
   }

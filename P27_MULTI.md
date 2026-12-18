@@ -28,6 +28,10 @@ On the first trading close of each month, old holdings earn that day’s return 
 
 Report stress returns and peak-to-trough losses for January–March 2020, calendar 2022 and April–June 2025. Each interval starts from the preceding close or original cash and resets its drawdown peak. The 252-session chart uses the same starting convention. Overlapping observations do not supply independent trials. The full-period drawdown can span calendar boundaries. Recovery means regaining the earlier peak. The controls and cost cases remain visible irrespective of outcomes.
 
+## Independent audit
+
+Before scoring, reconstruct the allocation windows from raw closes, distributions and splits. A separate covariance calculation checks target weights and fitted variance shares. A second daily calculation rolls net growth forward one observation at a time and checks stress dates, drawdowns and the worst window. The dashboard compares the selected pair at each cost and counts higher rolling returns, treating differences up to 10⁻¹² as ties for display.
+
 ## Reproduce privately
 
 Use a clean checkout. The default freeze uses the local warehouse and its quality snapshot. To reuse a pinned export, add `--bundle-sha256 "$BUNDLE"` to freeze. Pass the same `--out PATH` to all commands for a custom library.

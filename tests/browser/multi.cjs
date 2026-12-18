@@ -31,6 +31,10 @@ async function main() {
       assert.equal(await table("Stress and recovery").locator("tbody tr").count(),5);
       assert.ok((await page.locator("#line0").getAttribute("points")).split(" ").length > 1200);
       await audit(page);
+      await page.locator("#control").selectOption("equal");
+      assert.match(await page.locator("#difference").innerText(), /\$0.00 .*0.00 pp/);
+      assert.match(await page.locator("#frequency").innerText(), /in 0 of 1257/);
+      await page.locator("#control").selectOption("benchmark");
       const price = await table("Account results").innerText();
       await page.locator("#cost").selectOption("15");
       assert.notEqual(await table("Account results").innerText(),price);

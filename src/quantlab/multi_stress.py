@@ -34,6 +34,7 @@ def _paths(rows, key, days, closes, slip):
         require(gross > 0 and net > 0, "Expected positive account values")
         _same(gross, marks[-1] * (1 + _ledger_number(row, "gross_return")), "multi-asset gross wealth")
         traded = _ledger_number(row, "traded_usd")
+        require(traded >= 0, "Negative traded amount")
         if not i:
             _same(gross, marks[0], "entry cash")
             _same(traded, net, "entry purchases")

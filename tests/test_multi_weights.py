@@ -72,6 +72,15 @@ class MultiWeightsTests(unittest.TestCase):
         self.assertNotEqual(changed[27], self.orders[27])
         self.assertEqual(changed[-1], self.orders[-1])
 
+    def test_raw_audit_rejects_stale_window_and_wrong_shares(self):
+        from quantlab import multi_audit
+
+        multi_audit.targets(self.panel, self.orders)
+        with patch.dict(self.orders[0], start=self.days[0]), self.assertRaisesRegex(ValueError, "interval"):
+            multi_audit.targets(self.panel, self.orders)
+        with patch.dict(self.orders[0]["risk_shares"]["inverse"], GLD="0"), self.assertRaisesRegex(ValueError, "risk"):
+            multi_audit.targets(self.panel, self.orders)
+
     def test_input_order_and_caller_precision_do_not_change_receipt(self):
         with localcontext(prec=5, rounding=ROUND_DOWN):
             again = fit.decisions(dict(reversed(list(self.panel.items()))))

@@ -51,8 +51,10 @@ def _screen(root, pin):
                                    missing=len(item["missing_sessions"]), unusable=len(item["unusable_sessions"]),
                                    blockers=item["blockers"], warnings=item["warnings"])
     ready = report["state"] == "READY"
+    require(not ready or all(r["observed"] == len(days) and r["missing"] == r["unusable"] == 0
+                             for r in instruments.values()), "Incomplete P27 session coverage")
     require(not ready or (set(panel) == set(UNIVERSE) and report["common_sessions"] == days
-                          and not any(v["blockers"] for v in instruments.values())), "Incomplete approved calendar")
+                          and not any(v["blockers"] for v in instruments.values())), "Incomplete P27 calendar")
     return dict(state=report["state"], inputs=inputs, checkpoint=data["checkpoint"],
                 start=days[0], through=days[-1], expected=len(days), common=len(report["common_sessions"]),
                 instruments=instruments, limitations=report["limitations"], research_authorized=False), panel
@@ -89,7 +91,7 @@ def _freeze(root, folder, args, before):
 
 
 def _evaluate(root, plan):
-    from quantlab import multi_accounts, multi_weights, multi_stress
+    from quantlab import multi_accounts, multi_audit, multi_weights, multi_stress
 
     policy = plan["policy"]
     pin = policy["screen"]["inputs"]["bundle_sha256"]
@@ -101,11 +103,15 @@ def _evaluate(root, plan):
     require(multi_weights.LOOKBACK == policy["lookback"] and multi_weights.RESERVE == D(policy["reserve_weight"])
             and multi_weights.SHRINKAGE == D(policy["diagonal_shrinkage"]), "Changed allocation assumptions")
     choices = multi_weights.decisions(panel)
+    multi_audit.targets(panel, choices)
     cases = []
     for slip in policy["slippage_bp"]:
         ledgers = multi_accounts.evaluate(panel, choices, slip)
         case = multi_stress.evaluate(ledgers, slip)
+        require(case["cost_bp"] == int(policy["fee_bp"]) + int(slip)
+                and case["accounts"].keys() == ledgers.keys(), "Incorrect P27 case")
         for key, account in case["accounts"].items():
+            multi_audit.account(ledgers[key], account)
             require(account["ledger_sha256"] == digest(json_bytes(ledgers[key]))
                     and [s["name"] for s in account["stress"]] == policy["stress"]
                     and len(account["rolling"]) == len(ledgers[key]) - policy["rolling_sessions"] + 1,

@@ -38,6 +38,16 @@ class MultiStressTests(unittest.TestCase):
         passive = strategy_account.ledger(panel, {cls.days[0]: D(1)}, slippage_bp=slip)
         return dict(equal=monthly, inverse=monthly, parity=monthly, benchmark=monthly, passive=passive)
 
+    def test_daily_recheck_catches_rolling_and_stress_errors(self):
+        from quantlab import multi_audit
+
+        rows = self.ledgers["equal"]
+        multi_audit.account(rows, self.account)
+        with patch.dict(self.account["rolling"][55], total_return="9"), self.assertRaisesRegex(ValueError, "rolling"):
+            multi_audit.account(rows, self.account)
+        with patch.dict(self.account["stress"][1], max_drawdown="0"), self.assertRaisesRegex(ValueError, "stress"):
+            multi_audit.account(rows, self.account)
+
     def test_entry_cost_and_recovery(self):
         self.assertEqual(self.results["cost_bp"], 5)
         self.assertEqual(self.results, json.loads(json.dumps(self.results)))
