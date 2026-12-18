@@ -117,7 +117,7 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P24 merged at `73f3ee8`, 17 December.** Both dashboard revisions and all 24 ledger hashes reproduced from encrypted storage. The QQQ forecast gave up wealth versus passive holding while reducing maximum drawdown.
 
-**P25.1–P25.5 · [Fixed allocations](P25_ALLOCATIONS.md).** The original result and 96 account hashes reproduced from [encrypted storage](P25_ALLOCATIONS.md#verify-encrypted-recovery) on 17 December. At both costs, 70% GLD and 50% EFA matched or beat the recent forecast on growth and drawdown. SPY had nine trade-offs at each cost. QQQ had seven. Check the revised dashboard against its own backup and run full integration verification before merge. Keep all results exploratory and BIL/IEF parked.
+**P25.1–P25.5 · [Fixed allocations](P25_ALLOCATIONS.md).** The original result and 96 account hashes reproduced from [encrypted storage](P25_ALLOCATIONS.md#verify-encrypted-recovery) on 17 December. At both costs, 70% GLD and 50% EFA matched or beat the recent forecast on growth and drawdown. SPY had nine trade-offs at each cost. QQQ had seven. The revised dashboard also reproduced from a separate encrypted snapshot with identical inputs, all eight comparison digests and all 96 ledger hashes unchanged. Run full integration verification before merge. Keep all results exploratory and BIL/IEF parked.
 
 ## Who works where
 
