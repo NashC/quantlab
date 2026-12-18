@@ -1,5 +1,6 @@
 """Selective encrypted trial restore, including failures before a replay can be trusted."""
 
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -246,4 +247,76 @@ class StrategyRestoreTests(unittest.TestCase):
         with patch.object(audit, "_diagnostic_proof", return_value={}):
             with self.assertRaisesRegex(ValueError, "snapshot changed"):
                 audit.restore(key, diagnostics=True)
+        self.assertFalse(self.restored.exists())
+
+    def transfer(self, *, wrong_plan=False):
+        self.forecast_key = self.forecast()
+        symbols = ["QQQ", "GLD", "EFA"]
+        body = dict(transfers=symbols, forecast_sha256=self.forecast_key, source_sha256=self.packet,
+                    bundles={k: digest(k.encode()) for k in symbols})
+        policy = dict(body, forecast_plan_sha256=self.plan if wrong_plan else self.forecast_plan)
+        self.transfer_plan = self.put(dict(policy=policy, creator=dict(commit="p24")))
+        return self.put(dict(plan_sha256=self.transfer_plan, result=body))
+
+    def test_transfer_proof_follows_all_four_symbols_and_archived_page(self):
+        from quantlab import explore_transfer, transfer_report
+
+        key = self.transfer()
+        page = b"archived P24 page"
+        saved = digest(page)
+        self.files[saved] = page
+        dump = self.vault.side_effect
+
+        def with_page(repo, command, snapshot, *args):
+            if command == "dump" and args[0].endswith(".html"):
+                self.assertEqual((repo, snapshot), ("research", "snapshot"))
+                self.assertEqual(Path(args[0]), audit.b.LAB / "history/exploration-p17/transfers" / (key + ".html"))
+                return page
+            return dump(repo, command, snapshot, *args)
+        self.vault.side_effect = with_page
+
+        def inspect(root, identifier):
+            self.assertTrue(root.is_relative_to(self.restored))
+            self.assertEqual(key, identifier)
+            self.assertEqual({p.stem for p in (root / "transfers").glob("*.json")}, {key, self.transfer_plan})
+            self.assertFalse((root / "diagnostics").exists())
+            self.assertEqual(len(list((root / "forecasts").glob("*.json"))), 2)
+            body = json.loads(self.files[key])["result"]
+            accounts = [dict(key=k, slippage_bp=s, ledger_sha256=key)
+                        for k in ("baseline", "ewma", "passive") for s in ("0", "10")]
+            sample = dict(predictions=[{}]*108, accuracy=dict(windows=[{}]*107), accounts=accounts)
+            return dict(result=dict(body, passed=["QQQ"], results=dict.fromkeys(["SPY", *body["transfers"]], sample)))
+
+        with patch.object(explore_transfer, "replay", side_effect=inspect), \
+                patch.object(transfer_report, "render", return_value="reviewed P24"):
+            proof = audit.restore(key, transfer=True, saved_report=saved)
+            self.assertEqual((proof["files"], proof["original_revision"]), (11, "p24"))
+            self.assertEqual(proof["saved_report_sha256"], saved)
+            self.assertEqual(proof["report_sha256"], digest(b"reviewed P24"))
+            self.assertEqual(sum(map(len, proof["ledger_sha256"].values())), 24)
+        self.assertFalse(self.restored.exists())
+
+    def test_transfer_rejects_relinked_parent_or_corrupt_receipt(self):
+        with patch.object(audit, "_transfer_proof") as replay:
+            with self.assertRaisesRegex(ValueError, "restored forecast"):
+                audit.restore(self.transfer(wrong_plan=True), transfer=True)
+            key = self.transfer()
+            body = json.loads(self.files[key])
+            body["result"]["transfers"].remove("GLD")
+            with self.assertRaisesRegex(ValueError, "inputs differ"):
+                audit.restore(self.put(body), transfer=True)
+            self.files[self.transfer_plan] += b" "
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                audit.restore(key, transfer=True)
+            replay.assert_not_called()
+
+    def test_transfer_rejects_mixed_modes_and_checkpoint_changes(self):
+        key = self.transfer()
+        with self.assertRaisesRegex(ValueError, "single result"):
+            audit.restore(key, diagnostics=True, transfer=True)
+        self.vault.assert_not_called()
+        self.check.side_effect = [self.checkpoint, dict(self.checkpoint, snapshot="changed")]
+        with patch.object(audit, "_transfer_proof", return_value={}):
+            with self.assertRaisesRegex(ValueError, "snapshot changed"):
+                audit.restore(key, transfer=True)
         self.assertFalse(self.restored.exists())

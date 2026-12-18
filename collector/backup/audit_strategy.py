@@ -1,4 +1,4 @@
-"""Recover a P19 trial, P20 comparison, P22 forecast or P23 follow-up by its original result digest from one verified research snapshot."""
+"""Recover a P19 trial, P20 comparison, P22 forecast, P23 diagnostics or P24 transfer by its original result digest from one verified research snapshot."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def _key(value):
 def _fetch(snapshot, key, folder="strategies"):
     # The plans and results are in the research snapshot but outside the protected
     # P18 directory. Authenticate each one before following the next pointer.
-    require(folder in {"strategies", "robustness", "forecasts", "diagnostics"}, "Unknown trial directory")
+    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers"}, "Unknown trial directory")
     path = b.LAB / "history/exploration-p17" / folder / (_key(key) + ".json")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): key})
     require(0 < size <= 64 << 20, "Unexpected strategy file size")
@@ -104,9 +104,49 @@ def _diagnostic_files(snapshot, result_id, files):
     return packet, key, plan
 
 
-def _saved_report(snapshot, key, expected):
+def _transfer_files(snapshot, result_id, files):
+    receipt = _fetch(snapshot, result_id, "transfers")
+    key = _key(receipt["plan_sha256"])
+    plan = _fetch(snapshot, key, "transfers")
+    policy, body = plan["policy"], receipt["result"]
+    require(all(policy[k] == body[k] for k in ("forecast_sha256", "source_sha256", "transfers", "bundles"))
+            and policy["transfers"] == ["QQQ", "GLD", "EFA"]
+            and set(body["bundles"]) == set(policy["transfers"]), "Transfer inputs differ from the plan")
+    packet, forecast_plan, _ = _forecast_files(snapshot, _key(policy["forecast_sha256"]), files)
+    require(packet == body["source_sha256"] and forecast_plan == policy["forecast_plan_sha256"],
+            "Transfer and restored forecast disagree")
+    files["transfers", key] = plan
+    files["transfers", result_id] = receipt
+    require(len(files) == 10, "Expected five distinct results and five distinct plans")
+    return packet, key, plan
+
+
+def _transfer_proof(root, key):
+    from quantlab import explore_transfer, transfer_report
+
+    packet = explore_transfer.replay(root, key)
+    body = packet["result"]
+    results = body["results"]
+    require(set(results) == {"SPY", "QQQ", "GLD", "EFA"}, "Incomplete transfer set")
+    ledgers = {}
+    for symbol, result in results.items():
+        group = {f'{row["key"]}_{5 + int(row["slippage_bp"])}bp': _key(row["ledger_sha256"])
+                 for row in result["accounts"]}
+        require(len(result["predictions"]) == 108 and len(result["accuracy"]["windows"]) == 107
+                and len(result["accounts"]) == 6 and set(group) == {
+                    f"{k}_{bp}bp" for k in ("baseline", "ewma", "passive") for bp in (5, 15)},
+                "Incomplete transfer evidence")
+        ledgers[symbol] = group
+    return dict(forecast_sha256=body["forecast_sha256"], bundles=body["bundles"], ledger_sha256=ledgers,
+                comparison_sha256={k: digest(json_bytes(v)) for k, v in results.items()},
+                forecasts_per_symbol=108, completed_windows_per_symbol=107, passed=body["passed"],
+                report_sha256=digest(transfer_report.render(packet).encode()),
+                retrospective=True, prospective_approved=False)
+
+
+def _saved_report(snapshot, key, expected, folder):
     # Presentation can change between revisions. Never open archived HTML.
-    path = b.LAB / "history/exploration-p17/diagnostics" / (key + ".html")
+    path = b.LAB / "history/exploration-p17" / folder / (key + ".html")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): _key(expected)})
     require(0 < size <= 8 << 20, "Unexpected saved report size")
     raw = b.restic("research", "dump", snapshot, str(path))
@@ -164,18 +204,19 @@ def _comparison_proof(root, key):
                 folds=len(volatility["result"]["folds"]), sessions=len(volatility["result"]["ledgers"]["strategy"]))
 
 
-def restore(key, *, robustness=False, forecast=False, diagnostics=False, saved_report=None):
-    require(sum((robustness, forecast, diagnostics)) <= 1, "Choose a single result type")
+def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfer=False, saved_report=None):
+    require(sum((robustness, forecast, diagnostics, transfer)) <= 1, "Choose a single result type")
     if saved_report is not None:
-        require(diagnostics, "Saved report verification requires diagnostics")
+        require(diagnostics or transfer, "Saved report verification requires diagnostics or transfer")
         _key(saved_report)
     _key(key)
     checkpoint = _checkpoint()
     b.inventory("research", checkpoint)
     snapshot = checkpoint["snapshot"]
     files = {}
-    collect = (_diagnostic_files if diagnostics else _forecast_files if forecast
-               else _comparison_files if robustness else _trial_files)
+    collect = next((fn for active, fn in ((transfer, _transfer_files), (diagnostics, _diagnostic_files),
+                                           (forecast, _forecast_files), (robustness, _comparison_files))
+                    if active), _trial_files)
     packet, plan, frozen = collect(snapshot, key, files)
     package = b.LAB / "recovery" / ("p18-" + packet)
     prefix = str(package.relative_to(b.HOME)) + "/"
@@ -197,10 +238,11 @@ def restore(key, *, robustness=False, forecast=False, diagnostics=False, saved_r
             relative = f"{directory}/{sha}.json"
             record(root / relative, value)
             inventory[relative] = sha
-        if diagnostics:
-            details = _diagnostic_proof(root, key)
+        if diagnostics or transfer:
+            details = _transfer_proof(root, key) if transfer else _diagnostic_proof(root, key)
             if saved_report is not None:
-                details["saved_report_sha256"] = _saved_report(snapshot, key, saved_report)
+                details["saved_report_sha256"] = _saved_report(
+                    snapshot, key, saved_report, "transfers" if transfer else "diagnostics")
         elif forecast:
             details = _forecast_proof(root, key)
         elif robustness:
@@ -224,8 +266,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha256", required=True, help="Original result SHA-256")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--transfer", action="store_true", help="Verify P24, P22 and their complete P18 sources")
     mode.add_argument("--diagnostics", action="store_true", help="Verify P23 and all linked P22 inputs")
-    parser.add_argument("--saved-report-sha256", help="Also verify P23 HTML as archived at the original revision")
+    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 or P24 HTML against its retained digest")
     mode.add_argument("--forecast", action="store_true", help="Verify P22, its P20 comparison and both trials")
     mode.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
     parser.add_argument("--out", type=Path, required=True, help="New private proof file outside the library")
@@ -237,10 +280,11 @@ def main():
     before = _provenance()
     require(not before["dirty"], "Use a clean verifier checkout")
     proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast,
-                    diagnostics=args.diagnostics, saved_report=args.saved_report_sha256)
+                    diagnostics=args.diagnostics, transfer=args.transfer, saved_report=args.saved_report_sha256)
     require(_provenance() == before, "Verifier changed during recovery")
     record(out, dict(proof, checked_utc=now().isoformat(), verifier=before, research_authorized=False))
-    count = (f'{proof["completed_windows"]} completed windows' if args.forecast or args.diagnostics
+    count = ("4 ETFs, 24 ledgers" if args.transfer else
+             f'{proof["completed_windows"]} completed windows' if args.forecast or args.diagnostics
              else f'{proof["sessions"]} sessions per account')
     print(proof["state"], proof["files"], "files,", count)
 
