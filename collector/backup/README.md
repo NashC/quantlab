@@ -463,3 +463,7 @@ The [P26 recovery check](../../P26_ANNUAL.md#verify-encrypted-recovery) takes `-
 ## Verify P27 diversified portfolios
 
 Use the [P27 recovery check](../../P27_MULTI.md#verify-encrypted-recovery) with `--multi`. The two receipts and three-file ETF pin must be in a single verified snapshot. Use the saved report digest to verify the archived HTML too.
+
+## Verify the P28 equity comparison
+
+Use the [equity recovery check](../../P28_EQUITY.md#verify-encrypted-recovery) with `--equity` to replay the 24 accounts, both P27 and P28 receipts and their shared ETF pin from one encrypted snapshot.

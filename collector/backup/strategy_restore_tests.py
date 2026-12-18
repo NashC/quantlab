@@ -513,3 +513,49 @@ class StrategyRestoreTests(unittest.TestCase):
                 audit.restore(key, multi=True)
             replay.assert_not_called()
         self.assertFalse(self.restored.exists())
+
+    def equity(self, wrong=False):
+        from quantlab import equity_mix
+
+        self.parent, original = self.multi()
+        screen = original["result"]["screen"]
+        policy = dict(multi_sha256=self.parent, multi_plan_sha256=self.key if wrong else original["plan_sha256"],
+                      bundle_sha256=screen["inputs"]["bundle_sha256"], targets=equity_mix.targets())
+        plan = self.put(dict(creator=dict(commit="p28"), policy=policy))
+        accounts = {k: dict(ledger_sha256=self.packet) for k in policy["targets"]}
+        body = dict(screen=screen, multi_sha256=self.parent, targets=policy["targets"],
+                    cases=[dict(cost_bp=bp, accounts=accounts) for bp in (5, 15)])
+        packet = dict(plan_sha256=plan, result=body)
+        return self.put(packet), packet
+
+    def test_equity_restores_both_pairs_and_pin(self):
+        from quantlab import explore_equity, equity_report
+
+        key, packet = self.equity()
+
+        def inspect(root, identifier):
+            self.assertEqual(key, identifier)
+            self.assertTrue(root.is_relative_to(self.restored))
+            for name in ("equity", "multi"):
+                self.assertEqual(len(list((root / name).glob("*.json"))), 2)
+            return packet
+
+        with patch.object(explore_equity, "replay", side_effect=inspect), patch.object(
+                equity_report, "render", return_value="equity"):
+            proof = audit.restore(key, equity=True)
+            self.assertEqual(proof["files"], 7)
+            self.assertEqual(proof["multi_sha256"], self.parent)
+            self.assertEqual(sum(map(len, proof["ledger_sha256"].values())), 24)
+            self.assertEqual(proof["report_sha256"], digest(b"equity"))
+            self.check.side_effect = [self.checkpoint, dict(self.checkpoint, snapshot="later")]
+            with self.assertRaisesRegex(ValueError, "snapshot changed"):
+                audit.restore(key, equity=True)
+        self.assertFalse(self.restored.exists())
+
+    def test_equity_rejects_unrelated_plan_before_restore(self):
+        key, _ = self.equity(wrong=True)
+        with self.assertRaisesRegex(ValueError, "single result"):
+            audit.restore(key, equity=True, multi=True)
+        with self.assertRaisesRegex(ValueError, "restored P27"):
+            audit.restore(key, equity=True)
+        self.assertFalse(hasattr(self, "restored"))

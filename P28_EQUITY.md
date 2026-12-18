@@ -40,3 +40,16 @@ equity replay --sha256 "$RESULT"
 ```
 
 Retain the plan and result under `equity`, the P27 receipts under `multi` and the three original bundle files under `pins`. The first run requires the original clean revision. Local replay and encrypted recovery are separate checks.
+
+## Verify encrypted recovery
+
+Set REPORT to the original HTML digest. Use a new private proof path outside the library and Git after the encrypted backup covers the entire study.
+
+```sh
+umask 077
+uv run --offline --locked python -IB collector/backup/audit_strategy.py \
+  --equity --sha256 "$RESULT" --saved-report-sha256 "$REPORT" \
+  --out "$WORK/equity-restore.json"
+```
+
+The verifier restores the two plan/result pairs and the three ETF pin files from one checkpoint. Compare the plan, result, bundle, P27 identity, targets and 24 ledger hashes with the original. Check saved and rebuilt HTML digests separately for the same presentation revision.
