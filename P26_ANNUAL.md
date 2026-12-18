@@ -48,3 +48,16 @@ annual replay --sha256 "$RESULT"
 ```
 
 The private `annual` directory holds both JSON receipts and the offline page. The original run requires the freeze revision. A replay on a later clean revision must reproduce the numerical receipt exactly. Local replay and encrypted recovery are separate checks.
+
+## Verify encrypted recovery
+
+After the encrypted research backup captures the P26 result and page, set REPORT to the original report digest and WORK to a private directory outside the library and Git.
+
+```sh
+umask 077
+uv run --offline --locked python -IB collector/backup/audit_strategy.py \
+  --annual --sha256 "$RESULT" --saved-report-sha256 "$REPORT" \
+  --out "$WORK/annual-restore.json"
+```
+
+The verifier restores 28 files from a single snapshot, including seven plan and result pairs and the protected P18 inputs. It records four decision-list hashes, eight comparison hashes and all 32 account hashes. Check both the archived page and the rebuilt page against REPORT at the same rendering revision.

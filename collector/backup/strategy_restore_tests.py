@@ -394,3 +394,60 @@ class StrategyRestoreTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "snapshot changed"):
                 audit.restore(key, allocations=True)
         self.assertFalse(self.restored.exists())
+
+    def annual(self, *, wrong_plan=False):
+        allocation = self.allocation()
+        body = dict(allocation_sha256=allocation, source_sha256=self.packet)
+        policy = dict(body, allocation_plan_sha256=self.plan if wrong_plan else self.allocation_plan,
+                      transfer_sha256=json.loads(self.files[allocation])["result"]["transfer_sha256"])
+        self.annual_plan = self.put(dict(policy=policy, creator=dict(commit="p26")))
+        return self.put(dict(plan_sha256=self.annual_plan, result=body))
+
+    def test_annual_restore_checks_all_decisions_and_accounts(self):
+        from quantlab import annual_report, explore_annual
+
+        key = self.annual()
+        accounts = {name: dict(ledger_sha256=key) for name in ("annual", "initial", "ewma", "passive")}
+        decisions = [dict(year=y) for y in range(2020, 2026)]
+
+        def inspect(root, identifier):
+            self.assertTrue(root.is_relative_to(self.restored))
+            self.assertEqual(identifier, key)
+            for folder in ("annual", "allocations", "transfers"):
+                self.assertEqual(len(list((root / folder).glob("*.json"))), 2)
+            body = json.loads(self.files[key])["result"]
+            cases = [dict(cost_bp=bp, accounts=accounts, years=decisions) for bp in (5, 15)]
+            study = dict(choices=decisions, cases=cases)
+            return dict(result=dict(body, results=dict.fromkeys(["SPY", "QQQ", "GLD", "EFA"], study)))
+
+        with patch.object(explore_annual, "replay", side_effect=inspect), \
+                patch.object(annual_report, "render", return_value="annual"):
+            proof = audit.restore(key, annual=True)
+            self.assertEqual((proof["files"], proof["original_revision"]), (15, "p26"))
+            self.assertEqual(proof["report_sha256"], digest(b"annual"))
+            self.assertEqual(len(proof["choices_sha256"]), 4)
+            self.assertEqual(sum(len(r) for r in proof["ledger_sha256"].values()), 32)
+            accounts.pop("initial")
+            with self.assertRaisesRegex(ValueError, "Incomplete annual"):
+                audit.restore(key, annual=True)
+            decisions.pop()
+            with self.assertRaisesRegex(ValueError, "Missing annual"):
+                audit.restore(key, annual=True)
+        self.assertFalse(self.restored.exists())
+
+    def test_annual_restore_rejects_wrong_ancestry_and_changed_snapshot(self):
+        with patch.object(audit, "_annual_proof", return_value={}) as replay:
+            with self.assertRaisesRegex(ValueError, "differ from restored P25"):
+                audit.restore(self.annual(wrong_plan=True), annual=True)
+            key = self.annual()
+            with self.assertRaisesRegex(ValueError, "single result"):
+                audit.restore(key, annual=True, allocations=True)
+            self.files[self.allocation_plan] += b" "
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                audit.restore(key, annual=True)
+            replay.assert_not_called()
+            key = self.annual()
+            self.check.side_effect = [self.checkpoint, dict(self.checkpoint, snapshot="later")]
+            with self.assertRaisesRegex(ValueError, "snapshot changed"):
+                audit.restore(key, annual=True)
+        self.assertFalse(self.restored.exists())

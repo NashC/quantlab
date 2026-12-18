@@ -455,3 +455,7 @@ Use the [P24 recovery check](../../P24_TRANSFER.md#verify-encrypted-recovery) wi
 ## Verify the P25 fixed allocations
 
 Use the [P25 recovery check](../../P25_ALLOCATIONS.md#verify-encrypted-recovery) with `--allocations` and the original result digest. One verified research snapshot must contain both P25 receipts and the complete P24 chain. Supply `--saved-report-sha256` to authenticate the archived HTML alongside the 96 ledger hashes and eight comparison digests.
+
+## Verify a P26 annual allocation result
+
+The [P26 recovery check](../../P26_ANNUAL.md#verify-encrypted-recovery) takes `--annual` and the original result digest. Include `--saved-report-sha256` to check the archived dashboard separately. It requires the complete P25 chain and checks the 24 January decisions and 32 accounts.

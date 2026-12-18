@@ -1,4 +1,4 @@
-"""Recover a P19 trial, P20 comparison, P22 forecast, P23 diagnostics, P24 transfer or P25 allocation comparison by its original result digest from one verified research snapshot."""
+"""Recover a P19 trial, P20 comparison, P22 forecast, P23 diagnostics, P24 transfer, P25 allocation comparison or P26 annual study by its original result digest from one verified research snapshot."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def _key(value):
 def _fetch(snapshot, key, folder="strategies"):
     # The plans and results are in the research snapshot but outside the protected
     # P18 directory. Authenticate each one before following the next pointer.
-    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations"}, "Unknown trial directory")
+    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual"}, "Unknown trial directory")
     path = b.LAB / "history/exploration-p17" / folder / (_key(key) + ".json")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): key})
     require(0 < size <= 64 << 20, "Unexpected strategy file size")
@@ -185,6 +185,49 @@ def _allocation_proof(root, key):
                 retrospective=True, prospective_approved=False)
 
 
+def _annual_files(snapshot, result_id, files):
+    receipt = _fetch(snapshot, result_id, "annual")
+    key = _key(receipt["plan_sha256"])
+    plan = _fetch(snapshot, key, "annual")
+    policy, body = plan["policy"], receipt["result"]
+    require(all(policy[k] == body[k] for k in ("allocation_sha256", "source_sha256")),
+            "Annual plan or inputs differ")
+    packet, parent, allocation = _allocation_files(snapshot, _key(policy["allocation_sha256"]), files)
+    require(parent == policy["allocation_plan_sha256"] and packet == policy["source_sha256"]
+            and allocation["policy"]["transfer_sha256"] == policy["transfer_sha256"],
+            "Annual links differ from restored P25")
+    files["annual", key] = plan
+    files["annual", result_id] = receipt
+    require(len(files) == 14, "Expected seven distinct results and seven distinct plans")
+    return packet, key, plan
+
+
+def _annual_proof(root, key):
+    from quantlab import annual_report, explore_annual
+
+    packet = explore_annual.replay(root, key)
+    body = packet["result"]
+    results = body["results"]
+    require(set(results) == {"SPY", "QQQ", "GLD", "EFA"}, "Incomplete annual universe")
+    ledgers, comparisons, decisions = {}, {}, {}
+    for symbol, study in results.items():
+        require([d["year"] for d in study["choices"]] == list(range(2020, 2026))
+                and [c["cost_bp"] for c in study["cases"]] == [5, 15], "Missing annual choices or costs")
+        decisions[symbol] = digest(json_bytes(study["choices"]))
+        for case in study["cases"]:
+            label = f'{symbol}_{case["cost_bp"]}bp'
+            accounts = case["accounts"]
+            require(set(accounts) == {"annual", "initial", "ewma", "passive"}
+                    and [d["year"] for d in case["years"]] == list(range(2020, 2026)),
+                    "Incomplete annual evidence")
+            ledgers[label] = {k: _key(row["ledger_sha256"]) for k, row in accounts.items()}
+            comparisons[label] = digest(json_bytes(case))
+    return dict(allocation_sha256=body["allocation_sha256"], ledger_sha256=ledgers,
+                comparison_sha256=comparisons, choices_sha256=decisions,
+                report_sha256=digest(annual_report.render(packet).encode()),
+                retrospective=True, prospective_approved=False)
+
+
 def _saved_report(snapshot, key, expected, folder):
     # Presentation can change between revisions. Never open archived HTML.
     path = b.LAB / "history/exploration-p17" / folder / (key + ".html")
@@ -246,17 +289,18 @@ def _comparison_proof(root, key):
 
 
 def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfer=False,
-            allocations=False, saved_report=None):
-    require(sum((robustness, forecast, diagnostics, transfer, allocations)) <= 1, "Choose a single result type")
+            allocations=False, annual=False, saved_report=None):
+    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual)) <= 1, "Choose a single result type")
     if saved_report is not None:
-        require(diagnostics or transfer or allocations, "Saved page checks require P23, P24 or P25")
+        require(diagnostics or transfer or allocations or annual, "Saved page checks require P23 through P26")
         _key(saved_report)
     _key(key)
     checkpoint = _checkpoint()
     b.inventory("research", checkpoint)
     snapshot = checkpoint["snapshot"]
     files = {}
-    collect = next((fn for active, fn in ((allocations, _allocation_files), (transfer, _transfer_files),
+    collect = next((fn for active, fn in ((annual, _annual_files), (allocations, _allocation_files),
+                                           (transfer, _transfer_files),
                                            (diagnostics, _diagnostic_files),
                                            (forecast, _forecast_files), (robustness, _comparison_files))
                     if active), _trial_files)
@@ -281,8 +325,10 @@ def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfe
             relative = f"{directory}/{sha}.json"
             record(root / relative, value)
             inventory[relative] = sha
-        if allocations or transfer or diagnostics:
-            if allocations:
+        if annual or allocations or transfer or diagnostics:
+            if annual:
+                folder, verify = "annual", _annual_proof
+            elif allocations:
                 folder, verify = "allocations", _allocation_proof
             elif transfer:
                 folder, verify = "transfers", _transfer_proof
@@ -314,10 +360,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha256", required=True, help="Original result SHA-256")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--annual", action="store_true", help="Verify P26 and the complete P25 chain")
     mode.add_argument("--allocations", action="store_true", help="Verify P25 and the complete P24 chain")
     mode.add_argument("--transfer", action="store_true", help="Verify P24, P22 and their complete P18 sources")
     mode.add_argument("--diagnostics", action="store_true", help="Verify P23 and all linked P22 inputs")
-    parser.add_argument("--saved-report-sha256", help="Also verify archived P23, P24 or P25 HTML against its retained digest")
+    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P26 HTML against its retained digest")
     mode.add_argument("--forecast", action="store_true", help="Verify P22, its P20 comparison and both trials")
     mode.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
     parser.add_argument("--out", type=Path, required=True, help="New private proof file outside the library")
@@ -330,10 +377,11 @@ def main():
     require(not before["dirty"], "Use a clean verifier checkout")
     proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast,
                     diagnostics=args.diagnostics, transfer=args.transfer, allocations=args.allocations,
-                    saved_report=args.saved_report_sha256)
+                    annual=args.annual, saved_report=args.saved_report_sha256)
     require(_provenance() == before, "Verifier changed during recovery")
     record(out, dict(proof, checked_utc=now().isoformat(), verifier=before, research_authorized=False))
-    count = ("4 ETFs, 96 ledgers" if args.allocations else "4 ETFs, 24 ledgers" if args.transfer else
+    count = ("4 ETFs, 24 decisions, 32 ledgers" if args.annual else
+             "4 ETFs, 96 ledgers" if args.allocations else "4 ETFs, 24 ledgers" if args.transfer else
              f'{proof["completed_windows"]} completed windows' if args.forecast or args.diagnostics
              else f'{proof["sessions"]} sessions per account')
     print(proof["state"], proof["files"], "files,", count)
