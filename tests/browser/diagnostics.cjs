@@ -26,6 +26,13 @@ async function main() {
       await page.goto(pathToFileURL(path.join(temp,"diagnostics.html")).href);
       assert.equal(await page.locator(".year").count(),18);
       assert.match(await page.locator("h1").innerText(), /few months/);
+      for (const row of await page.locator(".counts").allTextContents()) {
+        assert.match(row, /wins · .*ties · .*losses/);
+        assert.equal(row.match(/\d+/g).map(Number).reduce((a,b)=>a+b),108);
+      }
+      assert.equal(await page.locator(".counts").count(),2);
+      assert.equal(await page.locator(".omitted").count(),2);
+      assert.equal(await page.getByRole("columnheader",{name:"Includes zero"}).count(),1);
       await audit(page);
       for(const item of await page.locator("summary").all()) {
         if(mobile) await item.tap(); else await item.click();

@@ -36,4 +36,25 @@ Open the printed HTML file locally. Retain the plan and result under `diagnostic
 
 **Resampling.** Forecast error uses 107 complete fill-to-fill periods. Smaller mean absolute error favors recent weighting. Portfolio growth uses 108 calendar months and annualizes the relative wealth ratio by exponentiating twelve times the mean monthly log difference, then subtracting one. This differs from subtracting the two annualized returns. The last incomplete forecast horizon contributes only to portfolio results.
 
-The circular block bootstrap draws starts uniformly with replacement, wraps at the sample boundary and truncates the last block to the original length. Each series starts with seed 2303 and advances through the three block lengths in order. Each row shows ranks 125 and 4,875 of 5,000 resamples and the share with a strictly favorable sign. The procedure keeps some local dependence but can splice unlike regimes. It conditions on the original trades, model choice and observed history. The intervals describe sensitivity to the sample. They cannot correct for prior exploration or estimate the probability of future success.
+The circular block bootstrap draws starts uniformly with replacement, wraps at the sample boundary and truncates the last block to the original length. Each series starts with seed 2303 and advances through the three block lengths in order. Each row shows ranks 125 and 4,875 of 5,000 resamples and the share favoring recent weighting after the rounding check below. The procedure keeps some local dependence but can splice unlike regimes. It conditions on the original trades, model choice and observed history. The intervals describe sensitivity to the sample. They cannot correct for prior exploration or estimate the probability of future success.
+
+## December 17 review
+
+Version 1 counted differences from rounding the 50-digit ledger as wins or losses. Eighteen of the 108 months in each cost case had nonzero log differences below 10⁻⁴⁸ in absolute value. The next smallest nonzero difference exceeded 0.00002. Version 2 applies the existing strategy audit tolerance of 10⁻⁴⁰ to monthly log growth when classifying wins, ties, losses and positive months. Growth resamples use the same tolerance on their monthly mean. Forecast errors retain the original definition. All monthly ratios and portfolio balances keep their full precision.
+
+New freezes use version 2. Older plans support replay only. The original result digest remains reproducible. A regenerated page labels legacy receipts and displays corrected counts. Keep the original HTML digest before replay if verifying an older snapshot.
+
+The verifier also compounds the daily net returns independently of the month-end balances. It checks annual contributions against P22 folds, accumulates exposures and trading costs forward from the ledger, and verifies each drawdown against the daily loss marks. Offsetting errors can leave ending wealth unchanged, so these checks run on each replay.
+
+## Verify encrypted recovery
+
+Use the original P23 result digest and a new private proof path outside Git and the library. After the Mac backup has captured the result, run from a clean checkout with the locked environment. Set REPORT to the SHA-256 of the HTML file at backup time.
+
+```sh
+umask 077
+uv run --offline --locked python -IB collector/backup/audit_strategy.py \
+  --diagnostics --sha256 "$RESULT" --saved-report-sha256 "$REPORT" \
+  --out "$WORK/diagnostic-restore.json"
+```
+
+The verifier authenticates the P23 result and plan, P22 forecast, P20 comparison, both P19 trials and the protected P18 inputs in one verified research snapshot. It replays from temporary storage and checks the input inventory and snapshot again before issuing proof. The optional `--saved-report-sha256` checks the archived HTML separately, without opening it. The proof records that digest alongside the regenerated page hash. Compare both at the same software revision. The 24 replay files exclude the optional HTML check.

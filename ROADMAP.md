@@ -109,7 +109,7 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P22 merged at `bed7f1f`, 17 December.** The comparison passed the retrospective screen and reproduced from encrypted storage. Omitting 2020 materially reduced the ending wealth gap. This observation motivated P23.
 
-**P23.1–P23.5 · [Forecast diagnostics](P23_DIAGNOSTICS.md).** Verify the original paths, separate average exposure from timing and costs, resample paired differences, measure concentration and compare matched declines, then replay the offline report. Treat these as follow-up checks on one historical sample. Keep BIL/IEF parked.
+**P23.1–P23.5 · [Forecast diagnostics](P23_DIAGNOSTICS.md).** Verify the original paths, separate average exposure from timing and costs, resample paired differences, measure concentration and compare matched declines, then replay the offline report. Use the [reviewed version](P23_DIAGNOSTICS.md#december-17-review) for monthly counts and [verify encrypted recovery](P23_DIAGNOSTICS.md#verify-encrypted-recovery). Treat these as follow-up checks on one historical sample. Keep BIL/IEF parked.
 
 ## Who works where
 

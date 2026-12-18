@@ -61,6 +61,20 @@ class ConcentrationTests(unittest.TestCase):
                                                    recovery=None, baseline_return="0", ewma_return="-0.02")])
         self.assertEqual(evaluate(base, base)["drawdowns"], [])
 
+    def test_ledger_roundoff_counts_as_a_tie_without_changing_wealth(self):
+        dates = ["2020-01-02", "2020-02-03", "2020-03-02", "2020-04-01"]
+        base = ledger(dates, [10000]*4)
+        almost = "10000." + "0"*44 + "1"
+        recent = ledger(dates, [almost, 10000, 10001, 9999])
+        old = evaluate(base, recent, legacy=True)
+        corrected = evaluate(base, recent)
+        self.assertEqual(old["positive_months"], 2)
+        self.assertNotIn("tied_months", old)
+        self.assertEqual((corrected["positive_months"], corrected["tied_months"]), (1, 2))
+        self.assertEqual(corrected["without_top3"], corrected["without_top1"])
+        for k in ("relative_return", "months", "drawdowns"):
+            self.assertEqual(old[k], corrected[k])
+
     def test_reject_incomplete_or_malformed_paths(self):
         rows = ledger(["2020-01-02", "2020-01-03"], [10000, 9900])
         invalid = [([], []), (None, rows), (rows, rows[:1]), (rows, rows[::-1]), (rows[::-1], rows[::-1])]

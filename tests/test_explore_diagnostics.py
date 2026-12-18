@@ -1,6 +1,7 @@
 """P23 synthetic replay on a complete P22 study with its upstream P20 fixture."""
 
 from argparse import Namespace
+from copy import deepcopy
 from decimal import Decimal as D
 from pathlib import Path
 import sys
@@ -8,7 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from quantlab import explore_diagnostics as study, explore_forecast
+from quantlab import diagnostic_audit, diagnostic_report, explore_diagnostics as study, explore_forecast
 from test_explore_forecast import fixture
 
 
@@ -29,7 +30,9 @@ class DiagnosticTests(unittest.TestCase):
         with patch.object(explore_forecast, "replay_ledgers") as read:
             cls.plan = cls.step("freeze", forecast_sha256=cls.pin)["sha256"]
             read.assert_not_called()
-        cls.output = cls.step("run", sha256=cls.plan)
+        with patch.object(diagnostic_audit, "verify", wraps=diagnostic_audit.verify) as audit:
+            cls.output = cls.step("run", sha256=cls.plan)
+            cls.case = audit.call_args_list[0].args
 
     @classmethod
     def step(cls, name, **kwargs):
@@ -69,6 +72,41 @@ class DiagnosticTests(unittest.TestCase):
                 with patch.dict(self.creator, change), self.assertRaisesRegex(ValueError, "clean|revision"):
                     self.step("run", sha256=self.plan)
             read.assert_not_called()
+
+    def test_prior_plan_remains_replayable_but_blocked_for_new_runs(self):
+        plan = study._get(self.folder, self.plan)
+        self.assertEqual(plan["policy"].pop("monthly_log_tie"), "1E-40")
+        plan["policy"]["schema"] = 1
+        key = study._put(self.folder, plan)
+        with self.assertRaisesRegex(ValueError, "replay only"):
+            self.step("run", sha256=key)
+        legacy = study._packet(self.root, self.folder, key)
+        self.assertNotIn("tied_months", legacy["result"]["pairs"][0]["concentration"])
+        self.assertIn("Original receipt", diagnostic_report.render(legacy))
+        self.assertEqual(study.replay(self.root, study._put(self.folder, legacy)), legacy)
+
+    def test_independent_audit_rejects_offsetting_errors(self):
+        pair, accounts, ledgers, slip = self.case
+        for field in ("timing", "year", "counts", "omissions", "drawdown", "growth"):
+            changed = deepcopy(pair)
+            c, a = changed["concentration"], changed["attribution"]
+            if field == "timing":
+                a["total"]["timing_usd"] = str(D(a["total"]["timing_usd"]) + 1)
+                a["total"]["fees_usd"] = str(D(a["total"]["fees_usd"]) - 1)
+            elif field == "year":
+                for i in (0, 1):
+                    row = a["years"][i]
+                    row["difference_usd"] = str(D(row["difference_usd"]) + (1 if i else -1))
+            elif field == "counts":
+                c["tied_months"] += 1
+            elif field == "omissions":
+                c["without_top3"] = "999"
+            elif field == "growth":
+                c["months"][0]["log_relative"] = "0.25"
+            else:
+                c["drawdowns"][0]["recovery"] = "2099-12-31"
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                diagnostic_audit.verify(changed, accounts, ledgers, slip)
 
     def test_changed_paths_fail_before_analysis(self):
         source = study._get(self.root / "forecasts", self.pin)

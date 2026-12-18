@@ -25,14 +25,17 @@ def arguments(actions):
             command.add_argument("--sha256", required=True, help="P23 plan digest" if step == "run" else "P23 result digest")
 
 
-def _policy(pin, packet):
+def _policy(pin, packet, *, schema=2):
+    from quantlab.diagnostic_concentration import LOG_TIE
     from quantlab import diagnostic_uncertainty as bootstrap
 
     body = packet["result"]
     require(packet["research_authorized"] is False and body["research_authorized"] is False
             and body["retrospective"] is True and len(body["accounts"]) == 6
             and len(body["accuracy"]["windows"]) == 107, "Expected the retrospective P22 comparison")
-    return dict(schema=1, forecast_sha256=pin, forecast_plan_sha256=packet["plan_sha256"],
+    require(type(schema) is int and schema in (1, 2), "Unknown diagnostic protocol")
+    version = {} if schema == 1 else dict(monthly_log_tie=str(LOG_TIE))
+    return dict(schema=schema, **version, forecast_sha256=pin, forecast_plan_sha256=packet["plan_sha256"],
                 question="How dependent is the faster forecast comparison on a few months?",
                 reference="baseline", candidate="ewma", costs_bp=[5, 15],
                 attribution="prior_weight_gap_linked_by_future_baseline_growth",
@@ -59,23 +62,27 @@ def _paired(body, ledgers):
     return accounts
 
 
-def _diagnose(ledgers, slip, accounts):
-    from quantlab import diagnostic_attribution, diagnostic_concentration, diagnostic_uncertainty
+def _diagnose(ledgers, slip, accounts, policy):
+    from quantlab import diagnostic_attribution, diagnostic_audit, diagnostic_concentration, diagnostic_uncertainty
 
     a, b = (ledgers[k, slip] for k in ("baseline", "ewma"))
     attribution = diagnostic_attribution.evaluate(a, b)
-    concentration = diagnostic_concentration.evaluate(a, b)
+    legacy = policy["schema"] == 1
+    concentration = diagnostic_concentration.evaluate(a, b, legacy=legacy)
     months = concentration["months"]
     expected = [f"{y}-{m:02d}" for y in range(2017, 2026) for m in range(1, 13)]
     require([row["month"] for row in months] == expected, "Missing account month")
-    growth = diagnostic_uncertainty.evaluate([D(row["log_relative"]) for row in months], metric="growth")
+    growth = diagnostic_uncertainty.evaluate([D(row["log_relative"]) for row in months], metric="growth",
+                                             growth_tolerance=D(policy.get("monthly_log_tie", "0")))
     old, new = D(a[-1]["wealth_usd"]), D(b[-1]["wealth_usd"])
     require(abs(D(attribution["total"]["difference_usd"]) - (new - old)) < D("1e-20")
             and abs(D(concentration["relative_return"]) - (new / old - 1)) < D("1e-20")
             and abs((1 + D(growth["estimate"])) ** 9 - new / old) < D("1e-12"),
             "Diagnostics do not reproduce P22 ending balances")
-    return dict(cost_bp=5 + int(slip), attribution=attribution, concentration=concentration, growth=growth,
+    pair = dict(cost_bp=5 + int(slip), attribution=attribution, concentration=concentration, growth=growth,
                 ledger_sha256={key: accounts[key, slip]["ledger_sha256"] for key in ("baseline", "ewma")})
+    diagnostic_audit.verify(pair, accounts, ledgers, slip)
+    return pair
 
 
 def _evaluate(root, frozen):
@@ -86,7 +93,8 @@ def _evaluate(root, frozen):
     original = _get(explore_variants._folder(root / "forecasts"), pin)
     require(set(frozen) == {"creator", "frozen_utc", "policy"} and frozen["creator"]["dirty"] is False
             and datetime.fromisoformat(frozen["frozen_utc"]).utcoffset() == timedelta(0)
-            and json_bytes(policy) == json_bytes(_policy(pin, original)), "Frozen diagnostic protocol changed")
+            and json_bytes(policy) == json_bytes(_policy(pin, original, schema=policy["schema"])),
+            "Frozen diagnostic protocol changed")
     packet, ledgers = explore_forecast.replay_ledgers(root, pin)
     require(digest(json_bytes(packet)) == pin, "Source forecast changed")
     body = packet["result"]
@@ -96,7 +104,7 @@ def _evaluate(root, frozen):
         mae = diagnostic_uncertainty.evaluate(errors, metric="mae")
         require(abs(D(mae["estimate"]) - D(body["accuracy"]["overall"]["mae_diff"])) < D("1e-12"),
                 "Forecast error difference does not match P22")
-        pairs = [_diagnose(ledgers, slip, accounts) for slip in ("0", "10")]
+        pairs = [_diagnose(ledgers, slip, accounts, policy) for slip in ("0", "10")]
     return dict(forecast_sha256=pin, mae=mae, pairs=pairs, warnings=body["warnings"],
                 research_authorized=False, post_hoc=True, prospective_approved=False)
 
@@ -104,6 +112,7 @@ def _evaluate(root, frozen):
 def _packet(root, folder, key, creator=None):
     plan = _get(folder, key)
     if creator is not None:
+        require(plan["policy"]["schema"] == 2, "Legacy diagnostics support replay only")
         require(creator == plan["creator"], "Use the original clean revision for a new run")
     return dict(schema=1, plan_sha256=key, result=_evaluate(root, plan), research_authorized=False)
 

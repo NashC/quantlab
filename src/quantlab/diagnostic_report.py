@@ -5,12 +5,34 @@ from html import escape
 from pathlib import Path
 
 from quantlab.codec import digest, json_bytes
+from quantlab.diagnostic_concentration import LOG_TIE
 from quantlab.forecast_report import _pct, _pp, _signed_cash, _table
 from quantlab.historian import require
 
 
 def _relative(value):
-    return f"{D(value):+.2%}"
+    amount = D(value)
+    if not amount:
+        return "0.00%"
+    if abs(amount) < D("0.00005"):
+        return ("−" if amount < 0 else "+") + "<0.005%"
+    return f"{amount:+.2%}"
+
+
+def _month(row):
+    log = D(row["log_relative"])
+    return "Tie" if abs(log) <= LOG_TIE else _relative(log.exp() - 1)
+
+
+def _counts(concentration):
+    values = [D(m["log_relative"]) for m in concentration["months"]]
+    wins = sum(v > LOG_TIE for v in values)
+    losses = sum(v < -LOG_TIE for v in values)
+    ties = len(values) - wins - losses
+    if "tied_months" in concentration:
+        require((wins, ties) == (concentration["positive_months"], concentration["tied_months"]),
+                "Incorrect win or tie count")
+    return f"{wins} wins · {ties} ties · {losses} losses"
 
 
 def _attribution(pair):
@@ -26,7 +48,8 @@ def _attribution(pair):
 def _comparison(pair):
     cost = pair["cost_bp"]
     concentration = pair["concentration"]
-    strongest, weakest = (concentration[k][0] for k in ("strongest", "weakest"))
+    weakest = concentration["weakest"][0]
+    selected = [r for r in concentration["strongest"] if D(r["log_relative"]) > LOG_TIE]
     share = concentration["top3_positive_share"]
     caption = (f"The three largest positive months account for {_pct(share)} of all positive log gains."
                if share is not None else "There were no positive months.")
@@ -35,12 +58,14 @@ def _comparison(pair):
                       [(labels[r["path"]], r["peak"], r["trough"], _relative(r["baseline_return"]),
                         _relative(r["ewma_return"]), r["recovery"] or "Pending") for r in concentration["drawdowns"]])
     monthly = _table(f"Months at {cost} bp", ["Month", "Relative growth"],
-                     [(r["month"], _relative(D(r["log_relative"]).exp()-1)) for r in concentration["months"]])
+                     [(r["month"], _month(r)) for r in concentration["months"]])
     def describe(entry):
-        return f"{escape(entry['month'])} ({_relative(D(entry['log_relative']).exp()-1)})"
+        return f"{escape(entry['month'])} ({escape(_month(entry))})"
+    omitted = " · ".join(map(describe, selected)) or "None"
     return f"""<section><h2>{cost} bp per traded dollar</h2>
-    <p>Recent weighting led in <b>{concentration['positive_months']} of 108</b> calendar months. {caption}</p>
-    <p>Strongest {describe(strongest)} · Weakest {describe(weakest)}</p>
+    <p class="counts"><b>{_counts(concentration)}</b></p>
+    <p>{caption}</p><p class="omitted"><b>Months removed, largest gain first</b><br>{omitted}</p>
+    <p>Weakest month {describe(weakest)}</p>
     <details><summary>Explain the ending dollar gap</summary>
     <p>Average SPY weight difference {_pp(pair['attribution']['mean_spy_weight_gap'], True)}.
     Exposure holds this gap constant. Timing captures deviations from it. The cost effect includes slippage.
@@ -58,8 +83,9 @@ def _ranges(series):
         fmt = (lambda v: _pp(v, True)) if sample["metric"] == "mae" else _relative
         for block in sample["blocks"]:
             rows.append((label, block["months"], fmt(sample["estimate"]), fmt(block["lower"]),
-                         fmt(block["upper"]), _pct(block["favorable_fraction"])))
-    return _table("Paired resampling", ["Measure", "Block (mo)", "Original", "2.5th", "97.5th", "Favorable"], rows)
+                         fmt(block["upper"]), "Yes" if D(block["lower"]) <= 0 <= D(block["upper"]) else "No",
+                         _pct(block["favorable_fraction"])))
+    return _table("Paired resampling", ["Measure", "Block (mo)", "Original", "2.5th", "97.5th", "Includes zero", "Favorable"], rows)
 
 
 def _chart(pair):
@@ -101,6 +127,10 @@ def _page(packet, body, pairs):
     style = Path(__file__).with_name("explore_workspace.css").read_text()
     gap = _signed_cash(D(pairs[0]["attribution"]["total"]["difference_usd"]))
     remaining = _relative(pairs[0]["concentration"]["without_top3"])
+    legacy = "tied_months" not in pairs[0]["concentration"]
+    note = ("Original receipt. The displayed counts correct rounding in the stored win totals. "
+            "Use the revised study for the corrected classification." if legacy else
+            "Ties include monthly log differences within 10⁻⁴⁰ of zero to absorb rounding in the account balances.")
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';
@@ -124,17 +154,20 @@ def _page(packet, body, pairs):
     Excluding up to three months with the largest positive differences leaves <b>{remaining}</b> relative growth.</p>
     <section><h2>How much of the difference survives?</h2>
     <p>Relative growth divides recent weighting’s final wealth by equal weighting’s and subtracts one.
-    Omissions remove the same monthly returns from both accounts. The original positions and later signals stay fixed.</p>
+    The best months can differ by cost. Each omission drops the same dates from both accounts
+    and keeps all later holdings and signals fixed.</p>
     {table}<p class="caption">We chose these checks after seeing P22. The omitted months were selected in hindsight.
     The result adds no independent observations and grants no approval for paper or live trading.</p></section>
     <div class="pair">{''.join(_chart(p) for p in pairs)}</div>
+    <h2>Which months mattered?</h2><p class="caption">{note}</p>
     <div class="pair">{''.join(_comparison(p) for p in pairs)}</div>
     <section><h2>How sensitive is the result to the sample?</h2>
     <p>Error uses 107 complete forecast windows. A negative change in mean absolute error favors recent weighting.
     Growth uses 108 calendar months including entry costs. Positive annualized relative growth favors recent weighting.</p>
+    <p>When the middle 95% includes zero, the resamples do not consistently favor one method.</p>
     {_ranges(series)}
     <p class="caption">Each row resamples paired differences 5,000 times in contiguous blocks that can wrap from
-    the end to the start. The middle 95% describes these resamples. Favorable counts strict improvements.
+    the end to the start. The middle 95% describes these resamples. Favorable counts improvements beyond rounding ties.
     These shares cannot tell us the chance of future success.</p></section>
     <section><details><summary>Sources and limitations</summary><ul>{warnings}</ul><dl>{provenance}</dl></details>
     </section></main></body></html>"""

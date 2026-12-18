@@ -9,6 +9,11 @@ from quantlab.diagnostics import drawdown_detail
 from quantlab.historian import require
 
 
+# Account marks have 50 significant digits. Use the existing independent
+# strategy audit tolerance for classifications only. Retain all raw growth.
+LOG_TIE = D("1e-40")
+
+
 def _paths(baseline, ewma):
     require(isinstance(baseline, list) and isinstance(ewma, list) and len(baseline) == len(ewma) > 0,
             "Expected two matched daily ledgers")
@@ -44,7 +49,7 @@ def _decimal(ratio):
     return D(ratio.numerator) / ratio.denominator
 
 
-def evaluate(baseline, ewma):
+def evaluate(baseline, ewma, *, legacy=False):
     """Measure EWMA growth relative to the baseline, including entry costs.
 
     Omit up to one or three positive months, or all 2020 months, retaining
@@ -69,14 +74,19 @@ def evaluate(baseline, ewma):
     with localcontext(Context(prec=80)):
         logs = {m: _decimal(factor).ln() for m, factor in factors.items()}
         rows = {m: dict(month=m, log_relative=str(value)) for m, value in logs.items()}
-        best = sorted(factors, key=factors.get, reverse=True)
-        worst = sorted(factors, key=factors.get)
-        positive = [m for m in best if logs[m] > 0]
+        tolerance = D(0) if legacy else LOG_TIE
+        ranks = {m: (factor if abs(logs[m]) > tolerance else 1) for m, factor in factors.items()}
+        best = sorted(ranks, key=ranks.get, reverse=True)
+        worst = sorted(ranks, key=ranks.get)
+        positive = [m for m in best if logs[m] > tolerance]
         gains = sum(logs[m] for m in positive)
         top = sum(logs[m] for m in positive[:3])
-        return dict(months=list(rows.values()), positive_months=len(positive),
-                    strongest=[rows[m] for m in best[:3]], weakest=[rows[m] for m in worst[:3]],
-                    top3_positive_share=str(top / gains) if gains else None,
-                    relative_return=compound(()), without_top1=compound(positive[:1]),
-                    without_top3=compound(positive[:3]), without_2020=compound({m for m in factors if m[:4] == "2020"}),
-                    drawdowns=_drawdowns(days, paths))
+        result = dict(months=list(rows.values()), positive_months=len(positive),
+                      strongest=[rows[m] for m in best[:3]], weakest=[rows[m] for m in worst[:3]],
+                      top3_positive_share=str(top / gains) if gains else None,
+                      relative_return=compound(()), without_top1=compound(positive[:1]),
+                      without_top3=compound(positive[:3]), without_2020=compound({m for m in factors if m[:4] == "2020"}),
+                      drawdowns=_drawdowns(days, paths))
+        if not legacy:
+            result["tied_months"] = sum(abs(v) <= tolerance for v in logs.values())
+        return result

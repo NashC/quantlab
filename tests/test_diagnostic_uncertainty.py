@@ -55,6 +55,17 @@ class DiagnosticUncertaintyTests(unittest.TestCase):
             self.assertEqual(block["upper"], tiny["estimate"])
             self.assertEqual(block["favorable_fraction"], "1")
 
+    def test_rounded_ties_change_only_favorable_share(self):
+        tiny = [D("1e-48")] * 108
+        result = uncertainty.evaluate(tiny, metric="growth", growth_tolerance=D("1e-40"))
+        self.assertGreater(D(result["estimate"]), 0)
+        for row in result["blocks"]:
+            self.assertEqual(row["favorable_fraction"], "0")
+            self.assertEqual(row["lower"], result["estimate"])
+        for tolerance in (D("-1"), D("NaN"), "0"):
+            with self.assertRaisesRegex(ValueError, "tolerance"):
+                uncertainty.evaluate(tiny, metric="growth", growth_tolerance=tolerance)
+
     def test_bad_metric_length_and_values(self):
         for metric, values in (("other", [D(0)] * 108), ("growth", [D(0)] * 107), ("mae", [D(0)] * 108),
                                ("mae", [0.0] * 107), ("growth", [D("NaN")] * 108), ("mae", [D("Inf")] * 107)):

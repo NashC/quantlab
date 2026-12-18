@@ -443,3 +443,7 @@ Use [P21 recovery](../../P21_OBSERVATION.md#recover-both-exercises-from-the-reta
 ## Verify a P22 forecast result
 
 Use the [P22 encrypted recovery check](../../P22_FORECAST.md#verify-encrypted-recovery) with the original forecast result SHA-256. The `--forecast` option replays P22, P20 and both historical strategy trials from a single research snapshot and verifies the P18 inputs. No live library files are substituted.
+
+## Verify a P23 diagnostic result
+
+Use the [P23 encrypted recovery check](../../P23_DIAGNOSTICS.md#verify-encrypted-recovery) with `--diagnostics`. The verifier requires all five plan and result pairs in the same snapshot as the protected P18 inputs. Supply `--saved-report-sha256` to authenticate the archived dashboard as well as regenerating it.
