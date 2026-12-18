@@ -9,7 +9,7 @@
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Test [higher equity allocations](P28_EQUITY.md) using the same P27 history and costs. | Reproduce the original controls, measure growth participation against drawdown and verify recovery. |
+| **2. Backtest the existing archive** | Research | Test [higher equity allocations](P28_EQUITY.md) using the same P27 history and costs. | Review matched comparisons and the six shared P27 controls, then run full P28 integration verification before merging. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -130,6 +130,8 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 **P27 merged and pushed at `f8867da`, 18 December.** Independent checks of all monthly targets, variance shares and return windows reproduced the original results. Encrypted recovery also verified the revised dashboard. All 1,674 Python tests across Mac and Pi, 29 JavaScript tests and 89 Chrome checks passed.
 
 **P28.1–P28.5 · [Equity allocations](P28_EQUITY.md).** Compare five equity levels from 40% to 80%, with SPY alone and a five-fund equity basket. Retain 20% in BIL and compare with P27 controls. Check monthly capture, wealth and drawdowns at both costs. Keep BIL/IEF parked.
+
+**P28 local verification, 18 December.** In 2020–2025, the SPY equity sleeve had greater ending wealth and a smaller maximum drawdown than the five-fund equity basket at all five matched equity weights and both costs. At 5 bp, 60% SPY with 20% diversifiers and 20% BIL earned 10.60% annualized with a 21.80% maximum drawdown. Monthly 80% SPY and 20% BIL earned 12.57% with a 27.34% drawdown. These are descriptive comparisons on previously seen history. The [encrypted replay](P28_EQUITY.md#verify-encrypted-recovery) at `1f1bda0` reproduced the 24 accounts, including six exact P27 controls, and the saved dashboard.
 
 ## Who works where
 
