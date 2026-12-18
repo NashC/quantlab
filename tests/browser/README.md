@@ -100,3 +100,5 @@ The [fixed allocation test](allocations.cjs) verifies both costs for all four ET
 The [P26 annual allocation test](annual.cjs) exercises the 24 January decisions, 32 accounts, all calendar years and receipt identities at three widths in light and dark modes. It runs offline with synthetic histories.
 
 The [P27 portfolio dashboard test](multi.cjs) exercises both trading costs, allocation and control selection, the rolling chart, monthly risk contributions, source warnings and all ledger identities at three widths in light and dark modes.
+
+The [P28 equity comparison test](equity.cjs) checks the wealth and drawdown chart, its portfolio selector, the cost switch, matched monthly benchmark, allocation details and 24 account hashes on desktop and mobile.

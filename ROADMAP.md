@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P27 Research · 18 December 2026**
+**P28 Research · 18 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P27](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P28](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Compare [diversified portfolios](P27_MULTI.md) with matched SPY/BIL benchmarks. | Review the growth and drawdown trade-off, check the warnings and run full P27 integration verification before merge. |
+| **2. Backtest the existing archive** | Research | Test [higher equity allocations](P28_EQUITY.md) using the same P27 history and costs. | Reproduce the original controls, measure growth participation against drawdown and verify recovery. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -127,6 +127,10 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P27 local verification, 18 December.** All twelve ETFs passed the exploratory screen with 28 warnings in total. At 5 bp the equal-weight account reduced maximum drawdown from 27.34% for monthly 80/20 to 17.47%, with lower ending wealth. Risk parity reduced it further to 15.91% and again gave up wealth. The same ordering held at 15 bp. The [encrypted replay](P27_MULTI.md#verify-encrypted-recovery) at `f26f679` reproduced the 72 decisions, all ten accounts and the offline report. These tests use previously seen data and the same surviving instruments across methods.
 
+**P27 merged and pushed at `f8867da`, 18 December.** Independent checks of all monthly targets, variance shares and return windows reproduced the original results. Encrypted recovery also verified the revised dashboard. All 1,674 Python tests across Mac and Pi, 29 JavaScript tests and 89 Chrome checks passed.
+
+**P28.1–P28.5 · [Equity allocations](P28_EQUITY.md).** Compare five equity levels from 40% to 80%, with SPY alone and a five-fund equity basket. Retain 20% in BIL and compare with P27 controls. Check monthly capture, wealth and drawdowns at both costs. Keep BIL/IEF parked.
+
 ## Who works where
 
 Data owns the D rows, acquisition, quota, Pi and Mac jobs, source records, quality rules and backup operations. Research owns the R rows, integration, backtests, analytics and study records. Research supplies failing examples with dates and impact. Data publishes a versioned correction or quarantine. Research reruns affected comparisons and retains the original results.
@@ -207,6 +211,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P25 · Fixed allocations** | Preserve P24 inputs and monitor the existing archive. | Compare forecast sizing with monthly ETF/BIL weights from 0% to 80%. | Verify 96 accounts, 73 rolling windows per case and recovery from encrypted storage. |
 | **P26 · Annual allocations** | Preserve the historical P25 chain. | Choose exposure using only trailing drawdowns, then test 2020–2025 at both costs. | Independently verify 24 decisions, 32 accounts, calendar returns and encrypted recovery. |
 | **P27 · Diversified portfolios** | Preserve the 12-ETF pin with its source quality snapshot. | Compare three monthly allocation rules and two SPY/BIL controls. | Verify the 72 decisions, 10 accounts, rolling returns, stress windows and recovery. |
+| **P28 · Equity allocations** | Preserve the existing P27 pin. | Compare higher equity weights and the effect of broadening equity exposure. | Verify all six prior control histories, the 24 accounts, monthly capture and encrypted replay. |
 
 ## From evidence to the first result
 
