@@ -9,7 +9,7 @@
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Test [annual allocations](P26_ANNUAL.md) chosen using only the previous three calendar years. | Rebuild all choices and 32 accounts, compare them with three controls, then verify replay and encrypted recovery. |
+| **2. Backtest the existing archive** | Research | Review the [annual allocation results](P26_ANNUAL.md) against keeping the first weight. | Confirm the interpretation and run full integration verification before merging P26. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -119,7 +119,7 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P25.1–P25.5 · [Fixed allocations](P25_ALLOCATIONS.md).** The original result and 96 account hashes reproduced from [encrypted storage](P25_ALLOCATIONS.md#verify-encrypted-recovery) on 17 December. At both costs, 70% GLD and 50% EFA matched or beat the recent forecast on growth and drawdown. SPY had nine trade-offs at each cost. QQQ had seven. The revised dashboard also reproduced from a separate encrypted snapshot with identical inputs, all eight comparison digests and all 96 ledger hashes unchanged. P25 merged and pushed at `597cc41` after 1,630 Python tests across Mac and Pi, 29 JavaScript tests and 77 Chrome checks passed.
 
-**P26.1–P26.5 · [Annual allocations](P26_ANNUAL.md).** Check whether a weight chosen from the previous three years could have matched the forecast. Compare annual updates with keeping the first choice, following the monthly forecast and buying 80/20 once. Include every exposure and cost. Keep all results exploratory and BIL/IEF parked.
+**P26.1–P26.5 · [Annual allocations](P26_ANNUAL.md).** At `e937b44`, the walk-forward test used the prior three years to select each January weight. At both costs, only GLD improved both growth and drawdown versus the forecast. Keeping the first weight produced greater wealth for all four ETFs and the same maximum drawdown for SPY, QQQ and EFA. GLD had a shallower loss with annual updates. The [encrypted restore](P26_ANNUAL.md#verify-encrypted-recovery) at `c643939` reproduced all 24 decisions, 32 accounts and the dashboard. These six years were previously seen. Keep all results exploratory and BIL/IEF parked.
 
 ## Who works where
 
