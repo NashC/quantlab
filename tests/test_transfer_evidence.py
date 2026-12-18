@@ -7,7 +7,7 @@ from decimal import Decimal as D, localcontext
 from unittest.mock import patch
 
 from quantlab import diagnostic_concentration, diagnostic_uncertainty, explore_forecast, strategy_walk
-from quantlab import transfer_evidence, transfer_forecast, transfer_portfolio
+from quantlab import transfer_audit, transfer_evidence, transfer_forecast, transfer_portfolio
 from quantlab.codec import digest, json_bytes
 from test_robust_cases import panel
 
@@ -18,6 +18,7 @@ class TransferEvidenceTests(unittest.TestCase):
         data = panel()
         slots = strategy_walk.schedule(strategy_walk.sessions(), "volatility")
         forecasts = transfer_forecast.evaluate(data, "SPY", slots)
+        cls.data, cls.model = data, forecasts
         cls.accuracy = forecasts["accuracy"]
         cls.ledgers = transfer_portfolio.evaluate(data, "SPY", forecasts["predictions"])
         with localcontext(prec=7), patch.object(diagnostic_uncertainty, "evaluate",
@@ -75,6 +76,33 @@ class TransferEvidenceTests(unittest.TestCase):
         for field in ("net_return", "drawdown", "cost_usd", "turnover"):
             with self.subTest(field=field), patch.dict(rows[0], {field: "0"}), self.assertRaises(ValueError):
                 run("SPY", self.accuracy, self.ledgers)
+
+    def test_direct_account_solver_handles_buys_sales_and_zero_trade(self):
+        rate = D("0.0015")
+        for a, b, weight in ((30, 70, "0.8"), (90, 10, "0.3"), (60, 40, "0.6"),
+                             (100, 0, "0"), (0, 100, "1")):
+            w = D(weight)
+            net = transfer_audit._net(D(a), D(b), w, rate)
+            traded = abs(w * net - a) + abs((1 - w) * net - b)
+            self.assertAlmostEqual(net + rate * traded, a + b, places=22)
+
+    def test_review_uses_raw_actions_and_original_method_assignment(self):
+        def verify():
+            transfer_audit.verify(self.data, "SPY", self.model, self.result, self.ledgers)
+        verify()
+        with patch.dict(self.ledgers, {("baseline", "0"): self.ledgers["passive", "0"]}):
+            with self.assertRaises(ValueError):
+                verify()
+        with patch.dict(self.data["SPY"][-1], cash="1"):
+            with self.assertRaisesRegex(ValueError, "two-fund"):
+                verify()
+        with patch.dict(self.model["accuracy"]["windows"][1], next_fill_date="2099-01-01"):
+            with self.assertRaisesRegex(ValueError, "scoring window"):
+                verify()
+        review = self.result["review"]
+        with patch.dict(review, all_passed=not review["all_passed"]):
+            with self.assertRaisesRegex(ValueError, "screen"):
+                verify()
 
     def test_independent_net_return_audit_rejects_changed_diagnostics(self):
         paths = {k: self.ledgers[k, "0"] for k in ("baseline", "ewma")}

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from quantlab import explore_forecast, explore_transfer as study, transfer_forecast
+from quantlab import explore_forecast, explore_transfer as study, transfer_forecast, transfer_report
 from test_explore_forecast import fixture
 
 
@@ -102,10 +102,29 @@ class TransferTests(unittest.TestCase):
             self.step("replay", sha256=study._put(self.folder, packet))
         self.rebuild.assert_not_called()
 
+    def test_dashboard_rechecks_individual_criteria_and_passive_control(self):
+        packet = study._get(self.folder, self.output["sha256"])
+        item = packet["result"]["results"]["GLD"]
+        checks = item["review"]["checks"]
+        with patch.dict(checks, wealth_15bp=not checks["wealth_15bp"]):
+            with self.assertRaisesRegex(ValueError, "screen"):
+                transfer_report.render(packet)
+        for account in item["accounts"]:
+            account["summary"].update(ending_wealth_usd="10000", max_drawdown="0.2")
+            if account["key"] == "ewma":
+                account["summary"].update(ending_wealth_usd="11000", max_drawdown="0.15")
+            elif account["key"] == "passive":
+                account["summary"].update(ending_wealth_usd="12000", max_drawdown="0.25")
+        self.assertEqual(transfer_report._outcomes(item, "0"), ("+$1,000.00", "+5.00 pp"))
+        self.assertEqual(transfer_report._outcomes(item, "0", "passive"), ("−$1,000.00", "+10.00 pp"))
+
     def test_changed_spy_path_stops_before_transfer(self):
         packet = study._get(self.folder, self.output["sha256"])
         actual = packet["result"]["results"]["SPY"]
         study._replication(self.source["result"], actual)
+        with patch.dict(actual["accounts"][1]["summary"], mean_weight="0.999"):
+            with self.assertRaisesRegex(ValueError, "replication"):
+                study._replication(self.source["result"], actual)
         actual["accounts"][-1]["ledger_sha256"] = "f"*64
         with self.assertRaisesRegex(ValueError, "replication"):
             study._replication(self.source["result"], actual)

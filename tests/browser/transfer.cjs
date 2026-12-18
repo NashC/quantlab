@@ -30,6 +30,11 @@ async function main() {
       assert.match(await page.locator(".period").innerText(),/SPY replication verified/);
       const table = title => page.getByRole("region",{name:title,exact:true});
       assert.equal(await table("Matched results").locator("tbody tr").count(),4);
+      assert.equal(await table("Passive comparison").locator("tbody tr").count(),4);
+      assert.equal(await page.locator(".cards .reason").count(),3);
+      for (const text of await page.locator(".cards .ranges").allTextContents()) {
+        assert.match(text, /^[0-3] of 3 error ranges and [0-6] of 6 growth ranges include zero/);
+      }
       await audit(page);
       for(const item of await page.locator("summary").all()) {
         if(mobile) await item.tap(); else await item.click();

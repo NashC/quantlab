@@ -113,7 +113,7 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P23 merged at `e9cbfbc`, 17 December.** Both diagnostic versions reproduced from the same encrypted snapshot. The revised counts exclude rounding ties. Omitting the three best months reduced the 5 bp advantage from 5.48% to 0.44%.
 
-**P24.1–P24.5 · [Forecast transfer](P24_TRANSFER.md).** Freeze QQQ, GLD and EFA against BIL, retain the original forecast and trade rules, reproduce SPY and review every exposure. Record the result and reproduce it from encrypted storage before broader experimentation. Keep BIL/IEF parked.
+**P24.1–P24.5 · [Forecast transfer](P24_TRANSFER.md).** The original comparison reproduced from [encrypted storage](P24_TRANSFER.md#verify-encrypted-recovery) on 17 December. SPY replicated and only QQQ passed the screen against the slower forecast. Keep the passive comparison visible when weighing drawdown reduction against lost growth. Require independent balance checks and full integration verification before merge. Keep BIL/IEF parked.
 
 ## Who works where
 

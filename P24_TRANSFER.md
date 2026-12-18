@@ -36,4 +36,27 @@ transfer run --sha256 "$PLAN"
 transfer replay --sha256 "$RESULT"
 ```
 
-Open the printed HTML path locally. Preserve both new JSON files under `transfers` alongside the original P22 chain. P23 informed the choice of checks. Its results are not inputs to this calculation. Encrypted recovery requires a separate restore from the retained vault.
+Open the printed HTML path locally. Preserve both new JSON files under `transfers` alongside the original P22 chain. P23 informed the choice of checks. Its results are not inputs to this calculation. Verify encrypted recovery separately as described below.
+
+## Independent review
+
+A second calculation carries the ETF and BIL balances forward from raw closing prices, splits and distributions. Each leg earns the close-to-close return before any trade. On the first purchase, divide starting cash by one plus the cost rate. On subsequent fills solve for net wealth so that the sum of the two absolute trade amounts times the rate equals the deduction from gross wealth. Check the resulting balances and trading date against every ledger row, including the 80/20 passive control.
+
+The audit also recalculates mean weights, costs, turnover, wealth and drawdowns, checks forecast window boundaries, and repeats the screen using the individual forecast errors and independently reconstructed accounts. SPY must reproduce the P22 portfolio summaries as well as the forecast and ledger hashes.
+
+The dashboard separates two questions. The original screen compares recent and equal weighting. The passive table shows the opportunity cost and drawdown difference versus buying 80% of the same ETF and 20% BIL once. Uncertainty counts describe how often the middle 95% of the block resamples include zero. The block lengths and cost levels overlap and the counts do not represent independent tests.
+
+## Verify encrypted recovery
+
+Use a clean checkout with the locked research environment. Wait for the normal research backup to cover the P24 result and the protected P18 data. Set RESULT to the original P24 result SHA-256, REPORT to the saved dashboard digest for that backup, and WORK to a private directory outside the library and Git.
+
+```sh
+umask 077
+uv run --offline --locked python -IB collector/backup/audit_strategy.py \
+  --transfer --sha256 "$RESULT" --saved-report-sha256 "$REPORT" \
+  --out "$WORK/transfer-restore.json"
+```
+
+The verifier follows five plan and result pairs from one encrypted Pi snapshot. P24 depends on P22, its P20 comparison and the two P19 trials. The protected P18 package supplies the original market data. Recovery uses 24 study files in temporary storage. It never substitutes the live library for missing inputs. A changed checkpoint, different receipt or incomplete comparison prevents proof.
+
+The private proof records a digest for each ETF result, all 24 ledger hashes, the three bundle identities and the hash of the regenerated dashboard. The optional `--saved-report-sha256` checks the archived HTML bytes separately without executing them. Compare the original and generated HTML at the same dashboard revision. Presentation updates can change HTML while the frozen numerical receipt remains identical.

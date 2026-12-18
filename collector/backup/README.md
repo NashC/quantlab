@@ -447,3 +447,7 @@ Use the [P22 encrypted recovery check](../../P22_FORECAST.md#verify-encrypted-re
 ## Verify a P23 diagnostic result
 
 Use the [P23 encrypted recovery check](../../P23_DIAGNOSTICS.md#verify-encrypted-recovery) with `--diagnostics`. The verifier requires all five plan and result pairs in the same snapshot as the protected P18 inputs. Supply `--saved-report-sha256` to authenticate the archived dashboard as well as regenerating it.
+
+## Verify the P24 ETF comparison
+
+Use the [P24 recovery check](../../P24_TRANSFER.md#verify-encrypted-recovery) with `--transfer` and the original result digest. It requires the P22 chain and all three P18 bundles together. The P23 result is outside this dependency chain. Supply `--saved-report-sha256` to check the archived page independently of the new rendering.

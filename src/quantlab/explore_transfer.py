@@ -73,7 +73,7 @@ def _panels(root, policy):
                 "Different P18 bundle, checkpoint or symbols")
         for row in rows:
             prior = histories.setdefault(row["code"], row)
-            require(prior == row, "Shared P18 histories differ across bundles")
+            require(json_bytes(prior) == json_bytes(row), "Shared P18 histories differ across bundles")
         if inputs["database_state"] != "caught_up":
             warnings.append(f"{symbol} bundle · Verified prefix with {inputs['projection_lag_receipts']} receipts pending.")
     days = strategy_walk.sessions()
@@ -87,16 +87,28 @@ def _panels(root, policy):
 
 
 def _replication(original, actual):
+    from decimal import Decimal as D, localcontext
+    from quantlab.strategy_audit import _same
+
     def hashes(rows):
         return {(r["key"], r["slippage_bp"]): r["ledger_sha256"] for r in rows}
     require(len(actual["accounts"]) == 6 and len(hashes(actual["accounts"])) == 6
             and hashes(actual["accounts"]) == hashes(original["accounts"])
             and all(json_bytes(actual[k]) == json_bytes(original[k]) for k in ("predictions", "accuracy", "review")),
             "SPY replication differs from P22")
+    reference = {(a["key"], a["slippage_bp"]): a for a in original["accounts"]}
+    with localcontext(prec=75):
+        for account in actual["accounts"]:
+            source = reference[account["key"], account["slippage_bp"]]
+            summary, old = account["summary"], source["summary"]
+            require(account["fee_bp"] == source["fee_bp"] and all(summary[k] == old[k] for k in ("start", "through")),
+                    "SPY cost or period differs from P22")
+            for k in ("ending_wealth_usd", "total_return", "max_drawdown", "turnover", "cost_usd", "mean_weight"):
+                _same(summary[k], D(old["mean_spy_weight" if k == "mean_weight" else k]), "SPY replication " + k)
 
 
 def _evaluate(root, frozen):
-    from quantlab import transfer_evidence, transfer_forecast, transfer_portfolio
+    from quantlab import transfer_audit, transfer_evidence, transfer_forecast, transfer_portfolio
 
     policy = frozen["policy"]
     pin = policy["forecast_sha256"]
@@ -112,6 +124,7 @@ def _evaluate(root, frozen):
         model = transfer_forecast.evaluate(pair, symbol, policy["fills"])
         ledgers = transfer_portfolio.evaluate(pair, symbol, model["predictions"])
         evidence = transfer_evidence.evaluate(symbol, model["accuracy"], ledgers)
+        transfer_audit.verify(pair, symbol, model, evidence, ledgers)
         results[symbol] = dict(**model, **evidence)
         if symbol == "SPY":
             _replication(original["result"], results[symbol])
