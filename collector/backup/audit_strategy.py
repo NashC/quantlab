@@ -1,4 +1,4 @@
-"""Recover a P19 trial or P20 comparison by its original result digest from one verified research snapshot."""
+"""Recover a P19 trial, P20 comparison or P22 forecast by its original result digest from one verified research snapshot."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def _key(value):
 def _fetch(snapshot, key, folder="strategies"):
     # The plans and results are in the research snapshot but outside the protected
     # P18 directory. Authenticate each one before following the next pointer.
-    require(folder in {"strategies", "robustness"}, "Unknown trial directory")
+    require(folder in {"strategies", "robustness", "forecasts"}, "Unknown trial directory")
     path = b.LAB / "history/exploration-p17" / folder / (_key(key) + ".json")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): key})
     require(0 < size <= 64 << 20, "Unexpected strategy file size")
@@ -70,6 +70,43 @@ def _comparison_files(snapshot, result_id, files):
     return packet, plan_id, plan
 
 
+def _forecast_files(snapshot, result_id, files):
+    receipt = _fetch(snapshot, result_id, "forecasts")
+    key = _key(receipt["plan_sha256"])
+    plan = _fetch(snapshot, key, "forecasts")
+    body, policy = receipt["result"], plan["policy"]
+    pin = _key(policy["robustness_sha256"])
+    require(body["robustness_sha256"] == pin and body["volatility_sha256"] == policy["volatility_sha256"]
+            and body["source_sha256"] == policy["original"]["source_sha256"],
+            "Forecast and plan name different inputs")
+    packet, _, _ = _comparison_files(snapshot, pin, files)
+    vol = files["robustness", pin]["result"]["rules"]["volatility"]
+    require(packet == body["source_sha256"] and vol["trial_sha256"] == body["volatility_sha256"],
+            "Forecast differs from the restored comparison")
+    files["forecasts", key] = plan
+    files["forecasts", result_id] = receipt
+    require(len(files) == 8, "Expected four distinct results and four distinct plans")
+    return packet, key, plan
+
+
+def _forecast_proof(root, key):
+    from quantlab import explore_forecast, forecast_report
+
+    packet = explore_forecast.replay(root, key)
+    body = packet["result"]
+    ledgers = {f'{row["key"]}_{5 + int(row["slippage_bp"])}bp': row["ledger_sha256"]
+               for row in body["accounts"]}
+    require(len(ledgers) == 6, "Missing forecast ledgers")
+    return dict(robustness_sha256=body["robustness_sha256"], volatility_sha256=body["volatility_sha256"],
+                predictions_sha256=digest(json_bytes(body["predictions"])),
+                accuracy_sha256=digest(json_bytes(body["accuracy"])), ledger_sha256=ledgers,
+                report_sha256=digest(forecast_report.render(packet).encode()),
+                decisions=len(body["predictions"]), completed_windows=body["accuracy"]["completed_count"],
+                scored_returns=sum(w["return_count"] for w in body["accuracy"]["windows"]),
+                excluded_fill=body["accuracy"]["excluded_fill_date"], retrospective=True,
+                prospective_approved=False, review=body["review"])
+
+
 def _comparison_proof(root, key):
     from quantlab import explore_robustness, robust_report
 
@@ -84,13 +121,14 @@ def _comparison_proof(root, key):
                 folds=len(volatility["result"]["folds"]), sessions=len(volatility["result"]["ledgers"]["strategy"]))
 
 
-def restore(key, *, robustness=False):
+def restore(key, *, robustness=False, forecast=False):
+    require(not (forecast and robustness), "Choose a single result type")
     _key(key)
     checkpoint = _checkpoint()
     b.inventory("research", checkpoint)
     snapshot = checkpoint["snapshot"]
     files = {}
-    collect = _comparison_files if robustness else _trial_files
+    collect = _forecast_files if forecast else _comparison_files if robustness else _trial_files
     packet, plan, frozen = collect(snapshot, key, files)
     package = b.LAB / "recovery" / ("p18-" + packet)
     prefix = str(package.relative_to(b.HOME)) + "/"
@@ -112,7 +150,9 @@ def restore(key, *, robustness=False):
             relative = f"{directory}/{sha}.json"
             record(root / relative, value)
             inventory[relative] = sha
-        if robustness:
+        if forecast:
+            details = _forecast_proof(root, key)
+        elif robustness:
             details = _comparison_proof(root, key)
         else:
             plan_id, result = explore_strategy.replay(root, root / "strategies", key)
@@ -132,7 +172,9 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha256", required=True, help="Original result SHA-256")
-    parser.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--forecast", action="store_true", help="Verify P22, its P20 comparison and both trials")
+    mode.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
     parser.add_argument("--out", type=Path, required=True, help="New private proof file outside the library")
     args = parser.parse_args()
     out = explore_inputs.private_output(args.out)
@@ -141,10 +183,12 @@ def main():
             "Choose a new proof path outside Git and the library")
     before = _provenance()
     require(not before["dirty"], "Use a clean verifier checkout")
-    proof = restore(args.sha256, robustness=args.robustness)
+    proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast)
     require(_provenance() == before, "Verifier changed during recovery")
     record(out, dict(proof, checked_utc=now().isoformat(), verifier=before, research_authorized=False))
-    print(proof["state"], proof["files"], "files,", proof["sessions"], "sessions per account")
+    count = (f'{proof["completed_windows"]} completed windows' if args.forecast
+             else f'{proof["sessions"]} sessions per account')
+    print(proof["state"], proof["files"], "files,", count)
 
 
 if __name__ == "__main__":

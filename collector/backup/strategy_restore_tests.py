@@ -133,3 +133,51 @@ class StrategyRestoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "size"):
             audit.restore(key, robustness=True)
         self.assertFalse(hasattr(self, "restored"))
+
+    def forecast(self, *, wrong=False):
+        pin = self.comparison()
+        vol = self.key if wrong else self.vol
+        policy = dict(robustness_sha256=pin, volatility_sha256=vol, original=dict(source_sha256=self.packet))
+        self.forecast_plan = self.put(dict(policy=policy, creator=dict(commit="p22")))
+        body = dict(robustness_sha256=pin, volatility_sha256=vol, source_sha256=self.packet)
+        return self.put(dict(plan_sha256=self.forecast_plan, result=body))
+
+    def test_forecast_restores_four_result_plan_pairs_from_one_snapshot(self):
+        key = self.forecast()
+
+        def inspect(root, identifier):
+            self.assertEqual(key, identifier)
+            self.assertTrue(root.is_relative_to(self.restored))
+            self.assertEqual({p.stem for p in (root / "forecasts").glob("*.json")}, {key, self.forecast_plan})
+            self.assertEqual(len(list((root / "strategies").glob("*.json"))), 4)
+            self.assertEqual(len(list((root / "robustness").glob("*.json"))), 2)
+            return dict(completed_windows=107)
+
+        with patch.object(audit, "_forecast_proof", side_effect=inspect):
+            proof = audit.restore(key, forecast=True)
+        self.assertEqual((proof["files"], proof["original_revision"]), (9, "p22"))
+        self.assertFalse(self.restored.exists())
+
+    def test_forecast_rejects_missing_plan_and_substituted_strategy(self):
+        with self.assertRaisesRegex(ValueError, "restored comparison"):
+            audit.restore(self.forecast(wrong=True), forecast=True)
+        key = self.forecast()
+        path = audit.b.LAB / "history/exploration-p17/forecasts" / (self.forecast_plan + ".json")
+        path.parent.mkdir(parents=True)
+        path.write_bytes(self.files[self.forecast_plan])
+        self.sizes.side_effect = lambda snap, folders, expected: 0 if folders[0] == path else sum(
+            len(self.files[v]) for v in expected.values())
+        with self.assertRaisesRegex(ValueError, "size"):
+            audit.restore(key, forecast=True)
+        self.assertFalse(hasattr(self, "restored"))
+
+    def test_forecast_rejects_conflicting_modes_and_changed_checkpoint(self):
+        key = self.forecast()
+        with self.assertRaisesRegex(ValueError, "single result"):
+            audit.restore(key, robustness=True, forecast=True)
+        self.vault.assert_not_called()
+        self.check.side_effect = [self.checkpoint, dict(self.checkpoint, snapshot="later")]
+        with patch.object(audit, "_forecast_proof", return_value=dict(completed_windows=107)):
+            with self.assertRaisesRegex(ValueError, "snapshot changed"):
+                audit.restore(key, forecast=True)
+        self.assertFalse(self.restored.exists())

@@ -439,3 +439,7 @@ Use the [P20 encrypted recovery check](../../P20_ROBUSTNESS.md#verify-encrypted-
 ## Verify retained P21 rehearsals
 
 Use [P21 recovery](../../P21_OBSERVATION.md#recover-both-exercises-from-the-retained-research-backup) with both original result digests. Preparation adds the six immutable rehearsal documents to the existing recovery tree. Restore requires a single verified research snapshot covering both rules and never consults the original rehearsal directories. The disposable local rehearsal drill remains available separately.
+
+## Verify a P22 forecast result
+
+Use the [P22 encrypted recovery check](../../P22_FORECAST.md#verify-encrypted-recovery) with the original forecast result SHA-256. The `--forecast` option replays P22, P20 and both historical strategy trials from a single research snapshot and verifies the P18 inputs. No live library files are substituted.

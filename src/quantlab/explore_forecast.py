@@ -45,6 +45,9 @@ def _policy(pin, packet):
 
 def _review(accuracy, rows):
     """A descriptive screen fixed before scoring. Every comparison must be reported."""
+    years = {str(year) for year in range(2017, 2026)}
+    require(set(accuracy["leave_one_year_out"]) == set(accuracy["by_fill_year"]) == years
+            and accuracy["overall"]["window_count"] == 107, "Incomplete forecast review")
     tests = dict(lower_mae=D(accuracy["overall"]["mae_diff"]) < 0,
                  lower_mae_without_each_fill_year=all(
                      D(s["mae_diff"]) < 0 for s in accuracy["leave_one_year_out"].values()))
@@ -57,7 +60,7 @@ def _review(accuracy, rows):
 
 
 def _evaluate(root, frozen):
-    from quantlab import forecast_accuracy, forecast_model, forecast_portfolio
+    from quantlab import forecast_accuracy, forecast_audit, forecast_model, forecast_portfolio
 
     policy = frozen["policy"]
     pin = policy["robustness_sha256"]
@@ -79,6 +82,7 @@ def _evaluate(root, frozen):
             and accuracy["excluded_fill_date"] == slots[-1]["fill_date"]
             and set(accuracy["by_fill_year"]) == set(accuracy["leave_one_year_out"]) == years,
             "Incomplete forecast diagnostics")
+    forecast_audit.verify_accuracy(panel["SPY"], predictions, accuracy)
     rows = forecast_portfolio.compare(panel, predictions, trial["result"])["rows"]
     accounts = {(r["key"], r["slippage_bp"]): r for r in rows}
     require(len(rows) == 6 and set(accounts) == {(k, s) for k in ("baseline", "ewma", "passive")
@@ -96,6 +100,22 @@ def _evaluate(root, frozen):
                 warnings=packet["result"]["warnings"], research_authorized=False, retrospective=True)
 
 
+def replay(root, identifier):
+    """Rebuild the complete receipt without writing a page or consulting the live library."""
+    folder = explore_variants._folder(root / "forecasts")
+    stored = _get(folder, identifier)
+    key = stored["plan_sha256"]
+    plan = _get(folder, key)
+    result, policy = stored["result"], plan["policy"]
+    require(result["source_sha256"] == policy["original"]["source_sha256"]
+            and result["volatility_sha256"] == policy["volatility_sha256"]
+            and result["robustness_sha256"] == policy["robustness_sha256"],
+            "Forecast receipt links differ from the frozen plan")
+    packet = dict(schema=1, result=_evaluate(root, plan), plan_sha256=key, research_authorized=False)
+    require(digest(json_bytes(packet)) == identifier, "Forecast receipt differs from replay")
+    return packet
+
+
 def process(root, folder, args):
     before = _provenance()
     require(not before["dirty"], "Use a clean checkout for P22")
@@ -106,13 +126,14 @@ def process(root, folder, args):
         require(_provenance() == before, "Code changed during freeze")
         return dict(state="FROZEN", sha256=_put(folder, plan), robustness_sha256=pin)
     checking = args.step == "replay"
-    key = _get(folder, args.sha256)["plan_sha256"] if checking else args.sha256
-    plan = _get(folder, key)
-    require(checking or before == plan["creator"], "Use the original clean revision for a new run")
-    result = _evaluate(root, plan)
-    packet = dict(schema=1, result=result, plan_sha256=key, research_authorized=False)
+    if checking:
+        packet = replay(root, args.sha256)
+    else:
+        plan = _get(folder, args.sha256)
+        require(before == plan["creator"], "Use the original clean revision for a new run")
+        packet = dict(schema=1, result=_evaluate(root, plan), plan_sha256=args.sha256, research_authorized=False)
+    key, result = packet["plan_sha256"], packet["result"]
     identifier = digest(json_bytes(packet))
-    require(not checking or args.sha256 == identifier, "Forecast receipt differs from replay")
     from quantlab.forecast_report import render
     html = render(packet).encode()
     require(_provenance() == before, "Code changed during forecast verification")

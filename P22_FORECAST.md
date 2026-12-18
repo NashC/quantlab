@@ -39,3 +39,21 @@ forecast replay --sha256 "$RESULT"
 ```
 
 Open the printed HTML file locally. Keep the original plan and result under `forecasts` together with the P20 plans and results, the original strategy receipts and the P18 inputs. An exact local replay is separate from encrypted recovery. The study uses the archived data already held privately. It makes no provider calls, requires no new subscription and adds no recurring collection.
+
+## Review the sensitivity to a single year
+
+The frozen screen omits each **fill year** when comparing forecast errors. A separate diagnostic added after the original result omits each **calendar year** of portfolio returns and compounds the remaining eight years from $10,000. It displays the difference in ending wealth between recent weighting and equal weighting at each trading cost. It retains the original signals, trades and positions, including any effects of the omitted year on later decisions. It cannot estimate the path a strategy would have followed had that year never occurred. The screen and stored result remain unchanged.
+
+The replay independently checks the realized risk of each completed window from raw ex-date terms and reconciles the paired error totals, wins, ties, yearly scores and omissions. It also checks the reported SPY contribution to risk using the change in marked dollars before trading divided by prior account value. The final forecast remains excluded from the error calculations.
+
+## Verify encrypted recovery
+
+After the standard Mac research backup includes the default library and [protected P18 package](P18_PORTFOLIOS.md#verify-encrypted-recovery), use the original P22 **result** digest and a new private proof path outside Git and the library.
+
+```sh
+umask 077
+uv run --offline --locked python -IB collector/backup/audit_strategy.py \
+  --forecast --sha256 "$RESULT" --out "$WORK/forecast-restore.json"
+```
+
+The verifier follows the result to its plan, P20 comparison, both strategy receipts and plans, and the protected P18 sources. All must be present in one verified encrypted snapshot. The replay works in temporary storage, using only the restored data. Missing files, changed links, mismatched calculations or a checkpoint change prevent a proof. The proof records hashes for the forecasts, accuracy calculations, six ledgers and the regenerated dashboard. Compare HTML hashes at the same verifier revision because presentation changes can alter the page. The frozen result must match byte for byte.

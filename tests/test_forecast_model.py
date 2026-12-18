@@ -40,6 +40,25 @@ class ForecastModelTests(unittest.TestCase):
                     self.assertEqual(D(result["baseline_vol"]), 2)
                     self.assertEqual(result["baseline_weight"], "0.050000000000")
 
+    def test_split_and_cash_are_economic_returns_and_rebasing_is_neutral(self):
+        panel, slots = self.first_window()
+        for row in panel["SPY"][61:]:
+            row.update(close="50", total_index="1.02")
+        panel["SPY"][61].update(split="2", cash="1")
+        result, = model.predict(panel, slots)
+        self.assertAlmostEqual(D(result["baseline_vol"]), D(".04"), delta=D("1e-45"))
+        for row in panel["SPY"]:
+            row["total_index"] = str(D(row["total_index"]) * 5)
+        self.assertEqual(model.predict(panel, slots), [result])
+        for key in ("split", "cash"):
+            value = panel["SPY"][61].pop(key)
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                model.predict(panel, slots)
+            panel["SPY"][61][key] = value
+        panel["SPY"][61]["cash"] = "0"
+        with self.assertRaisesRegex(ValueError, "SPY gross return"):
+            model.predict(panel, slots)
+
     def test_constant_nonzero_returns_and_low_risk_cap(self):
         panel, slots = self.first_window()
         for i, row in enumerate(panel["SPY"]):

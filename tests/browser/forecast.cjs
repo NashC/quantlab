@@ -39,6 +39,8 @@ async function main() {
       assert.equal(await table("Monthly forecasts").locator("tbody tr").count(),108);
       assert.match(await table("Monthly forecasts").locator("tbody tr").last().innerText(),/Incomplete/);
       assert.equal(await table("Accuracy by fill year").locator("tbody tr").count(),9);
+      assert.equal(await table("Portfolio year omissions").locator("tbody tr").count(),9);
+      assert.match(await page.locator("#sensitivity").innerText(),/Added after the study/);
       assert.equal(await page.locator("img").count(),0);
       await audit(page);
       assert.deepEqual(errors,[]);

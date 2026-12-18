@@ -2,6 +2,7 @@
 
 from argparse import Namespace
 from copy import deepcopy
+from decimal import Decimal as D
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -88,6 +89,56 @@ class ForecastWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "differs from replay"):
             self.step("replay", sha256=key)
         self.assertFalse((self.folder / (key + ".html")).exists())
+
+    def test_restored_packet_rejects_a_relinked_trial_before_scoring(self):
+        packet = forecast._get(self.folder, self.run_data["sha256"])
+        packet["result"]["volatility_sha256"] = "e" * 64
+        key = forecast._put(self.folder, packet)
+        with patch.object(forecast, "_evaluate") as recompute:
+            with self.assertRaisesRegex(ValueError, "links differ"):
+                forecast.replay(self.root, key)
+            recompute.assert_not_called()
+
+    def test_year_omission_compounds_the_surviving_returns(self):
+        rows = forecast._get(self.folder, self.run_data["sha256"])["result"]["accounts"]
+        for row in rows:
+            for fold in row["folds"]:
+                fold["total_return"] = "0"
+            row["folds"][1]["total_return"] = "0.1"
+            if row["key"] == "ewma":
+                row["folds"][3]["total_return"] = "0.2"
+            row["summary"]["ending_wealth_usd"] = "13200" if row["key"] == "ewma" else "11000"
+        gaps = forecast_report._omissions(rows)
+        self.assertEqual(gaps[0][2:], (2200, 2200))
+        self.assertEqual(gaps[1][2:], (2000, 2000))
+        self.assertEqual(gaps[3], ("2020", D("0.2"), 0, 0))
+        rows[0]["summary"]["ending_wealth_usd"] = "12000"
+        with self.assertRaisesRegex(ValueError, "reproduce ending wealth"):
+            forecast_report._omissions(rows)
+
+    def test_frozen_review_requires_every_omission(self):
+        body = forecast._get(self.folder, self.run_data["sha256"])["result"]
+        body["accuracy"]["leave_one_year_out"].clear()
+        with self.assertRaisesRegex(ValueError, "Incomplete forecast review"):
+            forecast._review(body["accuracy"], body["accounts"])
+
+    def test_independent_audit_rejects_changed_risk_and_scores(self):
+        from quantlab import forecast_audit
+        result = forecast._get(self.folder, self.run_data["sha256"])["result"]
+        account = self.inputs[1]["result"]["ledgers"]["strategy"]
+        with self.assertRaisesRegex(ValueError, "sleeve volatility"):
+            forecast_audit.verify_sleeve(account, "0")
+        for key in ("return_count", "realized_vol", "ewma_vol", "baseline_error"):
+            acc = deepcopy(result["accuracy"])
+            acc["windows"][0][key] = 9999
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                forecast_audit.verify_accuracy(self.inputs[2]["SPY"], result["predictions"], acc)
+        for group in ("overall", "by_fill_year", "leave_one_year_out"):
+            acc = deepcopy(result["accuracy"])
+            bucket = acc[group] if group == "overall" else acc[group]["2017"]
+            bucket["mae_diff"] = "999"
+            with self.subTest(group=group), self.assertRaisesRegex(ValueError, "error gap"):
+                forecast_audit.verify_accuracy(self.inputs[2]["SPY"], result["predictions"], acc)
 
     def test_lower_error_alone_is_insufficient(self):
         result = forecast._get(self.folder, self.run_data["sha256"])["result"]

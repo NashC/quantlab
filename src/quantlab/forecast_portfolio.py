@@ -3,7 +3,7 @@
 from decimal import Context, Decimal as D, localcontext
 from itertools import groupby, pairwise
 
-from quantlab import research_engine, robust_matrix, strategy_account, strategy_audit, strategy_walk
+from quantlab import forecast_audit, research_engine, robust_matrix, strategy_account, strategy_audit, strategy_walk
 from quantlab.codec import digest, json_bytes
 from quantlab.historian import require
 
@@ -40,6 +40,7 @@ def _measure(rows, previous, cost):
                    for a, b in pairwise(spy)]
         sigma = research_engine._volatility(returns)
         require(sigma is not None, "Insufficient SPY risk intervals")
+        forecast_audit.verify_sleeve(path, sigma)
         return dict(metrics, spy_sleeve_vol=str(sigma))
 
 
