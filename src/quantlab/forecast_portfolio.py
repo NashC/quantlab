@@ -71,6 +71,10 @@ def _check_pair(ordinary, stressed):
 
 
 def compare(panel, predictions, reference):
+    return dict(rows=compare_ledgers(panel, predictions, reference)[0])
+
+
+def compare_ledgers(panel, predictions, reference):
     """Reproduce the P19 accounts, then vary only the estimator and execution cost."""
     require(isinstance(reference, dict) and reference.get("rule") == "volatility",
             "Expected the P19 volatility trial")
@@ -82,7 +86,7 @@ def compare(panel, predictions, reference):
     ordinary = dict(baseline=original["ledgers"]["strategy"],
                     ewma=strategy_account.ledger(panel, targets["ewma"]),
                     passive=original["ledgers"]["benchmark"])
-    results = []
+    results, ledgers = [], {}
     with localcontext(Context(prec=80)):
         for slip in ("0", "10"):
             settings = dict(fee_bp="5", slippage_bp=slip)
@@ -92,5 +96,6 @@ def compare(panel, predictions, reference):
                 robust_matrix._check_fills(rows, orders, settings)
                 if slip != "0":
                     _check_pair(ordinary[key], rows)
+                ledgers[key, slip] = rows
                 results.append(_report(key, rows, settings))
-    return dict(rows=results)
+    return results, ledgers

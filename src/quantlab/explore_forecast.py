@@ -83,7 +83,7 @@ def _evaluate(root, frozen):
             and set(accuracy["by_fill_year"]) == set(accuracy["leave_one_year_out"]) == years,
             "Incomplete forecast diagnostics")
     forecast_audit.verify_accuracy(panel["SPY"], predictions, accuracy)
-    rows = forecast_portfolio.compare(panel, predictions, trial["result"])["rows"]
+    rows, ledgers = forecast_portfolio.compare_ledgers(panel, predictions, trial["result"])
     accounts = {(r["key"], r["slippage_bp"]): r for r in rows}
     require(len(rows) == 6 and set(accounts) == {(k, s) for k in ("baseline", "ewma", "passive")
                                                  for s in policy["extra_slippage_bp"]},
@@ -97,10 +97,14 @@ def _evaluate(root, frozen):
     return dict(robustness_sha256=pin, volatility_sha256=policy["volatility_sha256"],
                 source_sha256=policy["original"]["source_sha256"], predictions=predictions,
                 accuracy=accuracy, accounts=rows, review=_review(accuracy, rows),
-                warnings=packet["result"]["warnings"], research_authorized=False, retrospective=True)
+                warnings=packet["result"]["warnings"], research_authorized=False, retrospective=True), ledgers
 
 
 def replay(root, identifier):
+    return replay_ledgers(root, identifier)[0]
+
+
+def replay_ledgers(root, identifier):
     """Rebuild the complete receipt without writing a page or consulting the live library."""
     folder = explore_variants._folder(root / "forecasts")
     stored = _get(folder, identifier)
@@ -111,9 +115,10 @@ def replay(root, identifier):
             and result["volatility_sha256"] == policy["volatility_sha256"]
             and result["robustness_sha256"] == policy["robustness_sha256"],
             "Forecast receipt links differ from the frozen plan")
-    packet = dict(schema=1, result=_evaluate(root, plan), plan_sha256=key, research_authorized=False)
+    result, ledgers = _evaluate(root, plan)
+    packet = dict(schema=1, result=result, plan_sha256=key, research_authorized=False)
     require(digest(json_bytes(packet)) == identifier, "Forecast receipt differs from replay")
-    return packet
+    return packet, ledgers
 
 
 def process(root, folder, args):
@@ -131,7 +136,7 @@ def process(root, folder, args):
     else:
         plan = _get(folder, args.sha256)
         require(before == plan["creator"], "Use the original clean revision for a new run")
-        packet = dict(schema=1, result=_evaluate(root, plan), plan_sha256=args.sha256, research_authorized=False)
+        packet = dict(schema=1, result=_evaluate(root, plan)[0], plan_sha256=args.sha256, research_authorized=False)
     key, result = packet["plan_sha256"], packet["result"]
     identifier = digest(json_bytes(packet))
     from quantlab.forecast_report import render

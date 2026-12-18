@@ -17,6 +17,8 @@ def arguments(commands):
     parser = commands.add_parser("explore", help="Screen or compare historical US ETF portfolios offline")
     actions = parser.add_subparsers(dest="operation", required=True)
     from quantlab import explore_forecast, explore_observation, explore_robustness, explore_strategy, explore_studies
+    from quantlab import explore_diagnostics
+    explore_diagnostics.arguments(actions)
     explore_forecast.arguments(actions)
     explore_observation.arguments(actions)
     explore_robustness.arguments(actions)
@@ -185,6 +187,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "diagnostics":
+            from quantlab.explore_diagnostics import run as diagnostics
+            return diagnostics(args)
         if args.operation == "forecast":
             from quantlab.explore_forecast import run as forecast
             return forecast(args)

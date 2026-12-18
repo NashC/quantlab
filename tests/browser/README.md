@@ -90,3 +90,5 @@ The [interactive backtester test](explore_studio.cjs) starts a disposable loopba
 The [paper rehearsal test](observation.cjs) checks synthetic order counts, the missing fill and the final verified ledger row at desktop and two phone widths in both color schemes. It verifies that the simulated fill status is visible without horizontal scrolling.
 
 The [forecast comparison test](forecast.cjs) opens the 108 synthetic forecasts, nine forecast and nine portfolio year omissions, six portfolio paths and the incomplete last window at 1360, 390 and 320 pixels in both color schemes. It runs under `verify.py --browser`.
+
+The [P23 diagnostic report test](diagnostics.cjs) checks the year charts, month omissions, paired resampling, matched drawdowns, dollar attribution and all monthly rows offline in both color schemes at 1360, 390 and 320 pixels.

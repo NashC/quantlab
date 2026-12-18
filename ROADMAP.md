@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P22 Research · 17 December 2026**
+**P23 Research · 17 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P22](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P23](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Test the [P22 volatility forecast](P22_FORECAST.md) against the P20 rule using the archived SPY and BIL histories. | Validate forecast timing and net portfolio results, record the outcome and replay the saved comparison. Keep prospective approval separate. |
+| **2. Backtest the existing archive** | Research | Explain the [P22 forecast comparison](P22_FORECAST.md) using [P23 diagnostics](P23_DIAGNOSTICS.md) on the same SPY and BIL histories. | Reconcile the dollar gap, quantify dependence on unusual months and replay both cost cases. Keep prospective approval separate. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -107,6 +107,10 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P22.1–P22.5 · [Forecast comparison](P22_FORECAST.md).** Start with one fixed alternative to the existing volatility forecast. Freeze the methods and decision rule, reconstruct both estimators, compare errors over complete monthly holding periods, audit portfolio outcomes after costs and replay the offline report. Reuse the current private archive. Reconsider new data or more complex models only for a specific remaining decision.
 
+**P22 merged at `bed7f1f`, 17 December.** The comparison passed the retrospective screen and reproduced from encrypted storage. Omitting 2020 materially reduced the ending wealth gap. This observation motivated P23.
+
+**P23.1–P23.5 · [Forecast diagnostics](P23_DIAGNOSTICS.md).** Verify the original paths, separate average exposure from timing and costs, resample paired differences, measure concentration and compare matched declines, then replay the offline report. Treat these as follow-up checks on one historical sample. Keep BIL/IEF parked.
+
 ## Who works where
 
 Data owns the D rows, acquisition, quota, Pi and Mac jobs, source records, quality rules and backup operations. Research owns the R rows, integration, backtests, analytics and study records. Research supplies failing examples with dates and impact. Data publishes a versioned correction or quarantine. Research reruns affected comparisons and retains the original results.
@@ -182,6 +186,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P20 · Robustness** | Audit sensitive observations and independent sources. | Test parameter stability, crises, execution delays, spreads, turnover and matched exposure. | Reconcile out-of-sample results by fold and investigate dependence on a single period or assumption. |
 | **P21 · Paper observation** | Monitor timely inputs, outages and revisions. | Record scheduled signals, orders, observed fills, cash, drift and missed decisions. | Separate prospective approval, recovery rehearsal and review at the frozen horizon. |
 | **P22 · Advanced research** | Assess dated fundamentals, macro vintages, alternative data and [contract samples](DATA.md#futures-and-options-pilots). | Evaluate factor models, forecasting, tax-aware optimization or machine learning for a named decision. | Demonstrate incremental value against a simple control and justify rights, storage and cost before wider acquisition. |
+| **P23 · Forecast diagnostics** | Maintain the existing inputs and their recovery chain. | Explain the P22 result on its frozen trades and measure dependence on particular periods. | Verify the linked dollar contributions, uncertainty ranges and month omissions under both costs. |
 
 ## From evidence to the first result
 
