@@ -18,6 +18,8 @@ def arguments(commands):
     actions = parser.add_subparsers(dest="operation", required=True)
     from quantlab import explore_forecast, explore_observation, explore_robustness, explore_strategy, explore_studies
     from quantlab import explore_allocations, explore_annual, explore_diagnostics, explore_transfer
+    from quantlab import explore_multi
+    explore_multi.arguments(actions)
     explore_annual.arguments(actions)
     explore_allocations.arguments(actions)
     explore_transfer.arguments(actions)
@@ -190,6 +192,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "multi":
+            from quantlab.explore_multi import run as multi
+            return multi(args)
         if args.operation == "annual":
             from quantlab.explore_annual import run as annual
             return annual(args)

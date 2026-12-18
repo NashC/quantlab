@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P26 Research · 17 December 2026**
+**P27 Research · 18 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P26](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P27](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review the [annual allocation results](P26_ANNUAL.md) against keeping the first weight. | Confirm the interpretation and run full integration verification before merging P26. |
+| **2. Backtest the existing archive** | Research | Compare [diversified portfolios](P27_MULTI.md) with matched SPY/BIL benchmarks. | Verify the screen, targets, accounts and stress periods. Review the sizing rules against equal weight and reproduce the result. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -121,6 +121,10 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P26.1–P26.5 · [Annual allocations](P26_ANNUAL.md).** At `e937b44`, the walk-forward test used the prior three years to select each January weight. At both costs, only GLD improved both growth and drawdown versus the forecast. Keeping the first weight produced greater wealth for all four ETFs and the same maximum drawdown for SPY, QQQ and EFA. GLD had a shallower loss with annual updates. The [encrypted restore](P26_ANNUAL.md#verify-encrypted-recovery) at `c643939` reproduced all 24 decisions, 32 accounts and the dashboard. These six years were previously seen. Keep all results exploratory and BIL/IEF parked.
 
+**P26 merged and pushed at `c1ec0d6`, 18 December.** The revised calculation reproduced the original results and all decisions from encrypted storage. Annual SPY and EFA allocations reduced drawdowns in all five years after 2020 versus the first weight. Both full-period losses still date to March 2020. All 1,652 Python tests across Mac and Pi, 29 JavaScript tests and 83 Chrome checks passed.
+
+**P27.1–P27.5 · [Diversified portfolios](P27_MULTI.md).** Screen twelve ETFs as one fixed group. Compare equal weighting, inverse volatility and risk parity using the same 20% BIL reserve. Separate the impact of changing holdings from the impact of changing weights. Preserve both cost scenarios, all stress periods and data warnings. BIL/IEF stays parked.
+
 ## Who works where
 
 Data owns the D rows, acquisition, quota, Pi and Mac jobs, source records, quality rules and backup operations. Research owns the R rows, integration, backtests, analytics and study records. Research supplies failing examples with dates and impact. Data publishes a versioned correction or quarantine. Research reruns affected comparisons and retains the original results.
@@ -200,6 +204,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P24 · Forecast transfer** | Maintain the archived P18 bundles and their recovery chain. | Check the same forecast and trading rule on three additional exposures. | Reproduce the six SPY ledgers, review all transfers and verify the full result after recovery. |
 | **P25 · Fixed allocations** | Preserve P24 inputs and monitor the existing archive. | Compare forecast sizing with monthly ETF/BIL weights from 0% to 80%. | Verify 96 accounts, 73 rolling windows per case and recovery from encrypted storage. |
 | **P26 · Annual allocations** | Preserve the historical P25 chain. | Choose exposure using only trailing drawdowns, then test 2020–2025 at both costs. | Independently verify 24 decisions, 32 accounts, calendar returns and encrypted recovery. |
+| **P27 · Diversified portfolios** | Preserve the 12-ETF pin with its source quality snapshot. | Compare three monthly allocation rules and two SPY/BIL controls. | Verify the 72 decisions, 10 accounts, rolling returns, stress windows and recovery. |
 
 ## From evidence to the first result
 

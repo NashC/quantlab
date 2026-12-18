@@ -90,7 +90,7 @@ def verify(tmp, prepare, browser):
         for suite in ("run.cjs", "history_audit.cjs", "command_center.cjs", "explorer.cjs",
                       "research_workspace.cjs", "explore_workspace.cjs", "explore_studio.cjs",
                       "strategy_report.cjs", "robust_report.cjs", "observation.cjs", "forecast.cjs",
-                      "diagnostics.cjs", "transfer.cjs", "allocations.cjs", "annual.cjs"):
+                      "diagnostics.cjs", "transfer.cjs", "allocations.cjs", "annual.cjs", "multi.cjs"):
             subprocess.run(["node", "tests/browser/" + suite], cwd=ROOT, env=env, check=True)
     if revision() != head:
         raise SystemExit("The checkout changed during verification.")

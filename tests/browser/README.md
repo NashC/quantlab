@@ -98,3 +98,5 @@ The [P24 transfer test](transfer.cjs) checks the three comparison cards, failure
 The [fixed allocation test](allocations.cjs) verifies both costs for all four ETFs, the rolling comparison matrix, all 96 accounts and their individual recovery dates, and nested 73-window tables on desktop and mobile in both color schemes.
 
 The [P26 annual allocation test](annual.cjs) exercises the 24 January decisions, 32 accounts, all calendar years and receipt identities at three widths in light and dark modes. It runs offline with synthetic histories.
+
+The [P27 portfolio dashboard test](multi.cjs) exercises both trading costs, allocation and control selection, the rolling chart, monthly risk contributions, source warnings and all ledger identities at three widths in light and dark modes.
