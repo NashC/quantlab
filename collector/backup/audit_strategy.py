@@ -1,4 +1,4 @@
-"""Recover a P19 trial, P20 comparison, P22 forecast, P23 diagnostics, P24 transfer, P25 allocation comparison P26 annual study, P27 multi-asset study or P28 equity comparison by its original result digest from one verified research snapshot."""
+"""Recover a P19–P29 result by its original digest from one verified research snapshot."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def _key(value):
 def _fetch(snapshot, key, folder="strategies"):
     # The plans and results are in the research snapshot but outside the protected
     # P18 directory. Authenticate each one before following the next pointer.
-    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity"}, "Unknown trial directory")
+    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history"}, "Unknown trial directory")
     path = b.LAB / "history/exploration-p17" / folder / (_key(key) + ".json")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): key})
     require(0 < size <= 64 << 20, "Unexpected strategy file size")
@@ -288,35 +288,56 @@ def _comparison_proof(root, key):
                 folds=len(volatility["result"]["folds"]), sessions=len(volatility["result"]["ledgers"]["strategy"]))
 
 
-def _multi_restore(checkpoint, key, saved_report, *, equity=False):
-    """Recover the P27 pin and both receipt pairs for a dependent P28 run."""
+def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False):
+    """Recover one shared pin and the complete chain of P27–P29 receipt pairs."""
     from quantlab import explore_multi, multi_report
 
     snapshot = checkpoint["snapshot"]
-    folder = "equity" if equity else "multi"
+    folder = "history" if history else "equity" if equity else "multi"
     result = _fetch(snapshot, key, folder)
     plan_key = _key(result["plan_sha256"])
     plan = _fetch(snapshot, plan_key, folder)
     receipts = {(folder, key): result, (folder, plan_key): plan}
-    if equity:
-        from quantlab import equity_report, explore_equity
+    if equity or history:
+        if history:
+            from quantlab import explore_history, history_report
 
-        replay, render = explore_equity.replay, equity_report.render
-        policy = plan["policy"]
+            replay, render = explore_history.replay, history_report.render
+            equity_key = _key(plan["policy"]["equity_sha256"])
+            equity_result = _fetch(snapshot, equity_key, "equity")
+            equity_plan_key = _key(equity_result["plan_sha256"])
+            equity_plan = _fetch(snapshot, equity_plan_key, "equity")
+            require(equity_plan_key == plan["policy"]["equity_plan_sha256"]
+                    and equity_key == result["result"]["equity_sha256"]
+                    and plan["policy"]["screen"] == result["result"]["screen"]
+                    and result["result"]["screen"]["state"] == "READY"
+                    and result["result"]["screen"]["inputs"] == equity_result["result"]["screen"]["inputs"]
+                    and result["result"]["targets"] == plan["policy"]["targets"] == equity_result["result"]["targets"],
+                    "P29 differs from its restored P28 source")
+            receipts["equity", equity_key] = equity_result
+            receipts["equity", equity_plan_key] = equity_plan
+        else:
+            from quantlab import equity_report, explore_equity
+
+            replay, render = explore_equity.replay, equity_report.render
+            equity_result, equity_plan = result, plan
+        policy = equity_plan["policy"]
         parent_key = _key(policy["multi_sha256"])
         parent = _fetch(snapshot, parent_key, "multi")
         parent_plan = _key(parent["plan_sha256"])
         original = _fetch(snapshot, parent_plan, "multi")
         screen = original["policy"]["screen"]
-        require(parent_plan == policy["multi_plan_sha256"] and parent_key == result["result"]["multi_sha256"]
+        require(parent_plan == policy["multi_plan_sha256"] and parent_key == equity_result["result"]["multi_sha256"]
                 and parent["result"]["screen"] == screen and screen["inputs"]["bundle_sha256"] == policy["bundle_sha256"]
-                and policy["targets"] == result["result"]["targets"], "P28 differs from its restored P27 source")
+                and policy["targets"] == equity_result["result"]["targets"]
+                and screen == equity_result["result"]["screen"], "P28 differs from its restored P27 source")
         receipts["multi", parent_key] = parent
         receipts["multi", parent_plan] = original
     else:
         replay, render = explore_multi.replay, multi_report.render
         screen = plan["policy"]["screen"]
-    require(screen == result["result"]["screen"] and screen["state"] == "READY", "Different P27 screen")
+        require(screen == result["result"]["screen"], "Different P27 screen")
+    require(screen["state"] == "READY", "Blocked P27 screen")
     inputs = screen["inputs"]
     bundle = _key(inputs["bundle_sha256"])
     source = b.LAB / "history/exploration-p17/pins" / bundle
@@ -344,11 +365,13 @@ def _multi_restore(checkpoint, key, saved_report, *, equity=False):
         ledgers = {str(c["cost_bp"]): {k: _key(v["ledger_sha256"]) for k, v in c["accounts"].items()}
                    for c in body["cases"]}
         require([c["cost_bp"] for c in body["cases"]] == [5, 15], "Incomplete cost cases")
-        if equity:
+        if equity or history:
             expected_keys = {"equal", "passive"} | {f"{s}_{i}" for s in ("spy", "broad") for i in range(40, 81, 10)}
             require(set(body["targets"]) == expected_keys and all(set(d) == expected_keys for d in ledgers.values()),
                     "Incomplete P28 evidence")
             details = dict(targets_sha256=digest(json_bytes(body["targets"])), multi_sha256=parent_key)
+            if history:
+                details["equity_sha256"] = equity_key
         else:
             require(len(body["decisions"]) == 72
                     and all(set(d) == {"equal", "inverse", "parity", "benchmark", "passive"} for d in ledgers.values()),
@@ -367,16 +390,16 @@ def _multi_restore(checkpoint, key, saved_report, *, equity=False):
 
 
 def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfer=False,
-            allocations=False, annual=False, multi=False, equity=False, saved_report=None):
-    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity)) <= 1, "Choose a single result type")
+            allocations=False, annual=False, multi=False, equity=False, history=False, saved_report=None):
+    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history)) <= 1, "Choose a single result type")
     if saved_report is not None:
-        require(diagnostics or transfer or allocations or annual or multi or equity, "Saved page checks require P23 through P28")
+        require(diagnostics or transfer or allocations or annual or multi or equity or history, "Saved page checks require P23 through P29")
         _key(saved_report)
     _key(key)
     checkpoint = _checkpoint()
     b.inventory("research", checkpoint)
-    if multi or equity:
-        return _multi_restore(checkpoint, key, saved_report, equity=equity)
+    if multi or equity or history:
+        return _multi_restore(checkpoint, key, saved_report, equity=equity, history=history)
     snapshot = checkpoint["snapshot"]
     files = {}
     collect = next((fn for active, fn in ((annual, _annual_files), (allocations, _allocation_files),
@@ -440,13 +463,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha256", required=True, help="Original result SHA-256")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--history", action="store_true", help="Verify P29 including both prior studies and the pin")
     mode.add_argument("--equity", action="store_true", help="Verify P28 including its P27 source and pin")
     mode.add_argument("--multi", action="store_true", help="Verify P27 from its own twelve-ETF pin")
     mode.add_argument("--annual", action="store_true", help="Verify P26 and the complete P25 chain")
     mode.add_argument("--allocations", action="store_true", help="Verify P25 and the complete P24 chain")
     mode.add_argument("--transfer", action="store_true", help="Verify P24, P22 and their complete P18 sources")
     mode.add_argument("--diagnostics", action="store_true", help="Verify P23 and all linked P22 inputs")
-    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P28 HTML against its retained digest")
+    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P29 HTML against its retained digest")
     mode.add_argument("--forecast", action="store_true", help="Verify P22, its P20 comparison and both trials")
     mode.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
     parser.add_argument("--out", type=Path, required=True, help="New private proof file outside the library")
@@ -459,10 +483,11 @@ def main():
     require(not before["dirty"], "Use a clean verifier checkout")
     proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast,
                     diagnostics=args.diagnostics, transfer=args.transfer, allocations=args.allocations,
-                    annual=args.annual, multi=args.multi, equity=args.equity, saved_report=args.saved_report_sha256)
+                    annual=args.annual, multi=args.multi, equity=args.equity, history=args.history,
+                    saved_report=args.saved_report_sha256)
     require(_provenance() == before, "Verifier changed during recovery")
     record(out, dict(proof, checked_utc=now().isoformat(), verifier=before, research_authorized=False))
-    count = ("12 ETFs, 24 accounts" if args.equity else
+    count = ("12 ETFs, 24 accounts" if args.equity or args.history else
              "12 ETFs, 72 decisions, 10 ledgers" if args.multi else
              "4 ETFs, 24 decisions, 32 ledgers" if args.annual else
              "4 ETFs, 96 ledgers" if args.allocations else "4 ETFs, 24 ledgers" if args.transfer else

@@ -34,12 +34,13 @@ def arguments(actions):
             item.add_argument("--sha256", required=True, help="Plan digest" if step == "run" else "Result digest")
 
 
-def _screen(root, pin):
+def _screen(root, pin, *, days=None):
     from quantlab import explore
 
     require(isinstance(pin, str) and explore_variants._HASH.fullmatch(pin), "Invalid multi-asset bundle ID")
     data, inputs = explore_inputs.read_bundle(explore_variants._folder(root / "pins") / pin)
-    days = strategy_walk.sessions()
+    if days is None:
+        days = strategy_walk.sessions()
     scope = sorted("US:" + s for s in UNIVERSE)
     require(inputs["bundle_sha256"] == pin and data["scope"] == scope, "Expected the complete P27 universe")
     report, panel = explore.inspect_panel(data, days)

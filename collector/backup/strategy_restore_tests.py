@@ -552,6 +552,38 @@ class StrategyRestoreTests(unittest.TestCase):
                 audit.restore(key, equity=True)
         self.assertFalse(self.restored.exists())
 
+    def test_history_restores_all_three_receipt_pairs(self):
+        from quantlab import explore_history, history_report
+
+        parent, source = self.equity()
+        screen = dict(source["result"]["screen"], common=4529)
+        policy = dict(equity_sha256=parent, equity_plan_sha256=source["plan_sha256"],
+                      screen=screen, targets=source["result"]["targets"])
+        plan = self.put(dict(creator=dict(commit="p29"), policy=policy))
+        body = dict(equity_sha256=parent, screen=screen, targets=policy["targets"], cases=source["result"]["cases"])
+        packet = dict(plan_sha256=plan, result=body)
+        key = self.put(packet)
+
+        def inspect(root, identifier):
+            self.assertEqual(identifier, key)
+            self.assertTrue(root.is_relative_to(self.restored))
+            for directory in ("multi", "equity", "history"):
+                self.assertEqual(len(list((root / directory).glob("*.json"))), 2)
+            return packet
+
+        with patch.object(explore_history, "replay", side_effect=inspect), patch.object(
+                history_report, "render", return_value="history"):
+            proof = audit.restore(key, history=True)
+            self.assertEqual(proof["files"], 9)
+            self.assertEqual(proof["equity_sha256"], parent)
+            self.assertEqual(proof["report_sha256"], digest(b"history"))
+            self.assertEqual(sum(map(len, proof["ledger_sha256"].values())), 24)
+            with self.assertRaisesRegex(ValueError, "single result"):
+                audit.restore(key, history=True, equity=True)
+            changed = self.put(dict(packet, result=dict(body, equity_sha256=self.key)))
+            with self.assertRaisesRegex(ValueError, "restored P28"):
+                audit.restore(changed, history=True)
+
     def test_equity_rejects_unrelated_plan_before_restore(self):
         key, _ = self.equity(wrong=True)
         with self.assertRaisesRegex(ValueError, "single result"):
