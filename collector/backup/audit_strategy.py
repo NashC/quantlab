@@ -1,4 +1,4 @@
-"""Recover a P19 trial, P20 comparison or P22 forecast by its original result digest from one verified research snapshot."""
+"""Recover a P19 trial, P20 comparison, P22 forecast or P23 follow-up by its original result digest from one verified research snapshot."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def _key(value):
 def _fetch(snapshot, key, folder="strategies"):
     # The plans and results are in the research snapshot but outside the protected
     # P18 directory. Authenticate each one before following the next pointer.
-    require(folder in {"strategies", "robustness", "forecasts"}, "Unknown trial directory")
+    require(folder in {"strategies", "robustness", "forecasts", "diagnostics"}, "Unknown trial directory")
     path = b.LAB / "history/exploration-p17" / folder / (_key(key) + ".json")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): key})
     require(0 < size <= 64 << 20, "Unexpected strategy file size")
@@ -89,6 +89,49 @@ def _forecast_files(snapshot, result_id, files):
     return packet, key, plan
 
 
+def _diagnostic_files(snapshot, result_id, files):
+    receipt = _fetch(snapshot, result_id, "diagnostics")
+    key = _key(receipt["plan_sha256"])
+    plan = _fetch(snapshot, key, "diagnostics")
+    policy = plan["policy"]
+    pin = _key(policy["forecast_sha256"])
+    require(receipt["result"]["forecast_sha256"] == pin, "Diagnostic result names a different forecast")
+    packet, forecast_plan, _ = _forecast_files(snapshot, pin, files)
+    require(policy["forecast_plan_sha256"] == forecast_plan, "Diagnostic forecast plan mismatch")
+    files["diagnostics", key] = plan
+    files["diagnostics", result_id] = receipt
+    require(len(files) == 10, "Expected five distinct results and five distinct plans")
+    return packet, key, plan
+
+
+def _saved_report(snapshot, key, expected):
+    # Presentation can change between revisions. Never open archived HTML.
+    path = b.LAB / "history/exploration-p17/diagnostics" / (key + ".html")
+    size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): _key(expected)})
+    require(0 < size <= 8 << 20, "Unexpected saved report size")
+    raw = b.restic("research", "dump", snapshot, str(path))
+    require(len(raw) == size and digest(raw) == expected, "Saved report checksum mismatch")
+    return expected
+
+
+def _diagnostic_proof(root, key):
+    from quantlab import diagnostic_report, explore_diagnostics
+
+    packet = explore_diagnostics.replay(root, key)
+    body = packet["result"]
+    pairs = body["pairs"]
+    require([p["cost_bp"] for p in pairs] == [5, 15]
+            and body["mae"]["observations"] == 107
+            and all(len(p["concentration"]["months"]) == p["growth"]["observations"] == 108
+                    for p in pairs), "Missing diagnostic evidence")
+    return dict(forecast_sha256=body["forecast_sha256"], completed_windows=107,
+                mae_sha256=digest(json_bytes(body["mae"])), calendar_months=108,
+                comparison_sha256={str(p["cost_bp"]): digest(json_bytes(p)) for p in pairs},
+                ledger_sha256={str(p["cost_bp"]): p["ledger_sha256"] for p in pairs},
+                report_sha256=digest(diagnostic_report.render(packet).encode()),
+                retrospective=True, post_hoc=True, prospective_approved=False)
+
+
 def _forecast_proof(root, key):
     from quantlab import explore_forecast, forecast_report
 
@@ -121,14 +164,18 @@ def _comparison_proof(root, key):
                 folds=len(volatility["result"]["folds"]), sessions=len(volatility["result"]["ledgers"]["strategy"]))
 
 
-def restore(key, *, robustness=False, forecast=False):
-    require(not (forecast and robustness), "Choose a single result type")
+def restore(key, *, robustness=False, forecast=False, diagnostics=False, saved_report=None):
+    require(sum((robustness, forecast, diagnostics)) <= 1, "Choose a single result type")
+    if saved_report is not None:
+        require(diagnostics, "Saved report verification requires diagnostics")
+        _key(saved_report)
     _key(key)
     checkpoint = _checkpoint()
     b.inventory("research", checkpoint)
     snapshot = checkpoint["snapshot"]
     files = {}
-    collect = _forecast_files if forecast else _comparison_files if robustness else _trial_files
+    collect = (_diagnostic_files if diagnostics else _forecast_files if forecast
+               else _comparison_files if robustness else _trial_files)
     packet, plan, frozen = collect(snapshot, key, files)
     package = b.LAB / "recovery" / ("p18-" + packet)
     prefix = str(package.relative_to(b.HOME)) + "/"
@@ -150,7 +197,11 @@ def restore(key, *, robustness=False, forecast=False):
             relative = f"{directory}/{sha}.json"
             record(root / relative, value)
             inventory[relative] = sha
-        if forecast:
+        if diagnostics:
+            details = _diagnostic_proof(root, key)
+            if saved_report is not None:
+                details["saved_report_sha256"] = _saved_report(snapshot, key, saved_report)
+        elif forecast:
             details = _forecast_proof(root, key)
         elif robustness:
             details = _comparison_proof(root, key)
@@ -173,6 +224,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha256", required=True, help="Original result SHA-256")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--diagnostics", action="store_true", help="Verify P23 and all linked P22 inputs")
+    parser.add_argument("--saved-report-sha256", help="Also verify P23 HTML as archived at the original revision")
     mode.add_argument("--forecast", action="store_true", help="Verify P22, its P20 comparison and both trials")
     mode.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
     parser.add_argument("--out", type=Path, required=True, help="New private proof file outside the library")
@@ -183,10 +236,11 @@ def main():
             "Choose a new proof path outside Git and the library")
     before = _provenance()
     require(not before["dirty"], "Use a clean verifier checkout")
-    proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast)
+    proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast,
+                    diagnostics=args.diagnostics, saved_report=args.saved_report_sha256)
     require(_provenance() == before, "Verifier changed during recovery")
     record(out, dict(proof, checked_utc=now().isoformat(), verifier=before, research_authorized=False))
-    count = (f'{proof["completed_windows"]} completed windows' if args.forecast
+    count = (f'{proof["completed_windows"]} completed windows' if args.forecast or args.diagnostics
              else f'{proof["sessions"]} sessions per account')
     print(proof["state"], proof["files"], "files,", count)
 

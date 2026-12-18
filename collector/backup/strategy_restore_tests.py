@@ -181,3 +181,69 @@ class StrategyRestoreTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "snapshot changed"):
                 audit.restore(key, forecast=True)
         self.assertFalse(self.restored.exists())
+
+    def diagnostic(self, *, wrong_plan=False):
+        self.forecast_key = self.forecast()
+        policy = dict(forecast_sha256=self.forecast_key,
+                      forecast_plan_sha256=self.key if wrong_plan else self.forecast_plan)
+        self.diagnostic_plan = self.put(dict(policy=policy, creator=dict(commit="p23")))
+        return self.put(dict(plan_sha256=self.diagnostic_plan, result=dict(forecast_sha256=self.forecast_key)))
+
+    def test_diagnostic_proof_uses_only_restored_files_and_separate_html_hashes(self):
+        from quantlab import explore_diagnostics, diagnostic_report
+        key = self.diagnostic()
+        page = b"original offline page"
+        saved = digest(page)
+        self.files[saved] = page
+        dump = self.vault.side_effect
+
+        def with_page(repo, command, snapshot, *args):
+            if command == "dump" and args[0].endswith(".html"):
+                self.assertEqual((repo, snapshot, Path(args[0]).name), ("research", "snapshot", key + ".html"))
+                return page
+            return dump(repo, command, snapshot, *args)
+        self.vault.side_effect = with_page
+
+        def inspect(root, identifier):
+            self.assertTrue(root.is_relative_to(self.restored))
+            self.assertEqual(identifier, key)
+            self.assertEqual({p.stem for p in (root / "diagnostics").glob("*.json")}, {key, self.diagnostic_plan})
+            self.assertEqual({p.stem for p in (root / "forecasts").glob("*.json")},
+                             {self.forecast_key, self.forecast_plan})
+            pairs = [dict(cost_bp=bp, concentration=dict(months=[{}]*108), ledger_sha256={},
+                          growth=dict(observations=108)) for bp in (5, 15)]
+            return dict(result=dict(forecast_sha256=self.forecast_key, mae=dict(observations=107), pairs=pairs))
+        with patch.object(explore_diagnostics, "replay", side_effect=inspect), \
+                patch.object(diagnostic_report, "render", return_value="regenerated"):
+            proof = audit.restore(key, diagnostics=True, saved_report=saved)
+            self.assertEqual((proof["files"], proof["original_revision"]), (11, "p23"))
+            self.assertEqual(proof["saved_report_sha256"], saved)
+            self.assertEqual(proof["report_sha256"], digest(b"regenerated"))
+            self.assertEqual(set(proof["comparison_sha256"]), {"5", "15"})
+            self.files["0"*64] = page
+            with self.assertRaisesRegex(ValueError, "report checksum"):
+                audit.restore(key, diagnostics=True, saved_report="0"*64)
+        self.assertFalse(self.restored.exists())
+
+    def test_diagnostic_rejects_wrong_plan_and_missing_parent(self):
+        with patch.object(audit, "_diagnostic_proof") as replay:
+            with self.assertRaisesRegex(ValueError, "forecast plan mismatch"):
+                audit.restore(self.diagnostic(wrong_plan=True), diagnostics=True)
+            key = self.diagnostic()
+            self.files[self.forecast_key] += b" "
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                audit.restore(key, diagnostics=True)
+            replay.assert_not_called()
+
+    def test_diagnostic_modes_and_checkpoint_change_fail_closed(self):
+        key = self.diagnostic()
+        for kwargs in (dict(diagnostics=True, forecast=True), dict(diagnostics=True, robustness=True),
+                       dict(robustness=True, saved_report=key), dict(diagnostics=True, saved_report="../file")):
+            with self.assertRaises(ValueError):
+                audit.restore(key, **kwargs)
+        self.vault.assert_not_called()
+        self.check.side_effect = [self.checkpoint, dict(self.checkpoint, snapshot="later")]
+        with patch.object(audit, "_diagnostic_proof", return_value={}):
+            with self.assertRaisesRegex(ValueError, "snapshot changed"):
+                audit.restore(key, diagnostics=True)
+        self.assertFalse(self.restored.exists())
