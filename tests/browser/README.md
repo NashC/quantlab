@@ -94,3 +94,5 @@ The [forecast comparison test](forecast.cjs) opens the 108 synthetic forecasts, 
 The [P23 diagnostic report test](diagnostics.cjs) checks the year charts, month omissions, paired resampling, matched drawdowns, dollar attribution and all monthly rows offline in both color schemes at 1360, 390 and 320 pixels.
 
 The [P24 transfer test](transfer.cjs) checks the three comparison cards, failure reasons, passive wealth and drawdown gaps, separate SPY replication, 24 account rows, calendar sensitivity, resampling and receipt hashes across all six offline display configurations.
+
+The [fixed allocation test](allocations.cjs) verifies both costs for all four ETFs, the rolling comparison matrix, all 96 accounts and their individual recovery dates, and nested 73-window tables on desktop and mobile in both color schemes.

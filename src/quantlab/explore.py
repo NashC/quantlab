@@ -17,7 +17,8 @@ def arguments(commands):
     parser = commands.add_parser("explore", help="Screen or compare historical US ETF portfolios offline")
     actions = parser.add_subparsers(dest="operation", required=True)
     from quantlab import explore_forecast, explore_observation, explore_robustness, explore_strategy, explore_studies
-    from quantlab import explore_diagnostics, explore_transfer
+    from quantlab import explore_allocations, explore_diagnostics, explore_transfer
+    explore_allocations.arguments(actions)
     explore_transfer.arguments(actions)
     explore_diagnostics.arguments(actions)
     explore_forecast.arguments(actions)
@@ -188,6 +189,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "allocations":
+            from quantlab.explore_allocations import run as allocations
+            return allocations(args)
         if args.operation == "transfer":
             from quantlab.explore_transfer import run as transfer
             return transfer(args)

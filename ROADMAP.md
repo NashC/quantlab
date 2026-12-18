@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P24 Research · 17 December 2026**
+**P25 Research · 17 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P24](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P25](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Repeat the [P22 comparison](P22_FORECAST.md) across the [three other P18 exposures](P24_TRANSFER.md). | Reproduce SPY first, report the entire fixed set and replay both costs. Keep prospective approval separate. |
+| **2. Backtest the existing archive** | Research | Compare the [P24 forecasts](P24_TRANSFER.md) with [fixed ETF allocations](P25_ALLOCATIONS.md). | Match the original 24 ledgers, report all weights and rolling outcomes, and reproduce the result. Keep prospective approval separate. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -115,6 +115,10 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P24.1–P24.5 · [Forecast transfer](P24_TRANSFER.md).** The original comparison reproduced from [encrypted storage](P24_TRANSFER.md#verify-encrypted-recovery) on 17 December. SPY replicated and only QQQ passed the screen against the slower forecast. Keep the passive comparison visible when weighing drawdown reduction against lost growth. Require independent balance checks and full integration verification before merge. Keep BIL/IEF parked.
 
+**P24 merged at `73f3ee8`, 17 December.** Both dashboard revisions and all 24 ledger hashes reproduced from encrypted storage. The QQQ forecast gave up wealth versus passive holding while reducing maximum drawdown.
+
+**P25.1–P25.5 · [Fixed allocations](P25_ALLOCATIONS.md).** Freeze nine monthly weights on the same four ETF histories. Check account performance and costs against the original references. Compare wealth and daily drawdown across the full period and rolling three-year windows, then verify replay and recovery. Keep all results exploratory and BIL/IEF parked.
+
 ## Who works where
 
 Data owns the D rows, acquisition, quota, Pi and Mac jobs, source records, quality rules and backup operations. Research owns the R rows, integration, backtests, analytics and study records. Research supplies failing examples with dates and impact. Data publishes a versioned correction or quarantine. Research reruns affected comparisons and retains the original results.
@@ -192,6 +196,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P22 · Advanced research** | Assess dated fundamentals, macro vintages, alternative data and [contract samples](DATA.md#futures-and-options-pilots). | Evaluate factor models, forecasting, tax-aware optimization or machine learning for a named decision. | Demonstrate incremental value against a simple control and justify rights, storage and cost before wider acquisition. |
 | **P23 · Forecast diagnostics** | Maintain the existing inputs and their recovery chain. | Explain the P22 result on its frozen trades and measure dependence on particular periods. | Verify the linked dollar contributions, uncertainty ranges and month omissions under both costs. |
 | **P24 · Forecast transfer** | Maintain the archived P18 bundles and their recovery chain. | Check the same forecast and trading rule on three additional exposures. | Reproduce the six SPY ledgers, review all transfers and verify the full result after recovery. |
+| **P25 · Fixed allocations** | Preserve P24 inputs and monitor the existing archive. | Compare forecast sizing with monthly ETF/BIL weights from 0% to 80%. | Verify 96 accounts, 73 rolling windows per case and recovery from encrypted storage. |
 
 ## From evidence to the first result
 
