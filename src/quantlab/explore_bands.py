@@ -58,6 +58,7 @@ def compare(panel, orders, baseline):
                 require(digest(json_bytes(quarterly)) == baseline["mix"]["quarterly"+str(fee)]["ledger_sha256"],
                         "Quarterly replay changed")
                 attribution[str(fee)] = band_attribution.evaluate(rows, quarterly)
+                band_audit.timing(rows, quarterly, attribution[str(fee)])
                 del quarterly
             del rows
         band_audit.verify(panel, orders, band, selected, accounts)

@@ -43,6 +43,8 @@ def render(packet):
             controls = result["controls"]
             base = controls["mix"]["monthly"+fee]
             def row(label, account, count):
+                weight = D(account["mean_bil"])
+                require(weight.is_finite() and 0 <= weight <= 1, "Invalid BIL exposure")
                 period = account["periods"]["2011–2025"]
                 rows.append((label, count, _pct(period["cagr"]), _pct(period["max_drawdown"]),
                              _pct(period["turnover"]), _money(account["cost_usd"]), _pct(account["mean_bil"])))

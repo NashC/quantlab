@@ -20,6 +20,10 @@ class AttributionTests(unittest.TestCase):
         quarterly = ledger({"2011-01-31": "0.2", "2011-03-01": "0.25", "2025-12-31": "-0.2"})
         with localcontext(prec=8):
             result = band_attribution.evaluate(monthly, quarterly)
+        from quantlab import band_audit
+        band_audit.timing(monthly, quarterly, result)
+        with self.assertRaisesRegex(ValueError, "monthly attribution"):
+            band_audit.timing(monthly, quarterly, dict(result, second="0"))
         self.assertAlmostEqual(D(result["first"]), D("1.5").ln())
         self.assertAlmostEqual(D(result["second"]), D("0.5").ln())
         self.assertAlmostEqual(D(result["third"]), D(0))

@@ -26,6 +26,20 @@ def fixture():
 
 
 class BandReportTests(unittest.TestCase):
+    def test_boundary(self):
+        from quantlab import band_audit
+        panel = dict.fromkeys(("a","b"), [dict(total_index="1")])
+        orders = {"first":{"a":".3","b":".7"},"next":{"a":".5","b":".5"}}
+        self.assertTrue(band_audit.boundary(panel,orders,["first","next"],0,1,20))
+        orders["next"] = {"a":".49999999999999999999","b":".50000000000000000001"}
+        self.assertFalse(band_audit.boundary(panel,orders,["first","next"],0,1,20))
+
+    def test_invalid_exposure(self):
+        packet = fixture()
+        packet["result"]["groups"]["original"]["cases"]["5"]["accounts"]["5"]["mean_bil"] = "2"
+        with self.assertRaisesRegex(ValueError, "exposure"):
+            band_report.render(packet)
+
     def test_missing_fill(self):
         packet = fixture()
         self.assertIn("&lt;invalid&gt;", band_report.render(packet))
