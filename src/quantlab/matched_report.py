@@ -26,7 +26,7 @@ def render(packet):
         panels.append(f"<h2>{title}</h2>")
         if key in screens:
             screen = screens[key]
-            require(bool(screen["blockers"]) == (key not in groups), "Inconsistent screen")
+            require(screen["state"] in ("READY","BLOCKED") and bool(screen["blockers"]) == (key not in groups), "Inconsistent screen")
             panels.append(f'<p>{escape(screen["state"])} · {study.GROUPS[key]} + BIL</p>')
             for field in ("blockers", "warnings"):
                 for symbol, notes in sorted(screen[field].items()):
@@ -35,6 +35,8 @@ def render(packet):
             continue
         result = groups[key]
         accounts, stats = result["accounts"], result["risk"]
+        require(all(type(stats[k]) is int and 0 <= stats[k] <= 216 for k in ("fills","flat","capped"))
+                and stats["fills"] == 216, "Invalid risk counts")
         require(accounts.keys() == LABELS.keys() == result["orders_sha256"].keys()
                 and all(set(c)==set(explore_mix.CASES) for c in accounts.values())
                 and result["gaps"] == explore_mix.gaps(accounts), "Changed matched comparison")

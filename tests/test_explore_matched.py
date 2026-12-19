@@ -19,6 +19,22 @@ def fixture():
 
 
 class MatchedTests(unittest.TestCase):
+    def test_impossible_counts(self):
+        for key, value in (("fills",215), ("capped",217), ("flat",-1), ("capped",True)):
+            packet = fixture()
+            packet["result"]["groups"]["original"]["risk"][key] = value
+            with self.assertRaisesRegex(ValueError,"risk counts"):
+                matched_report.render(packet)
+
+    def test_covariance_and_cancellation(self):
+        import numpy as np
+        from quantlab.matched_audit import risk_weight
+        r = np.arange(63, dtype=float)
+        weights = np.array([.4, .2])
+        self.assertAlmostEqual(risk_weight(np.array([r,2*r]),weights)[0], .8/1.5)
+        self.assertEqual(risk_weight(np.array([r,-r]),weights), (.8,True,True))
+        self.assertEqual(risk_weight(np.zeros((2,63)),weights), (0.,False,True))
+
     def test_scope(self):
         packet = fixture()
         self.assertIn("&lt;invalid&gt;", matched_report.render(packet))

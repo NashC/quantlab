@@ -68,6 +68,8 @@ def compare(signals, panel, mix, equal):
     schedules = dict(mix=mix, equal=equal, bills=matched_bills.build(mix),
                      fixed=matched_bills.build(mix, fixed=Decimal(".30")), risk=risk)
     accounts = matched_execution.evaluate(panel, schedules)
+    from quantlab import matched_audit
+    matched_audit.verify(signals, panel, schedules, accounts, stats)
     return dict(accounts=accounts, risk=stats, gaps=explore_mix.gaps(accounts),
                 orders_sha256={k:digest(json_bytes(v)) for k,v in schedules.items()})
 

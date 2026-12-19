@@ -1,4 +1,4 @@
-"""Recover a P19–P38 result by its original digest from one verified research snapshot."""
+"""Recover a P19–P39 result by its original digest from one verified research snapshot."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def _key(value):
 def _fetch(snapshot, key, folder="strategies"):
     # The plans and results are in the research snapshot but outside the protected
     # P18 directory. Authenticate each one before following the next pointer.
-    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic", "resilience", "downside", "tails", "blend", "chrono", "general", "overlays", "mix"}, "Unknown trial directory")
+    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic", "resilience", "downside", "tails", "blend", "chrono", "general", "overlays", "mix", "matched"}, "Unknown trial directory")
     path = b.LAB / "history/exploration-p17" / folder / (_key(key) + ".json")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): key})
     require(0 < size <= 64 << 20, "Unexpected strategy file size")
@@ -529,11 +529,11 @@ def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False
     return proof
 
 
-def _general_restore(checkpoint, key, saved_report, *, overlays=False, mix=False):
+def _general_restore(checkpoint, key, saved_report, *, overlays=False, matched=False, mix=False):
     from quantlab import explore_general, general_report
 
     snapshot = checkpoint["snapshot"]
-    folder = "mix" if mix else "overlays" if overlays else "general"
+    folder = "matched" if matched else "mix" if mix else "overlays" if overlays else "general"
     packet = _fetch(snapshot, key, folder)
     plan_key = _key(packet["plan_sha256"])
     plan = _fetch(snapshot, plan_key, folder)
@@ -541,9 +541,25 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, mix=False
     require(policy == packet["result"]["policy"], "Different source policy")
     receipts = {(folder,key):packet,(folder,plan_key):plan}
     replay, render = explore_general.replay, general_report.render
-    if mix:
+    extra = []
+    if matched:
+        from quantlab import explore_matched, matched_report
+        replay, render = explore_matched.replay, matched_report.render
+        parent = _key(policy["mix_sha256"])
+        previous = _fetch(snapshot, parent, "mix")
+        prior = _key(previous["plan_sha256"])
+        require(prior == policy["mix_plan_sha256"], "Different P39 parent")
+        frozen = _fetch(snapshot, prior, "mix")
+        require(previous["result"]["policy"] == frozen["policy"], "Different P39 inputs")
+        receipts["mix", parent] = previous
+        receipts["mix", prior] = frozen
+        extra = [(pin, policy["screens"][group]["inputs"])
+                 for group, pin in zip(explore_matched.GROUPS, policy["pins"], strict=True)]
+        policy = frozen["policy"]
+    if mix or matched:
         from quantlab import explore_mix, mix_report
-        replay, render = explore_mix.replay, mix_report.render
+        if mix:
+            replay, render = explore_mix.replay, mix_report.render
         parent = _key(policy["overlays_sha256"])
         previous = _fetch(snapshot,parent,"overlays")
         prior = _key(previous["plan_sha256"])
@@ -553,7 +569,7 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, mix=False
         receipts["overlays",parent] = previous
         receipts["overlays",prior] = frozen
         policy = frozen["policy"]
-    if overlays or mix:
+    if overlays or mix or matched:
         if overlays:
             from quantlab import explore_overlays, overlay_report
             replay, render = explore_overlays.replay, overlay_report.render
@@ -570,8 +586,11 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, mix=False
     require(len(policy["pins"]) == len(set(policy["pins"])) == 3, "Different P36 sources")
     library = b.LAB / "history/exploration-p17"
     inventory, folders = {}, []
-    for group, pin in zip(explore_general.GROUPS, policy["pins"], strict=True):
-        inputs = policy["screens"][group]["inputs"]
+    sources = [(pin, policy["screens"][group]["inputs"])
+               for group, pin in zip(explore_general.GROUPS, policy["pins"], strict=True)] + extra
+    pins = [pin for pin, _ in sources]
+    require(len(pins) == len(set(pins)), "Repeated recovery bundle")
+    for pin, inputs in sources:
         require(_key(pin) == inputs["bundle_sha256"], "Different P36 bundle")
         folders.append(library / "pins" / pin)
         for file, sha in (("manifest.json",pin), ("dataset.json",inputs["dataset_sha256"]),
@@ -579,7 +598,7 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, mix=False
             inventory[f"pins/{pin}/{file}"] = _key(sha)
     expected = {str((library / k).relative_to(b.HOME)):v for k,v in inventory.items()}
     size = _restore_size(snapshot, folders, expected)
-    require(0 < size <= 9*(96 << 20) and shutil.disk_usage(b.BASE).free > size+b.GIB,
+    require(0 < size <= len(inventory)*(96 << 20) and shutil.disk_usage(b.BASE).free > size+b.GIB,
             "Invalid P36 restore size or disk margin")
     with TemporaryDirectory(dir=b.BASE, prefix="general-restore-") as temp:
         args = [arg for path in folders for arg in ("--include",str(path))]
@@ -593,7 +612,11 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, mix=False
         verified = replay(root,key)
         require(digest(json_bytes(verified)) == key and b.manifest(root,[root]) == inventory,
                 "Changed P36 replay")
-        if mix:
+        if matched:
+            ledgers = {g:{n:{c:_key(a["ledger_sha256"]) for c,a in cases.items()}
+                          for n,cases in row["accounts"].items()}
+                       for g,row in verified["result"]["groups"].items()}
+        elif mix:
             accounts = verified["result"]["accounts"]
             require(accounts.keys() == mix_report.NAMES.keys() and all(
                 set(row) == set(explore_mix.CASES) for row in accounts.values()), "Incomplete P38 replay")
@@ -606,7 +629,7 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, mix=False
                      files=len(inventory), inventory_sha256=digest(json_bytes(inventory)), result_sha256=key,
                      plan_sha256=plan_key, original_revision=plan["creator"]["commit"], ledger_sha256=ledgers,
                      report_sha256=digest(render(verified).encode()), retrospective=True,
-                     prospective_approved=False, pins=policy["pins"])
+                     prospective_approved=False, pins=pins)
         if saved_report is not None:
             proof["saved_report_sha256"] = _saved_report(snapshot,key,saved_report,folder)
     require(_checkpoint() == checkpoint, "Research snapshot changed during verification")
@@ -614,17 +637,17 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, mix=False
 
 
 def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfer=False,
-            allocations=False, annual=False, multi=False, equity=False, history=False, dynamic=False, resilience=False, downside=False, tails=False, blend=False, chrono=False, general=False, overlays=False, mix=False, saved_report=None):
-    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic, resilience, downside, tails, blend, chrono, general, overlays, mix)) <= 1, "Choose a single result type")
+            allocations=False, annual=False, multi=False, equity=False, history=False, dynamic=False, resilience=False, downside=False, tails=False, blend=False, chrono=False, general=False, overlays=False, matched=False, mix=False, saved_report=None):
+    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic, resilience, downside, tails, blend, chrono, general, overlays, mix, matched)) <= 1, "Choose a single result type")
     if saved_report is not None:
-        require(diagnostics or transfer or allocations or annual or multi or equity or history or dynamic or resilience or downside or tails or blend or chrono or general or overlays or mix,
-                "Saved page checks require P23 through P38")
+        require(diagnostics or transfer or allocations or annual or multi or equity or history or dynamic or resilience or downside or tails or blend or chrono or general or overlays or mix or matched,
+                "Saved page checks require P23 through P39")
         _key(saved_report)
     _key(key)
     checkpoint = _checkpoint()
     b.inventory("research", checkpoint)
-    if general or overlays or mix:
-        return _general_restore(checkpoint, key, saved_report, overlays=overlays, mix=mix)
+    if general or overlays or mix or matched:
+        return _general_restore(checkpoint, key, saved_report, overlays=overlays, mix=mix, matched=matched)
     if multi or equity or history or dynamic or resilience or downside or tails or blend or chrono:
         return _multi_restore(checkpoint, key, saved_report, equity=equity, history=history, dynamic=dynamic,
                               resilience=resilience, downside=downside, tails=tails, blend=blend, chrono=chrono)
@@ -691,6 +714,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha256", required=True, help="Original result SHA-256")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--matched", action="store_true", help="Verify P39 and restored P36–P38 sources")
     mode.add_argument("--mix", action="store_true", help="Verify P38 with restored P37 and P36 inputs")
     mode.add_argument("--overlays", action="store_true", help="Verify P37 with restored P36 inputs")
     mode.add_argument("--general", action="store_true", help="Reproduce all P36 screens and eligible groups")
@@ -707,7 +731,7 @@ def main():
     mode.add_argument("--allocations", action="store_true", help="Verify P25 and the complete P24 chain")
     mode.add_argument("--transfer", action="store_true", help="Verify P24, P22 and their complete P18 sources")
     mode.add_argument("--diagnostics", action="store_true", help="Verify P23 and all linked P22 inputs")
-    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P38 HTML against its retained digest")
+    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P39 HTML against its retained digest")
     mode.add_argument("--forecast", action="store_true", help="Verify P22, its P20 comparison and both trials")
     mode.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
     parser.add_argument("--out", type=Path, required=True, help="New private proof file outside the library")
@@ -721,10 +745,11 @@ def main():
     proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast,
                     diagnostics=args.diagnostics, transfer=args.transfer, allocations=args.allocations,
                     annual=args.annual, multi=args.multi, equity=args.equity, history=args.history, dynamic=args.dynamic,
-                    resilience=args.resilience, downside=args.downside, tails=args.tails, blend=args.blend, chrono=args.chrono, general=args.general, overlays=args.overlays, mix=args.mix, saved_report=args.saved_report_sha256)
+                    resilience=args.resilience, downside=args.downside, tails=args.tails, blend=args.blend, chrono=args.chrono, general=args.general, overlays=args.overlays, mix=args.mix, matched=args.matched, saved_report=args.saved_report_sha256)
     require(_provenance() == before, "Verifier changed during recovery")
     record(out, dict(proof, checked_utc=now().isoformat(), verifier=before, research_authorized=False))
-    count = ("9 portfolios, 27 scenarios" if args.mix else
+    count = (f'{len(proof["ledger_sha256"])} matched baskets' if args.matched else
+             "9 portfolios, 27 scenarios" if args.mix else
              f'3 groups, {len(proof["ledger_sha256"])} scored' if args.general or args.overlays else
              "18 paths, 45 selections" if args.chrono else
              "8 portfolios, 24 scenarios" if args.blend else

@@ -74,21 +74,26 @@ def verify(panel,inputs,schedules,accounts,diversification):
             target = np.mean([[float(w.get(s,0)) for s in names] for w in votes],axis=0)
             require(np.max(abs(target-[float(orders[d][s]) for s in names]))<1e-14,"Changed pooled target")
             targets[i] = target
-        for case,rate,lag in (("monthly",.0005,0),("cost15",.0015,0),("delay",.0005,1)):
-            marks,fees,turn,bills = reconstruct(levels,targets,rate,lag)
-            a = accounts[name][case]
-            check(a["cost_usd"],fees[start:].sum())
-            check(a["mean_bil"],bills[start:].mean())
-            if case=="monthly":
-                paths[name] = marks[start:]/marks[start-1:-1]-1
-            for window,row in a["periods"].items():
-                first,last = window.split("–")
-                left = sum(d[:4]<first for d in days)
-                right = sum(d[:4]<=last for d in days)
-                path = marks[left-1:right]
-                elapsed = (date.fromisoformat(days[right-1])-date.fromisoformat(days[left-1])).days
-                check(row["turnover"],turn[left:right].sum())
-                check(row["cagr"],(path[-1]/path[0])**(365.25/elapsed)-1)
-                check(row["max_drawdown"],1-min(path/np.maximum.accumulate(path)))
-                check(row["total_return"],path[-1]/path[0]-1)
+        paths[name] = verify_cases(days, levels, targets, accounts[name], start)
     risk(paths,diversification)
+
+
+def verify_cases(days, levels, targets, cases, start):
+    for case,rate,lag in (("monthly",.0005,0),("cost15",.0015,0),("delay",.0005,1)):
+        marks,fees,turn,bills = reconstruct(levels,targets,rate,lag)
+        a = cases[case]
+        check(a["cost_usd"],fees[start:].sum())
+        check(a["mean_bil"],bills[start:].mean())
+        if case=="monthly":
+            returns = marks[start:]/marks[start-1:-1]-1
+        for window,row in a["periods"].items():
+            first,last = window.split("–")
+            left = sum(d[:4]<first for d in days)
+            right = sum(d[:4]<=last for d in days)
+            path = marks[left-1:right]
+            elapsed = (date.fromisoformat(days[right-1])-date.fromisoformat(days[left-1])).days
+            check(row["turnover"],turn[left:right].sum())
+            check(row["cagr"],(path[-1]/path[0])**(365.25/elapsed)-1)
+            check(row["max_drawdown"],1-min(path/np.maximum.accumulate(path)))
+            check(row["total_return"],path[-1]/path[0]-1)
+    return returns

@@ -53,6 +53,16 @@ class StrategyRestoreTests(unittest.TestCase):
         self.replay = self.enterContext(patch.object(audit.explore_strategy, "replay",
                                                    return_value=(self.plan, self.result)))
 
+    def test_matched_refuses_relinked_parent(self):
+        parent = self.put(dict(plan_sha256=self.plan))
+        policy = dict(mix_sha256=parent, mix_plan_sha256=self.packet)
+        plan = self.put(dict(policy=policy))
+        receipt = self.put(dict(plan_sha256=plan,result=dict(policy=policy)))
+        with self.assertRaisesRegex(ValueError,"Different P39 parent"):
+            audit.restore(receipt,matched=True)
+        with self.assertRaisesRegex(ValueError,"single result"):
+            audit.restore(receipt,matched=True,mix=True)
+
     def test_mix_refuses_relinked_parent(self):
         parent = self.put(dict(plan_sha256=self.plan))
         policy = dict(overlays_sha256=parent, overlays_plan_sha256=self.packet)
