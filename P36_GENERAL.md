@@ -32,4 +32,4 @@ uv run --offline --locked python -IB -m quantlab explore general run --sha256 "$
 uv run --offline --locked python -IB -m quantlab explore general replay --sha256 "$RESULT"
 ```
 
-Local replay reproduced results and HTML. P36 encrypted recovery and full integration remain pending.
+Local replay reproduced results and HTML. Full verification and encrypted recovery passed. Use the P32 recovery procedure with `--general`, the original P36 result and dashboard digests and a new private proof path.
