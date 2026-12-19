@@ -35,4 +35,4 @@ uv run --offline --locked python -IB -m quantlab explore tails run --sha256 "$PL
 uv run --offline --locked python -IB -m quantlab explore tails replay --sha256 "$RESULT"
 ```
 
-Keep the upstream files, P33 plan, receipt and dashboard together. Local replay passed. Encrypted replay and full integration for P33 are pending.
+Keep the upstream files, P33 plan, receipt and dashboard together. Local replay passed. Encrypted recovery and full integration passed. Use the P32 recovery command with `--tails` replacing `--downside`, the P33 result and saved HTML digests and a fresh output path.
