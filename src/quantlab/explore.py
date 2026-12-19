@@ -20,6 +20,8 @@ def arguments(commands):
     from quantlab import explore_allocations, explore_annual, explore_diagnostics, explore_transfer
     from quantlab import explore_dynamic, explore_equity, explore_history, explore_multi
     from quantlab import explore_resilience
+    from quantlab import explore_downside
+    explore_downside.arguments(actions)
     explore_resilience.arguments(actions)
     explore_dynamic.arguments(actions)
     explore_history.arguments(actions)
@@ -197,6 +199,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "downside":
+            from quantlab.explore_downside import run as downside
+            return downside(args)
         if args.operation == "resilience":
             from quantlab.explore_resilience import run as resilience
             return resilience(args)
