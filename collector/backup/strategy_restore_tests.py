@@ -613,6 +613,17 @@ class StrategyRestoreTests(unittest.TestCase):
                 del cases["63"]
                 with self.assertRaisesRegex(ValueError, "Incomplete P33"):
                     audit.restore(self.put(receipt), tails=True)
+            from quantlab import explore_blend, blend_report, blend_execution
+            rows = {k:dict.fromkeys(blend_execution.CASES, dict(ledger_sha256=self.packet)) for k in blend_execution.ACCOUNTS}
+            blend = dict(plan_sha256=plan33, result=dict(policy=links33, accounts=rows,
+                         orders_sha256=dict.fromkeys(rows), sensitivity={}))
+            with patch.object(explore_blend,"replay",return_value=blend), patch.object(
+                    blend_report,"render",return_value="report"):
+                proof = audit.restore(self.put(blend), blend=True)
+                self.assertEqual(sum(map(len,proof["ledger_sha256"].values())), 24)
+                del rows["blend"]["delay"]
+                with self.assertRaisesRegex(ValueError, "Incomplete P34"):
+                    audit.restore(self.put(blend), blend=True)
             del body["samples"]["spy_80"]
             with self.assertRaisesRegex(ValueError, "Incomplete P32"):
                 audit.restore(self.put(packet), downside=True)

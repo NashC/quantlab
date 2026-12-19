@@ -58,6 +58,8 @@ def _evaluate(root, frozen):
     fixed = {k: Decimal(v) for k,v in dynamic_walk.controls()["equal"].items()}
     schedules["equal"] = dict.fromkeys(schedules["blend"], fixed)
     accounts = blend_execution.evaluate(panels["score_screen"], schedules, prior["accounts"])
+    from quantlab import blend_audit
+    blend_audit.verify(panels["score_screen"], schedules, accounts)
     return dict(policy=policy, accounts=accounts, sensitivity=blend_sensitivity.evaluate(accounts),
                 orders_sha256={k:digest(json_bytes(v)) for k,v in schedules.items()})
 

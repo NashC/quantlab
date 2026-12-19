@@ -18,6 +18,7 @@ def render(packet):
     policy, accounts = body["policy"], body["accounts"]
     require(packet["research_authorized"] is policy["research_authorized"] is policy["prospective_approved"] is False
             and policy["retrospective"] is True and policy["horizons"] == [105,126,147]
+            and policy["execution"] == {"monthly":[5,0],"cost15":[15,0],"delay":[5,1]}
             and accounts.keys() == LABELS.keys() == body["orders_sha256"].keys()
             and body["sensitivity"] == blend_sensitivity.evaluate(accounts), "Changed blend comparison")
     panels = []
