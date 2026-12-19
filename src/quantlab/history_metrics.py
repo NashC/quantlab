@@ -49,6 +49,12 @@ def evaluate(ledgers, slip, days):
     """Use the P28 benchmark and capture convention on all 216 calendar months."""
     require(isinstance(ledgers, dict) and ledgers.keys() == set(equity_capture._KEYS),
             "Expected all twelve P29 accounts")
+    return measure(ledgers, slip, days)
+
+
+def measure(ledgers, slip, days):
+    """Shared full-calendar diagnostics for P29 and P30 with the same monthly benchmark."""
+    require("spy_80" in ledgers, "Missing monthly benchmark")
     require(slip in ("0", "10"), "Unknown P29 slippage")
     first, last = date(2008, 1, 2), date(2025, 12, 31)
     calendar = xnys(first, last)
@@ -60,7 +66,7 @@ def evaluate(ledgers, slip, days):
     require(len(ends) == 216, "Missing P29 months")
     accounts, monthly = {}, {}
     with localcontext(Context(prec=80)):
-        for key in equity_capture._KEYS:
+        for key in ledgers:
             rows = ledgers[key]
             marks, linked, costs, turnover = multi_stress._paths(rows, key, days, closes, slip)
             returns = [D(multi_stress._growth(marks, linked, start, stop))

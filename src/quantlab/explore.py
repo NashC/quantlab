@@ -18,7 +18,8 @@ def arguments(commands):
     actions = parser.add_subparsers(dest="operation", required=True)
     from quantlab import explore_forecast, explore_observation, explore_robustness, explore_strategy, explore_studies
     from quantlab import explore_allocations, explore_annual, explore_diagnostics, explore_transfer
-    from quantlab import explore_equity, explore_history, explore_multi
+    from quantlab import explore_dynamic, explore_equity, explore_history, explore_multi
+    explore_dynamic.arguments(actions)
     explore_history.arguments(actions)
     explore_equity.arguments(actions)
     explore_multi.arguments(actions)
@@ -194,6 +195,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "dynamic":
+            from quantlab.explore_dynamic import run as dynamic
+            return dynamic(args)
         if args.operation == "history":
             from quantlab.explore_history import run as history
             return history(args)

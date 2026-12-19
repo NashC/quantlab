@@ -1,4 +1,4 @@
-"""Recover a P19–P29 result by its original digest from one verified research snapshot."""
+"""Recover a P19–P30 result by its original digest from one verified research snapshot."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def _key(value):
 def _fetch(snapshot, key, folder="strategies"):
     # The plans and results are in the research snapshot but outside the protected
     # P18 directory. Authenticate each one before following the next pointer.
-    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history"}, "Unknown trial directory")
+    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic"}, "Unknown trial directory")
     path = b.LAB / "history/exploration-p17" / folder / (_key(key) + ".json")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): key})
     require(0 < size <= 64 << 20, "Unexpected strategy file size")
@@ -288,17 +288,34 @@ def _comparison_proof(root, key):
                 folds=len(volatility["result"]["folds"]), sessions=len(volatility["result"]["ledgers"]["strategy"]))
 
 
-def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False):
-    """Recover one shared pin and the complete chain of P27–P29 receipt pairs."""
+def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False, dynamic=False):
+    """Recover the pin and all receipt pairs needed by the selected study."""
     from quantlab import explore_multi, multi_report
 
     snapshot = checkpoint["snapshot"]
-    folder = "history" if history else "equity" if equity else "multi"
+    folder = "dynamic" if dynamic else "history" if history else "equity" if equity else "multi"
     result = _fetch(snapshot, key, folder)
     plan_key = _key(result["plan_sha256"])
     plan = _fetch(snapshot, plan_key, folder)
     receipts = {(folder, key): result, (folder, plan_key): plan}
-    if equity or history:
+    if dynamic:
+        from quantlab import dynamic_report, dynamic_walk, explore_dynamic
+
+        replay, render = explore_dynamic.replay, dynamic_report.render
+        history_key = _key(plan["policy"]["history_sha256"])
+        previous = _fetch(snapshot, history_key, "history")
+        previous_key = _key(previous["plan_sha256"])
+        previous_plan = _fetch(snapshot, previous_key, "history")
+        screen = previous_plan["policy"]["screen"]
+        require(previous_key == plan["policy"]["history_plan_sha256"]
+                and history_key == result["result"]["history_sha256"]
+                and screen == previous["result"]["screen"] == result["result"]["score_screen"]
+                and screen == plan["policy"]["score_screen"]
+                and screen["inputs"] == plan["policy"]["signal_screen"]["inputs"],
+                "P30 differs from its restored P29 source")
+        receipts["history", history_key] = previous
+        receipts["history", previous_key] = previous_plan
+    elif equity or history:
         if history:
             from quantlab import explore_history, history_report
 
@@ -365,7 +382,11 @@ def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False
         ledgers = {str(c["cost_bp"]): {k: _key(v["ledger_sha256"]) for k, v in c["accounts"].items()}
                    for c in body["cases"]}
         require([c["cost_bp"] for c in body["cases"]] == [5, 15], "Incomplete cost cases")
-        if equity or history:
+        if dynamic:
+            require(len(body["decisions"]) == 216 and all(set(d) == set(dynamic_walk.NAMES) for d in ledgers.values()),
+                    "Incomplete P30 evidence")
+            details = dict(history_sha256=history_key, decisions_sha256=digest(json_bytes(body["decisions"])))
+        elif equity or history:
             expected_keys = {"equal", "passive"} | {f"{s}_{i}" for s in ("spy", "broad") for i in range(40, 81, 10)}
             require(set(body["targets"]) == expected_keys and all(set(d) == expected_keys for d in ledgers.values()),
                     "Incomplete P28 evidence")
@@ -390,16 +411,17 @@ def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False
 
 
 def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfer=False,
-            allocations=False, annual=False, multi=False, equity=False, history=False, saved_report=None):
-    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history)) <= 1, "Choose a single result type")
+            allocations=False, annual=False, multi=False, equity=False, history=False, dynamic=False, saved_report=None):
+    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic)) <= 1, "Choose a single result type")
     if saved_report is not None:
-        require(diagnostics or transfer or allocations or annual or multi or equity or history, "Saved page checks require P23 through P29")
+        require(diagnostics or transfer or allocations or annual or multi or equity or history or dynamic,
+                "Saved page checks require P23 through P30")
         _key(saved_report)
     _key(key)
     checkpoint = _checkpoint()
     b.inventory("research", checkpoint)
-    if multi or equity or history:
-        return _multi_restore(checkpoint, key, saved_report, equity=equity, history=history)
+    if multi or equity or history or dynamic:
+        return _multi_restore(checkpoint, key, saved_report, equity=equity, history=history, dynamic=dynamic)
     snapshot = checkpoint["snapshot"]
     files = {}
     collect = next((fn for active, fn in ((annual, _annual_files), (allocations, _allocation_files),
@@ -463,6 +485,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha256", required=True, help="Original result SHA-256")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--dynamic", action="store_true", help="Rebuild P30 and its matched P29 controls")
     mode.add_argument("--history", action="store_true", help="Verify P29 including both prior studies and the pin")
     mode.add_argument("--equity", action="store_true", help="Verify P28 including its P27 source and pin")
     mode.add_argument("--multi", action="store_true", help="Verify P27 from its own twelve-ETF pin")
@@ -470,7 +493,7 @@ def main():
     mode.add_argument("--allocations", action="store_true", help="Verify P25 and the complete P24 chain")
     mode.add_argument("--transfer", action="store_true", help="Verify P24, P22 and their complete P18 sources")
     mode.add_argument("--diagnostics", action="store_true", help="Verify P23 and all linked P22 inputs")
-    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P29 HTML against its retained digest")
+    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P30 HTML against its retained digest")
     mode.add_argument("--forecast", action="store_true", help="Verify P22, its P20 comparison and both trials")
     mode.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
     parser.add_argument("--out", type=Path, required=True, help="New private proof file outside the library")
@@ -483,11 +506,12 @@ def main():
     require(not before["dirty"], "Use a clean verifier checkout")
     proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast,
                     diagnostics=args.diagnostics, transfer=args.transfer, allocations=args.allocations,
-                    annual=args.annual, multi=args.multi, equity=args.equity, history=args.history,
+                    annual=args.annual, multi=args.multi, equity=args.equity, history=args.history, dynamic=args.dynamic,
                     saved_report=args.saved_report_sha256)
     require(_provenance() == before, "Verifier changed during recovery")
     record(out, dict(proof, checked_utc=now().isoformat(), verifier=before, research_authorized=False))
-    count = ("12 ETFs, 24 accounts" if args.equity or args.history else
+    count = ("12 ETFs, 216 decisions, 22 accounts" if args.dynamic else
+             "12 ETFs, 24 accounts" if args.equity or args.history else
              "12 ETFs, 72 decisions, 10 ledgers" if args.multi else
              "4 ETFs, 24 decisions, 32 ledgers" if args.annual else
              "4 ETFs, 96 ledgers" if args.allocations else "4 ETFs, 24 ledgers" if args.transfer else

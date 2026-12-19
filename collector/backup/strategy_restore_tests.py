@@ -552,6 +552,41 @@ class StrategyRestoreTests(unittest.TestCase):
                 audit.restore(key, equity=True)
         self.assertFalse(self.restored.exists())
 
+    def test_dynamic_restores_full_pin_and_both_pairs(self):
+        from quantlab import dynamic_report, dynamic_walk, explore_dynamic
+
+        _, original = self.multi()
+        screen = original["result"]["screen"]
+        old_plan = self.put(dict(policy=dict(screen=screen)))
+        parent = self.put(dict(plan_sha256=old_plan, result=dict(screen=screen)))
+        policy = dict(history_sha256=parent, history_plan_sha256=old_plan, score_screen=screen, signal_screen=screen)
+        plan = self.put(dict(creator=dict(commit="p30"), policy=policy))
+        accounts = {k: dict(ledger_sha256=self.packet) for k in dynamic_walk.NAMES}
+        body = dict(history_sha256=parent, score_screen=screen, decisions=list(range(216)),
+                    cases=[dict(cost_bp=bp, accounts=accounts) for bp in (5, 15)])
+        packet = dict(plan_sha256=plan, result=body)
+        key = self.put(packet)
+
+        def inspect(root, identifier):
+            self.assertEqual(identifier, key)
+            self.assertTrue(root.is_relative_to(self.restored))
+            for directory in ("dynamic", "history"):
+                self.assertEqual(len(list((root / directory).glob("*.json"))), 2)
+            return packet
+
+        with patch.object(explore_dynamic, "replay", side_effect=inspect), patch.object(
+                dynamic_report, "render", return_value="dynamic"):
+            proof = audit.restore(key, dynamic=True)
+            self.assertEqual(proof["files"], 7)
+            self.assertEqual(proof["history_sha256"], parent)
+            self.assertEqual(proof["report_sha256"], digest(b"dynamic"))
+            self.assertEqual(sum(map(len, proof["ledger_sha256"].values())), 22)
+            with self.assertRaisesRegex(ValueError, "single result"):
+                audit.restore(key, dynamic=True, history=True)
+            changed = self.put(dict(packet, result=dict(body, history_sha256=self.key)))
+            with self.assertRaisesRegex(ValueError, "restored P29"):
+                audit.restore(changed, dynamic=True)
+
     def test_history_restores_all_three_receipt_pairs(self):
         from quantlab import explore_history, history_report
 

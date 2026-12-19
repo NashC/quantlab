@@ -80,6 +80,11 @@ def evaluate(ledgers, days):
     require(days == explore.sessions_for(date(2008, 1, 2), date(2025, 12, 31)), "Unexpected P29 calendar")
     keys = equity_mix.targets().keys()
     require(isinstance(ledgers, dict) and ledgers.keys() == keys, "Expected twelve P29 accounts")
+    return measure(ledgers, days)
+
+
+def measure(ledgers, days):
+    """Evaluate all P29 periods on a previously validated XNYS panel."""
     bounds = {y: bisect_left(days, str(y)) for y in range(2008, 2027)}
     with localcontext(Context(prec=80)):
-        return {k: _account(ledgers[k], days, bounds) for k in keys}
+        return {k: _account(ledgers[k], days, bounds) for k in ledgers}
