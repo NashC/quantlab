@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P40 Research · 19 December 2026**
+**P41 Research · 19 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P40](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P41](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review [P40 trading costs](P40_FRICTION.md). | Verify encrypted recovery and integration. Investigate which skipped monthly trades explain the quarterly losses. Track RSP and sector issuer evidence separately. |
+| **2. Backtest the existing archive** | Research | Review [P41 selective rebalancing](P41_BANDS.md). | Verify encrypted recovery and integration. Check whether the bond result depends on particular periods or funds. Track RSP and sector issuer evidence separately. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -161,7 +161,9 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P39.1–P39.5 · [Matched benchmarks](P39_MATCHED.md).** Integrated at `c6d6bef` after full verification and independent replay of all 30 paths from 23 recovered files. Fixed 30% BIL beat the original mix on growth and maximum drawdown. Against the same monthly BIL targets, growth leads in the original and bond baskets disappeared at 15 bp. Equity styles remain blocked on RSP.
 
-**P40.1–P40.5 · [Trading costs](P40_FRICTION.md).** Local replay at `b670b0b` reproduced 36 paths. Quarterly trading reduced costs but worsened mix growth and drawdowns in both baskets at 5, 15 and 30 bp. The simple 30% BIL control grew slightly faster quarterly. No prospective approval. Keep BIL/IEF parked and trend-v1 archived.
+**P40.1–P40.5 · [Trading costs](P40_FRICTION.md).** Integrated at `0f75370` after full verification and independent replay of 36 paths from 25 restored files. Quarterly trading reduced costs but worsened mix growth and drawdowns in both baskets at 5, 15 and 30 bp. The simple 30% BIL control grew slightly faster quarterly.
+
+**P41.1–P41.5 · [Selective rebalancing](P41_BANDS.md).** Local replay at `91c039c` reproduced 24 paths. The 20% threshold improved full-period bond growth and drawdown at all three fees, but reduced drawdown in only two of five windows at 5 bp. Original basket growth fell at 5 bp. No prospective approval. Keep BIL/IEF parked and trend-v1 archived.
 
 ## Who works where
 
@@ -256,6 +258,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P38 · Portfolio mix** | Pool two P37 groups with one BIL holding. | Combine four strategies and omit each in turn. | Compare pooled costs, correlations, risk shares and window results. |
 | **P39 · Matched benchmarks** | Screen bond and style baskets. | Compare fixed, reserve-matched and risk-targeted controls. | Check five portfolios under three execution assumptions per eligible basket. |
 | **P40 · Trading costs** | Reuse the two eligible P39 baskets. | Compare monthly and quarterly resets at three fees. | Independently verify 36 paths and reconcile overlapping P39 accounts. |
+| **P41 · Selective rebalancing** | Keep the monthly signals. | Test four thresholds at three fees. | Verify resets, compare simple controls and locate quarterly differences in time. |
 
 ## From evidence to the first result
 

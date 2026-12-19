@@ -36,4 +36,4 @@ uv run --offline --locked python -IB -m quantlab explore friction run --sha256 "
 uv run --offline --locked python -IB -m quantlab explore friction replay --sha256 "$RESULT"
 ```
 
-Local replay at `b670b0b` reproduced the receipt and dashboard. P40 encrypted recovery and full integration remain pending. No prospective approval.
+Local replay at `b670b0b` reproduced the receipt and dashboard. Integrated at `0f75370` after full verification. Encrypted recovery restored 25 files, reproduced the dashboard and independently verified all 36 paths. [P41](P41_BANDS.md) tests selective rebalancing. No prospective approval.
