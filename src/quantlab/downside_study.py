@@ -24,7 +24,7 @@ def bridge(name, losses):
         return {k: str(v) for k, v in dict(parts, total=base-actual).items()}
 
 
-def evaluate(signals, panel, source):
+def evaluate(signals, panel, source, *, paths=None):
     from quantlab import downside_audit, downside_crises, downside_recovery, downside_sample
 
     days = history_accounts.sessions()
@@ -64,5 +64,7 @@ def evaluate(signals, panel, source):
         downside_audit.check(days, marks[name], account, samples[name])
     losses = {k: a["summary"]["max_drawdown"] for k, a in accounts.items()}
     attribution = {k: bridge(k, losses) for k in grid}
+    if paths is not None:
+        paths.update(returns)
     return dict(accounts=accounts, samples=samples, attribution=attribution,
                 retrospective=True, prospective_approved=False, research_authorized=False)

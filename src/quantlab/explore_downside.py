@@ -52,12 +52,12 @@ def _prepare(root, key):
     return policy, panels, dict(body, controls=controls)
 
 
-def _evaluate(root, frozen):
+def _evaluate(root, frozen, *, paths=None):
     policy, panels, source = _prepare(root, frozen["policy"]["resilience_sha256"])
     require(set(frozen) == {"policy", "creator", "frozen_utc"} and frozen["creator"]["dirty"] is False
             and datetime.fromisoformat(frozen["frozen_utc"]).utcoffset() == timedelta(0)
             and json_bytes(policy) == json_bytes(frozen["policy"]), "Changed P32 policy")
-    result = study.evaluate(panels["signal_screen"], panels["score_screen"], source)
+    result = study.evaluate(panels["signal_screen"], panels["score_screen"], source, paths=paths)
     return dict(result, resilience_sha256=policy["resilience_sha256"], screens=policy["screens"])
 
 
