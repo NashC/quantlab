@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P30 Research · 18 December 2026**
+**P31 Research · 18 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P30](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P31](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review [P30 monthly rules](P30_DYNAMIC.md) against the fixed P29 controls. | Recheck decision timing, relative rankings, costs and sensitivity to lookback. Run full P30 integration verification before merging. |
+| **2. Backtest the existing archive** | Research | Review [P31 robustness](P31_RESILIENCE.md) across all nine settings. | Verify encrypted replay, review statistical and exposure checks and run full integration before merging P31. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -139,11 +139,11 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P30.1–P30.5 · [Dynamic portfolios](P30_DYNAMIC.md).** Freeze three primary rules and one shorter lookback for each before scoring. Use 148 prior closes from the same archive to initialize the first 2008 decision. Compare all six variants and five fixed controls at both trading costs, with 216 month-end decisions and next-session fills. Keep trend-v1 archived and BIL/IEF parked.
 
-**P30 local verification, 18 December.** At `9d7ea1d` the private run, replay and encrypted restore agreed on the decisions, 22 accounts and dashboard. Four P29 controls matched at each cost. No new provider requests were needed. The first collector export failed during backup. Both jobs passed on retry before recovery.
+**P30 integrated, 18 December.** Full verification passed at `87793a0`. On this revision the private run, replay and encrypted restore agreed on the decisions, 22 accounts and dashboard. Four P29 controls matched at each cost. No new provider requests were needed. The first collector export failed during backup. Both jobs passed on retry before recovery.
 
 **What to investigate next.** At 5 bp, 126-session relative momentum and monthly 60% SPY with 40% BIL each earned 7.40% annualized after rounding. Their maximum drawdowns were 16.85% and 34.03%. Relative momentum fell to 6.88% annualized at 15 bp. At 5 bp, shortening the lookback to 63 sessions produced 5.33% annualized and a 27.94% drawdown. Volatility targeting at 63 sessions earned 7.47% with a 22.68% drawdown and averaged 64.58% in SPY. The SPY trend filter at 126 sessions earned 6.42% with a 27.34% drawdown. All results are retrospective.
 
-**P31 proposal · Robustness.** Separate changing exposure from timing, test delayed execution and show how results change when a crisis or a calendar year is removed. Compare relative momentum with the equal-weight control as well as SPY/BIL. Retain all tried settings and account for overlapping histories before considering prospective observation.
+**P31.1–P31.5 · [Robustness](P31_RESILIENCE.md).** Local replay at `fe2c335` reproduced the 56-account result and report. Eight control and strategy histories repeated from P30 matched exactly. Across three nearby lookbacks at 5 bp, volatility targeting earned 7.07%–7.47% annualized with 20.38%–24.72% maximum losses. Relative momentum earned 4.93%–7.40% with 16.41%–25.51% losses. Quarterly execution increased the primary relative momentum drawdown from 16.85% to 28.23%. All nine pointwise intervals for annualized log return differences against the fixed controls included zero. No reliable growth advantage was established. Investigate uncertainty in losses separately. Keep BIL/IEF parked and trend-v1 archived.
 
 ## Who works where
 
@@ -228,6 +228,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P28 · Equity allocations** | Preserve the existing P27 pin. | Compare higher equity weights and the effect of broadening equity exposure. | Verify all six prior control histories, the 24 accounts, monthly capture and encrypted replay. |
 | **P29 · Equity history** | Reuse the same frozen twelve-fund archive. | Compare continuous accounts since 2008 by era and year. | Check 216 months, four stress periods, linked annual returns, all 24 accounts and nine-file recovery. |
 | **P30 · Dynamic portfolios** | Reuse the same archive from June 2007. | Compare monthly trend, volatility targeting and relative momentum with five fixed controls. | Verify prior-close timing, 216 decisions, 22 accounts, eight P29 control matches and seven-file recovery. |
+| **P31 · Robustness** | Preserve the P30 pin and both screens. | Assess parameter, execution, exposure and period sensitivity with paired inference. | Check all 56 histories, matched holdings, nine comparisons and replay. |
 
 ## From evidence to the first result
 
