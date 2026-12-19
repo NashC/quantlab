@@ -40,6 +40,9 @@ def render(packet):
             full = a["periods"]["2011–2025"]
             part = a["attribution"]
             chrono_audit.check(part["total"],full["total_return"])
+            chrono_audit.check(part["total"],sum(map(float,part["assets"].values()))+float(part["costs"]))
+            chrono_audit.check(part["total"],float(part["hold"])+float(part["reset"]))
+            require(float(part["costs"]) <= 0 and set(part["assets"]) == set(symbols), "Bad contributions")
             summary.append((label,*(_pct(full[k]) for k in ("cagr","max_drawdown","turnover","total_return"))))
             details.append((label,*(_pp(part["assets"][k],True) for k in symbols),
                             *(_pp(part[k],True) for k in ("costs","total","reset","hold"))))

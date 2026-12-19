@@ -46,6 +46,8 @@ def compare(inputs, prior):
     adaptive = {d:schedules[winners.get(int(d[:4]),"blend")][d] for d in base}
     targets = dict(equal=schedules["equal"],relative_126=base,adaptive=adaptive,absolute=filtered,
                    volatility=overlay_volatility.build(signals,base),combined=overlay_volatility.build(signals,filtered))
+    from quantlab import overlay_audit
+    overlay_audit.targets(signals,targets)
     accounts = {}
     for name,orders in targets.items():
         rows = engine.ledger(orders,5,"monthly")
@@ -60,6 +62,7 @@ def compare(inputs, prior):
         chrono_audit.check(attribution["total"],periods["2011–2025"]["total_return"])
         accounts[name] = dict(ledger_sha256=sha,orders_sha256=digest(json_bytes(orders)),periods=periods,
                               attribution=attribution,regimes=overlay_regimes.evaluate(rows,control))
+        overlay_audit.account(panel,rows,control,accounts[name])
     return accounts
 
 

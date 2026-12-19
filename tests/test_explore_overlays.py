@@ -21,6 +21,12 @@ def fixture():
 
 
 class OverlayReportTests(unittest.TestCase):
+    def test_wrong_contributions(self):
+        packet = fixture()
+        packet["result"]["groups"]["countries"]["adaptive"]["attribution"]["assets"]["BIL"] = ".2"
+        with self.assertRaises(ValueError):
+            report.render(packet)
+
     def test_blocked(self):
         packet = fixture()
         self.assertIn("&lt;bad&gt;",report.render(packet))

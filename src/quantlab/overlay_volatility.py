@@ -8,7 +8,8 @@ from quantlab.portfolio import ordered_weights
 
 def cap(weights, changes):
     ordered_weights(weights)
-    require(weights["BIL"] >= D(".2") and len(changes) == 63, "Invalid volatility inputs")
+    require(weights["BIL"] >= D(".2") and len(changes) == 63
+            and all(isinstance(x,D) and x.is_finite() for x in changes), "Invalid volatility inputs")
     with localcontext(Context(prec=50)):
         mean = sum(changes)/63
         risk = (sum((x-mean)**2 for x in changes)*252/62).sqrt()

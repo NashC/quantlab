@@ -53,6 +53,16 @@ class StrategyRestoreTests(unittest.TestCase):
         self.replay = self.enterContext(patch.object(audit.explore_strategy, "replay",
                                                    return_value=(self.plan, self.result)))
 
+    def test_overlays_refuse_relinked_parent(self):
+        parent = self.put(dict(plan_sha256=self.plan))
+        policy = dict(general_sha256=parent, general_plan_sha256=self.packet)
+        plan = self.put(dict(policy=policy))
+        receipt = self.put(dict(plan_sha256=plan,result=dict(policy=policy)))
+        with self.assertRaisesRegex(ValueError, "Different P37 parent"):
+            audit.restore(receipt,overlays=True)
+        with self.assertRaisesRegex(ValueError,"single result"):
+            audit.restore(receipt,overlays=True,general=True)
+
     def test_general_requires_three_distinct_matching_sources(self):
         for pins in ([self.key]*3, [self.packet,self.key]):
             policy = dict(pins=pins)

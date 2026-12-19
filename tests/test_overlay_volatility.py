@@ -10,6 +10,10 @@ class VolatilityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cap(w,[D(0)]*62)
 
+    def test_nonfinite_rejected(self):
+        with self.assertRaises(ValueError):
+            cap(dict(BIL=D(".2"),AAA=D(".8")),[D("NaN")]*63)
+
     def test_known_volatility(self):
         w = dict(BIL=D(".2"),AAA=D(".8"))
         t = cap(w,[D(".02"),D("-.02")]*31+[D(0)])
