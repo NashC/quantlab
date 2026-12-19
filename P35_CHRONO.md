@@ -31,4 +31,4 @@ uv run --offline --locked python -IB -m quantlab explore chrono run --sha256 "$P
 uv run --offline --locked python -IB -m quantlab explore chrono replay --sha256 "$RESULT"
 ```
 
-Local replay reproduced the result and HTML. P35 encrypted recovery and full integration remain pending.
+Local replay reproduced the result and HTML. Encrypted recovery and full integration passed. Follow the P32 recovery procedure with `--chrono`, P35 result and HTML digests, and a new private proof path.
