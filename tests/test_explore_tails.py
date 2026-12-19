@@ -16,13 +16,25 @@ def fixture(bad=False):
         score["p95"] = ".31"
     original = dict.fromkeys(names, {k:score[k] for k in ("median","p95","frequencies")})
     with patch.object(tail_sampling, "simulate", return_value=draws):
-        scenarios = explore_tails.scenarios(draws, original)
-    policy = dict(benchmarks=design, research_authorized=False, prospective_approved=False,
+        scenarios = explore_tails.scenarios(draws, original, audit=False)
+    policy = dict(blocks=[63,126,252], draws=2000, tail_count=100, threshold=30, benchmarks=design, research_authorized=False, prospective_approved=False,
                   retrospective=True, downside_sha256="a"*64)
     return dict(result=dict(policy=policy, scenarios=scenarios), plan_sha256="b"*64, research_authorized=False)
 
 
 class TailTests(unittest.TestCase):
+    def test_independent_tied_tail(self):
+        from quantlab import tail_audit, tail_pairs
+        a = np.linspace(0, .5, 2000)
+        b = np.full(2000, .3)
+        draws = dict(a=a,b=b)
+        scores = {k:tail_severity.summarize(v) for k,v in draws.items()}
+        pairs = {"a":{"b":tail_pairs.compare(a,b)}}
+        tail_audit.summaries(draws, scores, pairs)
+        pairs["a"]["b"]["tail_mean"] = ".3"
+        with self.assertRaisesRegex(ValueError, "summary mismatch"):
+            tail_audit.summaries(draws, scores, pairs)
+
     def test_requires_original_and_pairs(self):
         with self.assertRaisesRegex(ValueError, "sample differs"):
             fixture(True)

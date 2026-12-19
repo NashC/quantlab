@@ -41,7 +41,7 @@ def _prepare(root, key):
     return policy, plan
 
 
-def scenarios(paths, original):
+def scenarios(paths, original, *, audit=True):
     from quantlab import tail_sampling, tail_severity, tail_pairs
 
     require((tail_sampling.BLOCKS, tail_sampling.SEED, tail_sampling.DRAWS) == (BLOCKS, 3201, 2000),
@@ -59,6 +59,9 @@ def scenarios(paths, original):
                         for name in names), "P32 sample differs")
         pairs = {k: {c: tail_pairs.compare(draws[k], draws[c]) for c in (baseline, "matched_"+k)}
                  for k, baseline in design.items()}
+        if audit:
+            from quantlab import tail_audit
+            tail_audit.verify(paths, block, draws, scores, pairs)
         results[str(block)] = dict(accounts=scores, pairs=pairs)
     return results
 

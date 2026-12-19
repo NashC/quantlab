@@ -1,4 +1,4 @@
-"""Recover a P19–P32 result by its original digest from one verified research snapshot."""
+"""Recover a P19–P33 result by its original digest from one verified research snapshot."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def _key(value):
 def _fetch(snapshot, key, folder="strategies"):
     # The plans and results are in the research snapshot but outside the protected
     # P18 directory. Authenticate each one before following the next pointer.
-    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic", "resilience", "downside"}, "Unknown trial directory")
+    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic", "resilience", "downside", "tails"}, "Unknown trial directory")
     path = b.LAB / "history/exploration-p17" / folder / (_key(key) + ".json")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): key})
     require(0 < size <= 64 << 20, "Unexpected strategy file size")
@@ -288,21 +288,34 @@ def _comparison_proof(root, key):
                 folds=len(volatility["result"]["folds"]), sessions=len(volatility["result"]["ledgers"]["strategy"]))
 
 
-def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False, dynamic=False, resilience=False, downside=False):
+def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False, dynamic=False, resilience=False, downside=False, tails=False):
     """Recover the pin and all receipt pairs needed by the selected study."""
     from quantlab import explore_multi, multi_report
 
     snapshot = checkpoint["snapshot"]
-    folder = "downside" if downside else "resilience" if resilience else "dynamic" if dynamic else "history" if history else "equity" if equity else "multi"
+    folder = "tails" if tails else "downside" if downside else "resilience" if resilience else "dynamic" if dynamic else "history" if history else "equity" if equity else "multi"
     result = _fetch(snapshot, key, folder)
     plan_key = _key(result["plan_sha256"])
     plan = _fetch(snapshot, plan_key, folder)
     receipts = {(folder, key): result, (folder, plan_key): plan}
-    if downside:
+    if downside or tails:
         from quantlab import explore_downside, downside_report, downside_study, resilience_study
 
         replay, render = explore_downside.replay, downside_report.render
+        base = result
         policy = plan["policy"]
+        if tails:
+            from quantlab import explore_tails, tail_report
+
+            replay, render = explore_tails.replay, tail_report.render
+            source_key = _key(policy["downside_sha256"])
+            base = _fetch(snapshot, source_key, "downside")
+            source_plan = _key(base["plan_sha256"])
+            require(source_plan == policy["downside_plan_sha256"] and policy == result["result"]["policy"],
+                    "P33 source mismatch")
+            receipts["downside", source_key] = base
+            receipts["downside", source_plan] = _fetch(snapshot, source_plan, "downside")
+            policy = receipts["downside", source_plan]["policy"]
         parent = _key(policy["resilience_sha256"])
         previous = _fetch(snapshot, parent, "resilience")
         prior = _key(previous["plan_sha256"])
@@ -313,11 +326,11 @@ def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False
         original = _fetch(snapshot, dynamic_plan, "dynamic")
         screens = policy["screens"]
         screen = screens["score_screen"]
-        require(parent == result["result"]["resilience_sha256"]
+        require(parent == base["result"]["resilience_sha256"]
                 and prior == policy["resilience_plan_sha256"]
                 and dynamic_key == previous["result"]["dynamic_sha256"] == previous_plan["policy"]["dynamic_sha256"]
                 and dynamic_plan == previous_plan["policy"]["dynamic_plan_sha256"]
-                and screens == result["result"]["screens"] == previous["result"]["screens"] == previous_plan["policy"]["screens"]
+                and screens == base["result"]["screens"] == previous["result"]["screens"] == previous_plan["policy"]["screens"]
                 and all(screens[k] == dynamic_result["result"][k] == original["policy"][k]
                         for k in ("signal_screen", "score_screen")), "P32 source mismatch")
         receipts["resilience", parent] = previous
@@ -423,7 +436,15 @@ def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False
         require(b.manifest(root, [root]) == inventory and digest(json_bytes(verified)) == key,
                 "P27 replay or restored files changed")
         body = verified["result"]
-        if downside:
+        if downside or tails:
+            if tails:
+                scenarios = body["scenarios"]
+                require(set(scenarios) == {"63","126","252"} and all(
+                    row["accounts"].keys() == base["result"]["accounts"].keys()
+                    and row["pairs"].keys() == resilience_study.design().keys()
+                    and all(set(row["pairs"][k]) == {v, "matched_"+k} for k,v in resilience_study.design().items())
+                    for row in scenarios.values()), "Incomplete P33 evidence")
+                body = base["result"]
             rules = set(resilience_study.design())
             names = rules | {"matched_" + k for k in rules} | set(downside_study.CONTROLS)
             require(body["accounts"].keys() == body["samples"].keys() == names
@@ -431,6 +452,8 @@ def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False
             ledgers = {k: _key(a["summary"]["ledger_sha256"]) for k, a in body["accounts"].items()}
             details = dict(resilience_sha256=parent, dynamic_sha256=dynamic_key,
                            samples_sha256=digest(json_bytes(body["samples"])))
+            if tails:
+                details.update(downside_sha256=source_key, scenarios_sha256=digest(json_bytes(scenarios)))
         elif resilience:
             design = resilience_study.design()
             accounts = body["accounts"]
@@ -475,18 +498,18 @@ def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False
 
 
 def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfer=False,
-            allocations=False, annual=False, multi=False, equity=False, history=False, dynamic=False, resilience=False, downside=False, saved_report=None):
-    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic, resilience, downside)) <= 1, "Choose a single result type")
+            allocations=False, annual=False, multi=False, equity=False, history=False, dynamic=False, resilience=False, downside=False, tails=False, saved_report=None):
+    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic, resilience, downside, tails)) <= 1, "Choose a single result type")
     if saved_report is not None:
-        require(diagnostics or transfer or allocations or annual or multi or equity or history or dynamic or resilience or downside,
-                "Saved page checks require P23 through P32")
+        require(diagnostics or transfer or allocations or annual or multi or equity or history or dynamic or resilience or downside or tails,
+                "Saved page checks require P23 through P33")
         _key(saved_report)
     _key(key)
     checkpoint = _checkpoint()
     b.inventory("research", checkpoint)
-    if multi or equity or history or dynamic or resilience or downside:
+    if multi or equity or history or dynamic or resilience or downside or tails:
         return _multi_restore(checkpoint, key, saved_report, equity=equity, history=history, dynamic=dynamic,
-                              resilience=resilience, downside=downside)
+                              resilience=resilience, downside=downside, tails=tails)
     snapshot = checkpoint["snapshot"]
     files = {}
     collect = next((fn for active, fn in ((annual, _annual_files), (allocations, _allocation_files),
@@ -550,6 +573,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha256", required=True, help="Original result SHA-256")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--tails", action="store_true", help="Reproduce P33 and P32 from the same snapshot")
     mode.add_argument("--downside", action="store_true", help="Rebuild P32 from P31 and P30")
     mode.add_argument("--resilience", action="store_true", help="Rebuild P31 from restored P30 receipts and pin")
     mode.add_argument("--dynamic", action="store_true", help="Rebuild P30 and its matched P29 controls")
@@ -560,7 +584,7 @@ def main():
     mode.add_argument("--allocations", action="store_true", help="Verify P25 and the complete P24 chain")
     mode.add_argument("--transfer", action="store_true", help="Verify P24, P22 and their complete P18 sources")
     mode.add_argument("--diagnostics", action="store_true", help="Verify P23 and all linked P22 inputs")
-    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P32 HTML against its retained digest")
+    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P33 HTML against its retained digest")
     mode.add_argument("--forecast", action="store_true", help="Verify P22, its P20 comparison and both trials")
     mode.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
     parser.add_argument("--out", type=Path, required=True, help="New private proof file outside the library")
@@ -574,10 +598,11 @@ def main():
     proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast,
                     diagnostics=args.diagnostics, transfer=args.transfer, allocations=args.allocations,
                     annual=args.annual, multi=args.multi, equity=args.equity, history=args.history, dynamic=args.dynamic,
-                    resilience=args.resilience, downside=args.downside, saved_report=args.saved_report_sha256)
+                    resilience=args.resilience, downside=args.downside, tails=args.tails, saved_report=args.saved_report_sha256)
     require(_provenance() == before, "Verifier changed during recovery")
     record(out, dict(proof, checked_utc=now().isoformat(), verifier=before, research_authorized=False))
-    count = ("12 ETFs, 21 accounts, 2000 draws" if args.downside else
+    count = ("21 accounts, 54 comparisons" if args.tails else
+             "12 ETFs, 21 accounts, 2000 draws" if args.downside else
              "12 ETFs, 9 settings, 56 accounts" if args.resilience else
              "12 ETFs, 216 decisions, 22 accounts" if args.dynamic else
              "12 ETFs, 24 accounts" if args.equity or args.history else

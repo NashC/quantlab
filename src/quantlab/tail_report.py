@@ -20,6 +20,8 @@ def render(packet):
     require(packet["research_authorized"] is policy["prospective_approved"] is policy["research_authorized"] is False
             and policy["retrospective"] is True and policy["benchmarks"] == design
             and cases.keys() == set(blocks), "Incomplete tail comparison")
+    require(policy["blocks"] == [63,126,252] and policy["draws"] == 2000 and policy["tail_count"] == 100
+            and policy["threshold"] == 30, "Unexpected report parameters")
     panels = []
     for b in blocks:
         scores, pairs = cases[b]["accounts"], cases[b]["pairs"]
@@ -29,6 +31,9 @@ def render(packet):
             a = scores[k]
             require(0 <= D(a["freq30"]) <= 1 and D(a["freq30"]) == D(a["frequencies"]["30"])
                     and 0 <= D(a["median"]) <= D(a["p95"]) <= D(a["tail_mean"]) <= 1, "Invalid severity")
+            hits = D(a["freq30"])
+            require(hits*2000 == int(hits*2000) and abs(D(a["mc_se"])-(hits*(1-hits)/2000).sqrt()) <= D("1e-12"),
+                    "Invalid simulation error")
             rows.append((_label(k), _pct(a["freq30"]), _pp(a["mc_se"]), _pct(a["median"]),
                          _pct(a["p95"]), _pct(a["tail_mean"])))
         for k, fixed in design.items():

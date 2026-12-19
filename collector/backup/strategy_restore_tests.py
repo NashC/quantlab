@@ -601,6 +601,18 @@ class StrategyRestoreTests(unittest.TestCase):
                 downside_report, "render", return_value="report"):
             proof = audit.restore(self.put(packet), downside=True)
             self.assertEqual((proof["files"], len(proof["ledger_sha256"])), (9, 21))
+            from quantlab import explore_tails, tail_report
+            links33 = dict(downside_sha256=self.put(packet), downside_plan_sha256=plan)
+            plan33 = self.put(dict(creator=dict(commit="p33"), policy=links33))
+            pairs = {k: dict.fromkeys([v,"matched_"+k]) for k,v in rules.items()}
+            cases = dict.fromkeys(["63","126","252"], dict(accounts=accounts,pairs=pairs))
+            receipt = dict(plan_sha256=plan33, result=dict(policy=links33, scenarios=cases))
+            with patch.object(explore_tails,"replay",return_value=receipt), patch.object(
+                    tail_report,"render",return_value="report"):
+                self.assertEqual(audit.restore(self.put(receipt), tails=True)["files"], 11)
+                del cases["63"]
+                with self.assertRaisesRegex(ValueError, "Incomplete P33"):
+                    audit.restore(self.put(receipt), tails=True)
             del body["samples"]["spy_80"]
             with self.assertRaisesRegex(ValueError, "Incomplete P32"):
                 audit.restore(self.put(packet), downside=True)
