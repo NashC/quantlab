@@ -12,8 +12,10 @@ from quantlab.portfolio import Rebalance, _account_marks, ordered_weights
 class Engine:
     """Reuse checked P29 prices while retaining a separate raw-terms audit for each account."""
 
-    def __init__(self, panel):
-        require(isinstance(panel, dict) and panel.keys() == UNIVERSE.keys(), "Expected the P29 universe")
+    def __init__(self, panel, *, universe=None):
+        self._universe = frozenset(UNIVERSE if universe is None else universe)
+        require(isinstance(panel, dict) and panel.keys() == self._universe and self._universe,
+                "Expected the P29 universe" if universe is None else "Mismatched explicit universe")
         self._symbols = tuple(sorted(panel))
         self._dates, self._inputs = research_engine._inputs(panel, self._symbols)
         days = history_accounts.sessions()
@@ -32,8 +34,8 @@ class Engine:
         fills = {}
         for day, i in self._monthly.items():
             weights = orders[day]
-            require(isinstance(weights, dict) and weights.keys() == UNIVERSE.keys()
-                    and all(isinstance(w, D) for w in weights.values()), "Expected twelve Decimal weights")
+            require(isinstance(weights, dict) and weights.keys() == self._universe
+                    and all(isinstance(w, D) for w in weights.values()), "Expected Decimal weights for the entire universe")
             target = ordered_weights(weights)[1]
             if mode == "quarterly" and self._dates[i].month not in (1, 4, 7, 10):
                 continue

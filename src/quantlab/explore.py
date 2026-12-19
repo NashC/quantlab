@@ -23,6 +23,8 @@ def arguments(commands):
     from quantlab import explore_downside, explore_tails
     from quantlab import explore_blend
     from quantlab import explore_chrono
+    from quantlab import explore_general
+    explore_general.arguments(actions)
     explore_chrono.arguments(actions)
     explore_blend.arguments(actions)
     explore_tails.arguments(actions)
@@ -204,6 +206,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "general":
+            from quantlab.explore_general import run as general
+            return general(args)
         if args.operation == "chrono":
             from quantlab.explore_chrono import run as chrono
             return chrono(args)
