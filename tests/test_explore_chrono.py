@@ -18,6 +18,12 @@ def fixture():
 
 
 class ReportTests(unittest.TestCase):
+    def test_wrong_winner(self):
+        packet = fixture()
+        packet["result"]["cases"]["monthly"]["choices"][0]["winner"] = "relative_147"
+        with self.assertRaisesRegex(ValueError,"decision"):
+            report.render(packet)
+
     def test_future(self):
         packet = fixture()
         self.assertIn("Annual switch", report.render(packet))

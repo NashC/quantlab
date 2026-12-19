@@ -1,5 +1,6 @@
 """Private P35 chronological comparison."""
 
+from decimal import Decimal
 from html import escape
 from pathlib import Path
 
@@ -30,7 +31,9 @@ def render(packet):
             rows.append((label,*(_pct(full[k]) for k in ("cagr","max_drawdown","turnover","total_return"))))
             windows.append((label,*(_pct(periods[w]["cagr"])+" / "+_pct(periods[w]["max_drawdown"]) for w in WINDOWS)))
         for year,c in enumerate(case["choices"],2011):
-            require(c["year"] == year and c["through"] < str(year) and c["winner"] in CANDIDATES,
+            require(c["year"] == year and c["through"][:4] == str(year-1) and c["start"][:4] == str(year-3)
+                    and c["scores"].keys() == set(CANDIDATES)
+                    and c["winner"] == max(CANDIDATES,key=lambda n: Decimal(c["scores"][n])),
                     "Invalid P35 decision")
             choices.append((str(year),c["start"],c["through"],LABELS[c["winner"]],*(_pct(c["scores"][n]) for n in CANDIDATES)))
         summary = _table(key, ["Portfolio","CAGR","Max loss","Turnover","Total return"], rows)

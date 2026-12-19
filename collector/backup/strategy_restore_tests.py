@@ -621,6 +621,19 @@ class StrategyRestoreTests(unittest.TestCase):
                     blend_report,"render",return_value="report"):
                 proof = audit.restore(self.put(blend), blend=True)
                 self.assertEqual(sum(map(len,proof["ledger_sha256"].values())), 24)
+                from quantlab import explore_chrono, chrono_report
+                links35 = dict(blend_sha256=self.put(blend), blend_plan_sha256=plan33)
+                plan35 = self.put(dict(creator=dict(commit="p35"), policy=links35))
+                case = dict(accounts=dict.fromkeys(chrono_report.LABELS,dict(ledger_sha256=self.packet)),
+                            choices=[dict(year=y) for y in range(2011,2026)])
+                chrono = dict(plan_sha256=plan35,result=dict(policy=links35,
+                              cases=dict.fromkeys(blend_execution.CASES,case)))
+                with patch.object(explore_chrono,"replay",return_value=chrono), patch.object(
+                        chrono_report,"render",return_value="report"):
+                    self.assertEqual(audit.restore(self.put(chrono),chrono=True)["files"],13)
+                    case["choices"].pop()
+                    with self.assertRaisesRegex(ValueError,"Incomplete P35"):
+                        audit.restore(self.put(chrono),chrono=True)
                 del rows["blend"]["delay"]
                 with self.assertRaisesRegex(ValueError, "Incomplete P34"):
                     audit.restore(self.put(blend), blend=True)

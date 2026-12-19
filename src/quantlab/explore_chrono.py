@@ -40,7 +40,7 @@ def _prepare(root, key):
 
 
 def compare(inputs, prior):
-    from quantlab import chrono_select, chrono_orders, chrono_metrics, blend_execution
+    from quantlab import chrono_audit, chrono_select, chrono_orders, chrono_metrics, blend_execution
     from quantlab.resilience_execution import Engine
 
     engine = Engine(inputs["panel"])
@@ -48,18 +48,22 @@ def compare(inputs, prior):
     names = [f"relative_{n}" for n in HORIZONS]
     cases = {}
     for case, (cost, mode) in blend_execution.CASES.items():
-        ledgers, results = {}, {}
+        ledgers, results, balances = {}, {}, {}
         for name in [*names, "blend", "equal"]:
             rows = engine.ledger(schedules[name], cost, mode)
             sha = digest(json_bytes(rows))
             require(sha == prior[name][case]["ledger_sha256"], "Changed P34 ledger")
             if name in names:
+                balances[name] = {int(r["date"][:4]):float(r["wealth_usd"]) for r in rows}
                 ledgers[name] = [dict(date=r["date"], net_return=r["net_return"]) for r in rows]
             results[name] = dict(ledger_sha256=sha, periods=chrono_metrics.evaluate(rows))
+            chrono_audit.periods(rows, results[name]["periods"])
         choices = chrono_select.choose(ledgers)
         orders = chrono_orders.build(schedules, choices)
         rows = engine.ledger(orders, cost, mode)
         results["adaptive"] = dict(ledger_sha256=digest(json_bytes(rows)), periods=chrono_metrics.evaluate(rows))
+        chrono_audit.periods(rows, results["adaptive"]["periods"])
+        chrono_audit.verify(inputs["panel"], schedules, balances, choices, rows, case)
         cases[case] = dict(accounts=results, choices=choices, orders_sha256=digest(json_bytes(orders)))
     return cases
 
