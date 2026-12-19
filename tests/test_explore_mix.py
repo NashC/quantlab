@@ -18,6 +18,25 @@ def fixture():
 
 
 class PortfolioTests(unittest.TestCase):
+    def test_invalid_risk_shares(self):
+        packet = fixture()
+        packet["result"]["diversification"]["risk_shares"]["equal"] = ".4"
+        with self.assertRaisesRegex(ValueError,"risk shares"):
+            mix_report.render(packet)
+
+    def test_independent_fees_and_delay(self):
+        from quantlab.mix_audit import reconstruct
+        import numpy as np
+        prices = np.array([[1.,1.],[1.,1.],[1.,2.]])
+        orders = {0:np.array([0.,1.]),1:np.array([1.,0.])}
+        for lag in (0,1):
+            marks,fees,_,bills = reconstruct(prices,orders,.01,lag)
+            initial = 10000/1.01
+            final = initial*(1+lag)*.99/1.01
+            self.assertAlmostEqual(marks[-1],final)
+            self.assertAlmostEqual(fees.sum(),10000-initial+initial*(1+lag)-final)
+            self.assertEqual(bills[-1],1)
+
     def test_ties_and_tampering(self):
         packet = fixture()
         self.assertIn("Four-way mix",mix_report.render(packet))

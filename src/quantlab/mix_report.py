@@ -35,6 +35,16 @@ def render(packet):
         panels.append(f"<section><h2>{title}</h2>{metrics}<details><summary>Mix versus alternatives</summary>"
                       f"{diff}</details></section>")
     data = body["diversification"]
+    from decimal import Decimal as D
+    shares = data["risk_shares"]
+    require(set(shares)==set(LABELS) and (all(v is None for v in shares.values()) or
+            (all(v is not None for v in shares.values()) and abs(sum(map(D,shares.values()))-1)<D("1e-12"))),
+            "Invalid risk shares")
+    for k in LABELS:
+        for j in LABELS:
+            v = data["correlation"][k][j]
+            require(v == data["correlation"][j][k] and (v is None or abs(D(v)) <= 1),
+                    "Invalid correlation")
     def number(x):
         return "—" if x is None else f"{float(x):.3f}"
     matrix = []

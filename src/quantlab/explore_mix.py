@@ -81,8 +81,11 @@ def _evaluate(root,frozen):
     panel = join(inputs)
     schedules = mix_targets.build({g:inputs[g]["targets"] for g in GROUPS})
     accounts,returns = mix_execution.evaluate(panel,schedules)
+    from quantlab import mix_audit
+    diversification = mix_diversification.evaluate(returns)
+    mix_audit.verify(panel,inputs,schedules,accounts,diversification)
     return dict(policy=policy,accounts=accounts,sensitivity=sensitivity(accounts),
-                diversification=mix_diversification.evaluate(returns),
+                diversification=diversification,
                 orders_sha256={k:digest(json_bytes(v)) for k,v in schedules.items()})
 
 
