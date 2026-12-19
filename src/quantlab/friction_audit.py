@@ -49,12 +49,7 @@ def verify(panel, schedules, accounts):
     require(np.isfinite(levels).all() and (levels > 0).all(), "Invalid P40 prices")
     days = list(map(date.fromisoformat, sessions))
     resets = {"monthly": _resets(days, 1), "quarterly": _resets(days, 3)}
-    windows = {}
-    for label in (FULL, *WINDOWS):
-        first, last = map(int, label.split("–"))
-        left = bisect_left(days, date(first, 1, 1))
-        right = bisect_left(days, date(last + 1, 1, 1))
-        windows[label] = left, right, (days[right-1] - days[left-1]).days
+    windows = scoring_windows(days)
     for name, orders in schedules.items():
         require(orders.keys() == {sessions[i] for i in resets["monthly"]}
                 and all(row.keys() == panel.keys() for row in orders.values()), "Changed P40 orders")
@@ -64,6 +59,16 @@ def verify(panel, schedules, accounts):
             targets = {i: np.array([float(orders[sessions[i]][k]) for k in symbols]) for i in indices}
             for fee in FEES:
                 _account(levels, targets, fee, windows, accounts[name][mode + str(fee)])
+
+
+def scoring_windows(days):
+    windows = {}
+    for label in (FULL, *WINDOWS):
+        first, last = map(int, label.split("–"))
+        left = bisect_left(days, date(first, 1, 1))
+        right = bisect_left(days, date(last + 1, 1, 1))
+        windows[label] = left, right, (days[right-1] - days[left-1]).days
+    return windows
 
 
 def comparisons(group):

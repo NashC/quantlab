@@ -63,7 +63,7 @@ def advantages(accounts):
     return result
 
 
-def _evaluate(root, frozen):
+def _evaluate(root, frozen, *, capture=None):
     from quantlab import friction_execution, friction_audit, friction_gaps
     policy, plan = _prepare(root, frozen["policy"]["matched_sha256"])
     require(set(frozen) == {"policy","creator","frozen_utc"} and frozen["creator"]["dirty"] is False
@@ -77,6 +77,8 @@ def _evaluate(root, frozen):
     for group in policy["groups"]:
         panel = inputs[group]["panel"]
         schedules = {n:inputs[group]["schedules"][n] for n in NAMES}
+        if capture is not None:
+            capture[group] = dict(panel=panel, orders=schedules["mix"])
         accounts = friction_execution.evaluate(panel, schedules)
         for name in NAMES:
             for case, previous in (("monthly5","monthly"), ("monthly15","cost15")):

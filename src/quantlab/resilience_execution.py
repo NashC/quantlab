@@ -26,17 +26,23 @@ class Engine:
         self._months = [list(rows) for _, rows in groupby(days, key=lambda day: day[:7])]
         require(len(self._monthly) == len(self._months) == 216, "Incomplete P31 execution months")
 
-    def ledger(self, orders, cost_bp, mode):
+    def ledger(self, orders, cost_bp, mode, *, selected=None):
         """Preserve the initial close. Later delays earn the extra interval on old holdings."""
         require(type(cost_bp) is int and cost_bp in (5, 15, 30), "Unexpected execution cost")
         require(mode in ("monthly", "delay", "quarterly"), "Unknown execution schedule")
         require(isinstance(orders, dict) and orders.keys() == self._monthly.keys(), "Expected 216 monthly orders")
+        if selected is not None:
+            require(mode == "monthly" and isinstance(selected, (set, frozenset))
+                    and self._months[0][0] in selected and selected <= self._monthly.keys(),
+                    "Expected selected monthly fills including entry")
         fills = {}
         for day, i in self._monthly.items():
             weights = orders[day]
             require(isinstance(weights, dict) and weights.keys() == self._universe
                     and all(isinstance(w, D) for w in weights.values()), "Expected Decimal weights for the entire universe")
             target = ordered_weights(weights)[1]
+            if selected is not None and day not in selected:
+                continue
             if mode == "quarterly" and self._dates[i].month not in (1, 4, 7, 10):
                 continue
             execution = i + 1 if i and mode == "delay" else i
@@ -50,6 +56,8 @@ class Engine:
             del marks
         audit = {month[1 if mode == "delay" and j else 0]: orders[month[0]]
                  for j, month in enumerate(self._months) if mode != "quarterly" or j % 3 == 0}
+        if selected is not None:
+            audit = {day: orders[day] for day in selected}
         config = dict(starting_cash_usd="10000", fee_bp="5", slippage_bp=str(cost_bp - 5))
         spec = dict(weights=orders[self._months[0][0]], frequency="monthly")
         research_engine._audit_ledger(self._panel, config, spec, rows, fill_weights=audit)

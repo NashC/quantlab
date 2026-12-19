@@ -30,19 +30,24 @@ def _execute(panel, schedules, names, *, cases=CASES):
         accounts[name] = {}
         for case, (cost, mode) in cases.items():
             rows = engine.ledger(schedules[name], cost, mode)
-            periods = chrono_metrics.evaluate(rows)
-            chrono_audit.periods(rows, periods)
-            scored = [r for r in rows if r["date"] >= "2011"]
-            with localcontext(Context(prec=80)):
-                charges = sum(D(r["cost_usd"]) for r in scored)
-                _same(charges, sum(D(r["traded_usd"]) for r in scored) * cost / 10000,
-                      "pooled execution costs")
-                weights = [D(r["sleeves"]["BIL"]["weight"]) for r in scored]
-                require(all(0 <= w <= 1 for w in weights), "Invalid closing BIL weight")
-                mean = sum(weights) / len(weights)
-            accounts[name][case] = dict(ledger_sha256=digest(json_bytes(rows)), periods=periods,
-                                        cost_usd=str(charges), mean_bil=str(mean))
+            accounts[name][case] = summarize(rows, cost)
             if case == "monthly":
-                returns[name] = [D(r["net_return"]) for r in scored]
-            del scored, rows
+                returns[name] = [D(r["net_return"]) for r in rows if r["date"] >= "2011"]
+            del rows
     return accounts, returns
+
+
+def summarize(rows, cost):
+    """Score the continuous account after warmup and reconcile trading charges."""
+    periods = chrono_metrics.evaluate(rows)
+    chrono_audit.periods(rows, periods)
+    scored = [r for r in rows if r["date"] >= "2011"]
+    with localcontext(Context(prec=80)):
+        charges = sum(D(r["cost_usd"]) for r in scored)
+        _same(charges, sum(D(r["traded_usd"]) for r in scored) * cost / 10000,
+              "pooled execution costs")
+        weights = [D(r["sleeves"]["BIL"]["weight"]) for r in scored]
+        require(all(0 <= w <= 1 for w in weights), "Invalid closing BIL weight")
+        mean = sum(weights) / len(weights)
+    return dict(ledger_sha256=digest(json_bytes(rows)), periods=periods,
+                cost_usd=str(charges), mean_bil=str(mean))
