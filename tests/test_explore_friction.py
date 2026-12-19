@@ -12,13 +12,32 @@ def fixture():
     accounts = dict.fromkeys(study.NAMES,dict.fromkeys(friction_gaps.CASES,case))
     screens = {k:dict(state="BLOCKED", blockers={"US:RSP":["<invalid>"]}, warnings={})
                for k in ("styles","bonds")}
-    policy = dict(screens=screens, groups=["original"], matched_sha256="a"*64, research_authorized=False,
+    policy = dict(names=list(study.NAMES),fees=list(study.FEES),modes=list(study.MODES),start=2011,end=2025,
+                  screens=screens, groups=["original"], matched_sha256="a"*64, research_authorized=False,
                   prospective_approved=False, retrospective=True)
     result = dict(accounts=accounts, gaps=friction_gaps.evaluate(accounts), advantages=study.advantages(accounts))
     return dict(plan_sha256="c"*64, research_authorized=False, result=dict(policy=policy,groups={"original":result}))
 
 
 class FrictionStudyTests(unittest.TestCase):
+    def test_mislabeled_costs_and_exposure(self):
+        packet = fixture()
+        packet["result"]["policy"]["fees"] = [5, 15, 50]
+        with self.assertRaisesRegex(ValueError, "assumptions"):
+            friction_report.render(packet)
+        packet = fixture()
+        packet["result"]["groups"]["original"]["accounts"]["mix"]["monthly5"]["mean_bil"] = "1.01"
+        with self.assertRaisesRegex(ValueError, "exposure"):
+            friction_report.render(packet)
+
+    def test_independent_comparisons(self):
+        from quantlab import friction_audit
+        group = fixture()["result"]["groups"]["original"]
+        friction_audit.comparisons(group)
+        group["gaps"]["bills"]["15"]["loss_wins"] = 1
+        with self.assertRaisesRegex(ValueError, "frequency"):
+            friction_audit.comparisons(group)
+
     def test_advantage(self):
         packet = fixture()
         group = packet["result"]["groups"]["original"]

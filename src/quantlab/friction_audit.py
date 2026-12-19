@@ -64,3 +64,31 @@ def verify(panel, schedules, accounts):
             targets = {i: np.array([float(orders[sessions[i]][k]) for k in symbols]) for i in indices}
             for fee in FEES:
                 _account(levels, targets, fee, windows, accounts[name][mode + str(fee)])
+
+
+def comparisons(group):
+    """Check reported differences and strict wins using exact rational arithmetic."""
+    from fractions import Fraction as F
+    accounts = group["accounts"]
+    for fee in map(str, FEES):
+        for name, cases in accounts.items():
+            monthly, quarterly = cases["monthly"+fee], cases["quarterly"+fee]
+            gap = group["gaps"][name][fee]
+            def delta(metric, period=FULL):
+                return F(quarterly["periods"][period][metric]) - F(monthly["periods"][period][metric])
+            require(F(gap["growth"]) == delta("cagr") and F(gap["relief"]) == -delta("max_drawdown")
+                    and F(gap["turnover_saved"]) == -delta("turnover")
+                    and F(gap["cost_saved"]) == F(monthly["cost_usd"]) - F(quarterly["cost_usd"])
+                    and gap["growth_wins"] == sum(delta("cagr", p) > 0 for p in WINDOWS)
+                    and gap["loss_wins"] == sum(delta("max_drawdown", p) < 0 for p in WINDOWS),
+                    "Incorrect P40 frequency comparison")
+            if name == "mix":
+                continue
+            for mode in ("monthly","quarterly"):
+                case = mode + fee
+                lead = group["advantages"][case][name]
+                base = cases[case]["periods"][FULL]
+                mix = accounts["mix"][case]["periods"][FULL]
+                require(F(lead["growth"]) + F(base["cagr"]) == F(mix["cagr"])
+                        and F(lead["relief"]) + F(mix["max_drawdown"]) == F(base["max_drawdown"]),
+                        "Incorrect P40 benchmark comparison")

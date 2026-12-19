@@ -16,6 +16,9 @@ def render(packet):
     body = packet["result"]
     policy, groups = body["policy"], body["groups"]
     screens = policy["screens"]
+    require(policy["names"] == list(study.NAMES) and policy["fees"] == list(study.FEES)
+            and policy["modes"] == list(study.MODES) and (policy["start"],policy["end"]) == (2011,2025),
+            "Changed P40 assumptions")
     require(packet["research_authorized"] is policy["research_authorized"] is policy["prospective_approved"] is False
             and policy["retrospective"] is True and screens.keys() == {"bonds","styles"} and sorted(groups) == policy["groups"]
             and groups.keys() == {"original", *(k for k,v in screens.items() if v["state"] == "READY")},
@@ -42,6 +45,9 @@ def render(packet):
                 for mode in study.MODES:
                     case = mode + str(fee)
                     a = accounts[name][case]
+                    from decimal import Decimal
+                    weight = Decimal(a["mean_bil"])
+                    require(weight.is_finite() and 0 <= weight <= 1, "Invalid BIL exposure")
                     period = a["periods"]["2011–2025"]
                     rows.append((label, mode.title(), _pct(period["cagr"]), _pct(period["max_drawdown"]),
                                  _pct(period["turnover"]), _money(a["cost_usd"]), _pct(a["mean_bil"])))

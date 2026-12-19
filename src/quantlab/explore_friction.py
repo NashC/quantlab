@@ -85,6 +85,7 @@ def _evaluate(root, frozen):
         friction_audit.verify(panel, schedules, accounts)
         groups[group] = dict(accounts=accounts, gaps=friction_gaps.evaluate(accounts),
                              advantages=advantages(accounts))
+        friction_audit.comparisons(groups[group])
     return dict(policy=policy, groups=groups)
 
 
