@@ -33,4 +33,4 @@ uv run --offline --locked python -IB -m quantlab explore mix run --sha256 "$PLAN
 uv run --offline --locked python -IB -m quantlab explore mix replay --sha256 "$RESULT"
 ```
 
-Local replay matched the results and dashboard. Full integration and encrypted recovery remain pending for P38.
+Integrated at `3616881`. Independent calculations matched all 27 paths. Encrypted recovery restored 15 files and reproduced the dashboard byte for byte. Full integration passed. [P39](P39_MATCHED.md) compares the mix with equal baskets at similar reserve levels and estimated risk.
