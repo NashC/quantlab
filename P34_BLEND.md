@@ -32,4 +32,4 @@ uv run --offline --locked python -IB -m quantlab explore blend run --sha256 "$PL
 uv run --offline --locked python -IB -m quantlab explore blend replay --sha256 "$RESULT"
 ```
 
-Local replay reproduced the results and HTML. P34 encrypted recovery and full integration remain pending.
+Local replay reproduced the results and HTML. Encrypted recovery and full integration passed. Follow the P32 recovery procedure with `--blend`, P34 result and HTML digests, and a new private proof path.

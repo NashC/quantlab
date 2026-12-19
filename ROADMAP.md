@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P34 Research · 19 December 2026**
+**P35 Research · 19 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P34](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P35](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review [P34 momentum blends](P34_BLEND.md). | Independently check blended trades and costs, verify encrypted recovery and run full integration before merging P34. |
+| **2. Backtest the existing archive** | Research | Review [P35 annual selection](P35_CHRONO.md). | Audit selection cutoffs and switching costs, verify encrypted recovery and run full integration before merging P35. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -149,7 +149,9 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P33.1–P33.5 · [Loss sensitivity](P33_TAILS.md).** Integrated at `fcdebe2` after direct compounding checks, full verification and encrypted recovery of 11 files, 21 accounts and 54 paired comparisons. The 30% loss frequency ranged from 1.35% to 3.70% for 126-session relative momentum and 18.85% to 22.85% for 147 sessions. These results informed P34.
 
-**P34.1–P34.5 · [Momentum blends](P34_BLEND.md).** Local replay at `7541992` reproduced 24 scenarios. The three-lookback blend earned 5.99% annualized with a 17.70% maximum loss. Removing one horizon changed maximum loss by up to 3.39 percentage points. Assess whether this dependence persists in unseen periods before considering prospective use. Keep BIL/IEF parked and trend-v1 archived.
+**P34.1–P34.5 · [Momentum blends](P34_BLEND.md).** Integrated at `6aa21d0` after full verification. Encrypted recovery restored 11 files and independent index-based accounting checked all 24 scenarios. The three-lookback blend earned 5.99% annualized with a 17.70% maximum loss. Removing one horizon changed maximum loss by up to 3.39 percentage points. P35 uses the same archive.
+
+**P35.1–P35.5 · [Annual selection](P35_CHRONO.md).** Local replay at `a32f191` reproduced 18 scenarios. Annual switching beat the blend on growth in three of five windows. Its 0.25 percentage point annualized edge over the 126-session rule disappeared with a one-close delay. These dates were previously inspected. No prospective approval. Keep BIL/IEF parked and trend-v1 archived.
 
 ## Who works where
 
@@ -238,6 +240,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P32 · Downside** | Reuse P30 and P31 receipts and the same pin. | Compare drawdowns, stress windows, recovery and loss differences. | Check 21 paths, synchronized samples, episode dates and replay. |
 | **P33 · Loss sensitivity** | Retain P32 paths. | Compare 63, 126 and 252-session blocks and paired losses. | Reproduce P32 and check control-tail ties, sensitivity and replay. |
 | **P34 · Momentum blends** | Keep the P32 scores and controls. | Average targets and omit each lookback in turn. | Reproduce four controls and check 24 cases. |
+| **P35 · Annual selection** | Rebuild P34 and retain continuous accounts. | Select using three prior calendar years. | Check 15 annual decisions per scenario and five linked windows. |
 
 ## From evidence to the first result
 
