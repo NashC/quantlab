@@ -34,4 +34,11 @@ uv run --offline --locked python -IB -m quantlab explore downside run --sha256 "
 uv run --offline --locked python -IB -m quantlab explore downside replay --sha256 "$RESULT"
 ```
 
-Retain the source pin, upstream receipts, P32 plan, result and HTML privately. Local replay reproduced the result and dashboard. Encrypted recovery and full integration remain pending for P32.
+Retain the source pin, upstream receipts, P32 plan, result and HTML privately. Local replay reproduced the result and dashboard. An independent check derives changes from successive balances, compounds them directly and checks all thresholds and both quantiles. It also checks underwater duration, troughs and recoveries. The revised HTML includes crisis dates, so retain the digest of the saved version separately.
+
+To check encrypted recovery set REPORT to the saved HTML digest and WORK to a new private directory outside the library and Git.
+
+```sh
+uv run --offline --locked python -IB collector/backup/audit_strategy.py \
+  --downside --sha256 "$RESULT" --saved-report-sha256 "$REPORT" --out "$WORK/downside-restore.json"
+```

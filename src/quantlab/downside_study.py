@@ -25,13 +25,13 @@ def bridge(name, losses):
 
 
 def evaluate(signals, panel, source):
-    from quantlab import downside_crises, downside_recovery, downside_sample
+    from quantlab import downside_audit, downside_crises, downside_recovery, downside_sample
 
     days = history_accounts.sessions()
     engine = Engine(panel)
     grid = resilience_grid.orders(signals, dynamic_walk.sessions())
     fills = list(next(iter(grid.values())))
-    returns, accounts = {}, {}
+    returns, accounts, marks = {}, {}, {}
 
     def evaluate_path(name, orders, original):
         rows = engine.ledger(orders, 5, "monthly")
@@ -43,6 +43,7 @@ def evaluate(signals, panel, source):
         require(all(episode[k] == summary[k] for k in ("peak", "trough", "recovery")), "Different recovery episode")
         _same(episode["max_drawdown"], D(summary["max_drawdown"]), "drawdown")
         accounts[name] = dict(summary=summary, episodes=recovery, crises=downside_crises.evaluate(rows, days))
+        marks[name] = [r["wealth_usd"] for r in rows]
         returns[name] = [D(r["net_return"]) for r in rows]
         return rows
 
@@ -59,6 +60,8 @@ def evaluate(signals, panel, source):
         resilience_match.check(mean, rows)
     samples = downside_sample.evaluate(returns, days)
     require(samples.keys() == accounts.keys() and len(accounts) == 21, "Incomplete P32 sampling")
+    for name, account in accounts.items():
+        downside_audit.check(days, marks[name], account, samples[name])
     losses = {k: a["summary"]["max_drawdown"] for k, a in accounts.items()}
     attribution = {k: bridge(k, losses) for k in grid}
     return dict(accounts=accounts, samples=samples, attribution=attribution,

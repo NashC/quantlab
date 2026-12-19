@@ -19,7 +19,7 @@ def _label(key):
 
 
 def _panel(keys, result, suffix):
-    paths, risks, periods, bars = [], [], [], []
+    paths, risks, periods, bars, dates = [], [], [], [], []
     for key in keys:
         label = _label(key)
         account, sample = result["accounts"][key], result["samples"][key]
@@ -31,24 +31,30 @@ def _panel(keys, result, suffix):
         values = [D(sample["frequencies"][str(t)]) for t in (10, 20, 30, 40)]
         require(1 >= values[0] >= values[1] >= values[2] >= values[3] >= 0
                 and 0 <= D(sample["median"]) <= D(sample["p95"]) <= 1, "Invalid loss distribution")
+        require(all(v * 2000 == (v * 2000).to_integral_value() for v in values), "Invalid draw count")
         risks.append((label, _pct(sample["median"]), _pct(sample["p95"]), *map(_pct, values)))
         bars.append(f'<div class="risk"><span>{label}</span><div class="track">'
                     f'<div style="width:{_pct(values[2])}"></div></div><b>{_pct(values[2])}</b></div>')
         require([p["name"] for p in account["crises"]] == [w[0] for w in downside_crises.WINDOWS],
                 "Unmatched crisis windows")
+        dates.append((label, *(f'{p["trough"]} / {p["recovery"] or "Open"}' if p["trough"] else "No loss"
+                               for p in account["crises"])))
         periods.append((label, *(_pct(p["total_return"]) + " / " + _pct(p["max_drawdown"])
                                  for p in account["crises"])))
     loss = _table("Thresholds" + suffix, ["Portfolio", "Median", "95th percentile", "≥10%", "≥20%", "≥30%", "≥40%"], risks)
     path = _table("Recovery" + suffix, ["Portfolio", "CAGR", "Wealth", "Loss", "Peak", "Trough", "Recovered",
                                       "Deepest", "Longest", "Still open"], paths)
     stress = _table("Stress" + suffix, ["Portfolio", *(w[0] for w in downside_crises.WINDOWS)], periods)
+    timing = _table("Crisis dates" + suffix, ["Portfolio", *(w[0] for w in downside_crises.WINDOWS)], dates)
     return f"""<h2>Share of paths losing at least 30%</h2>{''.join(bars)}
     <h2>Maximum loss across 2,000 paths</h2>{loss}
     <h2>Historical growth and recovery</h2>
     <p>Dates describe the deepest drawdown. The final three columns count trading closes below the prior
     peak for the deepest, longest and still-open episodes. Recovery closes are excluded.</p>{path}
     <h2>Crisis return / maximum loss</h2>
-    <p>Each window starts at the previous close or initial cash. The first two windows overlap.</p>{stress}"""
+    <p>Each window starts at the previous close or initial cash. The first two windows overlap.</p>{stress}
+    <h2>Crisis trough / recovery</h2>
+    <p>Recovery can follow the window. Open means the prior peak was still unrecovered at the final close.</p>{timing}"""
 
 
 def render(packet):

@@ -25,7 +25,7 @@ async function main() {
       page.on("request", r=>{ if (!r.url().startsWith("file:")) errors.push(r.url()); });
       await page.goto(pathToFileURL(path.join(temp,"downside.html")).href);
       const count = name => page.getByRole("region",{name,exact:true}).locator("tbody tr").count();
-      for (const name of ["Thresholds","Recovery","Stress"]) assert.equal(await count(name),12);
+      for (const name of ["Thresholds","Recovery","Stress","Crisis dates"]) assert.equal(await count(name),12);
       assert.equal(await count("Loss relief"),9);
       await audit(page);
       await page.locator("summary").first().click();

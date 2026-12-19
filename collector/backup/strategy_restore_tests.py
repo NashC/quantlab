@@ -579,6 +579,35 @@ class StrategyRestoreTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "restored P30"):
                 audit.restore(self.put(packet), resilience=True)
 
+    def test_downside_requires_all_paths_and_parent_links(self):
+        from quantlab import explore_downside, downside_report, downside_study, resilience_study
+        _, original = self.multi()
+        screen = original["result"]["screen"]
+        screens = dict(signal_screen=screen, score_screen=screen)
+        first = self.put(dict(policy=screens))
+        dynamic = self.put(dict(plan_sha256=first, result=screens))
+        links = dict(dynamic_sha256=dynamic, screens=screens)
+        prior = self.put(dict(policy=dict(links, dynamic_plan_sha256=first)))
+        parent = self.put(dict(plan_sha256=prior, result=links))
+        policy = dict(links, resilience_plan_sha256=prior, resilience_sha256=parent)
+        plan = self.put(dict(creator=dict(commit="p32"), policy=policy))
+        rules = resilience_study.design()
+        names = [*rules, *downside_study.CONTROLS, *("matched_"+k for k in rules)]
+        accounts = dict.fromkeys(names, dict(summary=dict(ledger_sha256=self.packet)))
+        body = dict(resilience_sha256=parent, screens=screens, accounts=accounts,
+                    samples=dict.fromkeys(names), attribution=rules)
+        packet = dict(plan_sha256=plan, result=body)
+        with patch.object(explore_downside, "replay", return_value=packet), patch.object(
+                downside_report, "render", return_value="report"):
+            proof = audit.restore(self.put(packet), downside=True)
+            self.assertEqual((proof["files"], len(proof["ledger_sha256"])), (9, 21))
+            del body["samples"]["spy_80"]
+            with self.assertRaisesRegex(ValueError, "Incomplete P32"):
+                audit.restore(self.put(packet), downside=True)
+            body["resilience_sha256"] = self.key
+            with self.assertRaisesRegex(ValueError, "P32 source"):
+                audit.restore(self.put(packet), downside=True)
+
     def test_dynamic_restores_full_pin_and_both_pairs(self):
         from quantlab import dynamic_report, dynamic_walk, explore_dynamic
 
