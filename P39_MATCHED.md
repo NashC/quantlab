@@ -37,4 +37,4 @@ uv run --offline --locked python -IB -m quantlab explore matched run --sha256 "$
 uv run --offline --locked python -IB -m quantlab explore matched replay --sha256 "$RESULT"
 ```
 
-Local replay at `7b7101d` matched all 30 paths and the dashboard. Full integration and encrypted recovery remain pending for P39. No prospective approval.
+Local replay at `7b7101d` matched all 30 paths and the dashboard. Integrated at `c6d6bef` after full verification. Encrypted recovery restored 23 files across five bundles, reproduced the dashboard and independently verified all 30 paths. [P40](P40_FRICTION.md) varies reset frequency and costs. No prospective approval.

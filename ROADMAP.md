@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P39 Research · 19 December 2026**
+**P40 Research · 19 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P39](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P40](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review [P39 matched benchmarks](P39_MATCHED.md). | Verify encrypted recovery and integration. Investigate trading costs before extending the rules. Track RSP and sector issuer evidence separately. |
+| **2. Backtest the existing archive** | Research | Review [P40 trading costs](P40_FRICTION.md). | Verify encrypted recovery and integration. Investigate which skipped monthly trades explain the quarterly losses. Track RSP and sector issuer evidence separately. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -159,7 +159,9 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P38.1–P38.5 · [Portfolio mix](P38_MIX.md).** Integrated at `3616881` after independent checks of 27 paths, encrypted recovery of 15 files and full integration verification. The mix reduced maximum loss by 3.27 percentage points and lagged diversified growth by 0.62 points annually. BIL exposure rose from 19.99% to 28.22%. P39 tests the reserve effect.
 
-**P39.1–P39.5 · [Matched benchmarks](P39_MATCHED.md).** Local replay at `7b7101d` reproduced 30 paths. Fixed 30% BIL beat the original mix on growth and maximum drawdown. Against the same monthly BIL targets, growth leads in the original and bond baskets disappeared at 15 bp. Equity styles remain blocked on RSP. No prospective approval. Keep BIL/IEF parked and trend-v1 archived.
+**P39.1–P39.5 · [Matched benchmarks](P39_MATCHED.md).** Integrated at `c6d6bef` after full verification and independent replay of all 30 paths from 23 recovered files. Fixed 30% BIL beat the original mix on growth and maximum drawdown. Against the same monthly BIL targets, growth leads in the original and bond baskets disappeared at 15 bp. Equity styles remain blocked on RSP.
+
+**P40.1–P40.5 · [Trading costs](P40_FRICTION.md).** Local replay at `b670b0b` reproduced 36 paths. Quarterly trading reduced costs but worsened mix growth and drawdowns in both baskets at 5, 15 and 30 bp. The simple 30% BIL control grew slightly faster quarterly. No prospective approval. Keep BIL/IEF parked and trend-v1 archived.
 
 ## Who works where
 
@@ -253,6 +255,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P37 · Attribution and risk controls** | Reuse eligible P36 groups. | Compare bill filters and volatility limits with the original rule. | Reconcile fund contributions, costs and regime returns. |
 | **P38 · Portfolio mix** | Pool two P37 groups with one BIL holding. | Combine four strategies and omit each in turn. | Compare pooled costs, correlations, risk shares and window results. |
 | **P39 · Matched benchmarks** | Screen bond and style baskets. | Compare fixed, reserve-matched and risk-targeted controls. | Check five portfolios under three execution assumptions per eligible basket. |
+| **P40 · Trading costs** | Reuse the two eligible P39 baskets. | Compare monthly and quarterly resets at three fees. | Independently verify 36 paths and reconcile overlapping P39 accounts. |
 
 ## From evidence to the first result
 
