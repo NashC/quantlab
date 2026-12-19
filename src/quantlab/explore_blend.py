@@ -39,7 +39,7 @@ def _prepare(root, key):
     return policy, plan
 
 
-def _evaluate(root, frozen):
+def _evaluate(root, frozen, *, inputs=None):
     from decimal import Decimal
     from quantlab import blend_orders, blend_execution, blend_sensitivity
 
@@ -60,6 +60,8 @@ def _evaluate(root, frozen):
     accounts = blend_execution.evaluate(panels["score_screen"], schedules, prior["accounts"])
     from quantlab import blend_audit
     blend_audit.verify(panels["score_screen"], schedules, accounts)
+    if inputs is not None:
+        inputs.update(panel=panels["score_screen"], schedules=schedules)
     return dict(policy=policy, accounts=accounts, sensitivity=blend_sensitivity.evaluate(accounts),
                 orders_sha256={k:digest(json_bytes(v)) for k,v in schedules.items()})
 
