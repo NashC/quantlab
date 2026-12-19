@@ -1,0 +1,54 @@
+"""P31.2 execution sensitivity for a fixed sequence of monthly decisions."""
+
+from decimal import Context, Decimal as D, localcontext
+from itertools import groupby
+
+from quantlab import history_accounts, research_engine
+from quantlab.explore_multi import UNIVERSE
+from quantlab.historian import require
+from quantlab.portfolio import Rebalance, _account_marks, ordered_weights
+
+
+class Engine:
+    """Reuse checked P29 prices while retaining a separate raw-terms audit for each account."""
+
+    def __init__(self, panel):
+        require(isinstance(panel, dict) and panel.keys() == UNIVERSE.keys(), "Expected the P29 universe")
+        self._symbols = tuple(sorted(panel))
+        self._dates, self._inputs = research_engine._inputs(panel, self._symbols)
+        days = history_accounts.sessions()
+        require([d.isoformat() for d in self._dates] == days, "Incorrect P31 scoring calendar")
+        self._panel = panel
+        self._monthly = {day: i for i, day in enumerate(days) if not i or days[i-1][:7] != day[:7]}
+        # Independently group the actual sessions to check execution dates against the ledger.
+        self._months = [list(rows) for _, rows in groupby(days, key=lambda day: day[:7])]
+        require(len(self._monthly) == len(self._months) == 216, "Incomplete P31 execution months")
+
+    def ledger(self, orders, cost_bp, mode):
+        """Preserve the initial close. Later delays earn the extra interval on old holdings."""
+        require(type(cost_bp) is int and cost_bp in (5, 15, 30), "Unexpected execution cost")
+        require(mode in ("monthly", "delay", "quarterly"), "Unknown execution schedule")
+        require(isinstance(orders, dict) and orders.keys() == self._monthly.keys(), "Expected 216 monthly orders")
+        fills = {}
+        for day, i in self._monthly.items():
+            weights = orders[day]
+            require(isinstance(weights, dict) and weights.keys() == UNIVERSE.keys()
+                    and all(isinstance(w, D) for w in weights.values()), "Expected twelve Decimal weights")
+            target = ordered_weights(weights)[1]
+            if mode == "quarterly" and self._dates[i].month not in (1, 4, 7, 10):
+                continue
+            execution = i + 1 if i and mode == "delay" else i
+            fills[self._dates[execution]] = target
+
+        with localcontext(Context(prec=50)):
+            marks, _ = _account_marks(self._inputs, self._symbols, fills[self._dates[0]], Rebalance.MONTHLY,
+                                      D(10000), D(cost_bp), fill_targets=fills)
+            slip = D(cost_bp - 5) / 10000
+            rows = [research_engine._entry(mark, D(".0005"), slip) for mark in marks]
+            del marks
+        audit = {month[1 if mode == "delay" and j else 0]: orders[month[0]]
+                 for j, month in enumerate(self._months) if mode != "quarterly" or j % 3 == 0}
+        config = dict(starting_cash_usd="10000", fee_bp="5", slippage_bp=str(cost_bp - 5))
+        spec = dict(weights=orders[self._months[0][0]], frequency="monthly")
+        research_engine._audit_ledger(self._panel, config, spec, rows, fill_weights=audit)
+        return rows
