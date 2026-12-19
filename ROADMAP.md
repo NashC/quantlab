@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P32 Research · 18 December 2026**
+**P33 Research · 18 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P32](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P33](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review [P32 downside](P32_DOWNSIDE.md) across all 21 accounts. | Independently check loss frequencies and recovery dates, verify encrypted recovery and run full integration before merging P32. |
+| **2. Backtest the existing archive** | Research | Review [P33 loss sensitivity](P33_TAILS.md) across three block lengths. | Verify the paired comparisons, encrypted recovery and full integration before merging P33. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -145,7 +145,9 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P31.1–P31.5 · [Robustness](P31_RESILIENCE.md).** Integrated at `473cc8b` after full verification. Encrypted recovery restored seven inputs and receipts and reproduced all 56 account histories, statistical results and HTML. Eight control and strategy histories repeated from P30 matched exactly. Across three nearby lookbacks at 5 bp, volatility targeting earned 7.07%–7.47% annualized with 20.38%–24.72% maximum losses. Relative momentum earned 4.93%–7.40% with 16.41%–25.51% losses. Quarterly execution increased the primary relative momentum drawdown from 16.85% to 28.23%. All nine pointwise intervals for annualized log return differences against the fixed controls included zero. No reliable growth advantage was established.
 
-**P32.1–P32.5 · [Downside and recovery](P32_DOWNSIDE.md).** Local replay at `53e25c8` matched all 21 prior histories and reproduced the result and dashboard. Relative momentum spent 911, 590 and 699 sessions below peak in the longest episode for 105, 126 and 147 sessions respectively. Losses of at least 30% occurred in 7.8%, 3.7% and 22.2% of the corresponding resamples. These historical frequencies depend on the lookback and resampling method. Keep BIL/IEF parked and trend-v1 archived.
+**P32.1–P32.5 · [Downside and recovery](P32_DOWNSIDE.md).** Merged at `5e6c864` after full integration. Encrypted recovery restored nine files and reproduced 21 histories. Direct compounding independently checked loss frequencies and quantiles. Relative momentum spent 911, 590 and 699 sessions below peak in the longest episode for 105, 126 and 147 sessions respectively. Losses of at least 30% occurred in 7.8%, 3.7% and 22.2% of the corresponding resamples. These historical frequencies depend on the lookback and resampling method.
+
+**P33.1–P33.5 · [Loss sensitivity](P33_TAILS.md).** Local replay at `408d31b` reproduced the 21 accounts under all three block lengths and all 54 paired comparisons. The 30% loss frequency ranged from 1.35% to 3.70% for 126-session relative momentum and 18.85% to 22.85% for 147 sessions. Investigate parameter dependence before considering any prospective rule. Keep BIL/IEF parked and trend-v1 archived.
 
 ## Who works where
 
@@ -232,6 +234,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P30 · Dynamic portfolios** | Reuse the same archive from June 2007. | Compare monthly trend, volatility targeting and relative momentum with five fixed controls. | Verify prior-close timing, 216 decisions, 22 accounts, eight P29 control matches and seven-file recovery. |
 | **P31 · Robustness** | Preserve the P30 pin and both screens. | Assess parameter, execution, exposure and period sensitivity with paired inference. | Check all 56 histories, matched holdings, nine comparisons and replay. |
 | **P32 · Downside** | Reuse P30 and P31 receipts and the same pin. | Compare drawdowns, stress windows, recovery and loss differences. | Check 21 paths, synchronized samples, episode dates and replay. |
+| **P33 · Loss sensitivity** | Retain P32 paths. | Compare 63, 126 and 252-session blocks and paired losses. | Reproduce P32 and check control-tail ties, sensitivity and replay. |
 
 ## From evidence to the first result
 
