@@ -25,6 +25,8 @@ def arguments(commands):
     from quantlab import explore_chrono
     from quantlab import explore_general
     from quantlab import explore_overlays
+    from quantlab import explore_mix
+    explore_mix.arguments(actions)
     explore_overlays.arguments(actions)
     explore_general.arguments(actions)
     explore_chrono.arguments(actions)
@@ -208,6 +210,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "mix":
+            from quantlab.explore_mix import run as mix
+            return mix(args)
         if args.operation == "overlays":
             from quantlab.explore_overlays import run as overlays
             return overlays(args)

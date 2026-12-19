@@ -34,7 +34,7 @@ def _prepare(root,key):
                 fee_bp=5,retrospective=True,research_authorized=False,prospective_approved=False),plan
 
 
-def compare(inputs, prior):
+def compare(inputs, prior, *, capture=None):
     from quantlab import overlay_regimes, overlay_attribution, overlay_absolute, overlay_volatility
     from quantlab import chrono_metrics, chrono_audit
     from quantlab.resilience_execution import Engine
@@ -63,10 +63,12 @@ def compare(inputs, prior):
         accounts[name] = dict(ledger_sha256=sha,orders_sha256=digest(json_bytes(orders)),periods=periods,
                               attribution=attribution,regimes=overlay_regimes.evaluate(rows,control))
         overlay_audit.account(panel,rows,control,accounts[name])
+    if capture is not None:
+        capture.update(panel=panel,targets=targets)
     return accounts
 
 
-def _evaluate(root,frozen):
+def _evaluate(root,frozen, *, capture=None):
     policy,plan = _prepare(root,frozen["policy"]["general_sha256"])
     require(set(frozen) == {"policy","creator","frozen_utc"} and frozen["creator"]["dirty"] is False
             and datetime.fromisoformat(frozen["frozen_utc"]).utcoffset() == timedelta(0)
@@ -75,7 +77,11 @@ def _evaluate(root,frozen):
     prior = explore_general._evaluate(root,plan,inputs=inputs)
     packet = dict(schema=1,plan_sha256=policy["general_plan_sha256"],result=prior,research_authorized=False)
     require(digest(json_bytes(packet)) == policy["general_sha256"], "P36 replay mismatch")
-    return dict(policy=policy,groups={k:compare(v,prior["groups"][k]) for k,v in inputs.items()})
+    groups = {}
+    for k,v in inputs.items():
+        dest = None if capture is None else capture.setdefault(k,{})
+        groups[k] = compare(v,prior["groups"][k],capture=dest)
+    return dict(policy=policy,groups=groups)
 
 
 def _packet(root, folder, key, creator=None):
