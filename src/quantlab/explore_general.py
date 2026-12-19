@@ -65,7 +65,7 @@ def _prepare(root, pins):
                 retrospective=True, prospective_approved=False, research_authorized=False), panels
 
 
-def _evaluate(root, frozen):
+def _evaluate(root, frozen, *, inputs=None):
     from quantlab import general_execution, general_orders, general_gaps
     policy, panels = _prepare(root, frozen["policy"]["pins"])
     require(set(frozen) == {"policy","creator","frozen_utc"} and frozen["creator"]["dirty"] is False
@@ -73,7 +73,10 @@ def _evaluate(root, frozen):
             and json_bytes(policy) == json_bytes(frozen["policy"]), "Changed P36 policy")
     groups = {}
     for name,(signals,panel) in panels.items():
-        case = general_execution.evaluate(panel,general_orders.build(signals))
+        schedules = general_orders.build(signals)
+        case = general_execution.evaluate(panel,schedules)
+        if inputs is not None:
+            inputs[name] = (signals,panel,schedules)
         groups[name] = dict(case,gaps=general_gaps.evaluate(case["accounts"]))
         _audit_gaps(groups[name])
     return dict(policy=policy, groups=groups)

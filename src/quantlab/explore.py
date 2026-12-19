@@ -24,6 +24,8 @@ def arguments(commands):
     from quantlab import explore_blend
     from quantlab import explore_chrono
     from quantlab import explore_general
+    from quantlab import explore_overlays
+    explore_overlays.arguments(actions)
     explore_general.arguments(actions)
     explore_chrono.arguments(actions)
     explore_blend.arguments(actions)
@@ -206,6 +208,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "overlays":
+            from quantlab.explore_overlays import run as overlays
+            return overlays(args)
         if args.operation == "general":
             from quantlab.explore_general import run as general
             return general(args)
