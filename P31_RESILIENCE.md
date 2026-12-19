@@ -27,4 +27,11 @@ uv run --offline --locked python -IB -m quantlab explore resilience run --sha256
 uv run --offline --locked python -IB -m quantlab explore resilience replay --sha256 "$RESULT"
 ```
 
-Retain the original three pin files, both P30 receipts, both P31 receipts and the generated dashboard. Local replay checks numerical identity before replacing the report. Encrypted recovery is a separate verification step.
+Retain the original three pin files, both P30 receipts, both P31 receipts and the generated dashboard. Local replay checks numerical identity before replacing the report. For encrypted verification use a fresh private proof path outside Git and the library after the backup completes.
+
+```sh
+uv run --offline --locked python -IB collector/backup/audit_strategy.py \
+  --resilience --sha256 "$RESULT" --saved-report-sha256 "$REPORT" --out "$WORK/resilience-restore.json"
+```
+
+Compare the seven restored file identities, 56 account hashes, statistical results, original and regenerated report digests. The omission audit independently compounds daily strategy and control changes for every retained year.

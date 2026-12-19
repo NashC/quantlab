@@ -51,6 +51,12 @@ class ResilienceStatsTests(unittest.TestCase):
         self.assertEqual(D(adjusted["c"]), D(3000)/4001)
         self.assertEqual(stats._holm(dict(a=3000, b=4001)), dict(a="1", b="1"))
 
+    def test_independent_deletion_audit(self):
+        omitted = {str(y): "0" for y in range(2008, 2026)}
+        omitted["2008–2009"] = "0.01"
+        with self.assertRaisesRegex(ValueError, "omitted-period"):
+            stats._audit_omissions(self.flat, self.flat, self.days, omitted)
+
     def test_incomplete_and_invalid(self):
         for paths, days, pairs in ((self.paths, self.days[1:], self.benchmarks),
                                    (self.paths, self.days, {}),

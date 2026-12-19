@@ -62,6 +62,19 @@ def _sample(path, starts):
     return dict(low=_annual(draws[cut], n), high=_annual(draws[-cut-1], n), omissions=omissions), tail
 
 
+def _audit_omissions(rows, reference, days, omitted):
+    # Reconstruct the ratio from daily changes independently of monthly block indexing.
+    years = {}
+    for day, r, b in zip(days, rows, reference, strict=True):
+        key = day[:4]
+        years[key] = years.get(key, D(1)) * (1 + r) / (1 + b)
+    logs = {year: factor.ln() for year, factor in years.items()}
+    require(omitted.keys() == set(logs) | {"2008–2009"}, "Incomplete P31 deletions")
+    for name, actual in omitted.items():
+        retained = [v for k, v in logs.items() if k not in name.split("–")]
+        require(abs(D(actual) - sum(retained)/len(retained)) < D("1e-35"), "Incorrect omitted-period gap")
+
+
 def evaluate(returns, days, benchmarks):
     """Annual log growth differences. Delete realized months without resetting any account."""
     require(days == history_accounts.sessions(), "Expected the P29 calendar")
@@ -78,4 +91,5 @@ def evaluate(returns, days, benchmarks):
             result[key], tails[key] = _sample(path, starts)
         for key, value in _holm(tails).items():
             result[key]["adjusted_p"] = value
+            _audit_omissions(returns[key], returns[benchmarks[key]], days, result[key]["omissions"])
         return result

@@ -36,6 +36,8 @@ def render(packet):
             stats = result["statistics"][name]
             control = result["controls"][benchmark]
             gap = (D(base["ending_wealth_usd"]) / D(control["ending_wealth_usd"])).ln()/18
+            require(D(stats["low"]) <= D(stats["high"]) and 0 <= D(stats["adjusted_p"]) <= 1,
+                    "Invalid statistical comparison")
             omitted = stats["omissions"]
             require(set(omitted) == {str(y) for y in range(2008, 2026)} | {"2008–2009"}, "Missing omission")
             evidence.append((label, "Equal weight" if benchmark == "equal" else "SPY/BIL 60/40", _pct(gap),

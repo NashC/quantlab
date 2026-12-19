@@ -552,6 +552,33 @@ class StrategyRestoreTests(unittest.TestCase):
                 audit.restore(key, equity=True)
         self.assertFalse(self.restored.exists())
 
+    def test_resilience_requires_every_scenario_and_parent(self):
+        from quantlab import explore_resilience, resilience_report, resilience_study as study
+
+        _, original = self.multi()
+        screen = original["result"]["screen"]
+        screens = dict(signal_screen=screen, score_screen=screen)
+        previous = self.put(dict(policy=screens))
+        parent = self.put(dict(plan_sha256=previous, result=screens))
+        policy = dict(dynamic_sha256=parent, dynamic_plan_sha256=previous, screens=screens)
+        plan = self.put(dict(creator=dict(commit="p31"), policy=policy))
+        item = dict(ledger_sha256=self.packet)
+        accounts = {k: dict(cases=dict.fromkeys([*study.SCENARIOS, "matched"], item)) for k in study.design()}
+        body = dict(dynamic_sha256=parent, screens=screens, accounts=accounts, statistics=study.design(),
+                    controls=dict.fromkeys(study.design().values(), item))
+        packet = dict(plan_sha256=plan, result=body)
+        with patch.object(explore_resilience, "replay", return_value=packet), patch.object(
+                resilience_report, "render", return_value="report"):
+            proof = audit.restore(self.put(packet), resilience=True)
+            self.assertEqual(proof["files"], 7)
+            self.assertEqual(sum(map(len, proof["ledger_sha256"].values())), 56)
+            del accounts["trend_126"]["cases"]["delay"]
+            with self.assertRaisesRegex(ValueError, "Incomplete P31"):
+                audit.restore(self.put(packet), resilience=True)
+            body["dynamic_sha256"] = self.key
+            with self.assertRaisesRegex(ValueError, "restored P30"):
+                audit.restore(self.put(packet), resilience=True)
+
     def test_dynamic_restores_full_pin_and_both_pairs(self):
         from quantlab import dynamic_report, dynamic_walk, explore_dynamic
 

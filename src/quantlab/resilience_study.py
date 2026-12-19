@@ -78,6 +78,11 @@ def evaluate(signals, panel, source):
         error = resilience_match.check(goal, rows)
         results[name] = dict(cases=cases, benchmark=benchmarks[name], mean_weights=goal, matched_targets=weights,
                              max_exposure_error=error, orders_sha256=digest(json_bytes(orders)))
+    # Verify the daily paths used for inference against the reported terminal wealth.
+    with localcontext(Context(prec=70)):
+        for name, path in returns.items():
+            row = controls[name] if name in controls else results[name]["cases"]["monthly"]
+            _same(row["ending_wealth_usd"], D(10000)*prod(1+r for r in path), "paired path")
     statistics = resilience_stats.evaluate(returns, days, benchmarks)
     require(statistics.keys() == results.keys(), "Incomplete statistical family")
     return dict(accounts=results, controls=controls, statistics=statistics, retrospective=True,
