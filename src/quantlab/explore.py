@@ -21,6 +21,8 @@ def arguments(commands):
     from quantlab import explore_dynamic, explore_equity, explore_history, explore_multi
     from quantlab import explore_resilience
     from quantlab import explore_downside, explore_tails
+    from quantlab import explore_blend
+    explore_blend.arguments(actions)
     explore_tails.arguments(actions)
     explore_downside.arguments(actions)
     explore_resilience.arguments(actions)
@@ -200,6 +202,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "blend":
+            from quantlab.explore_blend import run as blend
+            return blend(args)
         if args.operation == "tails":
             from quantlab.explore_tails import run as tails
             return tails(args)
