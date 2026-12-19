@@ -39,6 +39,14 @@ class WalkTests(unittest.TestCase):
         self.assertEqual(D(first["choices"]["volatility_63"]["statistic"]), 0)
         self.assertGreater(D(second["choices"]["volatility_63"]["statistic"]), 0)
 
+    def test_audit_rejects_internally_consistent_future_signals(self):
+        # Copy all figures and weights from the month after the shock, preserving the dates.
+        for name in ("trend_126", "volatility_63", "relative_126"):
+            future = self.orders[1]["choices"][name]
+            with self.subTest(name=name), patch.dict(self.orders[0]["choices"], {name: future}):
+                with self.assertRaises(ValueError):
+                    walk.audit_signals(self.panel, self.orders)
+
     def test_changed_decision_or_calendar_is_rejected(self):
         days = walk.history_accounts.sessions()
         walk._orders(self.orders, days)

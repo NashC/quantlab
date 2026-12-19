@@ -24,7 +24,9 @@ LABELS = {"trend_126": "Trend · 126", "trend_63": "Trend · 63",
 def _case(case):
     accounts = case["accounts"]
     require(accounts.keys() == LABELS.keys() and all(
-        [p["name"] for p in a["periods"]] == PERIODS[1:] for a in accounts.values()), "Incomplete P30 report")
+        [p["name"] for p in a["periods"]] == PERIODS[1:]
+        and [s["name"] for s in a["stress"]] == ["2008", "2020 Q1", "2022", "2025 Q2"]
+        for a in accounts.values()), "Incomplete P30 report")
     rows, stress, data = [], [], {}
     for name, label in LABELS.items():
         a = accounts[name]

@@ -12,7 +12,7 @@ Did three monthly rules change growth and peak losses over 2008–2025? Compare 
 | P30.4 · Walk forward | Recompute each signal on trailing closes through month end. Trade at the first close of the next month. | Check 216 decisions and 18 continuous annual periods. No parameter selection, refitting on the evaluation year or resets between years. |
 | P30.5 · Compare | Report all settings at 5 and 15 bp per dollar traded, including entry, with no taxes or terminal sale. | Rebuild four P29 controls at each cost. Compare every control summary and daily ledger digest before publication. |
 
-All unallocated capital goes to BIL. Start each account with $10,000 at the 2 January 2008 close. Use the 148 earlier sessions from 1 June 2007 to initialize signals. The old holdings earn price changes and ex-date distributions through the execution close. Each rule receives exactly its trailing window. All 12 funds must pass both the expanded signal screen and the original account screen. No downloads are required.
+All unallocated capital goes to BIL. Start each account with $10,000 at the 2 January 2008 close. Use the 148 earlier sessions from 1 June 2007 to initialize signals. The old holdings earn price changes and ex-date distributions through the execution close. Each rule receives exactly its trailing window. An independent check locates month ends on the full calendar and rebuilds all six decisions from raw daily growth factors. All 12 funds must pass both the expanded signal screen and the original account screen. No downloads are required.
 
 ## Read the dashboard
 

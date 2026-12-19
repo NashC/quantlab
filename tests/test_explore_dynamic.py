@@ -55,6 +55,13 @@ class DynamicTests(unittest.TestCase):
         self.assertNotIn("<img>", page)
         self.assertIn(self.key, page)
 
+    def test_swapped_stress_columns_rejected(self):
+        from quantlab import dynamic_report
+        case = self.body["cases"][0]
+        account = case["accounts"]["relative_126"]
+        with patch.dict(account, stress=account["stress"][::-1]), self.assertRaisesRegex(ValueError, "report"):
+            dynamic_report._case(case)
+
     def test_frozen_inputs(self):
         with patch.dict(self.warm, state="BLOCKED"):
             self.assertEqual(self.step("freeze")["state"], "BLOCKED")

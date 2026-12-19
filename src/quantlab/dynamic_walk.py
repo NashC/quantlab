@@ -1,12 +1,16 @@
 """P30.4 Prior-close monthly decisions, next-close fills and continuous annual folds."""
 
 from datetime import date
+from itertools import pairwise
+from math import prod
 from decimal import Context, Decimal as D, localcontext
 
 from quantlab import equity_mix, explore, history_accounts, history_metrics, history_periods, research_engine
 from quantlab.codec import digest, json_bytes
 from quantlab.explore_multi import UNIVERSE
 from quantlab.historian import require
+from quantlab.research_actions import growth
+from quantlab.strategy_audit import _estimate, _same
 from quantlab.portfolio import Rebalance, _account_marks, ordered_weights
 
 RULES = {"trend": (126, 63), "volatility": (63, 21), "relative": (126, 63)}
@@ -53,7 +57,31 @@ def decisions(panel, days, slots):
             window = {s: series[end-1-n:end] for s, series in panel.items()}
             choices[name] = functions[rule](window, n)
         result.append(dict(slot, choices=choices))
+    audit_signals(panel, result)
     return result
+
+
+def audit_signals(panel, choices):
+    """Rebuild monthly decision boundaries and statistics without using the signal slices."""
+    days = sessions()
+    ends = [i for i, (a, b) in enumerate(pairwise(days)) if a[:7] != b[:7] and b >= "2008"]
+    factors = {s: [growth(D(a["close"]), D(b["close"]), D(b["cash"]), D(b["split"]))
+                   for a, b in pairwise(rows)] for s, rows in panel.items() if s != "BIL"}
+    with localcontext(Context(prec=80)):
+        for i, item in zip(ends, choices, strict=True):
+            require((item["signal_date"], item["fill_date"]) == (days[i], days[i+1]), "Wrong decision close")
+            for key, (rule, n) in METHODS.items():
+                decision = item["choices"][key]
+                # Factor j describes the interval from close j to j + 1.
+                if rule == "relative":
+                    for symbol, series in factors.items():
+                        score = round((prod(series[i-n:i]) - 1) * 10**12)
+                        require(D(decision["scores"][symbol]) * 10**12 == score, "Wrong trailing rank score")
+                else:
+                    kind = "momentum" if rule == "trend" else rule
+                    statistic, weight = _estimate(kind, factors["SPY"][i-n:i])
+                    _same(decision["statistic"], statistic, "decision statistic")
+                    require(D(decision["weights"]["SPY"]) == weight, "Wrong decision weight")
 
 
 def _orders(choices, days):
@@ -130,5 +158,7 @@ def evaluate(panel, choices, slip, source):
         with localcontext(Context(prec=60)):
             for symbol in ("BIL", "SPY"):
                 weight = sum(D(row["sleeves"][symbol]["weight"]) for row in rows[:-1]) / (len(rows)-1)
+                balances = sum(D(r["sleeves"][symbol]["after_usd"]) / D(r["wealth_usd"]) for r in rows[:-1])
+                _same(weight, balances / (len(rows)-1), "earned exposure")
                 account["mean_" + symbol.lower()] = str(weight)
     return case
