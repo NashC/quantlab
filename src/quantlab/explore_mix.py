@@ -49,10 +49,14 @@ def join(inputs):
 
 
 def sensitivity(accounts):
-    from decimal import Decimal as D, localcontext
-    from quantlab.general_gaps import WINDOWS,FULL
     require(accounts.keys() == {"mix",*COMPONENTS,*("omit_"+n for n in COMPONENTS)}
             and all(set(c)==set(CASES) for c in accounts.values()),"Incomplete mix cases")
+    return gaps(accounts)
+
+
+def gaps(accounts):
+    from decimal import Decimal as D, localcontext
+    from quantlab.general_gaps import WINDOWS,FULL
     output = {}
     with localcontext(prec=100):
         for case in CASES:
@@ -68,7 +72,7 @@ def sensitivity(accounts):
     return output
 
 
-def _evaluate(root,frozen):
+def _evaluate(root,frozen, *, capture=None):
     from quantlab import mix_targets,mix_execution,mix_diversification
     policy,plan = _prepare(root,frozen["policy"]["overlays_sha256"])
     require(set(frozen) == {"policy","creator","frozen_utc"} and frozen["creator"]["dirty"] is False
@@ -80,6 +84,9 @@ def _evaluate(root,frozen):
     require(digest(json_bytes(packet)) == policy["overlays_sha256"], "P37 replay mismatch")
     panel = join(inputs)
     schedules = mix_targets.build({g:inputs[g]["targets"] for g in GROUPS})
+    if capture is not None:
+        capture.update(panel=panel, schedules=schedules,
+                       signals=join({k:dict(panel=v["signals"]) for k,v in inputs.items()}))
     accounts,returns = mix_execution.evaluate(panel,schedules)
     from quantlab import mix_audit
     diversification = mix_diversification.evaluate(returns)

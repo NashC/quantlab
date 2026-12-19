@@ -39,14 +39,21 @@ def _pin(root):
 
 
 def _prepare(root, pins):
+    screens, panels, checkpoint = screen(root, pins, GROUPS)
+    return dict(schema=1, pins=list(pins), groups=GROUPS, screens=screens, checkpoint=checkpoint,
+                horizons=[105,126,147], top=4, bill_weight="0.2", fee_bp=5, training_years=3,
+                retrospective=True, prospective_approved=False, research_authorized=False), panels
+
+
+def screen(root, pins, groups):
     from quantlab import explore
-    require(len(pins) == len(GROUPS) and all(explore_variants._HASH.fullmatch(k) for k in pins),
-            "Expected three bundle identifiers")
+    require(len(pins) == len(groups) and all(explore_variants._HASH.fullmatch(k) for k in pins),
+            "Unexpected bundle identifiers")
     screens, panels = {}, {}
     checkpoint = None
-    for group, pin in zip(GROUPS,pins,strict=True):
+    for group, pin in zip(groups,pins,strict=True):
         data, inputs = explore_inputs.read_bundle(explore_variants._folder(root/"pins"/pin))
-        require(data["scope"] == addresses(group) and inputs["bundle_sha256"] == pin, "Unexpected ETF scope")
+        require(data["scope"] == sorted("US:"+s for s in groups[group].split()+["BIL"]) and inputs["bundle_sha256"] == pin, "Unexpected ETF scope")
         if checkpoint is None:
             checkpoint = data["checkpoint"]
         require(data["checkpoint"] == checkpoint, "Mixed archive checkpoints")
@@ -56,13 +63,11 @@ def _prepare(root, pins):
         if report["state"] == "READY":
             score, panel = explore.inspect_panel(data, history_accounts.sessions())
             require(score["state"] == "READY" and signals.keys() == panel.keys()
-                    == set(GROUPS[group].split()+["BIL"]), "Incomplete scoring panel")
+                    == set(groups[group].split()+["BIL"]), "Incomplete scoring panel")
             panels[group] = (signals,panel)
         require(bool(blocks) == (group not in panels), "Inconsistent group status")
         screens[group] = dict(inputs=inputs, state=report["state"], blockers=blocks, warnings=warnings)
-    return dict(schema=1, pins=list(pins), groups=GROUPS, screens=screens, checkpoint=checkpoint,
-                horizons=[105,126,147], top=4, bill_weight="0.2", fee_bp=5, training_years=3,
-                retrospective=True, prospective_approved=False, research_authorized=False), panels
+    return screens, panels, checkpoint
 
 
 def _evaluate(root, frozen, *, inputs=None):

@@ -27,6 +27,8 @@ def arguments(commands):
     from quantlab import explore_overlays
     from quantlab import explore_mix
     explore_mix.arguments(actions)
+    from quantlab import explore_matched
+    explore_matched.arguments(actions)
     explore_overlays.arguments(actions)
     explore_general.arguments(actions)
     explore_chrono.arguments(actions)
@@ -210,6 +212,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "matched":
+            from quantlab.explore_matched import run as matched
+            return matched(args)
         if args.operation == "mix":
             from quantlab.explore_mix import run as mix
             return mix(args)

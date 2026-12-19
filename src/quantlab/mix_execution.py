@@ -19,9 +19,14 @@ def evaluate(panel, schedules):
             "Expected 18 risk funds and one shared BIL sleeve")
     require(isinstance(schedules, dict) and schedules.keys() == set(NAMES),
             "Expected all nine P38 schedules")
+    return _execute(panel, schedules, NAMES)
+
+
+def _execute(panel, schedules, names):
+    """Apply the same costs, timing and independent period checks to each portfolio."""
     engine = Engine(panel, universe=panel.keys())
     accounts, returns = {}, {}
-    for name in NAMES:
+    for name in names:
         accounts[name] = {}
         for case, (cost, mode) in CASES.items():
             rows = engine.ledger(schedules[name], cost, mode)
@@ -31,7 +36,7 @@ def evaluate(panel, schedules):
             with localcontext(Context(prec=80)):
                 charges = sum(D(r["cost_usd"]) for r in scored)
                 _same(charges, sum(D(r["traded_usd"]) for r in scored) * cost / 10000,
-                      "P38 pooled execution costs")
+                      "pooled execution costs")
                 weights = [D(r["sleeves"]["BIL"]["weight"]) for r in scored]
                 require(all(0 <= w <= 1 for w in weights), "Invalid closing BIL weight")
                 mean = sum(weights) / len(weights)

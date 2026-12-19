@@ -64,7 +64,7 @@ def compare(inputs, prior, *, capture=None):
                               attribution=attribution,regimes=overlay_regimes.evaluate(rows,control))
         overlay_audit.account(panel,rows,control,accounts[name])
     if capture is not None:
-        capture.update(panel=panel,targets=targets)
+        capture.update(panel=panel,targets=targets,signals=signals)
     return accounts
 
 
