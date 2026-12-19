@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P37 Research · 19 December 2026**
+**P38 Research · 19 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P37](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P38](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review [P37 risk controls](P37_OVERLAYS.md). | Verify attribution, regimes, encrypted replay and integration. Check issuer evidence for seven blocked sector distributions separately. |
+| **2. Backtest the existing archive** | Research | Review [P38 multi-strategy portfolios](P38_MIX.md). | Verify net trades, risk shares, encrypted recovery and integration. Compare against controls with matched BIL exposure. Keep sector issuer review separate. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -155,7 +155,9 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P36.1–P36.5 · [Momentum across markets](P36_GENERAL.md).** Integrated at `3eb904e` after full verification and encrypted recovery of all three datasets and 12 eligible accounts. Switching lagged the country control and improved growth with a larger loss in real assets. US sectors remain blocked.
 
-**P37.1–P37.5 · [Risk controls](P37_OVERLAYS.md).** Local replay at `a42fce7` reproduced 12 accounts. The BIL filter improved growth and maximum loss in real assets but reduced growth in country funds. Investigate dependence on individual holdings and market recoveries before selecting a strategy. No prospective approval. Keep BIL/IEF parked and trend-v1 archived.
+**P37.1–P37.5 · [Risk controls](P37_OVERLAYS.md).** Integrated at `8b7f3f0` after full verification and encrypted recovery of 13 files and 12 account histories. The BIL filter improved growth and maximum loss in real assets but reduced growth in country funds. The same groups feed P38.
+
+**P38.1–P38.5 · [Portfolio mix](P38_MIX.md).** Local replay at `0254861` reproduced all 27 scenarios. The mix reduced maximum loss by 3.27 percentage points and lagged diversified growth by 0.62 points annually. BIL exposure rose from 19.99% to 28.22%. Separate the reserve effect before attributing the difference to diversification. No prospective approval. Keep BIL/IEF parked and trend-v1 archived.
 
 ## Who works where
 
@@ -247,6 +249,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P35 · Annual selection** | Rebuild P34 and retain continuous accounts. | Select using three prior calendar years. | Check 15 annual decisions per scenario and five linked windows. |
 | **P36 · Generalization** | Pin three predefined groups from one checkpoint. | Compare the same rule against matched controls. | Preserve blocked groups and review five windows. |
 | **P37 · Attribution and risk controls** | Reuse eligible P36 groups. | Compare bill filters and volatility limits with the original rule. | Reconcile fund contributions, costs and regime returns. |
+| **P38 · Portfolio mix** | Pool two P37 groups with one BIL holding. | Combine four strategies and omit each in turn. | Compare pooled costs, correlations, risk shares and window results. |
 
 ## From evidence to the first result
 

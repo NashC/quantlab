@@ -34,4 +34,4 @@ uv run --offline --locked python -IB -m quantlab explore overlays run --sha256 "
 uv run --offline --locked python -IB -m quantlab explore overlays replay --sha256 "$RESULT"
 ```
 
-Local replay matched the result and dashboard. P37 encrypted recovery and full integration remain pending.
+Local replay matched the result and dashboard. Encrypted recovery and full integration passed. Follow the P32 recovery procedure with `--overlays`, P37 result and HTML digests, and a new private proof path.
