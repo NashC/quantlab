@@ -19,7 +19,7 @@ We selected three groups for long historical coverage before comparing returns. 
 
 Country funds were EWA, EWC, EWG, EWJ, EWW, EWZ, EWT, EWY and EZA. Real assets included GLD, SLV, DBC, DBA, DBB, DBO, GDX, VNQ and TIP. Some exposures overlap. Annual switching beat control growth in two country windows and three real-asset windows. Neither group showed a full-period drawdown improvement for switching.
 
-The US sector basket remains blocked. On June 21, 2022 no single adjustment convention met both daily and cumulative limits for XLB, XLI, XLK, XLP, XLU, XLV and XLY. Keep XLE and XLF in the same group. Inspect source distributions, splits and raw versus adjusted moves before reconsidering the full basket.
+The US sector basket remains blocked. On June 21, 2022 no single adjustment convention met both daily and cumulative limits for XLB, XLI, XLK, XLP, XLU, XLV and XLY. Keep XLE and XLF in the same group. There was no split that session. On all seven flagged funds, cash implied by backward adjustment was lower than recorded cash. Six crossed the cumulative threshold first and XLP crossed the daily threshold. XLE and XLF passed. Check issuer cash records and the provider’s June 17 to June 21 price and adjustment basis before reconsidering the basket. The discrepancy alone does not identify which input is wrong.
 
 ## Reproduce
 

@@ -75,7 +75,22 @@ def _evaluate(root, frozen):
     for name,(signals,panel) in panels.items():
         case = general_execution.evaluate(panel,general_orders.build(signals))
         groups[name] = dict(case,gaps=general_gaps.evaluate(case["accounts"]))
+        _audit_gaps(groups[name])
     return dict(policy=policy, groups=groups)
+
+
+def _audit_gaps(case):
+    from decimal import Decimal as D, localcontext
+    from quantlab import general_gaps
+    base = case["accounts"]["equal"]["periods"]
+    with localcontext(prec=120):
+        for name, row in case["gaps"].items():
+            rule = case["accounts"][name]["periods"]
+            for metric, gap, wins, sign in (("cagr","growth_gap","growth_wins",1),
+                                            ("max_drawdown","loss_relief","loss_wins",-1)):
+                delta = {k:sign*(D(v[metric])-D(base[k][metric])) for k,v in rule.items()}
+                require(abs(delta.pop(general_gaps.FULL)-D(row[gap])) < D("1e-45")
+                        and sum(v>0 for v in delta.values()) == row[wins], "Changed P36 window counts")
 
 
 def _packet(root, folder, key, creator=None):

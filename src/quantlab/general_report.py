@@ -15,6 +15,8 @@ def render(packet):
     policy, groups = result["policy"], result["groups"]
     screens = policy["screens"]
     require(packet["research_authorized"] is policy["research_authorized"] is policy["prospective_approved"] is False
+            and policy["fee_bp"] == 5 and policy["bill_weight"] == "0.2" and policy["top"] == 4
+            and policy["training_years"] == 3 and policy["horizons"] == [105,126,147]
             and policy["retrospective"] is True and policy["groups"] == GROUPS and screens.keys() == GROUPS.keys()
             and groups.keys() == {k for k,v in screens.items() if v["state"] == "READY"}, "Invalid P36 scope")
     panels = []

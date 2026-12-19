@@ -60,4 +60,30 @@ def build(panel):
                     votes[ticker] += 1
             orders["blend"][day] = _allocate(votes)
             orders["equal"][day] = control.copy()
+    _audit(levels, days, orders)
     return orders
+
+
+def _audit(levels, days, orders):
+    """Independently compare endpoint growth and each target using Decimal."""
+    with localcontext(Context(prec=90)):
+        for i, day in enumerate(days):
+            if day < "2008" or days[i-1][:7] == day[:7]:
+                continue
+            votes = {}
+            for n in HORIZONS:
+                growth = {k:round(values[i-1]/values[i-1-n]-1,12)
+                          for k,values in levels.items() if k != "BIL"}
+                picks = sorted(growth,key=lambda k:(-growth[k],k))[:4]
+                votes[n] = set(picks)
+            for name,schedule in orders.items():
+                for symbol in levels:
+                    if symbol == "BIL":
+                        expected = D(".2")
+                    elif name == "equal":
+                        expected = D(".8")/9
+                    elif name == "blend":
+                        expected = D(".2")*sum(symbol in v for v in votes.values())/3
+                    else:
+                        expected = D(".2") if symbol in votes[int(name.split("_")[1])] else D(0)
+                    require(abs(schedule[day][symbol]-expected) < D("1e-24"), "Changed P36 allocation")

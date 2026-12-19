@@ -10,13 +10,21 @@ def fixture():
     accounts = dict.fromkeys(report.LABELS,account)
     screens = {k:dict(state="READY",blockers={},warnings={}) for k in report.GROUPS}
     screens["sectors"].update(state="BLOCKED",blockers={"XLE":["<bad>"]})
-    policy = dict(groups=report.GROUPS,screens=screens,research_authorized=False,prospective_approved=False,retrospective=True)
+    policy = dict(fee_bp=5,bill_weight="0.2",top=4,training_years=3,horizons=[105,126,147],groups=report.GROUPS,screens=screens,research_authorized=False,prospective_approved=False,retrospective=True)
     case = dict(accounts=accounts,gaps=general_gaps.evaluate(accounts))
     return dict(plan_sha256="b"*64,research_authorized=False,
                 result=dict(policy=policy,groups=dict.fromkeys(["countries","real_assets"],case)))
 
 
 class GeneralReportTests(unittest.TestCase):
+    def test_independent_counts(self):
+        from quantlab.explore_general import _audit_gaps
+        case = fixture()["result"]["groups"]["countries"]
+        _audit_gaps(case)
+        case["gaps"]["adaptive"]["growth_wins"] = 1
+        with self.assertRaisesRegex(ValueError,"window counts"):
+            _audit_gaps(case)
+
     def test_cannot_score_blocked(self):
         packet = fixture()
         self.assertIn("&lt;bad&gt;",report.render(packet))

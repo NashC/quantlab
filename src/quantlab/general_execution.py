@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from quantlab import chrono_metrics, chrono_select
+from quantlab import chrono_metrics, chrono_select, chrono_audit
 from quantlab.codec import digest, json_bytes
 from quantlab.historian import require
 from quantlab.resilience_execution import Engine
@@ -15,14 +15,18 @@ def evaluate(panel, schedules):
     require(isinstance(schedules, dict) and schedules.keys() == set(fixed),
             "Expected five P36 schedules")
     engine = Engine(panel, universe=panel.keys())
-    accounts, ledgers = {}, {}
+    accounts, ledgers, balances = {}, {}, {}
 
     def run(name, orders):
         require(isinstance(orders, dict) and all(isinstance(w, dict) and w.get("BIL") == Decimal(".2")
                                                  for w in orders.values()), "Expected 20% BIL")
         rows = engine.ledger(orders, 5, "monthly")
         accounts[name] = dict(ledger_sha256=digest(json_bytes(rows)), periods=chrono_metrics.evaluate(rows))
+        chrono_audit.periods(rows, accounts[name]["periods"])
+        if name == "adaptive":
+            chrono_audit.verify(panel,schedules,balances,choices,rows,"monthly")
         if name in chrono_select.CANDIDATES:
+            balances[name] = {int(r["date"][:4]):float(r["wealth_usd"]) for r in rows}
             ledgers[name] = [dict(date=r["date"], net_return=r["net_return"]) for r in rows]
 
     for name in fixed:

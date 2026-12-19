@@ -53,6 +53,16 @@ class StrategyRestoreTests(unittest.TestCase):
         self.replay = self.enterContext(patch.object(audit.explore_strategy, "replay",
                                                    return_value=(self.plan, self.result)))
 
+    def test_general_requires_three_distinct_matching_sources(self):
+        for pins in ([self.key]*3, [self.packet,self.key]):
+            policy = dict(pins=pins)
+            plan = self.put(dict(policy=policy))
+            receipt = self.put(dict(plan_sha256=plan,result=dict(policy=policy)))
+            with self.assertRaisesRegex(ValueError, "Different P36 sources"):
+                audit.restore(receipt,general=True)
+        with self.assertRaisesRegex(ValueError,"single result"):
+            audit.restore(self.key,general=True,chrono=True)
+
     def test_works_without_live_library(self):
         proof = audit.restore(self.key)
         self.assertEqual(proof["state"], "RESTORE_VERIFIED")
