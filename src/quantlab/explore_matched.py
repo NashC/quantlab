@@ -61,7 +61,7 @@ def transfer(signals):
     return mix, equal
 
 
-def compare(signals, panel, mix, equal):
+def compare(signals, panel, mix, equal, *, capture=None):
     from decimal import Decimal
     from quantlab import matched_execution, matched_bills, matched_risk
     risk, stats = matched_risk.build(signals, mix)
@@ -70,11 +70,13 @@ def compare(signals, panel, mix, equal):
     accounts = matched_execution.evaluate(panel, schedules)
     from quantlab import matched_audit
     matched_audit.verify(signals, panel, schedules, accounts, stats)
+    if capture is not None:
+        capture.update(panel=panel, schedules=schedules)
     return dict(accounts=accounts, risk=stats, gaps=explore_mix.gaps(accounts),
                 orders_sha256={k:digest(json_bytes(v)) for k,v in schedules.items()})
 
 
-def _evaluate(root, frozen):
+def _evaluate(root, frozen, *, capture=None):
     source = frozen["policy"]
     policy, plan, panels = _prepare(root, source["mix_sha256"], source["pins"])
     require(set(frozen) == {"policy","creator","frozen_utc"} and frozen["creator"]["dirty"] is False
@@ -85,12 +87,15 @@ def _evaluate(root, frozen):
     packet = dict(schema=1, plan_sha256=policy["mix_plan_sha256"], result=prior, research_authorized=False)
     require(digest(json_bytes(packet)) == policy["mix_sha256"], "P38 replay mismatch")
     orders = inputs["schedules"]
-    original = compare(inputs["signals"], inputs["panel"], orders["mix"], orders["equal"])
+    def destination(group):
+        return None if capture is None else capture.setdefault(group, {})
+    original = compare(inputs["signals"], inputs["panel"], orders["mix"], orders["equal"],
+                       capture=destination("original"))
     for name in ("mix", "equal"):
         require(original["accounts"][name] == prior["accounts"][name], "Changed P38 trades")
     groups = {"original": original}
     for group, (signals, panel) in panels.items():
-        groups[group] = compare(signals, panel, *transfer(signals))
+        groups[group] = compare(signals, panel, *transfer(signals), capture=destination(group))
     return dict(policy=policy, groups=groups)
 
 

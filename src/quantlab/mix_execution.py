@@ -22,13 +22,13 @@ def evaluate(panel, schedules):
     return _execute(panel, schedules, NAMES)
 
 
-def _execute(panel, schedules, names):
+def _execute(panel, schedules, names, *, cases=CASES):
     """Apply the same costs, timing and independent period checks to each portfolio."""
     engine = Engine(panel, universe=panel.keys())
     accounts, returns = {}, {}
     for name in names:
         accounts[name] = {}
-        for case, (cost, mode) in CASES.items():
+        for case, (cost, mode) in cases.items():
             rows = engine.ledger(schedules[name], cost, mode)
             periods = chrono_metrics.evaluate(rows)
             chrono_audit.periods(rows, periods)

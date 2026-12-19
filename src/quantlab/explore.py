@@ -29,6 +29,8 @@ def arguments(commands):
     explore_mix.arguments(actions)
     from quantlab import explore_matched
     explore_matched.arguments(actions)
+    from quantlab import explore_friction
+    explore_friction.arguments(actions)
     explore_overlays.arguments(actions)
     explore_general.arguments(actions)
     explore_chrono.arguments(actions)
@@ -212,6 +214,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "friction":
+            from quantlab.explore_friction import run as friction
+            return friction(args)
         if args.operation == "matched":
             from quantlab.explore_matched import run as matched
             return matched(args)
