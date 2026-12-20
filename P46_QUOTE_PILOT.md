@@ -33,4 +33,4 @@ uv run --offline --locked python -IB -m quantlab explore quote-pilot replay --sh
 
 Use `--pages "$FILE"` on run only when private retention and backup are permitted. It stores the input in the research library. Supply private UTF-8 JSON up to 32 MiB keyed by both ISO dates. Each value is an ordered array of objects with `request` equal to the frozen parameters plus any required `page_token`, and `response` containing `quotes` by ticker and `next_page_token`. Exclude credentials and headers. See the [synthetic example](tests/test_explore_quote_pilot.py).
 
-Local replay at `49ca815` reproduced the receipt and HTML. P46 encrypted recovery and full integration remain pending. Exploratory only.
+Local replay at `49ca815` reproduced the receipt and HTML. Encrypted recovery and integration passed at `18fb063`. Recovery verified 37 files, five input bundles, seven portfolio ledgers, the saved CSV and the rebuilt report. Exact fraction checks covered the archived dollar totals. Weighted spreads were tested with synthetic quotes only. Exploratory only.

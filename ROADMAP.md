@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P46 Research · 20 December 2026**
+**P47 Research · 20 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P46](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P47](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review [P46 pilot reach](P46_QUOTE_PILOT.md). | Verify P46 recovery and integration. Resolve SIP access and retention before collection. If unavailable, use existing cost scenarios and keep observed spreads unknown. Track RSP and sector issuer evidence separately. |
+| **2. Backtest the existing archive** | Research | Review [P47 execution delays](P47_EXECUTION_DELAY.md). | Verify encrypted recovery and integration. Check whether the bond reversal persists when each delayed portfolio recalculates future threshold decisions from its own holdings. Keep SIP acquisition contingent on access and retention rights. Track RSP and sector issuer evidence separately. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -169,7 +169,9 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P43.1–P43.5 · [Bond trading costs](P43_FEES.md).** Integrated at `fc6d9dc` after full verification and independent replay of 25 paths from 31 restored files. The threshold’s growth lead over monthly trading came from modeled savings. It beat the quarterly 80% equal control on growth at 5 bp and lagged at 15 bp. Actual execution costs remain unverified.
 
-**P46.1–P46.5 · [Two-date pilot](P46_QUOTE_PILOT.md).** The two dates cover 160 orders and 1.74% to 5.54% of each portfolio’s gross trading. Local replay passed. Neither date was queried. Treat both as engineering checks only.
+**P47.1–P47.5 · [Delayed execution](P47_EXECUTION_DELAY.md).** Local replay verified 21 account paths. With decisions held fixed, delaying orders by five sessions reversed the bond threshold’s annualized growth advantage. Global threshold growth trailed monthly resets at every tested delay. Retrospective only.
+
+**P46.1–P46.5 · [Two-date pilot](P46_QUOTE_PILOT.md).** The two dates cover 160 orders and 1.74% to 5.54% of each portfolio’s gross trading. Encrypted recovery and integration passed at `18fb063`. Neither date was queried. Treat both as engineering checks only.
 
 **P45.1–P45.5 · [Quote plan](P45_QUOTE_PLAN.md).** Encrypted recovery and full integration passed at `35c3278`. Local replay reproduced 4,860 ETF dates for 8,349 orders across seven portfolios. None has an observed quote. Check the [source review](P45_SOURCES.md) before acquisition. Preserve the 1,620 earlier gaps separately.
 
@@ -274,6 +276,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P44 · Liquidity evidence** | Reuse P43 bond accounts and archived volume. | Measure order size, import optional quotes and fills, and locate growth crossovers. | Verify volume coverage and the five-rate grid. |
 | **P45 · Quote coverage** | Rebuild P41 and P43 orders through P44. | Export unique closing times and measure coverage by fund and portfolio. | Reproduce the receipt, CSV and dashboard and check sample rights before collection. |
 | **P46 · Quote pilot** | Freeze January and July 2025 requests. | Check pagination, final event eligibility and portfolio dollar shares. | Replay the report and distinguish unqueried observations from missing data. |
+| **P47 · Execution delay** | Replay seven P45 accounts. | Delay scheduled trades by one and five sessions at 5 bp. | Reproduce all baselines, audit delayed paths and compare five three-year windows. |
 
 ## From evidence to the first result
 
