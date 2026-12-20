@@ -36,6 +36,7 @@ def _account(levels, targets, fee, windows, account):
         check(row["cagr"], factor ** (365.25 / elapsed) - 1)
         check(row["max_drawdown"], 1 - np.min(path / np.maximum.accumulate(path)))
         check(row["turnover"], turnover[left:right].sum())
+    return marks, costs, turnover, bills
 
 
 def verify(panel, schedules, accounts):

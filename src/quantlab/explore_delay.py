@@ -56,14 +56,20 @@ def compare(inputs):
         cases = accounts[name] = {}
         for lag in LAGS:
             account, rows = lag_execution.evaluate(panel, orders, selected, lag)
-            del rows
             require(lag != 0 or account == expected, "Baseline ledger changed")
-            lag_audit.verify(panel, orders, selected, lag, account)
+            lag_audit.verify(panel, orders, selected, lag, account, rows=rows)
+            del rows
             cases[str(lag)] = account
         changes[name] = {k: lag_periods.compare(cases["0"], v) for k,v in cases.items() if k != "0"}
     require(accounts.keys() == NAMES.keys(), "Unexpected delay portfolios")
     edges = {group: {str(i): lag_periods.compare(accounts[monthly][str(i)], accounts[rule][str(i)])
                      for i in LAGS} for group,(rule,monthly) in PAIRS.items()}
+    for name, differences in changes.items():
+        for k, gap in differences.items():
+            lag_audit.paired(accounts[name]["0"], accounts[name][k], gap)
+    for group, (rule, monthly) in PAIRS.items():
+        for k, gap in edges[group].items():
+            lag_audit.paired(accounts[monthly][k], accounts[rule][k], gap)
     return dict(accounts=accounts, changes=changes, edges=edges)
 
 

@@ -26,6 +26,16 @@ class LagPeriodsTests(unittest.TestCase):
         self.assertEqual(compare(lag, lag)["wins"], 0)
         self.assertEqual(Decimal(compare(lag, base)["loss_pp"]), -3)
 
+    def test_independent_check_catches_rounded_comparisons(self):
+        from quantlab.lag_audit import paired
+        a,b = account(),account()
+        b["periods"]["2011–2013"]["cagr"] = ".04200000000000000001"
+        gap = compare(a,b)
+        paired(a,b,gap)
+        for corrupt in (dict(gap,wins=0),dict(gap,loss_pp="0.1"),dict(gap,cost_usd="1")):
+            with self.assertRaises(ValueError):
+                paired(a,b,corrupt)
+
     def test_rejects_unpaired_periods_and_invalid_numbers(self):
         broken = account()
         del broken["periods"]["2017–2019"]

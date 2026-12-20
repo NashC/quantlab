@@ -31,6 +31,11 @@ class LagTests(unittest.TestCase):
                          ["2008-01-02", "2011-01-10", "2025-12-08"])
         shock = next(r for r in rows if r["date"] == "2011-01-04")
         self.assertEqual(D(shock["net_return"]), D(".1"))
+        from quantlab import lag_audit
+        lag_audit.verify(panel, orders, selected, 5, later, rows=rows)
+        shock["wealth_usd"] = "10001"
+        with self.assertRaisesRegex(ValueError,"Independent mix mismatch"):
+            lag_audit.verify(panel, orders, selected, 5, later, rows=rows)
         self.assertAlmostEqual(D(later["cost_usd"]), D(expected["cost_usd"]) * D("1.1"))
 
     def test_global_full_lag_one_matches_existing_delay(self):

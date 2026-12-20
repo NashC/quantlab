@@ -53,6 +53,15 @@ class StrategyRestoreTests(unittest.TestCase):
         self.replay = self.enterContext(patch.object(audit.explore_strategy, "replay",
                                                    return_value=(self.plan, self.result)))
 
+    def test_delay_rejects_mismatched_quote_plan(self):
+        parent = self.put(dict(plan_sha256=self.plan))
+        policy = dict(quote_plan_sha256=parent, quote_plan_plan_sha256=self.packet)
+        receipt = self.put(dict(plan_sha256=self.put(dict(policy=policy)), result=dict(policy=policy)))
+        with self.assertRaisesRegex(ValueError,"Different P47 parent"):
+            audit.restore(receipt,execution_delay=True)
+        with self.assertRaisesRegex(ValueError,"single result"):
+            audit.restore(receipt,execution_delay=True,quote_pilot=True)
+
     def test_quote_pilot_refuses_mismatched_parent(self):
         parent = self.put(dict(plan_sha256=self.put(dict(policy={})), result=dict(policy={"unexpected":1})))
         policy = dict(quote_plan_sha256=parent)
