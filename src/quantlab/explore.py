@@ -41,6 +41,8 @@ def arguments(commands):
     explore_liquidity.arguments(actions)
     from quantlab import explore_quote_plan
     explore_quote_plan.arguments(actions)
+    from quantlab import explore_quote_pilot
+    explore_quote_pilot.arguments(actions)
     explore_overlays.arguments(actions)
     explore_general.arguments(actions)
     explore_chrono.arguments(actions)
@@ -224,6 +226,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "quote-pilot":
+            from quantlab.explore_quote_pilot import run as quote_pilot
+            return quote_pilot(args)
         if args.operation == "quote-plan":
             from quantlab.explore_quote_plan import run as quote_plan
             return quote_plan(args)
