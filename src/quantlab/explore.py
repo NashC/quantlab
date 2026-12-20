@@ -49,6 +49,8 @@ def arguments(commands):
     explore_feedback.arguments(actions)
     from quantlab import explore_influence
     explore_influence.arguments(actions)
+    from quantlab import explore_missed
+    explore_missed.arguments(actions)
     explore_overlays.arguments(actions)
     explore_general.arguments(actions)
     explore_chrono.arguments(actions)
@@ -232,6 +234,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "missed-resets":
+            from quantlab.explore_missed import run as missed_resets
+            return missed_resets(args)
         if args.operation == "reset-influence":
             from quantlab.explore_influence import run as reset_influence
             return reset_influence(args)
