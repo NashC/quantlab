@@ -18,12 +18,15 @@ def render(packet):
             and len(obs) == 54 and stats.keys() == NAMES.keys()
             and all((r["state"] == "UNQUERIED") != supplied for r in obs), "Invalid pilot evidence")
     matches = sum(r["state"] == "MATCHED" for r in obs)
+    require((matches == 0) == (sum(row["matched"] for row in stats.values()) == 0),
+            "Observation and order matches disagree")
     rows = []
     for name, label in NAMES.items():
         row = stats[name]
         gross, recent, subset, covered = (D(row[k]) for k in ("gross","since_2016","requested","covered"))
         require(0 <= covered <= subset <= recent <= gross and gross > 0
-                and 0 <= row["matched"] <= row["pilot"] <= row["eligible"] <= row["orders"]
+                and 0 <= row["matched"] <= min(matches, row["pilot"]) and row["pilot"] <= row["eligible"] <= row["orders"]
+                and (row["half_spread_bp"] is None or 0 <= D(row["half_spread_bp"]) < 10000)
                 and (row["half_spread_bp"] is None) == (row["matched"] == 0) == (covered == 0),
                 "Invalid pilot exposure")
         cost = "—" if not row["matched"] else f'{D(row["half_spread_bp"]):.3f}'

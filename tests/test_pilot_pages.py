@@ -35,6 +35,6 @@ class PilotPageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 parse(QUERY, [dict(page(), request={**QUERY, **change})])
         for bad in (page(AGG=[{}]*10000, BIL=[{}]), page(SPY=[]), page(AGG={}),
-                    page(AGG=[None]), dict(page(), response={"error": "unavailable"})):
+                    page(AGG=[None]), page(AGG=[{"headers":{}}]), dict(page(), response={"error": "unavailable"})):
             with self.assertRaises(ValueError):
                 parse(QUERY, [bad])

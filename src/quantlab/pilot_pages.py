@@ -34,7 +34,8 @@ def parse(query, pages):
         count = 0
         for symbol, rows in response["quotes"].items():
             require(isinstance(rows, list) and len(rows) <= query["limit"] - count
-                    and all(isinstance(row, dict) for row in rows), "Invalid pilot quote rows")
+                    and all(isinstance(row, dict) and row.keys() <=
+                            {"t", "ap", "bp", "as", "bs", "ax", "bx", "c", "z"} for row in rows), "Invalid pilot quote rows")
             count += len(rows)
             result[symbol].extend(rows)
         token = response["next_page_token"]

@@ -27,7 +27,7 @@ def arguments(actions):
 
 
 def _source(root, key):
-    from quantlab import pilot_requests, quote_audit
+    from quantlab import pilot_requests, quote_audit, pilot_audit
     folder = explore_variants._folder(root / "quote-plan")
     packet = _get(folder, key)
     parent = _get(folder, packet["plan_sha256"])
@@ -38,6 +38,7 @@ def _source(root, key):
             and p["window_seconds"] == 60 and (p["start"], p["end"]) == (2011, 2025),
             "Unexpected P45 policy")
     targets = result["targets"]
+    pilot_audit.calendar(targets)
     quote_audit.verify(targets, result["coverage"], check_source=False)
     queries = pilot_requests.build(targets)
     policy = dict(schema=1, quote_plan_sha256=key, queries=queries, conditions=["R"],
@@ -55,7 +56,7 @@ def _invalid(_):
 
 
 def compare(policy, source, raw):
-    from quantlab import pilot_pages, pilot_selection, pilot_exposure
+    from quantlab import pilot_pages, pilot_selection, pilot_exposure, pilot_audit
     pages = None
     if raw is not None:
         require(len(raw) <= 32 << 20, "Pilot pages exceed 32 MiB")
@@ -75,13 +76,14 @@ def compare(policy, source, raw):
                 rows.append(dict(symbol=symbol, session=day, **obs))
     require(len(rows) == 54, "Incomplete pilot scope")
     stats = pilot_exposure.evaluate(source["targets"], source["coverage"], rows)
+    pilot_audit.verify(source["targets"], rows, stats)
     return dict(policy=policy, observations=rows, portfolios=stats)
 
 
 def _packet(root, folder, key, evidence, creator=None):
     plan = _get(folder, key)
     policy, source = _source(root, plan["policy"]["quote_plan_sha256"])
-    require(plan["creator"]["dirty"] is False and (creator is None or creator == plan["creator"])
+    require(set(plan) == {"creator", "policy", "frozen_utc"} and plan["creator"]["dirty"] is False and (creator is None or creator == plan["creator"])
             and datetime.fromisoformat(plan["frozen_utc"]).utcoffset() == timedelta(0)
             and json_bytes(plan["policy"]) == json_bytes(policy), "Changed P46 plan")
     raw = None

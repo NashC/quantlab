@@ -1,4 +1,4 @@
-"""Recover a P19–P45 result by its original digest from one verified research snapshot."""
+"""Recover a P19–P46 result by its original digest from one verified research snapshot."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def _key(value):
 def _fetch(snapshot, key, folder="strategies"):
     # The plans and results are in the research snapshot but outside the protected
     # P18 directory. Authenticate each one before following the next pointer.
-    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic", "resilience", "downside", "tails", "blend", "chrono", "general", "overlays", "mix", "matched", "friction", "bands", "bond-check", "fees", "liquidity", "quote-plan"}, "Unknown trial directory")
+    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic", "resilience", "downside", "tails", "blend", "chrono", "general", "overlays", "mix", "matched", "friction", "bands", "bond-check", "fees", "liquidity", "quote-plan", "quote-pilot"}, "Unknown trial directory")
     path = b.LAB / "history/exploration-p17" / folder / (_key(key) + ".json")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): key})
     require(0 < size <= 64 << 20, "Unexpected strategy file size")
@@ -529,11 +529,11 @@ def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False
     return proof
 
 
-def _general_restore(checkpoint, key, saved_report, *, overlays=False, quote_plan=False, liquidity=False, fees=False, bond_check=False, bands=False, friction=False, matched=False, mix=False):
+def _general_restore(checkpoint, key, saved_report, *, overlays=False, quote_pilot=False, quote_plan=False, liquidity=False, fees=False, bond_check=False, bands=False, friction=False, matched=False, mix=False):
     from quantlab import explore_general, general_report
 
     snapshot = checkpoint["snapshot"]
-    folder = "quote-plan" if quote_plan else "liquidity" if liquidity else "fees" if fees else "bond-check" if bond_check else "bands" if bands else "friction" if friction else "matched" if matched else "mix" if mix else "overlays" if overlays else "general"
+    folder = "quote-pilot" if quote_pilot else "quote-plan" if quote_plan else "liquidity" if liquidity else "fees" if fees else "bond-check" if bond_check else "bands" if bands else "friction" if friction else "matched" if matched else "mix" if mix else "overlays" if overlays else "general"
     packet = _fetch(snapshot, key, folder)
     plan_key = _key(packet["plan_sha256"])
     plan = _fetch(snapshot, plan_key, folder)
@@ -542,7 +542,22 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, quote_pla
     receipts = {(folder,key):packet,(folder,plan_key):plan}
     replay, render = explore_general.replay, general_report.render
     extra = []
+    if quote_pilot:
+        from quantlab import explore_quote_pilot, quote_pilot_report
+        quote_plan = True
+        plan_receipt = _key(policy["quote_plan_sha256"])
+        previous = _fetch(snapshot, plan_receipt, "quote-plan")
+        prior = _key(previous["plan_sha256"])
+        frozen = _fetch(snapshot, prior, "quote-plan")
+        require(previous["result"]["policy"] == frozen["policy"], "Different P46 inputs")
+        receipts["quote-plan", plan_receipt] = previous
+        receipts["quote-plan", prior] = frozen
+        if packet["pages_sha256"] is not None:
+            pages = _key(packet["pages_sha256"])
+            receipts[folder, pages] = _fetch(snapshot, pages, folder)
+        policy = frozen["policy"]
     if quote_plan:
+        liquidity_key = _key(policy["liquidity_sha256"])
         from quantlab import explore_quote_plan, quote_plan_report
         replay, render = explore_quote_plan.replay, quote_plan_report.render
         parent = _key(policy["liquidity_sha256"])
@@ -555,7 +570,7 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, quote_pla
         receipts["liquidity", prior] = frozen
         if policy["quotes_sha256"] is not None:
             evidence = _key(policy["quotes_sha256"])
-            receipts[folder, evidence] = _fetch(snapshot, evidence, folder)
+            receipts["quote-plan", evidence] = _fetch(snapshot, evidence, "quote-plan")
         policy = frozen["policy"]
     if liquidity or quote_plan:
         from quantlab import explore_liquidity, liquidity_report
@@ -696,18 +711,22 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, quote_pla
             path = f"{directory}/{identifier}.json"
             record(root/path,value)
             inventory[path] = identifier
+        if quote_pilot:
+            rebuilt = explore_quote_plan.replay(root, plan_receipt)
+            require(digest(json_bytes(rebuilt)) == plan_receipt, "Changed P45 parent")
+            replay, render = explore_quote_pilot.replay, quote_pilot_report.render
         verified = replay(root,key)
         require(digest(json_bytes(verified)) == key and b.manifest(root,[root]) == inventory,
                 "Changed P36 replay")
         if quote_plan:
-            csv_data = explore_quote_plan.export(verified["result"]["targets"])
+            csv_data = explore_quote_plan.export((rebuilt if quote_pilot else verified)["result"]["targets"])
             csv_hash = digest(csv_data)
-            path = library / folder / (csv_hash + ".csv")
+            path = library / "quote-plan" / (csv_hash + ".csv")
             size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): csv_hash})
             require(size == len(csv_data) and b.restic("research", "dump", snapshot, str(path)) == csv_data,
                     "Different P45 quote request CSV")
             ledgers = {n:_key(row["ledger_sha256"]) for n,row in
-                       receipts["liquidity", plan["policy"]["liquidity_sha256"]]["result"]["groups"]["bonds"]["activity"].items()}
+                       receipts["liquidity", liquidity_key]["result"]["groups"]["bonds"]["activity"].items()}
             cases = next(v["result"]["groups"]["original"]["cases"] for (d,_),v in receipts.items()
                          if d == "bands" and "result" in v)
             for name, band in (("global_monthly","0"), ("global_selective","20")):
@@ -748,6 +767,8 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, quote_pla
                      prospective_approved=False, pins=pins)
         if quote_plan:
             proof["quote_plan_sha256"] = csv_hash
+        if quote_pilot:
+            proof.update(parent_sha256=plan_receipt, pages_sha256=packet["pages_sha256"])
         if saved_report is not None:
             proof["saved_report_sha256"] = _saved_report(snapshot,key,saved_report,folder)
     require(_checkpoint() == checkpoint, "Research snapshot changed during verification")
@@ -755,17 +776,17 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, quote_pla
 
 
 def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfer=False,
-            allocations=False, annual=False, multi=False, equity=False, history=False, dynamic=False, resilience=False, downside=False, tails=False, blend=False, chrono=False, general=False, overlays=False, quote_plan=False, liquidity=False, fees=False, bond_check=False, bands=False, friction=False, matched=False, mix=False, saved_report=None):
-    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic, resilience, downside, tails, blend, chrono, general, overlays, mix, matched, friction, bands, bond_check, fees, liquidity, quote_plan)) <= 1, "Choose a single result type")
+            allocations=False, annual=False, multi=False, equity=False, history=False, dynamic=False, resilience=False, downside=False, tails=False, blend=False, chrono=False, general=False, overlays=False, quote_pilot=False, quote_plan=False, liquidity=False, fees=False, bond_check=False, bands=False, friction=False, matched=False, mix=False, saved_report=None):
+    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic, resilience, downside, tails, blend, chrono, general, overlays, mix, matched, friction, bands, bond_check, fees, liquidity, quote_plan, quote_pilot)) <= 1, "Choose a single result type")
     if saved_report is not None:
-        require(diagnostics or transfer or allocations or annual or multi or equity or history or dynamic or resilience or downside or tails or blend or chrono or general or overlays or mix or matched or friction or bands or bond_check or fees or liquidity or quote_plan,
-                "Saved page checks require P23 through P45")
+        require(diagnostics or transfer or allocations or annual or multi or equity or history or dynamic or resilience or downside or tails or blend or chrono or general or overlays or mix or matched or friction or bands or bond_check or fees or liquidity or quote_plan or quote_pilot,
+                "Saved page checks require P23 through P46")
         _key(saved_report)
     _key(key)
     checkpoint = _checkpoint()
     b.inventory("research", checkpoint)
-    if general or overlays or mix or matched or friction or bands or bond_check or fees or liquidity or quote_plan:
-        return _general_restore(checkpoint, key, saved_report, overlays=overlays, mix=mix, matched=matched, friction=friction, bands=bands, bond_check=bond_check, fees=fees, liquidity=liquidity, quote_plan=quote_plan)
+    if general or overlays or mix or matched or friction or bands or bond_check or fees or liquidity or quote_plan or quote_pilot:
+        return _general_restore(checkpoint, key, saved_report, overlays=overlays, mix=mix, matched=matched, friction=friction, bands=bands, bond_check=bond_check, fees=fees, liquidity=liquidity, quote_plan=quote_plan, quote_pilot=quote_pilot)
     if multi or equity or history or dynamic or resilience or downside or tails or blend or chrono:
         return _multi_restore(checkpoint, key, saved_report, equity=equity, history=history, dynamic=dynamic,
                               resilience=resilience, downside=downside, tails=tails, blend=blend, chrono=chrono)
@@ -832,6 +853,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha256", required=True, help="Original result SHA-256")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--quote-pilot", action="store_true", help="Verify P46 including P45 and optional pages")
     mode.add_argument("--quote-plan", action="store_true", help="Verify P45 including its request CSV")
     mode.add_argument("--liquidity", action="store_true", help="Verify P44 including optional private quotes")
     mode.add_argument("--fees", action="store_true", help="Verify P43 with P36–P42 inputs")
@@ -855,7 +877,7 @@ def main():
     mode.add_argument("--allocations", action="store_true", help="Verify P25 and the complete P24 chain")
     mode.add_argument("--transfer", action="store_true", help="Verify P24, P22 and their complete P18 sources")
     mode.add_argument("--diagnostics", action="store_true", help="Verify P23 and all linked P22 inputs")
-    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P45 HTML against its retained digest")
+    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P46 HTML against its retained digest")
     mode.add_argument("--forecast", action="store_true", help="Verify P22, its P20 comparison and both trials")
     mode.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
     parser.add_argument("--out", type=Path, required=True, help="New private proof file outside the library")
@@ -869,10 +891,11 @@ def main():
     proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast,
                     diagnostics=args.diagnostics, transfer=args.transfer, allocations=args.allocations,
                     annual=args.annual, multi=args.multi, equity=args.equity, history=args.history, dynamic=args.dynamic,
-                    resilience=args.resilience, downside=args.downside, tails=args.tails, blend=args.blend, chrono=args.chrono, general=args.general, overlays=args.overlays, mix=args.mix, matched=args.matched, friction=args.friction, bands=args.bands, bond_check=args.bond_check, fees=args.fees, liquidity=args.liquidity, quote_plan=args.quote_plan, saved_report=args.saved_report_sha256)
+                    resilience=args.resilience, downside=args.downside, tails=args.tails, blend=args.blend, chrono=args.chrono, general=args.general, overlays=args.overlays, mix=args.mix, matched=args.matched, friction=args.friction, bands=args.bands, bond_check=args.bond_check, fees=args.fees, liquidity=args.liquidity, quote_plan=args.quote_plan, quote_pilot=args.quote_pilot, saved_report=args.saved_report_sha256)
     require(_provenance() == before, "Verifier changed during recovery")
     record(out, dict(proof, checked_utc=now().isoformat(), verifier=before, research_authorized=False))
-    count = ("7 quote profiles" if args.quote_plan else
+    count = ("54 pilot targets" if args.quote_pilot else
+             "7 quote profiles" if args.quote_plan else
              "5 liquidity profiles" if args.liquidity else
              "5 portfolios, 25 paths" if args.fees else
              "10 baskets, 60 paths" if args.bond_check else

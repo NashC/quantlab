@@ -41,6 +41,29 @@ class PilotTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pilot.compare(policy, source, json.dumps(pages).encode())
 
+    def test_independent_checks_reject_incomplete_scope_and_false_matches(self):
+        from quantlab import pilot_audit
+        _, source = fixture()
+        with self.assertRaisesRegex(ValueError, "Incomplete P45"):
+            pilot_audit.calendar(source["targets"])
+        data = packet()
+        data["result"]["portfolios"]["agg"].update(matched=1, covered="10", half_spread_bp="1")
+        with self.assertRaises(ValueError):
+            quote_pilot_report.render(data)
+
+    def test_weighted_fraction_audit(self):
+        from quantlab import pilot_audit, pilot_exposure
+        rows = [dict(symbol=s, session="2025-01-02", orders=dict.fromkeys(NAMES,v))
+                for s,v in (("BIL","-300"), ("GLD","100"))]
+        quotes = [dict(symbol=s, session="2025-01-02", state="MATCHED", bid=b, ask=a)
+                  for s,b,a in (("BIL","99","101"), ("GLD","98","102"))]
+        stats = pilot_exposure.evaluate(rows, dict.fromkeys(NAMES,dict(gross="400",tickets=2)), quotes)
+        pilot_audit.verify(rows, quotes, stats)
+        self.assertEqual(Decimal(stats["agg"]["half_spread_bp"]),125)
+        stats["agg"]["half_spread_bp"] = "150"
+        with self.assertRaisesRegex(ValueError, "half spread"):
+            pilot_audit.verify(rows, quotes, stats)
+
     def test_dollar_shares_use_all_orders(self):
         p, source = fixture()
         source["targets"].append(dict(symbol="BIL",session="2014-01-02",close_utc="2014-01-02T21:00:00Z",
