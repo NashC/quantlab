@@ -26,9 +26,9 @@ def render(packet):
             name = group.title()
             loss = c["losses"]
             details = loss["details"]
-            require(len(details) == loss["total"] and all(
+            require(0 < len(details) == loss["total"] and all(
                 loss["worst_"+key] == details[loss["worst_"+kind+"_date"]][key]
-                and D(loss["worst_"+key]) == max(D(row[key]) for row in details.values())
+                and loss["worst_"+kind+"_date"] == max(sorted(details), key=lambda d: D(details[d][key]))
                 and loss[count] == sum(D(row[key]) > D("1e-8") for row in details.values())
                 for key,kind,count in (("wealth_pct","wealth","behind"),("drawdown_pp","drawdown","deeper"))
             ), "Changed omission summary")

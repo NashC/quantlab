@@ -67,3 +67,24 @@ class SemideviationAuditTests(unittest.TestCase):
         panel["AGG"][100]["total_index"] = "100"
         with self.assertRaisesRegex(ValueError, "weight mismatch"):
             semideviation_audit.verify(panel, orders)
+
+
+class ComparatorAuditTests(unittest.TestCase):
+    def test_equal_remainder(self):
+        panel, orders, _ = fixture(lag_execution.BONDS)
+        semideviation_audit.verify_equal(panel, orders)
+        next(iter(orders.values()))["BIL"] = D(".21")
+        with self.assertRaises(ValueError):
+            semideviation_audit.verify_equal(panel, orders)
+
+    def test_fixed_and_revised_omissions(self):
+        from quantlab.general_gaps import FULL
+        row = dict(cagr="0", max_drawdown=".2")
+        case = dict(paths={"d":row}, control=dict(omissions={"d":row},
+                    baseline=dict(periods={FULL:dict(total_return="1", max_drawdown=".1")})))
+        effect = dict(wealth_pct="50", fixed_wealth_pct="50", drawdown_pp="10", fixed_drawdown_pp="10")
+        summary = dict(elapsed_days=5479, details={"d":effect})
+        semideviation_audit.verify_losses(case, summary)
+        effect["fixed_wealth_pct"] = "49"
+        with self.assertRaises(ValueError):
+            semideviation_audit.verify_losses(case, summary)

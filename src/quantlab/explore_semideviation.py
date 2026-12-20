@@ -47,9 +47,11 @@ def compare(inputs, prior):
         orders = semideviation_orders.build(panel)
         semideviation_audit.verify(panel, orders)
         equal = matched_bills.build(orders, fixed=Decimal(".2"))
+        semideviation_audit.verify_equal(panel, equal)
         selected = set(orders)
         for lag in lag_execution.LAGS:
             case = groups[name][str(lag)]
+            semideviation_audit.verify_losses(prior[name][str(lag)], case["losses"])
             for label, schedule in (("risk", orders), ("equal", equal)):
                 account, rows = lag_execution.evaluate(panel, schedule, selected, lag)
                 lag_audit.verify(panel, schedule, selected, lag, account, rows=rows)

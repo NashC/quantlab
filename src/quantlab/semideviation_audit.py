@@ -9,6 +9,34 @@ from quantlab.portfolio import ordered_weights
 from quantlab.research_engine import _amount
 
 
+def verify_losses(case, summary):
+    """Check both omissions against recorded total growth, bypassing baseline CAGR."""
+    from math import expm1, log1p
+    from quantlab.general_gaps import FULL
+    base = case["control"]["baseline"]["periods"][FULL]
+    years = 5479 / 365.25  # Dec 31 2010 close through Dec 31 2025
+    require(summary["elapsed_days"] == 5479, "Unexpected scoring span")
+    for prefix, paths in (("", case["paths"]), ("fixed_", case["control"]["omissions"])):
+        require(paths.keys() == summary["details"].keys(), "Incomplete omission audit")
+        for day, row in paths.items():
+            effect = summary["details"][day]
+            shortfall = -100 * expm1(years * log1p(float(row["cagr"])) - log1p(float(base["total_return"])))
+            draw = 100 * (float(row["max_drawdown"]) - float(base["max_drawdown"]))
+            require(abs(shortfall - float(effect[prefix+"wealth_pct"])) < 1e-8
+                    and abs(draw - float(effect[prefix+"drawdown_pp"])) < 1e-8,
+                    "Independent omission mismatch")
+
+
+def verify_equal(panel, orders):
+    """Check the bill reserve and every equal-weight remainder independently."""
+    names = sorted(panel.keys() - {"BIL"})
+    units, residual = divmod(4 * SCALE // 5, len(names))
+    for row in orders.values():
+        require(row.keys() == panel.keys() and row["BIL"] == D(".2")
+                and all(row[k] == D(units + (i < residual)).scaleb(-24) for i,k in enumerate(names)),
+                "Incorrect equal-weight comparator")
+
+
 def verify(panel, orders):
     """Check the 126 close-to-close returns ending before each rebalance."""
     require(isinstance(panel, dict) and panel.keys() in (lag_execution.BONDS, lag_execution.GLOBAL),
