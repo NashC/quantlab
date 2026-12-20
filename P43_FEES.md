@@ -39,4 +39,4 @@ uv run --offline --locked python -IB -m quantlab explore fees run --sha256 "$PLA
 uv run --offline --locked python -IB -m quantlab explore fees replay --sha256 "$RESULT"
 ```
 
-Local replay at `4d0f48b` reproduced the receipt and dashboard. P43 encrypted recovery and full integration remain pending. No prospective approval.
+Local replay at `4d0f48b` reproduced the receipt and dashboard. Integrated at `fc6d9dc` after full verification. Encrypted recovery restored 31 files, reproduced the dashboard and independently verified all 25 paths. [P44](P44_LIQUIDITY.md) checks order size and modeled growth crossovers. No prospective approval.
