@@ -43,6 +43,8 @@ def arguments(commands):
     explore_quote_plan.arguments(actions)
     from quantlab import explore_quote_pilot
     explore_quote_pilot.arguments(actions)
+    from quantlab import explore_delay
+    explore_delay.arguments(actions)
     explore_overlays.arguments(actions)
     explore_general.arguments(actions)
     explore_chrono.arguments(actions)
@@ -226,6 +228,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "execution-delay":
+            from quantlab.explore_delay import run as execution_delay
+            return execution_delay(args)
         if args.operation == "quote-pilot":
             from quantlab.explore_quote_pilot import run as quote_pilot
             return quote_pilot(args)

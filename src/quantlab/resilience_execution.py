@@ -26,12 +26,14 @@ class Engine:
         self._months = [list(rows) for _, rows in groupby(days, key=lambda day: day[:7])]
         require(len(self._monthly) == len(self._months) == 216, "Incomplete P31 execution months")
 
-    def ledger(self, orders, cost_bp, mode, *, selected=None, allow_low_cost=False):
+    def ledger(self, orders, cost_bp, mode, *, selected=None, allow_low_cost=False, selected_lag=0):
         """Preserve the initial close. Later delays earn the extra interval on old holdings."""
         require(type(cost_bp) is int and (cost_bp in (5, 15, 30)
                 or (allow_low_cost is True and cost_bp in (0, 1))), "Unexpected execution cost")
         require(mode in ("monthly", "delay", "quarterly"), "Unknown execution schedule")
         require(isinstance(orders, dict) and orders.keys() == self._monthly.keys(), "Expected 216 monthly orders")
+        require(type(selected_lag) is int and selected_lag in (0, 1, 5)
+                and (not selected_lag or selected is not None), "Expected selected monthly lag")
         if selected is not None:
             require(mode == "monthly" and isinstance(selected, (set, frozenset))
                     and self._months[0][0] in selected and selected <= self._monthly.keys(),
@@ -46,7 +48,7 @@ class Engine:
                 continue
             if mode == "quarterly" and self._dates[i].month not in (1, 4, 7, 10):
                 continue
-            execution = i + 1 if i and mode == "delay" else i
+            execution = i + (1 if mode == "delay" else selected_lag) if i else 0
             fills[self._dates[execution]] = target
 
         with localcontext(Context(prec=50)):
@@ -60,7 +62,8 @@ class Engine:
         audit = {month[1 if mode == "delay" and j else 0]: orders[month[0]]
                  for j, month in enumerate(self._months) if mode != "quarterly" or j % 3 == 0}
         if selected is not None:
-            audit = {day: orders[day] for day in selected}
+            audit = {month[selected_lag if j else 0]: orders[month[0]]
+                     for j, month in enumerate(self._months) if month[0] in selected}
         config = dict(starting_cash_usd="10000", fee_bp=str(fee_bp), slippage_bp=str(cost_bp - fee_bp))
         spec = dict(weights=orders[self._months[0][0]], frequency="monthly")
         research_engine._audit_ledger(self._panel, config, spec, rows, fill_weights=audit)

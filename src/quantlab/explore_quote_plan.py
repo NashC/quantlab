@@ -106,7 +106,7 @@ def compare(inputs, activity, raw):
     return dict(targets=targets, coverage=coverage)
 
 
-def _evaluate(root, frozen):
+def _evaluate(root, frozen, *, capture=None):
     source = frozen["policy"]
     policy, plan = _prepare(root, source["liquidity_sha256"], source["quotes_sha256"])
     require(set(frozen) == {"policy", "creator", "frozen_utc"} and frozen["creator"]["dirty"] is False
@@ -117,6 +117,8 @@ def _evaluate(root, frozen):
     prior = explore_liquidity._evaluate(root, plan, capture=inputs)
     packet = dict(schema=1, plan_sha256=policy["liquidity_plan_sha256"], result=prior, research_authorized=False)
     require(digest(json_bytes(packet)) == policy["liquidity_sha256"], "P44 replay mismatch")
+    if capture is not None:
+        capture.update(inputs)
     return dict(policy=policy, **compare(inputs, prior["groups"]["bonds"]["activity"], raw))
 
 
