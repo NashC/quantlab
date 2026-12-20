@@ -105,7 +105,7 @@ def _evaluate(root, frozen, *, capture=None):
     require(digest(json_bytes(packet)) == policy["bond_check_sha256"], "P42 replay mismatch")
     if capture is not None:
         capture.update(inputs)
-    result = compare(**inputs, baseline=prior["groups"]["bonds"]["full"])
+    result = compare(inputs['panel'], inputs['orders'], baseline=prior["groups"]["bonds"]["full"])
     return dict(policy=policy, groups=dict(bonds=result))
 
 

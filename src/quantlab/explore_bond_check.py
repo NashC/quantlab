@@ -85,7 +85,8 @@ def _evaluate(root, frozen, *, capture=None):
     panel = data["panel"]
     require(set(panel) == {*FUNDS, "BIL"}, "Changed bond universe")
     if capture is not None:
-        capture.update(panel=panel, orders=data["orders"])
+        capture.update(panel=panel, orders=data["orders"], original=inputs["original"],
+                       original_cases=prior["groups"]["original"]["cases"])
     full = compare(panel, data["orders"], prior=prior["groups"]["bonds"])
     omissions = {}
     for ticker in FUNDS:

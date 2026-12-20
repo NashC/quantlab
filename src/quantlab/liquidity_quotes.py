@@ -36,7 +36,7 @@ def _time(text, calendar):
     return stamp
 
 
-def parse(raw: bytes):
+def parse(raw: bytes, *, symbols=_SYMBOLS):
     """Each symbol and quote instant identifies one observation, with at most one fill.
 
     Full spread is relative to midpoint. Realized cost uses total signed shortfall
@@ -53,7 +53,7 @@ def parse(raw: bytes):
             for row in rows:
                 require(len(row) == 9, "Expected nine quote CSV columns")
                 symbol, stamp, bid, ask, when, side, shares, price, commission = row
-                require(symbol in _SYMBOLS, "Unknown study symbol")
+                require(symbol in symbols, "Unknown study symbol")
                 quote = _time(stamp, calendar)
                 require((symbol, quote) not in quotes, "Repeated quote")
                 quotes.add((symbol, quote))

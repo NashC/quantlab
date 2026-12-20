@@ -81,7 +81,7 @@ def compare(panel, orders, prior, data):
     return dict(activity=activity, crossings=crossings)
 
 
-def _evaluate(root, frozen):
+def _evaluate(root, frozen, *, capture=None):
     from quantlab import explore_inputs
     source = frozen["policy"]
     policy, plan = _prepare(root, source["fees_sha256"], source["quotes_sha256"])
@@ -93,8 +93,10 @@ def _evaluate(root, frozen):
     prior = explore_fees._evaluate(root, plan, capture=inputs)
     packet = dict(schema=1, plan_sha256=policy["fees_plan_sha256"], result=prior, research_authorized=False)
     require(digest(json_bytes(packet)) == policy["fees_sha256"], "P43 replay mismatch")
+    if capture is not None:
+        capture.update(inputs, bond_accounts=prior["groups"]["bonds"]["accounts"])
     data = explore_inputs.load(explore_variants._folder(root/"pins"/policy["bundle"]))
-    result = compare(**inputs, prior=prior["groups"]["bonds"], data=data)
+    result = compare(inputs['panel'], inputs['orders'], prior=prior["groups"]["bonds"], data=data)
     return dict(policy=policy, groups=dict(bonds=result), quotes=quotes)
 
 
