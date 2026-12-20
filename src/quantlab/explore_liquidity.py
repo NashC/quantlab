@@ -62,7 +62,7 @@ def _prepare(root, key, quotes):
 
 
 def compare(panel, orders, prior, data):
-    from quantlab import fee_controls, fee_execution, liquidity_crossings, liquidity_volume
+    from quantlab import liquidity_audit, fee_controls, fee_execution, liquidity_crossings, liquidity_volume
     medians = liquidity_volume.build(data, panel)
     schedules = fee_controls.build(panel, orders)
     activity = {}
@@ -70,12 +70,14 @@ def compare(panel, orders, prior, data):
         account, rows = fee_execution.evaluate(panel, targets, selected, 5)
         require(account == prior["accounts"][name]["5"], "Changed P43 ledger")
         summary = liquidity_volume.evaluate(rows, medians)
+        liquidity_audit.volume(data, rows, summary)
         trades = prior["trades"][name]["5"]
         require(sum(x["tickets"] for x in summary.values()) == trades["tickets"], "Incomplete ticket inventory")
         activity[name] = dict(volume=summary, traded=trades["traded"], tickets=trades["tickets"],
                               ledger_sha256=account["ledger_sha256"])
         del rows
     crossings = liquidity_crossings.evaluate(panel, schedules, prior["accounts"])
+    liquidity_audit.crossings(panel, schedules, crossings)
     return dict(activity=activity, crossings=crossings)
 
 

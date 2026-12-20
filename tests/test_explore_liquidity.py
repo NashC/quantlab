@@ -19,6 +19,20 @@ def fixture():
 
 
 class LiquidityReportTests(unittest.TestCase):
+    def test_volume_check_excludes_current_day(self):
+        from quantlab.liquidity_audit import volume
+        bars = [dict(session=str(i),close_price="1",volume=str(i+1)) for i in range(21)]
+        data = dict(histories=[dict(code="AGG",prices=bars)])
+        rows = [dict(date=str(i),sleeves={"AGG":dict(after_usd="0",marked_usd="0")}) for i in range(21)]
+        for i in range(21):
+            rows[i]["date"] = bars[i]["session"] = f"2011-01-{i+1:02}"
+        rows[-1]["sleeves"]["AGG"]["after_usd"] = "10.5"
+        summary = {"AGG":dict(tickets=1,missing=0,max_day="2011-01-21",max_bp="10000")}
+        volume(data,rows,summary)
+        summary["AGG"]["max_bp"] = "9999"
+        with self.assertRaisesRegex(ValueError,"peak"):
+            volume(data,rows,summary)
+
     def test_coverage(self):
         packet = fixture()
         self.assertIn("No quotes or fills supplied",liquidity_report.render(packet))

@@ -59,7 +59,10 @@ def render(packet):
         if row is None:
             evidence.append((ticker,0,0,"—","—"))
         else:
-            require(0 <= row["fills"] <= row["quotes"] and row["quotes"] > 0
+            require(type(row["fills"]) is type(row["quotes"]) is int
+                    and 0 <= row["fills"] <= row["quotes"] and row["quotes"] > 0
+                    and D(row["median_spread_bp"]).is_finite() and 0 <= D(row["median_spread_bp"]) < 20000
+                    and (row["realized_bp"] is None or D(row["realized_bp"]).is_finite())
                     and (row["realized_bp"] is None) == (row["fills"] == 0), "Invalid execution sample")
             realized = "—" if not row["fills"] else f'{D(row["realized_bp"]):+.3f}'
             evidence.append((ticker,row["quotes"],row["fills"],f'{D(row["median_spread_bp"]):.3f}',realized))
