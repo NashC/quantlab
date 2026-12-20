@@ -23,7 +23,7 @@ Both delayed global cases also changed five warmup decisions. The one-session gl
 2. P48.2 independently reconstructs prior weights from simulated holdings and checks required purchases, threshold ties, trade dates and filled weights. The 2008 opening trade stays fixed. Later fills wait zero, one or five sessions. The ledger charges 5 bp on buys and sells.
 3. P48.3 records additions, skipped decisions and warmup changes separately. Check the growth difference against monthly resets by adding the effect of changing decisions to the frozen advantage.
 4. P48.4 replays [P47](P47_EXECUTION_DELAY.md) before evaluating six revised paths. Identical decisions must reproduce identical account ledgers. An independent calculation checks each daily balance and trading charge.
-5. P48.5 shows the revised accounts and both paired comparisons over the full period and five three-year windows. The report revision at `642705b` preserved the original result digest from `46c4946`. P48 encrypted recovery and full integration remain pending.
+5. P48.5 shows the revised accounts and both paired comparisons over the full period and five three-year windows. The report revision at `642705b` preserved the original result digest from `46c4946`. Encrypted recovery and full integration passed at `52ef0ac`. The restore verified 39 files, six recalculated paths, 21 P47 controls and the saved dashboard. The audit independently reconstructed every monthly holding.
 
 The time periods have been examined repeatedly. Simulated closes and costs cannot establish achievable fills or prospective performance. Check the contribution of the single changed bond reset before drawing conclusions about robustness.
 
