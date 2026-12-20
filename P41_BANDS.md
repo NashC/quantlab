@@ -42,4 +42,4 @@ uv run --offline --locked python -IB -m quantlab explore bands run --sha256 "$PL
 uv run --offline --locked python -IB -m quantlab explore bands replay --sha256 "$RESULT"
 ```
 
-Local replay at `91c039c` reproduced the result and dashboard. P41 encrypted recovery and full integration remain pending. No prospective approval.
+Local replay at `91c039c` reproduced the result and dashboard. Integrated at `8104c93` after full verification. Encrypted recovery restored 27 files, reproduced the dashboard and independently verified all 24 paths. [P42](P42_BOND_CHECK.md) tests bond sensitivity. No prospective approval.
