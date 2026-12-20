@@ -37,4 +37,4 @@ uv run --offline --locked python -IB -m quantlab explore bond-check run --sha256
 uv run --offline --locked python -IB -m quantlab explore bond-check replay --sha256 "$RESULT"
 ```
 
-The plan and original replay used `c061faf`. Replay at `95661fc` reproduced the numerical receipt and corrected how the report counts ties. P42 encrypted recovery and full integration remain pending. No prospective approval.
+The plan and original replay used `c061faf`. Replay at `95661fc` reproduced the numerical receipt and corrected how the report counts ties. Integrated at `cc5910a` after full verification. Encrypted recovery restored 29 files, reproduced the dashboard and independently verified all 60 paths. [P43](P43_FEES.md) separates trading costs from before-cost growth. No prospective approval.

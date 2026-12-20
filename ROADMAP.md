@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P42 Research · 19 December 2026**
+**P43 Research · 19 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P42](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P43](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review [P42 bond sensitivity](P42_BOND_CHECK.md). | Verify encrypted recovery and integration. Check the fee assumptions and compare simpler bond allocations before tuning thresholds. Track RSP and sector issuer evidence separately. |
+| **2. Backtest the existing archive** | Research | Review [P43 bond trading costs](P43_FEES.md). | Verify encrypted recovery and integration. Assess available quote and fill evidence before choosing a cost assumption. Track RSP and sector issuer evidence separately. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -165,7 +165,9 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P41.1–P41.5 · [Selective rebalancing](P41_BANDS.md).** Integrated at `8104c93` after full verification and independent replay of 24 paths from 27 restored files. The 20% threshold improved full-period bond growth and drawdown at all three fees, but reduced drawdown in only two of five windows at 5 bp. Original basket growth fell at 5 bp.
 
-**P42.1–P42.5 · [Bond sensitivity](P42_BOND_CHECK.md).** Local replay at `95661fc` reproduced 60 paths. At 5 bp removing AGG, LQD or TLT individually erased the 20% threshold’s growth edge. Excluding 2022 left a drawdown tie at every fee. No prospective approval. Keep BIL/IEF parked and trend-v1 archived.
+**P42.1–P42.5 · [Bond sensitivity](P42_BOND_CHECK.md).** Integrated at `cc5910a` after full verification and independent replay of 60 paths from 29 restored files. At 5 bp removing AGG, LQD or TLT individually erased the 20% threshold’s growth edge. Excluding 2022 left a drawdown tie at every fee.
+
+**P43.1–P43.5 · [Bond trading costs](P43_FEES.md).** Local replay at `4d0f48b` reproduced 25 paths. The threshold’s growth lead over monthly trading came from modeled savings. It beat the quarterly 80% equal control on growth at 5 bp and lagged at 15 bp. Actual execution costs remain unverified. No prospective approval. Keep BIL/IEF parked and trend-v1 archived.
 
 ## Who works where
 
@@ -262,6 +264,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P40 · Trading costs** | Reuse the two eligible P39 baskets. | Compare monthly and quarterly resets at three fees. | Independently verify 36 paths and reconcile overlapping P39 accounts. |
 | **P41 · Selective rebalancing** | Keep the monthly signals. | Test four thresholds at three fees. | Verify resets, compare simple controls and locate quarterly differences in time. |
 | **P42 · Bond sensitivity** | Hold the 20% threshold fixed. | Rebuild nine smaller baskets, remove years and group months by relative TLT performance. | Verify 60 paths and reconcile the full basket to P41. |
+| **P43 · Trading costs** | Retain P42 bond signals and add quarterly alternatives. | Compare five portfolios at five fees. | Reconcile ETF trades, growth differences and P42 overlaps. |
 
 ## From evidence to the first result
 
