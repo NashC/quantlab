@@ -23,7 +23,7 @@ At one session, recalculation improved growth over the frozen omission in 16 bon
 2. P50.2 independently checks decisions against daily holdings and solves 5 bp trading charges by bisection. Entry stays fixed in 2008. Results cover 2011–2025.
 3. P50.3 compares growth and maximum drawdown to the fixed omission. Growth leads use a 10⁻¹⁰ tolerance in fractional units. No changes are allowed after the first shared reset.
 4. P50.4 rebuilds the P49 archive and verifies growth extremes and the February 2022 case where applicable against full decimal ledgers.
-5. P50.5 reports counts, growth ranges and February results. Local replay at `10a0d5c` matched the receipt and HTML. P50 encrypted recovery and full integration remain pending.
+5. P50.5 reports counts, growth ranges and February results. Local replay at `10a0d5c` matched the receipt and HTML. At af1f535 a separate interval calculation verified all 351 paths, including a fixed-point cost solve. Encrypted recovery verified 43 files across five bundles and reproduced the report. Integration passed 1,975 Python tests across Mac and Pi, 29 JavaScript tests and 225 browser checks.
 
 ## Reproduce
 

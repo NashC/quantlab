@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P50 Research · 20 December 2026**
+**P51 Research · 20 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P50](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P51](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review [P50 missed resets](P50_MISSED_RESETS.md). | Verify recovery and integration. Compare drawdown and wealth shortfalls after missed resets with the uninterrupted paths before expanding the strategy set. Keep SIP acquisition contingent on access and retention rights. Track RSP and sector issuer evidence separately. |
+| **2. Backtest the existing archive** | Research | Review [P51 downside weighting](P51_DOWNSIDE_WEIGHTS.md). | Verify encrypted recovery and integration. Compare with equal weights scaled to similar risk using only past data before attributing drawdown improvements to fund selection. Keep SIP acquisition contingent on access and retention rights. Track RSP and sector issuer evidence separately. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -171,6 +171,8 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P50.1–P50.5 · [Missed resets](P50_MISSED_RESETS.md).** Recalculating later decisions restored a small lead after missing the February 2022 bond reset at a one-session delay. At five sessions only two of 46 bond paths beat monthly resets. These are historical sensitivities.
 
+**P51.1–P51.5 · [Downside weighting](P51_DOWNSIDE_WEIGHTS.md).** Missing one reset cost at most 3.62% of ending wealth in the tested histories. In a separate comparison, inverse downside weights reduced both drawdowns and growth in all six cases. Local replay passed.
+
 **P49.1–P49.5 · [Reset influence](P49_RESET_INFLUENCE.md).** Encrypted recovery and integration at `4a667d6` verified three episodes and 351 single omissions. Reverting the autumn 2024 bond decisions left a small growth lead at one session. Skipping February 2022 reversed it. These overlapping comparisons measure historical sensitivity only.
 
 **P48.1–P48.5 · [Threshold feedback](P48_THRESHOLD_FEEDBACK.md).** Encrypted recovery and integration passed at `52ef0ac`. Replaying the six revised accounts confirmed the five-session bond reversal. The one-session improvement over the frozen schedule came from a single shifted reset. The global rule trailed monthly growth at every delay.
@@ -286,6 +288,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P48 · Threshold feedback** | Rebuild the P47 accounts. | Recompute decisions on prior-close holdings after delayed fills. | Verify ledger decisions, schedule changes and comparisons with both controls. |
 | **P49 · Reset influence** | Rebuild all P48 paths. | Revert each episode and omit each scored reset separately. | Reconcile relative wealth and check both growth extremes with full ledgers. |
 | **P50 · Missed resets** | Reuse all P49 omissions. | Resume monthly threshold decisions using actual simulated holdings. | Check schedule changes, growth and drawdown for each path and replay the report. |
+| **P51 · Downside weighting** | Measure missed reset harm against uninterrupted trading. | Compare two monthly weighting rules at each lag with a common 20% bill target. | Independently check monthly targets and daily accounts, then replay. |
 
 ## From evidence to the first result
 
