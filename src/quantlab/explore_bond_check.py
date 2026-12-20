@@ -71,7 +71,7 @@ def compare(panel, orders, *, prior=None):
     return dict(fills=sorted(decisions[20]), fees=result)
 
 
-def _evaluate(root, frozen):
+def _evaluate(root, frozen, *, capture=None):
     from quantlab import bond_omit
     policy, plan = _prepare(root, frozen["policy"]["bands_sha256"])
     require(set(frozen) == {"policy","creator","frozen_utc"} and frozen["creator"]["dirty"] is False
@@ -84,6 +84,8 @@ def _evaluate(root, frozen):
     data = inputs["bonds"]
     panel = data["panel"]
     require(set(panel) == {*FUNDS, "BIL"}, "Changed bond universe")
+    if capture is not None:
+        capture.update(panel=panel, orders=data["orders"])
     full = compare(panel, data["orders"], prior=prior["groups"]["bonds"])
     omissions = {}
     for ticker in FUNDS:

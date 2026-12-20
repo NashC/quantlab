@@ -26,9 +26,10 @@ class Engine:
         self._months = [list(rows) for _, rows in groupby(days, key=lambda day: day[:7])]
         require(len(self._monthly) == len(self._months) == 216, "Incomplete P31 execution months")
 
-    def ledger(self, orders, cost_bp, mode, *, selected=None):
+    def ledger(self, orders, cost_bp, mode, *, selected=None, allow_low_cost=False):
         """Preserve the initial close. Later delays earn the extra interval on old holdings."""
-        require(type(cost_bp) is int and cost_bp in (5, 15, 30), "Unexpected execution cost")
+        require(type(cost_bp) is int and (cost_bp in (5, 15, 30)
+                or (allow_low_cost is True and cost_bp in (0, 1))), "Unexpected execution cost")
         require(mode in ("monthly", "delay", "quarterly"), "Unknown execution schedule")
         require(isinstance(orders, dict) and orders.keys() == self._monthly.keys(), "Expected 216 monthly orders")
         if selected is not None:
@@ -51,14 +52,16 @@ class Engine:
         with localcontext(Context(prec=50)):
             marks, _ = _account_marks(self._inputs, self._symbols, fills[self._dates[0]], Rebalance.MONTHLY,
                                       D(10000), D(cost_bp), fill_targets=fills)
-            slip = D(cost_bp - 5) / 10000
-            rows = [research_engine._entry(mark, D(".0005"), slip) for mark in marks]
+            # Allocate the first five basis points to fees, then the remainder to slippage.
+            fee_bp = min(cost_bp, 5)
+            slip = D(cost_bp - fee_bp) / 10000
+            rows = [research_engine._entry(mark, D(fee_bp) / 10000, slip) for mark in marks]
             del marks
         audit = {month[1 if mode == "delay" and j else 0]: orders[month[0]]
                  for j, month in enumerate(self._months) if mode != "quarterly" or j % 3 == 0}
         if selected is not None:
             audit = {day: orders[day] for day in selected}
-        config = dict(starting_cash_usd="10000", fee_bp="5", slippage_bp=str(cost_bp - 5))
+        config = dict(starting_cash_usd="10000", fee_bp=str(fee_bp), slippage_bp=str(cost_bp - fee_bp))
         spec = dict(weights=orders[self._months[0][0]], frequency="monthly")
         research_engine._audit_ledger(self._panel, config, spec, rows, fill_weights=audit)
         return rows

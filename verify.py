@@ -91,7 +91,7 @@ def verify(tmp, prepare, browser):
                       "research_workspace.cjs", "explore_workspace.cjs", "explore_studio.cjs",
                       "strategy_report.cjs", "robust_report.cjs", "observation.cjs", "forecast.cjs",
                       "diagnostics.cjs", "transfer.cjs", "allocations.cjs", "annual.cjs", "multi.cjs", "equity.cjs",
-                      "history_comparison.cjs", "dynamic.cjs", "resilience.cjs", "downside.cjs", "tails.cjs", "blend.cjs", "chrono.cjs", "general.cjs", "overlays.cjs", "mix.cjs", "matched.cjs", "friction.cjs", "bands.cjs", "bond_check.cjs"):
+                      "history_comparison.cjs", "dynamic.cjs", "resilience.cjs", "downside.cjs", "tails.cjs", "blend.cjs", "chrono.cjs", "general.cjs", "overlays.cjs", "mix.cjs", "matched.cjs", "friction.cjs", "bands.cjs", "bond_check.cjs", "fees.cjs"):
             subprocess.run(["node", "tests/browser/" + suite], cwd=ROOT, env=env, check=True)
     if revision() != head:
         raise SystemExit("The checkout changed during verification.")

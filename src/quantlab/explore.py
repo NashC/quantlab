@@ -35,6 +35,8 @@ def arguments(commands):
     explore_bands.arguments(actions)
     from quantlab import explore_bond_check
     explore_bond_check.arguments(actions)
+    from quantlab import explore_fees
+    explore_fees.arguments(actions)
     explore_overlays.arguments(actions)
     explore_general.arguments(actions)
     explore_chrono.arguments(actions)
@@ -218,6 +220,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "fees":
+            from quantlab.explore_fees import run as fees
+            return fees(args)
         if args.operation == "bond-check":
             from quantlab.explore_bond_check import run as bond_check
             return bond_check(args)
