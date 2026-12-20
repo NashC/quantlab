@@ -51,6 +51,8 @@ def arguments(commands):
     explore_influence.arguments(actions)
     from quantlab import explore_missed
     explore_missed.arguments(actions)
+    from quantlab import explore_semideviation
+    explore_semideviation.arguments(actions)
     explore_overlays.arguments(actions)
     explore_general.arguments(actions)
     explore_chrono.arguments(actions)
@@ -237,6 +239,9 @@ def run(args, home):
         if args.operation == "missed-resets":
             from quantlab.explore_missed import run as missed_resets
             return missed_resets(args)
+        if args.operation == "downside-weights":
+            from quantlab.explore_semideviation import run as downside_weights
+            return downside_weights(args)
         if args.operation == "reset-influence":
             from quantlab.explore_influence import run as reset_influence
             return reset_influence(args)
