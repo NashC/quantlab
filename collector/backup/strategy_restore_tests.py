@@ -53,6 +53,15 @@ class StrategyRestoreTests(unittest.TestCase):
         self.replay = self.enterContext(patch.object(audit.explore_strategy, "replay",
                                                    return_value=(self.plan, self.result)))
 
+    def test_influence_rejects_relinked_feedback(self):
+        parent = self.put(dict(plan_sha256=self.plan))
+        policy = dict(feedback_sha256=parent, feedback_plan_sha256=self.packet)
+        receipt = self.put(dict(plan_sha256=self.put(dict(policy=policy)), result=dict(policy=policy)))
+        with self.assertRaisesRegex(ValueError,"Different P49 parent"):
+            audit.restore(receipt,influence=True)
+        with self.assertRaisesRegex(ValueError,"single result"):
+            audit.restore(receipt,influence=True,feedback=True)
+
     def test_feedback_rejects_relinked_delay(self):
         parent = self.put(dict(plan_sha256=self.plan))
         policy = dict(delay_sha256=parent, delay_plan_sha256=self.packet)

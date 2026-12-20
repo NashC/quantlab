@@ -29,6 +29,11 @@ class ResetOmitTests(unittest.TestCase):
             expected = account(selected - {day})["periods"][FULL]
             for field in ("cagr", "max_drawdown"):
                 self.assertAlmostEqual(float(metrics[field]), float(expected[field]), places=11)
+        from quantlab import reset_audit
+        reset_audit.verify(panel, orders, selected, 1, result)
+        result["2025-12-01"]["max_drawdown"] = "0.93"
+        with self.assertRaisesRegex(ValueError, "Omission path"):
+            reset_audit.verify(panel, orders, selected, 1, result)
         base["periods"][FULL]["cagr"] = "0.3"
         with self.assertRaises(ValueError):
             reset_omit.evaluate(panel, orders, selected, 1, base)

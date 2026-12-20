@@ -38,7 +38,7 @@ def _prepare(root, key):
 
 def compare(inputs, prior):
     from quantlab import (explore_delay, lag_audit, lag_execution, reset_attribution,
-                           reset_episodes, reset_omit)
+                           reset_episodes, reset_omit, reset_audit)
     from quantlab.general_gaps import FULL
     from quantlab.mix_audit import check
     schedules = {n:(panel, orders, selected) for n,panel,orders,selected,_ in explore_delay.schedules(inputs)}
@@ -53,6 +53,7 @@ def compare(inputs, prior):
             baseline = case["account"]
             omitted = reset_omit.evaluate(panel, orders, selected, lag, baseline)
             require(omitted.keys() == {d for d in selected if d >= "2011"}, "Incomplete omission study")
+            reset_audit.verify(panel, orders, selected, lag, omitted)
             # Independently replay both growth extremes using the full decimal engine.
             ranked = sorted(omitted, key=lambda d:(float(omitted[d]["cagr"]),d))
             for day in (ranked[0], ranked[-1]):
@@ -72,6 +73,7 @@ def compare(inputs, prior):
                     require(dates != frozen or restored == case["fixed"], "Changed P47 counterfactual")
                     episode["account"] = restored
                     episode["attribution"] = reset_attribution.compare(revised, rows)
+                    reset_audit.attribution(baseline, episode)
                     del rows
                 del revised
             cases[str(lag)] = dict(baseline=baseline, monthly=case["monthly"],
