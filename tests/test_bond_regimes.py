@@ -35,6 +35,15 @@ class BondRegimesTests(unittest.TestCase):
         result = bond_regimes.evaluate(self.panel, monthly, selective)
         self.assertEqual(result["lagging"]["wins"], 1)
 
+    def test_independent_periods_and_groups(self):
+        from quantlab import bond_periods, bond_audit
+        m, s = self.ledger({}), self.ledger({"2012-01-03":"0.1", "2020-03-02":"-0.05"})
+        result = dict(years=bond_periods.evaluate(m,s), regimes=bond_regimes.evaluate(self.panel,m,s))
+        bond_audit.verify(self.panel,m,s,result)
+        result["years"]["2012"]["relief"] = "1"
+        with self.assertRaises(ValueError):
+            bond_audit.verify(self.panel,m,s,result)
+
     def test_ties_and_bad_calendar(self):
         rows = self.ledger({})
         result = bond_regimes.evaluate(self.panel, rows, rows)

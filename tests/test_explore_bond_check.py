@@ -31,6 +31,12 @@ class BondReportTests(unittest.TestCase):
         self.assertEqual(bond_report._difference("-1e-47"), 0)
         self.assertGreater(bond_report._difference("1e-12"), 0)
 
+    def test_invalid_market_counts(self):
+        packet = fixture()
+        packet["result"]["groups"]["bonds"]["full"]["fees"]["5"]["regimes"]["leading"]["wins"] = True
+        with self.assertRaisesRegex(ValueError,"regime counts"):
+            bond_report.render(packet)
+
     def test_scope(self):
         packet = fixture()
         self.assertIn("0 of 9", bond_report.render(packet))

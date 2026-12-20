@@ -63,6 +63,8 @@ def compare(panel, orders, *, prior=None):
         if not reduced:
             result[key].update(years=bond_periods.evaluate(rows[0], rows[20]),
                                regimes=bond_regimes.evaluate(panel, rows[0], rows[20]))
+            from quantlab import bond_audit
+            bond_audit.verify(panel, rows[0], rows[20], result[key])
         del rows
     for band in decisions:
         band_audit.verify(panel, orders, band, decisions[band], accounts[band])

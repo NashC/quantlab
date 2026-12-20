@@ -55,7 +55,8 @@ def render(packet):
                         [(y,_pp(_difference(years[y]["growth"]),True),_pp(_difference(years[y]["relief"]),True)) for y in sorted(years)])
         regimes = full["regimes"]
         require(set(regimes) == {"leading","lagging"} and sum(r["months"] for r in regimes.values()) == 180
-                and all(0 <= r["wins"] <= r["months"] for r in regimes.values()), "Changed regime counts")
+                and all(type(r["wins"]) is type(r["months"]) is int and 0 <= r["wins"] <= r["months"]
+                        and D(r["gap"]).is_finite() for r in regimes.values()), "Changed regime counts")
         timing = _table("Regimes "+fee, ["Prior 63 sessions","Months","20% wins","Log points"],
                         [(label,regimes[k]["months"],regimes[k]["wins"],f'{100*D(regimes[k]["gap"]):+.2f}')
                          for k,label in (("leading","TLT beat BIL"),("lagging","TLT tied or lagged BIL"))])

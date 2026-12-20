@@ -1,4 +1,4 @@
-"""Recover a P19–P41 result by its original digest from one verified research snapshot."""
+"""Recover a P19–P42 result by its original digest from one verified research snapshot."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def _key(value):
 def _fetch(snapshot, key, folder="strategies"):
     # The plans and results are in the research snapshot but outside the protected
     # P18 directory. Authenticate each one before following the next pointer.
-    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic", "resilience", "downside", "tails", "blend", "chrono", "general", "overlays", "mix", "matched", "friction", "bands"}, "Unknown trial directory")
+    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic", "resilience", "downside", "tails", "blend", "chrono", "general", "overlays", "mix", "matched", "friction", "bands", "bond-check"}, "Unknown trial directory")
     path = b.LAB / "history/exploration-p17" / folder / (_key(key) + ".json")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): key})
     require(0 < size <= 64 << 20, "Unexpected strategy file size")
@@ -529,11 +529,11 @@ def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False
     return proof
 
 
-def _general_restore(checkpoint, key, saved_report, *, overlays=False, bands=False, friction=False, matched=False, mix=False):
+def _general_restore(checkpoint, key, saved_report, *, overlays=False, bond_check=False, bands=False, friction=False, matched=False, mix=False):
     from quantlab import explore_general, general_report
 
     snapshot = checkpoint["snapshot"]
-    folder = "bands" if bands else "friction" if friction else "matched" if matched else "mix" if mix else "overlays" if overlays else "general"
+    folder = "bond-check" if bond_check else "bands" if bands else "friction" if friction else "matched" if matched else "mix" if mix else "overlays" if overlays else "general"
     packet = _fetch(snapshot, key, folder)
     plan_key = _key(packet["plan_sha256"])
     plan = _fetch(snapshot, plan_key, folder)
@@ -542,9 +542,23 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, bands=Fal
     receipts = {(folder,key):packet,(folder,plan_key):plan}
     replay, render = explore_general.replay, general_report.render
     extra = []
-    if bands:
+    if bond_check:
+        from quantlab import explore_bond_check, bond_report
+        replay, render = explore_bond_check.replay, bond_report.render
+        parent = _key(policy["bands_sha256"])
+        previous = _fetch(snapshot, parent, "bands")
+        prior = _key(previous["plan_sha256"])
+        require(prior == policy["bands_plan_sha256"], "Different P42 parent")
+        frozen = _fetch(snapshot, prior, "bands")
+        require(previous["result"]["policy"] == frozen["policy"]
+                and frozen["policy"]["screens"]["bonds"]["state"] == "READY", "Different P42 inputs")
+        receipts["bands", parent] = previous
+        receipts["bands", prior] = frozen
+        policy = frozen["policy"]
+    if bands or bond_check:
         from quantlab import explore_bands, band_report
-        replay, render = explore_bands.replay, band_report.render
+        if bands:
+            replay, render = explore_bands.replay, band_report.render
         parent = _key(policy["friction_sha256"])
         previous = _fetch(snapshot, parent, "friction")
         prior = _key(previous["plan_sha256"])
@@ -555,7 +569,7 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, bands=Fal
         receipts["friction", parent] = previous
         receipts["friction", prior] = frozen
         policy = frozen["policy"]
-    if friction or bands:
+    if friction or bands or bond_check:
         from quantlab import explore_friction, friction_report
         if friction:
             replay, render = explore_friction.replay, friction_report.render
@@ -569,7 +583,7 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, bands=Fal
         receipts["matched", parent] = previous
         receipts["matched", prior] = frozen
         policy = frozen["policy"]
-    if matched or friction or bands:
+    if matched or friction or bands or bond_check:
         from quantlab import explore_matched, matched_report
         if matched:
             replay, render = explore_matched.replay, matched_report.render
@@ -584,7 +598,7 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, bands=Fal
         extra = [(pin, policy["screens"][group]["inputs"])
                  for group, pin in zip(explore_matched.GROUPS, policy["pins"], strict=True)]
         policy = frozen["policy"]
-    if mix or matched or friction or bands:
+    if mix or matched or friction or bands or bond_check:
         from quantlab import explore_mix, mix_report
         if mix:
             replay, render = explore_mix.replay, mix_report.render
@@ -597,7 +611,7 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, bands=Fal
         receipts["overlays",parent] = previous
         receipts["overlays",prior] = frozen
         policy = frozen["policy"]
-    if overlays or mix or matched or friction or bands:
+    if overlays or mix or matched or friction or bands or bond_check:
         if overlays:
             from quantlab import explore_overlays, overlay_report
             replay, render = explore_overlays.replay, overlay_report.render
@@ -640,7 +654,12 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, bands=Fal
         verified = replay(root,key)
         require(digest(json_bytes(verified)) == key and b.manifest(root,[root]) == inventory,
                 "Changed P36 replay")
-        if bands:
+        if bond_check:
+            group = verified["result"]["groups"]["bonds"]
+            ledgers = {name:{fee:{rule:_key(row[rule]["ledger_sha256"]) for rule in ("monthly","selective")}
+                             for fee,row in case["fees"].items()}
+                       for name,case in {"full":group["full"], **group["omissions"]}.items()}
+        elif bands:
             ledgers = {g:{band:{fee:_key(a["ledger_sha256"]) for fee,a in case["accounts"].items()}
                           for band,case in row["cases"].items()}
                        for g,row in verified["result"]["groups"].items()}
@@ -669,17 +688,17 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, bands=Fal
 
 
 def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfer=False,
-            allocations=False, annual=False, multi=False, equity=False, history=False, dynamic=False, resilience=False, downside=False, tails=False, blend=False, chrono=False, general=False, overlays=False, bands=False, friction=False, matched=False, mix=False, saved_report=None):
-    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic, resilience, downside, tails, blend, chrono, general, overlays, mix, matched, friction, bands)) <= 1, "Choose a single result type")
+            allocations=False, annual=False, multi=False, equity=False, history=False, dynamic=False, resilience=False, downside=False, tails=False, blend=False, chrono=False, general=False, overlays=False, bond_check=False, bands=False, friction=False, matched=False, mix=False, saved_report=None):
+    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic, resilience, downside, tails, blend, chrono, general, overlays, mix, matched, friction, bands, bond_check)) <= 1, "Choose a single result type")
     if saved_report is not None:
-        require(diagnostics or transfer or allocations or annual or multi or equity or history or dynamic or resilience or downside or tails or blend or chrono or general or overlays or mix or matched or friction or bands,
-                "Saved page checks require P23 through P41")
+        require(diagnostics or transfer or allocations or annual or multi or equity or history or dynamic or resilience or downside or tails or blend or chrono or general or overlays or mix or matched or friction or bands or bond_check,
+                "Saved page checks require P23 through P42")
         _key(saved_report)
     _key(key)
     checkpoint = _checkpoint()
     b.inventory("research", checkpoint)
-    if general or overlays or mix or matched or friction or bands:
-        return _general_restore(checkpoint, key, saved_report, overlays=overlays, mix=mix, matched=matched, friction=friction, bands=bands)
+    if general or overlays or mix or matched or friction or bands or bond_check:
+        return _general_restore(checkpoint, key, saved_report, overlays=overlays, mix=mix, matched=matched, friction=friction, bands=bands, bond_check=bond_check)
     if multi or equity or history or dynamic or resilience or downside or tails or blend or chrono:
         return _multi_restore(checkpoint, key, saved_report, equity=equity, history=history, dynamic=dynamic,
                               resilience=resilience, downside=downside, tails=tails, blend=blend, chrono=chrono)
@@ -746,6 +765,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha256", required=True, help="Original result SHA-256")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--bond-check", action="store_true", help="Verify P42 with P36–P41 inputs")
     mode.add_argument("--bands", action="store_true", help="Verify P41 with P36–P40 inputs")
     mode.add_argument("--friction", action="store_true", help="Verify P40 with P36–P39 inputs")
     mode.add_argument("--matched", action="store_true", help="Verify P39 and restored P36–P38 sources")
@@ -765,7 +785,7 @@ def main():
     mode.add_argument("--allocations", action="store_true", help="Verify P25 and the complete P24 chain")
     mode.add_argument("--transfer", action="store_true", help="Verify P24, P22 and their complete P18 sources")
     mode.add_argument("--diagnostics", action="store_true", help="Verify P23 and all linked P22 inputs")
-    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P41 HTML against its retained digest")
+    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P42 HTML against its retained digest")
     mode.add_argument("--forecast", action="store_true", help="Verify P22, its P20 comparison and both trials")
     mode.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
     parser.add_argument("--out", type=Path, required=True, help="New private proof file outside the library")
@@ -779,10 +799,11 @@ def main():
     proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast,
                     diagnostics=args.diagnostics, transfer=args.transfer, allocations=args.allocations,
                     annual=args.annual, multi=args.multi, equity=args.equity, history=args.history, dynamic=args.dynamic,
-                    resilience=args.resilience, downside=args.downside, tails=args.tails, blend=args.blend, chrono=args.chrono, general=args.general, overlays=args.overlays, mix=args.mix, matched=args.matched, friction=args.friction, bands=args.bands, saved_report=args.saved_report_sha256)
+                    resilience=args.resilience, downside=args.downside, tails=args.tails, blend=args.blend, chrono=args.chrono, general=args.general, overlays=args.overlays, mix=args.mix, matched=args.matched, friction=args.friction, bands=args.bands, bond_check=args.bond_check, saved_report=args.saved_report_sha256)
     require(_provenance() == before, "Verifier changed during recovery")
     record(out, dict(proof, checked_utc=now().isoformat(), verifier=before, research_authorized=False))
-    count = (f'{len(proof["ledger_sha256"])} matched baskets' if args.matched or args.friction or args.bands else
+    count = ("10 baskets, 60 paths" if args.bond_check else
+             f'{len(proof["ledger_sha256"])} matched baskets' if args.matched or args.friction or args.bands else
              "9 portfolios, 27 scenarios" if args.mix else
              f'3 groups, {len(proof["ledger_sha256"])} scored' if args.general or args.overlays else
              "18 paths, 45 selections" if args.chrono else
