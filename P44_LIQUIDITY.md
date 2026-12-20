@@ -50,4 +50,4 @@ uv run --offline --locked python -IB -m quantlab explore liquidity run --sha256 
 uv run --offline --locked python -IB -m quantlab explore liquidity replay --sha256 "$RESULT"
 ```
 
-Local replay at `dea9758` reproduced the receipt and dashboard. P44 encrypted recovery and full integration remain pending. No prospective approval.
+Local replay at `dea9758` reproduced the receipt and dashboard. Encrypted recovery verified 33 files and reproduced the dashboard. Independent checks reconciled 3,580 orders and three crossover brackets. Full integration passed at `ddd28ac`. No prospective approval.
