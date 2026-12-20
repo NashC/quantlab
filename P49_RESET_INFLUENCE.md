@@ -2,7 +2,7 @@
 
 At one session of delay, restoring the October 2024 bond decision in place of September reduced the annualized growth advantage over monthly rebalancing from 0.1264 to 0.0590 percentage points. The shift contributed 98.46 cumulative log basis points over the full history. Holdings before costs contributed 96.01 and lower relative costs contributed 2.45. The effect persisted until January 2025.
 
-Skipping February 1, 2022 alone took the same growth gap to −0.264 points. This was the most influential adverse omission at all three bond delays. It was identified after inspecting all dates. Its effect with later decisions recalculated remains unknown.
+Skipping February 1, 2022 alone took the same growth gap to −0.264 points. This was the most influential adverse omission at all three bond delays. It was identified after inspecting all dates. [P50](P50_MISSED_RESETS.md) measures what happens when later decisions respond to the missed reset.
 
 ## One omitted decision at a time
 
@@ -23,7 +23,7 @@ Gaps are annualized percentage points against monthly resets at the same lag. Ah
 2. P49.2 skips each 2011–2025 reset individually, retaining old holdings and paying no fee on the skipped date. Later decisions stay fixed. Accounts start in 2008 with $10,000 and charge 5 bp per dollar traded.
 3. P49.3 separates pre-cost and cost contributions to relative log returns. Monthly totals reconcile to relative wealth. These cumulative effects have different units from annualized growth gaps.
 4. P49.4 replays [P48](P48_THRESHOLD_FEEDBACK.md) and checks the best and worst growth omissions per case with full decimal ledgers and independent fee calculations. The other omission paths use vectorized floating point calculations.
-5. P49.5 reports all six ranges and three episodes offline. Run and replay at `fb0886e` matched the result and HTML digests. P49 encrypted recovery and full integration remain pending.
+5. P49.5 reports all six ranges and three episodes offline. Run and replay at `fb0886e` matched the result and HTML digests. At `4a667d6`, encrypted recovery and full integration passed. The audit reconstructed all 351 omission paths with an independent bisection solver and reconciled three episodes to relative wealth.
 
 ## Reproduce
 

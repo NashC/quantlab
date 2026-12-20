@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P49 Research · 20 December 2026**
+**P50 Research · 20 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P49](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P50](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review [P49 reset influence](P49_RESET_INFLUENCE.md). | Verify recovery and integration. Test missed resets with subsequent decisions recalculated. Compare against the fixed schedules and evaluate the full set before interpreting February 2022. Keep SIP acquisition contingent on access and retention rights. Track RSP and sector issuer evidence separately. |
+| **2. Backtest the existing archive** | Research | Review [P50 missed resets](P50_MISSED_RESETS.md). | Verify recovery and integration. Compare drawdown and wealth shortfalls after missed resets with the uninterrupted paths before expanding the strategy set. Keep SIP acquisition contingent on access and retention rights. Track RSP and sector issuer evidence separately. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -169,7 +169,9 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P43.1–P43.5 · [Bond trading costs](P43_FEES.md).** Integrated at `fc6d9dc` after full verification and independent replay of 25 paths from 31 restored files. The threshold’s growth lead over monthly trading came from modeled savings. It beat the quarterly 80% equal control on growth at 5 bp and lagged at 15 bp. Actual execution costs remain unverified.
 
-**P49.1–P49.5 · [Reset influence](P49_RESET_INFLUENCE.md).** Local replay verified three episodes and 351 single omissions. Reverting the autumn 2024 bond decisions left a small growth lead at one session. Skipping February 2022 reversed it. These overlapping comparisons measure historical sensitivity only.
+**P50.1–P50.5 · [Missed resets](P50_MISSED_RESETS.md).** Recalculating later decisions restored a small lead after missing the February 2022 bond reset at a one-session delay. At five sessions only two of 46 bond paths beat monthly resets. These are historical sensitivities.
+
+**P49.1–P49.5 · [Reset influence](P49_RESET_INFLUENCE.md).** Encrypted recovery and integration at `4a667d6` verified three episodes and 351 single omissions. Reverting the autumn 2024 bond decisions left a small growth lead at one session. Skipping February 2022 reversed it. These overlapping comparisons measure historical sensitivity only.
 
 **P48.1–P48.5 · [Threshold feedback](P48_THRESHOLD_FEEDBACK.md).** Encrypted recovery and integration passed at `52ef0ac`. Replaying the six revised accounts confirmed the five-session bond reversal. The one-session improvement over the frozen schedule came from a single shifted reset. The global rule trailed monthly growth at every delay.
 
@@ -283,6 +285,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P47 · Execution delay** | Replay seven P45 accounts. | Delay scheduled trades by one and five sessions at 5 bp. | Reproduce all baselines, audit delayed paths and compare five three-year windows. |
 | **P48 · Threshold feedback** | Rebuild the P47 accounts. | Recompute decisions on prior-close holdings after delayed fills. | Verify ledger decisions, schedule changes and comparisons with both controls. |
 | **P49 · Reset influence** | Rebuild all P48 paths. | Revert each episode and omit each scored reset separately. | Reconcile relative wealth and check both growth extremes with full ledgers. |
+| **P50 · Missed resets** | Reuse all P49 omissions. | Resume monthly threshold decisions using actual simulated holdings. | Check schedule changes, growth and drawdown for each path and replay the report. |
 
 ## From evidence to the first result
 
