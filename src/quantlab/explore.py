@@ -33,6 +33,8 @@ def arguments(commands):
     explore_friction.arguments(actions)
     from quantlab import explore_bands
     explore_bands.arguments(actions)
+    from quantlab import explore_bond_check
+    explore_bond_check.arguments(actions)
     explore_overlays.arguments(actions)
     explore_general.arguments(actions)
     explore_chrono.arguments(actions)
@@ -216,6 +218,9 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "bond-check":
+            from quantlab.explore_bond_check import run as bond_check
+            return bond_check(args)
         if args.operation == "bands":
             from quantlab.explore_bands import run as bands
             return bands(args)

@@ -67,7 +67,7 @@ def compare(panel, orders, baseline):
                 controls={name:baseline[name] for name in ("mix", "fixed")})
 
 
-def _evaluate(root, frozen):
+def _evaluate(root, frozen, *, capture=None):
     policy, plan = _prepare(root, frozen["policy"]["friction_sha256"])
     require(set(frozen) == {"policy","creator","frozen_utc"} and frozen["creator"]["dirty"] is False
             and datetime.fromisoformat(frozen["frozen_utc"]).utcoffset() == timedelta(0)
@@ -76,7 +76,10 @@ def _evaluate(root, frozen):
     prior = explore_friction._evaluate(root, plan, capture=inputs)
     packet = dict(schema=1, plan_sha256=policy["friction_plan_sha256"], result=prior, research_authorized=False)
     require(digest(json_bytes(packet)) == policy["friction_sha256"], "P40 replay mismatch")
-    groups = {k:compare(**inputs[k], baseline=prior["groups"][k]["accounts"]) for k in policy["groups"]}
+    if capture is not None:
+        capture.update(inputs)
+    groups = {k:compare(inputs[k]["panel"], inputs[k]["orders"], prior["groups"][k]["accounts"])
+              for k in policy["groups"]}
     return dict(policy=policy, groups=groups)
 
 

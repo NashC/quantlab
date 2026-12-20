@@ -8,12 +8,12 @@ from quantlab.historian import require
 from quantlab.portfolio import ordered_weights
 
 
-def validate(orders):
+def validate(orders, *, omission=False):
     """Require the full study calendar and a stable investable universe."""
     days = [slot["fill_date"] for slot in dynamic_walk.schedule(dynamic_walk.sessions())]
     require(isinstance(orders, dict) and orders.keys() == set(days), "Unexpected monthly fills")
     first = orders[days[0]]
-    require(isinstance(first, dict) and "BIL" in first and len(first) in (10, 19),
+    require(isinstance(first, dict) and "BIL" in first and len(first) in ((9,) if omission else (10, 19)),
             "Expected nine or eighteen funds plus BIL")
     for row in orders.values():
         require(isinstance(row, dict) and row.keys() == first.keys(), "Unexpected holdings")

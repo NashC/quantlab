@@ -27,11 +27,12 @@ def _allocate(votes):
     return weights
 
 
-def build(panel):
+def build(panel, *, risky_count=9):
     """Form monthly targets from index levels available through the preceding close."""
-    require(isinstance(panel, dict) and len(panel) == 10 and "BIL" in panel
+    require(type(risky_count) is int and risky_count in (8, 9), "Unexpected fund count")
+    require(isinstance(panel, dict) and len(panel) == risky_count + 1 and "BIL" in panel
             and all(isinstance(k, str) and k and k.strip() == k for k in panel),
-            "Expected nine symbols and BIL")
+            f"Expected {risky_count} symbols and BIL")
     days = dynamic_walk.sessions()
     positions = {d:i for i,d in enumerate(days)}
     levels = {}
@@ -81,7 +82,7 @@ def _audit(levels, days, orders):
                     if symbol == "BIL":
                         expected = D(".2")
                     elif name == "equal":
-                        expected = D(".8")/9
+                        expected = D(".8")/(len(levels)-1)
                     elif name == "blend":
                         expected = D(".2")*sum(symbol in v for v in votes.values())/3
                     else:

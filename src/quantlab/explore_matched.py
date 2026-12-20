@@ -44,12 +44,12 @@ def _prepare(root, key, pins):
     return policy, plan, panels
 
 
-def transfer(signals):
+def transfer(signals, *, risky_count=9):
     from decimal import Context, localcontext, ROUND_DOWN
     from quantlab import general_orders, overlay_absolute, overlay_volatility, mix_targets
-    orders = general_orders.build(signals)
+    orders = general_orders.build(signals, risky_count=risky_count)
     base, equal = orders["relative_126"], orders["equal"]
-    components = (equal, base, overlay_absolute.build(signals, base),
+    components = (equal, base, overlay_absolute.build(signals, base, risky_count=risky_count),
                   overlay_volatility.build(signals, base))
     mix = {}
     with localcontext(Context(prec=50)):
@@ -71,7 +71,7 @@ def compare(signals, panel, mix, equal, *, capture=None):
     from quantlab import matched_audit
     matched_audit.verify(signals, panel, schedules, accounts, stats)
     if capture is not None:
-        capture.update(panel=panel, schedules=schedules)
+        capture.update(panel=panel, schedules=schedules, signals=signals)
     return dict(accounts=accounts, risk=stats, gaps=explore_mix.gaps(accounts),
                 orders_sha256={k:digest(json_bytes(v)) for k,v in schedules.items()})
 

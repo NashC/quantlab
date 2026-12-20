@@ -8,9 +8,9 @@ from quantlab.historian import require
 from quantlab.portfolio import ordered_weights
 
 
-def build(panel, orders):
+def build(panel, orders, *, risky_count=9):
     """Keep the original weight only for strict outperformance over 126 intervals."""
-    expected = general_orders.build(panel)["relative_126"]
+    expected = general_orders.build(panel, risky_count=risky_count)["relative_126"]
     require(isinstance(orders, dict) and orders.keys() == expected.keys(), "Missing P36 orders")
     days = dynamic_walk.sessions()
     positions = {day: i for i, day in enumerate(days)}

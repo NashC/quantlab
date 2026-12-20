@@ -78,7 +78,7 @@ def _evaluate(root, frozen, *, capture=None):
         panel = inputs[group]["panel"]
         schedules = {n:inputs[group]["schedules"][n] for n in NAMES}
         if capture is not None:
-            capture[group] = dict(panel=panel, orders=schedules["mix"])
+            capture[group] = dict(panel=panel, orders=schedules["mix"], signals=inputs[group]["signals"])
         accounts = friction_execution.evaluate(panel, schedules)
         for name in NAMES:
             for case, previous in (("monthly5","monthly"), ("monthly15","cost15")):

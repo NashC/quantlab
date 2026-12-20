@@ -7,10 +7,10 @@ from quantlab.historian import require
 from quantlab.research_engine import _amount
 
 
-def build(panel, orders, threshold):
+def build(panel, orders, threshold, *, omission=False):
     """Return fill dates when half the L1 distance reaches the percentage band."""
     require(type(threshold) is int and threshold in (0, 5, 10, 20), "Invalid percentage band")
-    fills, risky = matched_bills.validate(orders)
+    fills, risky = matched_bills.validate(orders, omission=omission)
     symbols = ["BIL", *risky]
     require(isinstance(panel, dict) and panel.keys() == set(symbols), "Unexpected band universe")
     days = history_accounts.sessions()
