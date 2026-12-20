@@ -23,7 +23,7 @@ A window win counts any strict growth lead. Magnitudes matter. The global thresh
 2. P47.2 independently identifies the fill session within each month, advances holdings with total return indices and solves post-cost balances by bisection. All seven scheduled accounts must match their archived ledgers.
 3. P47.3 compares growth, maximum drawdown, cumulative costs and strict growth wins across five disjoint three-year windows. Scoring begins in 2011 without resetting the accounts.
 4. P47.4 replays the [P45 source](P45_QUOTE_PLAN.md) for its seven account schedules. The three quarterly controls are included. The two [P46](P46_QUOTE_PILOT.md) windows supplied no observed prices.
-5. P47.5 reports 21 paths, 14 comparisons against each account’s own schedule and six threshold comparisons. Local replay at `0d6e362` reproduced the receipt and HTML. P47 encrypted recovery and full integration remain pending.
+5. P47.5 reports 21 paths, 14 comparisons against each account’s own schedule and six threshold comparisons. Local replay at `0d6e362` reproduced the receipt and HTML. Encrypted recovery and integration passed at `d0aa8b7`. The audit reconstructed 21 daily paths and verified all 20 comparisons using exact fractions. Recovery used 37 files and five input bundles and matched the saved HTML and P45 request CSV.
 
 The original monthly targets and trade decisions stay fixed. A live threshold rule might make different decisions after a delayed fill. Test that feedback separately before drawing conclusions about implementability. This is retrospective sensitivity analysis using repeated history. It supplies no evidence of actual execution prices or an optimal delay.
 
