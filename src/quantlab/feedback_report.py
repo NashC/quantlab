@@ -8,7 +8,23 @@ from quantlab.explore_delay import LAGS, PAIRS
 from quantlab.feedback_effects import compare
 from quantlab.forecast_report import _table
 from quantlab.historian import require
-from quantlab.lag_report import gap
+from quantlab.general_gaps import WINDOWS
+
+
+def gap(row, base, revised):
+    from fractions import Fraction as F
+    # Use the same absolute numerical tolerance as the ledger audit at unit scale.
+    tolerance = F("1e-40")
+    differences = [F(revised["periods"][w]["cagr"])-F(base["periods"][w]["cagr"]) for w in WINDOWS]
+    wins = sum(x > tolerance for x in differences)
+    losses = sum(x < -tolerance for x in differences)
+    ties = len(differences) - wins - losses
+
+    def pp(value):
+        return "0.000" if abs(F(value)) <= 100*tolerance else f"{D(value):+.3f}"
+
+    return (pp(row["growth_pp"]), pp(row["loss_pp"]), f'{D(row["cost_usd"]):+.2f}',
+            f"{wins} / {ties} / {losses}")
 
 
 def render(packet):
@@ -39,9 +55,9 @@ def render(packet):
             period = a["periods"]["2011–2025"]
             levels.append((label,lag,f'{D(period["cagr"]):.3%}', f'{D(period["max_drawdown"]):.3%}',
                            f'{D(a["cost_usd"]):,.2f}'))
-            fixed.append((label, lag, *gap(effects["vs_frozen"])))
-            monthly.append((label, lag, *gap(effects["vs_monthly"])))
-    cols = ["Basket","Lag","Growth Δ pp","Drawdown Δ pp","Cost Δ USD","Wins"]
+            fixed.append((label, lag, *gap(effects["vs_frozen"], case["fixed"], a)))
+            monthly.append((label, lag, *gap(effects["vs_monthly"], case["monthly"], a)))
+    cols = ["Basket","Lag","Growth Δ pp","Drawdown Δ pp","Cost Δ USD","Wins / ties / losses"]
     edges = _table("Monthly", cols, monthly)
     delta = _table("Fixed", cols, fixed)
     activity = _table("Decisions", ["Basket","Lag","Fixed","Revised","Added","Skipped","Warmup changes"], changes)
@@ -62,10 +78,12 @@ def render(packet):
     <h2>Recalculated threshold versus monthly resets</h2>
     <p>Both accounts face the same delay. Positive growth favors the threshold.
     Positive drawdown means a deeper loss. Changes are in percentage points (pp).
-    Wins count higher growth in five consecutive three-year windows.</p>{edges}
+    The last column compares growth across five three-year windows.
+    Annualized return differences within 10<sup>−40</sup> count as numerical ties.</p>{edges}
     <h2>Which decisions changed?</h2>
     <p>Counts compare decisions in 2011–2025 with the original schedule.
-    Warmup changes in 2008–2010 appear separately. Added and skipped decisions can offset each other.</p>{activity}
+    Warmup changes in 2008–2010 appear separately. They can change the opening balance
+    and dollar charges even when subsequent percentage returns coincide. Added and skipped decisions can offset each other.</p>{activity}
     <h2>Effect of updating decisions</h2>
     <p>These differences compare the recalculated rule with the frozen threshold schedule at the same delay.</p>{delta}
     <h2>Recalculated accounts</h2>

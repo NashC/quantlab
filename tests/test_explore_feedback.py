@@ -25,6 +25,15 @@ def fixture():
 
 
 class FeedbackTests(unittest.TestCase):
+    def test_roundoff_is_not_an_economic_win(self):
+        from copy import deepcopy
+        a = fixture()["result"]["groups"]["global"]["cases"]["0"]["account"]
+        b = deepcopy(a)
+        for w in WINDOWS:
+            b["periods"][w]["cagr"] = ".03" + "0"*46 + "1"
+        gap = feedback_report.gap(dict(growth_pp="1e-47",loss_pp="-1e-47",cost_usd="-5.18"), a,b)
+        self.assertEqual(gap, ("0.000","0.000","-5.18","0 / 5 / 0"))
+
     def test_corrupt_decision_and_comparison(self):
         packet = fixture()
         self.assertIn("Recalculated accounts",feedback_report.render(packet))
