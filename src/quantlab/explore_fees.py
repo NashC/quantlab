@@ -69,7 +69,7 @@ def decompose(accounts):
 def compare(panel, orders, baseline):
     from datetime import date
     import numpy as np
-    from quantlab import fee_controls, fee_execution, fee_trades, friction_audit
+    from quantlab import fee_audit, fee_controls, fee_execution, fee_trades, friction_audit
     accounts, trades = {}, {}
     names = ["BIL", *explore_bond_check.FUNDS]
     days = [r["date"] for r in panel["BIL"]]
@@ -86,9 +86,12 @@ def compare(panel, orders, baseline):
                 require(account == baseline["fees"][key][name], "Changed P42 account")
             friction_audit._account(levels, targets, fee, windows, account)
             trades[name][key] = fee_trades.evaluate(rows, fee)
+            fee_audit.trades(panel, schedule, selected, fee, trades[name][key])
             accounts[name][key] = account
             del rows
-    return dict(accounts=accounts, trades=trades, comparisons=decompose(accounts))
+    comparisons = decompose(accounts)
+    fee_audit.gaps(accounts, comparisons)
+    return dict(accounts=accounts, trades=trades, comparisons=comparisons)
 
 
 def _evaluate(root, frozen):

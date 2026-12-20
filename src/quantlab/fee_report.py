@@ -34,8 +34,13 @@ def render(packet):
             t = trades[name][fee]
             amounts = t["by_symbol"]
             gross = D(t["traded"])
+            maximum = D(t["max_ticket"])
+            require(D(a["mean_bil"]).is_finite() and 0 <= D(a["mean_bil"]) <= 1, "Invalid BIL weight")
             require(set(amounts) == set(symbols) and all(D(v) >= 0 for v in amounts.values())
-                    and 0 <= D(t["max_ticket"]) <= gross and type(t["tickets"]) is int and t["tickets"] >= 0
+                    and maximum.is_finite() and 0 <= maximum <= gross and type(t["tickets"]) is int
+                    and 0 <= t["tickets"] <= (180 if name in ("monthly","selective") else 60)*len(symbols)
+                    and gross <= maximum*t["tickets"] + D("1e-12")
+                    and (t["tickets"] == 0) == (maximum == 0)
                     and abs(sum(map(D,amounts.values())) - gross) < D("1e-12")
                     and abs(gross*D(fee)/10000-D(a["cost_usd"])) < D("1e-12"), "Changed trade totals")
             rows.append((label,_pct(period["cagr"]),_pct(period["max_drawdown"]),_pct(a["mean_bil"]),

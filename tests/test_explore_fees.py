@@ -20,6 +20,20 @@ def fixture():
 
 
 class FeeReportTests(unittest.TestCase):
+    def test_independent_attribution(self):
+        from quantlab import fee_audit
+        group = fixture()["result"]["groups"]["bonds"]
+        fee_audit.gaps(group["accounts"], group["comparisons"])
+        group["comparisons"]["5"]["monthly"]["growth_wins"] = 1
+        with self.assertRaisesRegex(ValueError,"attribution"):
+            fee_audit.gaps(group["accounts"], group["comparisons"])
+
+    def test_ticket_count(self):
+        packet = fixture()
+        packet["result"]["groups"]["bonds"]["trades"]["agg"]["1"]["tickets"] = 2
+        with self.assertRaisesRegex(ValueError,"trade totals"):
+            fee_report.render(packet)
+
     def test_totals(self):
         packet = fixture()
         self.assertIn("AGG 80%",fee_report.render(packet))
