@@ -2,7 +2,7 @@ from pathlib import Path
 import sys
 import unittest
 
-from quantlab import explore_bond_check as study, bond_report, friction_gaps, history_accounts
+from quantlab import explore_bond_check as study, bond_report, friction_gaps
 
 
 def fixture():
@@ -22,6 +22,15 @@ def fixture():
 
 
 class BondReportTests(unittest.TestCase):
+    def test_roundoff_does_not_create_window_wins(self):
+        packet = fixture()
+        years = packet["result"]["groups"]["bonds"]["full"]["fees"]["5"]["years"]
+        years["2022"] = dict(growth="1e-47", relief="-1e-47")
+        html = bond_report.render(packet)
+        self.assertIn("0 of 15 year omissions", html)
+        self.assertEqual(bond_report._difference("-1e-47"), 0)
+        self.assertGreater(bond_report._difference("1e-12"), 0)
+
     def test_scope(self):
         packet = fixture()
         self.assertIn("0 of 9", bond_report.render(packet))

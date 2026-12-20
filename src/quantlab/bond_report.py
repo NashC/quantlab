@@ -9,6 +9,14 @@ from quantlab.forecast_report import _table, _pp, _pct, _money
 from quantlab.historian import require
 
 
+def _difference(value):
+    # Preserve raw receipts. Compounding 50-digit ledger returns can leave
+    # rounding residue when otherwise identical drawdowns cancel.
+    number = D(value)
+    require(number.is_finite(), "Invalid sensitivity difference")
+    return D(0) if abs(number) < D("1e-30") else number
+
+
 def render(packet):
     body = packet["result"]
     p = body["policy"]
@@ -30,21 +38,21 @@ def render(packet):
             require(gap == friction_gaps._compare(account["monthly"],account["selective"]),
                     "Changed bond gap")
             monthly, selective = (account[k]["periods"]["2011–2025"] for k in ("monthly","selective"))
-            rows.append((name, _pct(monthly["cagr"]), _pct(selective["cagr"]), _pp(gap["growth"],True),
-                         _pct(monthly["max_drawdown"]), _pct(selective["max_drawdown"]), _pp(gap["relief"],True),
+            rows.append((name, _pct(monthly["cagr"]), _pct(selective["cagr"]), _pp(_difference(gap["growth"]),True),
+                         _pct(monthly["max_drawdown"]), _pct(selective["max_drawdown"]), _pp(_difference(gap["relief"]),True),
                          _money(gap["cost_saved"])))
         funds = _table("Funds "+fee, ["Omitted","Monthly CAGR","20% CAGR","Growth gap","Monthly loss",
                                        "20% loss","Loss relief","Costs saved"], rows)
         years = full["years"]
         require(set(years) == {str(y) for y in range(2011,2026)}, "Incomplete year omissions")
         def count(items, metric):
-            return sum(D(v[metric]) > 0 for v in items)
+            return sum(_difference(v[metric]) > 0 for v in items)
         gaps = [v["fees"][fee]["gap"] for v in group["omissions"].values()]
         summary = (f"Growth improved in {count(gaps,'growth')} of 9 fund omissions and "
                    f"{count(years.values(),'growth')} of 15 year omissions. Maximum loss fell in "
                    f"{count(gaps,'relief')} and {count(years.values(),'relief')}, respectively.")
         annual = _table("Years "+fee, ["Year removed","Growth gap","Loss relief"],
-                        [(y,_pp(years[y]["growth"],True),_pp(years[y]["relief"],True)) for y in sorted(years)])
+                        [(y,_pp(_difference(years[y]["growth"]),True),_pp(_difference(years[y]["relief"]),True)) for y in sorted(years)])
         regimes = full["regimes"]
         require(set(regimes) == {"leading","lagging"} and sum(r["months"] for r in regimes.values()) == 180
                 and all(0 <= r["wins"] <= r["months"] for r in regimes.values()), "Changed regime counts")
@@ -72,6 +80,7 @@ def render(packet):
     the monthly differences in log returns multiplied by 100.</p>
     {"".join(panels)}
     <p>These overlapping comparisons reuse the history that motivated the threshold.
+    Differences below 10<sup>−30</sup> in absolute fractional units count as ties.
     Counts measure sensitivity and cannot establish statistical significance.</p>
     <p>P41 <code>{escape(p["bands_sha256"])}</code></p>
     <p>Plan <code>{escape(packet["plan_sha256"])}</code></p>
