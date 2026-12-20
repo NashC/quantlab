@@ -38,7 +38,7 @@ def _prepare(root, key):
 
 def compare(inputs, prior):
     from quantlab import (explore_delay, lag_audit, lag_execution, missed_orders,
-                           missed_paths, missed_metrics)
+                           missed_paths, missed_metrics, missed_audit)
     from quantlab.general_gaps import FULL
     from quantlab.mix_audit import check
 
@@ -56,6 +56,7 @@ def compare(inputs, prior):
             selected = set(source["decisions"])
             scenarios = missed_orders.build(panel, orders, selected, lag)
             paths = missed_paths.evaluate(panel, orders, scenarios, lag)
+            missed_audit.verify(panel, orders, scenarios, lag, paths)
             stats = missed_metrics.summarize(selected, scenarios, paths, case)
             # Recompute the extremes and the previously identified February event
             # with full decimal ledgers, including fees and the warmup.

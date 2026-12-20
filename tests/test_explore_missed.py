@@ -16,7 +16,7 @@ def fixture():
         account = dict(periods={FULL:dict(cagr=".03",max_drawdown=".1")})
         control = dict(monthly=account,baseline=account,omissions=paths)
         stats = missed_metrics.summarize(selected,scenarios,paths,control)
-        return dict(selected=sorted(selected),scenarios={d:[entry]},control=control,stats=stats,paths=paths)
+        return dict(checks={d:'b'*64},selected=sorted(selected),scenarios={d:[entry]},control=control,stats=stats,paths=paths)
     p = dict(research_authorized=False,prospective_approved=False,other_decisions_fixed=False,
              retrospective=True,keep_warmup=True,threshold_pct=20,order_cost_bp=5,lags=[0,1,5],
              next_review="monthly",start=2011,end=2025,influence_sha256="b"*64)

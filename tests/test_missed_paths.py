@@ -32,6 +32,12 @@ class MissedPathTests(unittest.TestCase):
             for k,v in actual[day].items():
                 self.assertAlmostEqual(float(v), float(expected[k]), places=11)
 
+        from quantlab import missed_audit
+        missed_audit.verify(self.panel, self.orders, cases, 1, actual)
+        actual["2011-01-03"]["cagr"] = "0.9"
+        with self.assertRaisesRegex(ValueError, "interval audit"):
+            missed_audit.verify(self.panel, self.orders, cases, 1, actual)
+
     def test_invalid_followup_or_spurious_omission(self):
         for cases in ({"2011-01-03":{self.entry}}, {"2010-01-04":{self.entry}}):
             with self.assertRaises(ValueError):

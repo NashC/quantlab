@@ -24,8 +24,9 @@ def render(packet):
         for lag in ("0","1","5"):
             c = groups[group][lag]
             schedules = {day:set(v) for day,v in c["scenarios"].items()}
-            require(all(sorted(v) == c["scenarios"][d] for d,v in schedules.items())
-                    and sorted(set(c["selected"])) == c["selected"], "Invalid decision order")
+            require(sorted(set(c["selected"])) == c["selected"] and all(sorted(v) == c["scenarios"][d] for d,v in schedules.items())
+                    and set(c["checks"]) == ({c["stats"]["low"], c["stats"]["high"], "2022-02-01"} & schedules.keys()),
+                    "Invalid decisions or missing ledger checks")
             paths, control = c["paths"], c["control"]
             stats = summarize(set(c["selected"]), schedules, paths, control)
             require(stats == c["stats"], "Changed missed reset metrics")
