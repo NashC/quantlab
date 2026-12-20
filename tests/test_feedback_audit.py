@@ -39,6 +39,12 @@ class FeedbackAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"decision"):
             self.verify()
 
+    def test_drifted_weights_checked_even_when_decision_unchanged(self):
+        self.rows[4]["sleeves"] = dict(BIL=dict(after_usd="0.79",weight="0.79"),
+                                       AGG=dict(after_usd="0.21",weight="0.21"))
+        with self.assertRaisesRegex(ValueError, "prior holding"):
+            self.verify()
+
     def test_wrong_weights(self):
         self.rows[3]["sleeves"] = self.rows[0]["sleeves"]
         with self.assertRaisesRegex(ValueError,"delayed target"):

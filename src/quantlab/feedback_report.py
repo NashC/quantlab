@@ -46,7 +46,7 @@ def render(packet):
             selected = set(case["decisions"])
             a = case["account"]
             require(sorted(selected) == case["decisions"] and (lag or selected == frozen)
-                    and (selected != frozen or a == case["fixed"]), "Inconsistent P48 decisions")
+                    and ((selected == frozen) == (a == case["fixed"])), "Inconsistent P48 decisions")
             effects = compare(frozen, selected, case["fixed"], a, case["monthly"])
             require(effects == case["effects"], "Changed P48 effects")
             label = group.title()

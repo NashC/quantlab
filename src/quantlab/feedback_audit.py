@@ -42,16 +42,19 @@ def verify(panel, orders, selected, lag, rows):
             if i:
                 held = _weights(rows[i-1], panel)
                 buys = sum(max(D(0), target[k] - held[k]) for k in panel)
-                trade = buys >= D(".2")
-                if abs(buys - D(".2")) < D("1e-38"):
-                    # Ledger rounding can reverse a tie. Drift from the last actual
-                    # fill, using the target from its earlier decision date.
-                    amounts = {k:F(last_target[k]) * F(series[i-1]["total_index"]) /
-                               F(series[last_fill]["total_index"]) for k,series in panel.items()}
-                    total = sum(amounts.values())
-                    exact = sum(max(0, F(target[k])-amounts[k]/total) for k in panel)
-                    _same(buys, D(exact.numerator)/D(exact.denominator), "feedback boundary")
-                    trade = exact >= F(1,5)
+                # Reconstruct all sleeves from the last fill, even where a corrupt
+                # holding would leave the yes/no decision unchanged.
+                require(last_fill < i, "Overlapping feedback decisions")
+                amounts = {k:F(last_target[k]) * F(series[i-1]["total_index"]) /
+                           F(series[last_fill]["total_index"]) for k,series in panel.items()}
+                total = sum(amounts.values())
+                require(total > 0, "Invalid feedback balance")
+                drifted = {k:value/total for k,value in amounts.items()}
+                for k, weight in drifted.items():
+                    _same(held[k], D(weight.numerator)/D(weight.denominator), "prior holding")
+                exact = sum(max(0, F(target[k])-drifted[k]) for k in panel)
+                _same(buys, D(exact.numerator)/D(exact.denominator), "feedback purchases")
+                trade = exact >= F(1,5)
                 require(trade == (day in selected), "Wrong feedback decision")
                 if not trade:
                     continue

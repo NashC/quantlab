@@ -34,6 +34,13 @@ class FeedbackTests(unittest.TestCase):
         gap = feedback_report.gap(dict(growth_pp="1e-47",loss_pp="-1e-47",cost_usd="-5.18"), a,b)
         self.assertEqual(gap, ("0.000","0.000","-5.18","0 / 5 / 0"))
 
+    def test_changed_schedule_cannot_reuse_ledger(self):
+        packet = fixture()
+        case = packet["result"]["groups"]["global"]["cases"]["1"]
+        case["account"] = case["fixed"]
+        with self.assertRaisesRegex(ValueError,"Inconsistent P48"):
+            feedback_report.render(packet)
+
     def test_corrupt_decision_and_comparison(self):
         packet = fixture()
         self.assertIn("Recalculated accounts",feedback_report.render(packet))
