@@ -94,7 +94,7 @@ def compare(panel, orders, baseline):
     return dict(accounts=accounts, trades=trades, comparisons=comparisons)
 
 
-def _evaluate(root, frozen):
+def _evaluate(root, frozen, *, capture=None):
     policy, plan = _prepare(root, frozen["policy"]["bond_check_sha256"])
     require(set(frozen) == {"policy","creator","frozen_utc"} and frozen["creator"]["dirty"] is False
             and datetime.fromisoformat(frozen["frozen_utc"]).utcoffset() == timedelta(0)
@@ -103,6 +103,8 @@ def _evaluate(root, frozen):
     prior = explore_bond_check._evaluate(root, plan, capture=inputs)
     packet = dict(schema=1, plan_sha256=policy["bond_check_plan_sha256"], result=prior, research_authorized=False)
     require(digest(json_bytes(packet)) == policy["bond_check_sha256"], "P42 replay mismatch")
+    if capture is not None:
+        capture.update(inputs)
     result = compare(**inputs, baseline=prior["groups"]["bonds"]["full"])
     return dict(policy=policy, groups=dict(bonds=result))
 
