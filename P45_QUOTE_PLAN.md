@@ -23,4 +23,4 @@ uv run --offline --locked python -IB -m quantlab explore quote-plan run --sha256
 uv run --offline --locked python -IB -m quantlab explore quote-plan replay --sha256 "$RESULT"
 ```
 
-Local replay at `5272436` reproduced the receipt, HTML and CSV. P45 encrypted recovery and full integration remain pending. Exploratory only.
+Local replay at `5272436` reproduced the receipt, HTML and CSV. At `35c3278` encrypted recovery verified 35 files, five input bundles, seven ledgers and identical HTML and CSV. Full integration passed. Independent checks rebuilt signed orders from holdings and verified gross and matched totals. A synthetic 2 bp pilot matched 160 orders on the two selected dates. Exploratory only.
