@@ -68,11 +68,14 @@ def export(targets):
 
 def compare(inputs, activity, raw):
     from quantlab import band_orders, band_execution, fee_controls, fee_execution, quote_targets, quote_coverage
+    from quantlab import quote_audit
     lookup = {}
 
     def collect(name, account, rows, expected):
         require(account == expected, "Changed portfolio ledger")
-        for target in quote_targets.build({name: rows}):
+        requests = quote_targets.build({name: rows})
+        quote_audit.holdings(name, rows, requests)
+        for target in requests:
             key = target["symbol"], target["session"]
             if key in lookup:
                 existing = lookup[key]
@@ -97,6 +100,7 @@ def compare(inputs, activity, raw):
     coverage = quote_coverage.evaluate(targets, raw, matches=matches)
     for row in targets:
         row["quote_utc"] = matches.get((row["symbol"], row["session"]))
+    quote_audit.verify(targets, coverage, raw)
     for name, prior in activity.items():
         require(coverage[name]["tickets"] == prior["tickets"], "Changed P44 ticket count")
     return dict(targets=targets, coverage=coverage)

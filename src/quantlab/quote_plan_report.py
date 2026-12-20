@@ -17,6 +17,8 @@ def render(packet):
     require(packet["research_authorized"] is p["research_authorized"] is p["prospective_approved"] is False
             and p["retrospective"] is True and p["window_seconds"] == 60 and p["order_cost_bp"] == 5
             and coverage.keys() == NAMES.keys(), "Unexpected quote plan")
+    from quantlab import quote_audit
+    quote_audit.verify(targets, coverage, check_source=False)
     rows = []
     for name, label in NAMES.items():
         stats = coverage[name]
