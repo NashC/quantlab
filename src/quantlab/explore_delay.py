@@ -73,7 +73,7 @@ def compare(inputs):
     return dict(accounts=accounts, changes=changes, edges=edges)
 
 
-def _evaluate(root, frozen):
+def _evaluate(root, frozen, *, capture=None):
     source = frozen["policy"]
     policy, plan = _prepare(root, source["quote_plan_sha256"])
     require(set(frozen) == {"policy", "creator", "frozen_utc"} and frozen["creator"]["dirty"] is False
@@ -83,6 +83,8 @@ def _evaluate(root, frozen):
     parent = explore_quote_plan._evaluate(root, plan, capture=inputs)
     packet = dict(schema=1, plan_sha256=policy["quote_plan_plan_sha256"], result=parent, research_authorized=False)
     require(digest(json_bytes(packet)) == policy["quote_plan_sha256"], "P45 replay mismatch")
+    if capture is not None:
+        capture.update(inputs)
     return dict(policy=policy, **compare(inputs))
 
 
