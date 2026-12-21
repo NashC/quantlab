@@ -118,7 +118,7 @@ async function portfolio(request) {
   return result;
 }
 const pct=x=>(100*Number(x)).toFixed(2)+'%';
-function trial(row) {
+function trial(row, paths) {
   if(!row.index){
     const s=row.spec;
     add(el('cases'),'p',s.symbols.join(', ')+' · '+s.start_year+'–'+s.end_year+
@@ -131,7 +131,12 @@ function trial(row) {
     const m=row.metrics[key];
     add(card,'p',title+' · CAGR '+pct(m.cagr)+' · Maximum loss '+pct(m.max_drawdown)+' · Costs $'+Number(m.cost_usd).toFixed(2));
   }
+  if(row.path_id){
+    if(paths.has(row.path_id))add(card,'p','Same daily wealth as trial '+paths.get(row.path_id)+'.');
+    else paths.set(row.path_id,row.index+1);
+  }
   if(row.statistics){
+    if(row.statistics.matches_reset)add(card,'p','Daily net returns match the reset control.');
     const st=row.statistics;
     add(card,'p','Mean excess vs reset '+pct(st.annual_mean)+' · Adjusted interval '+pct(st.low)+' to '+pct(st.high));
   }
@@ -146,6 +151,7 @@ async function sweep(action){
   if(action==='resume')preview=null;
   const ticket=generation;
   const status=el('progress');
+  const paths=new Map();
   let count=0, failed=0;
   paused=false;
   for(const id of ['preview','freeze','resume','grid'])el(id).disabled=true;
@@ -188,11 +194,11 @@ async function sweep(action){
       status.textContent='Checking trial '+(count+1)+' · Save the sweep ID to resume.';
       const row=await portfolio({action:'step',grid,index:count});
       total=row.total;
-      trial(row);
+      trial(row,paths);
       if(row.state==='FAILED')failed++;
       count++;
     }
-    status.textContent=(count===total?'Finished':'Paused')+' · '+count+' of '+total+' reviewed · '+failed+' failed. Results use the frozen settings.';
+    status.textContent=(count===total?'Finished':'Paused')+' · '+count+' of '+total+' reviewed · '+failed+' failed · '+paths.size+' distinct portfolio paths. Results use the frozen settings.';
   }catch(e){status.textContent=e.message;}
   finally{
     for(const id of ['preview','resume','grid'])el(id).disabled=false;

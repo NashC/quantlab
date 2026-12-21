@@ -66,6 +66,9 @@ def audit(actual, spec, factors, funds, start, stop):
     cap = Fraction(spec["equity_cap_pct"],100)
     stocks = set(spec["equities"])
     residual = 1-cap if set(funds) <= stocks else 0
+    require(len(funds) == len(set(funds)) == spec["top_n"]
+            and set(funds) <= set(spec["symbols"]) and "BIL" not in funds,
+            "Invalid rolling audit selection")
     require(start >= 0 and stop-start == spec["lookback"]
             and set(actual) == {*spec["symbols"], "BIL"}
             and sum(map(Fraction, actual.values())) == 1
@@ -78,9 +81,13 @@ def audit(actual, spec, factors, funds, start, stop):
     require(all(len(factors[s]) >= stop for s in names), "Short rolling audit history")
     # Directly compute each asset's covariance with the proposed portfolio.
     matrix = np.array([[float(v-1) for v in factors[s][start:stop]] for s in names])
+    require(np.isfinite(matrix).all() and (matrix > -1).all(), "Invalid rolling growth factors")
+    matrix -= matrix[:, :1].copy()
     matrix -= matrix.mean(axis=1,keepdims=True)
     w = np.array([float(actual[s]) for s in names])
     squares = (matrix*matrix).sum(axis=1)
+    if len(funds) > 1 and len(names) > 1 and not (residual and len(names)==2):
+        require(min(squares) > 0, "Degenerate rolling audit history")
     marginal = .8*(matrix @ (w @ matrix)) + .2*squares*w
     costs = dict(zip(names,marginal,strict=True))
     if residual:

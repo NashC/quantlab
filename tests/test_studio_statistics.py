@@ -26,6 +26,7 @@ class StatisticsTests(TestCase):
         wealth = ["10001"]*51
         pair = dict(strategy=dict(wealth=wealth),monthly=dict(wealth=wealth.copy()))
         self.assertEqual(paired(pair,5)["high"],0)
+        self.assertTrue(paired(pair,5)["matches_reset"])
         wealth.pop()
         with self.assertRaises(ValueError):
             paired(pair,5)

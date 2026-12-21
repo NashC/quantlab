@@ -30,7 +30,7 @@ async function run(b,width,colorScheme){
    if(v.action==="freeze")return send({grid:id});
    if(v.action==="step"){
      const m={cagr:"0.05",max_drawdown:"0.1",cost_usd:"5"};
-     return send({index:v.index,total:3,spec,sha256:id,state:v.index===1?"FAILED":"COMPLETE",
+     return send({index:v.index,total:3,spec,path_id:id,sha256:id,state:v.index===1?"FAILED":"COMPLETE",
        reason:"Zero variance",metrics:{strategy:m,monthly:m,benchmark:m}});
    }
    if(v.action==="replay")return send({state:"REPLAY_VERIFIED",portfolio_analysis:true,sha256:id,html:"<p>verified</p>",message:"ok"});
@@ -52,6 +52,7 @@ async function run(b,width,colorScheme){
  await p.click("#freeze");
  await p.getByText(/Finished.*1 failed/).waitFor();
  assert.equal(await p.locator("#cases article").count(),3);
+ assert.match(await p.innerText("#cases"),/Same daily wealth as trial 1/);
  await p.click("#preview");
  await p.waitForSelector("#freeze:enabled");
  await p.click("#resume");

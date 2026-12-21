@@ -47,6 +47,14 @@ class RollingTests(TestCase):
             w=self.compute(equities=["AAA","BBB"],equity_cap_pct=cap)
             self.assertEqual(w["BIL"],1-D(cap)/100)
 
+    def test_bad_raw_factor_and_duplicate_selection(self):
+        w = self.compute()
+        with self.assertRaisesRegex(ValueError, "selection"):
+            rolling.audit(w,self.spec,self.factors,["AAA","AAA"],189,252)
+        self.factors["BBB"][200] = Fraction(0)
+        with self.assertRaisesRegex(ValueError, "growth factors"):
+            rolling.audit(w,self.spec,self.factors,["AAA","BBB"],189,252)
+
     def test_tampering(self):
         w=self.compute()
         w.update(AAA=D(".5"),BBB=D(".5"))

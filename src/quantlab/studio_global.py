@@ -72,6 +72,8 @@ def _inventory(db, countries, year, market):
         for key in ("venue","currency","population"):
             row[key] = row[key] or "Unknown"
         reasons = []
+        if row["country"] == "Unknown":
+            reasons.append("listing_country_unknown")
         if row["identities"] != 1 or not (row["isin"] or "").strip():
             reasons.append("identity_unresolved")
         for kind in ("price","dividend","split"):
@@ -118,6 +120,7 @@ def build(database, snapshot, source, year, market=None, details=False):
         checkpoint["receipt_lineage_sha256"] = lineage
         exchange, = db.execute("SELECT sha256 FROM receipts WHERE job='exchanges'").fetchall()
         countries = _countries(source,exchange[0])
+        h.require(market is None or market in countries, "Unknown listing market in this checkpoint")
         records = _inventory(db,countries,year,market)
         omitted, = db.execute("""SELECT count(*) FROM listings
             WHERE asset_class='ETF' AND NOT addressable AND (? IS NULL OR market=?)""",[market,market]).fetchone()
@@ -130,6 +133,8 @@ def build(database, snapshot, source, year, market=None, details=False):
         counts["observed"] += int(bool(r["observations"]))
         counts["candidates"] += int(r["candidate"])
         counts.update(r["reasons"])
+    h.require(len({(r["market"],r["code"]) for r in records}) == len(records),
+              "Duplicate ETF address in coverage")
     result = dict(state="COVERAGE_ONLY",research_authorized=False,checkpoint=checkpoint,
                   calendar_version=exchange_calendars.__version__,year=year,market=market,
                   scope="Listing market country, not fund domicile. Full-year gaps include dates outside listing life. "

@@ -99,6 +99,7 @@ def _step(root, grids, key, index, before):
         require(digest(raw) == outcome["report_sha256"], "Report checksum mismatch")
         from quantlab.studio_statistics import paired
         response["statistics"] = paired(packet["result"]["accounts"], len(variants))
+        response["path_id"] = digest(json_bytes(packet["result"]["accounts"]["strategy"]["wealth"]))
         response["metrics"] = {k:a["summary"] for k,a in packet["result"]["accounts"].items()}
     return response
 

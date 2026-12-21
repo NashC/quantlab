@@ -62,6 +62,10 @@ class GlobalStudioTests(unittest.TestCase):
         self.assertIn("UNSTARTED",by_code["OTHER"]["reasons"])
         self.assertIn("provisional_calendar_only",xiu["reasons"])
 
+    def test_unknown_market_is_not_empty_coverage(self):
+        with self.assertRaisesRegex(ValueError,"Unknown listing market"):
+            self.check(market="XX")
+
     def test_receipt_identity_and_quality_gate(self):
         self.archive.execute("UPDATE responses SET sha256=? WHERE job='exchanges'",("a"*64,))
         self.archive.commit()

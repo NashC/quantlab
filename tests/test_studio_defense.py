@@ -23,6 +23,14 @@ class DefenseTests(TestCase):
         self.assertEqual(sum(output.values()),1)
         return output
 
+    def test_untriggered_overlay_cannot_move_one_unit(self):
+        self.spec.update(defense="volatility", target_pct=10)
+        output = self.check()
+        output["AAA"] -= D("1e-24")
+        output["BIL"] += D("1e-24")
+        with self.assertRaisesRegex(ValueError,"defense mismatch"):
+            defense.audit(output,self.weights,self.spec,self.factors(),1,64)
+
     def test_moving_average_basket_and_fill_exclusion(self):
         cash = dict(AAA=0,BBB=0,BIL=1)
         self.assertEqual(self.check(),cash)

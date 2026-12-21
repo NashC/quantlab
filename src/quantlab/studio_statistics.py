@@ -25,5 +25,5 @@ def paired(accounts, planned):
                     fsum(x*y for x,y in zip(centered, centered[k:])) for k in range(lag+1))/n**2
     require(isfinite(variance) and variance >= -1e-20, "Invalid paired variance")
     margin = 252*sqrt(max(0., variance))*NormalDist().inv_cdf(1-.025/planned)
-    return dict(annual_mean=252*mean, low=252*mean-margin, high=252*mean+margin,
+    return dict(matches_reset=a==b, annual_mean=252*mean, low=252*mean-margin, high=252*mean+margin,
                 planned=planned, sessions=n, lag=lag)
