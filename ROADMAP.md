@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · P57 on main · P59 and P60 in development**
+**21 December 2026 UTC · P59 and P60 release · Multi-asset research next**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -11,8 +11,8 @@
 | Priority | Owner | Do now | Evidence to move on |
 |---|---|---|---|
 | 1 · Protect the acquisition window | Data | Reconcile the resumed groups and forecast storage in parallel. Protect scheduled jobs. | Account for every reservation and held request. Show two consecutive reconciled windows adding restored histories and a storage plan through the earlier of policy cutoff or access expiry. |
-| 2A · P59 archive readiness | Data + Research | Turn retained coverage into a searchable inventory by window and listing. | Reconcile every listing to an outcome and verify a selected panel before scoring. |
-| 2B · P60 strategy studio | Research | Configure a rule and passive controls without editing Python. | Reproduce P56 from settings, change a setting and replay the new case. |
+| 2 · Research release | Research | Verify [P59 and P60](P59_P60.md), including encrypted recovery and browser execution. | Reproduce the baseline, block invalid inputs and pass full integration before merging. |
+| 3 · Four parallel builds | Research | Connect archive selection, multi-ETF accounting, ranking rules and comparisons. | Run a saved multi-asset comparison from the studio and reproduce it after the archive advances. |
 | Conditional · P58 | Owner + Research | Keep paper observation on hold. | Require independent evidence, an unseen period, dated instructions and explicit approval. |
 
 **Current constraint.** The December 20 window narrowly cleared the daily pace required at that close. The two-day mean fell short. The Mac may run out of safe working room before the queue finishes. Check the [storage forecast](#data-agent) before raising throughput. If capacity is insufficient, complete the highest-priority histories first. Keep Research running offline on pinned inputs during interruptions.
@@ -21,7 +21,7 @@
 
 ## Next builds
 
-Protect acquisition first. Run P59 and P60 in parallel after P57 integration. The numbering preserves P58 as the existing prospective decision. No observation, new subscription or Pi cutover follows automatically.
+Protect acquisition first. Measure progress by recoverable histories and reproducible comparisons. The numbering preserves P58 as the existing prospective decision. No observation, new subscription or Pi cutover follows automatically.
 
 | Stage | Responsibility | Deliverable and acceptance |
 |---|---|---|
@@ -29,11 +29,30 @@ Protect acquisition first. Run P59 and P60 in parallel after P57 integration. Th
 | P59.3–5 · Qualification | Joint | Connect candidate search to the exact P55 panel check and D5 pin. Verify dates, currency, identity, dividends and splits. Show the next remedy for a blocked case. Extend venue by venue with its own calendar. Track coverage changes and restored exports separately. |
 | P60.1–2 · Strategy definition | Research | Use a versioned, validated specification for instrument, reserve, signal, lookback, rebalance, timing, costs and controls. Begin with the original monthly momentum comparison. Reject unsupported combinations before scoring. |
 | P60.3–5 · Studio workflow | Research | In the existing studio, choose qualified inputs, freeze, run, compare and reopen. Reuse P54 batches and independent ledger checks. Demonstrate two configurations, one blocked panel, no lookahead, offline mobile review and recovery. |
-| P61 · Research breadth | Research | Test global diversification and multi-asset allocation first. Then compare factor ETFs, relative momentum and volatility targeting with matched passive controls. Register one question per family before scoring. Stock selection waits for point-in-time membership, delistings and exit proceeds. |
-| P62 · Portfolio decisions | Owner + Research | Set acceptable drawdown relief and growth sacrifice before comparison. Show costs, recovery time, exposure, stress and sensitivity alongside every baseline. Record a keep, reject or investigate decision. |
+| P61 · Multi-asset portfolios | Research | Freeze the eligible universe, allocation constraints, benchmark, signal dates and execution rules. Verify weights, drift, costs and no lookahead independently. |
+| P62 · Portfolio decisions | Owner + Research | Define acceptable growth sacrifice and drawdown relief before scoring. Compare growth, losses, underwater time, recovery, exposure and costs. Record keep, reject or investigate. |
+| P63 · Screening | Research | Run registered batches with explicit trial counts, failed cases and sensitivity views. Retain every result and replay a sample. |
+| P64 · Global and factor research | Joint | Add venue calendars and currency conventions. Require point-in-time membership, delistings, exit proceeds and dated fundamentals before stock selection. |
+| P65 · Robustness | Research | Extend existing chronological tests to saved strategies. Freeze training and test windows, costs, delays and controls before evaluating stability and multiple testing. |
+| P66 · Personal portfolios | Owner + Research | Compare actual holdings with saved baselines in a private, read-only workflow. Track allocation drift and risk against agreed objectives. |
 | P58 · Conditional observation | Owner + Research | Reuse the rehearsal only when the evidence and approval checks below pass. The QQQ result depends on 2022. Keep the simple control. |
 
-**First implementation.** P57 passed full integration and encrypted recovery at `874e1e9`. On the research branch, [archive readiness and strategy configuration](P59_P60.md) cover the retained US ETF screen and the P56 pinned universe respectively. The browser now qualifies the requested ETF and BIL before running momentum, moving average or volatility targeting. The SPY baseline replayed from encrypted storage. Next, connect inventory selection directly to the editor and test coverage beyond the original four ETF pins.
+### Parallel research delivery
+
+| Stream | First deliverable | Acceptance check |
+|---|---|---|
+| P59 extension · Archive explorer | Search listings and carry selection into the strategy editor. | Show coverage and reasons. Verify exact holdings and warm-up again on the pinned source. |
+| P61.1 · Portfolio engine | Accept dated target weights and a reserve. | Reconcile the first fill, drift, later trades, costs and passive control on the same sessions. |
+| P61.2 · Ranking and rotation | Rank trailing total returns at month or quarter end. | Resolve ties deterministically, enforce limits, use the next close and send residual weight to bills. |
+| P62.1 · Comparisons | Compare wealth, drawdown and risk across saved accounts. | Require common dates, capital and cost assumptions. Show open recoveries and turnover on desktop and mobile. |
+
+**Joint example.** Compare a quarterly top-three allocation with a passive portfolio on the same eligible universe. Limit combined equity exposure to 70% and put unused weight in BIL. Begin with a supported common window. Require verified coverage before extending to 15 years. Never shorten the requested window silently.
+
+**Acquisition scorecard.** Data tracks newly complete and restored histories per day, coverage by country, venue, asset class and listing status, and the forecast through access expiry. Add 15- and 20-year eligibility to the existing one-, five- and ten-year counts as verified calendars permit. Report unsupported windows separately. Keep requests and retries for reconciliation. Suggested effort during paid access is 30% acquisition and readiness, 35% tools, 25% studies and 10% reliability.
+
+**Research order.** Start with multi-asset and global diversification, then relative momentum, volatility management, factor exposures and tactical allocation. Consider stock selection after P64 and predictive models only against established simple baselines. Exploratory runs can screen broadly with automatic logging. Formal studies require frozen hypotheses, independent evidence, verified recovery and unseen evaluation periods. Keep P58 inactive until separately approved.
+
+**First implementation.** P57 passed full integration and encrypted recovery at `874e1e9`. [Archive readiness and strategy configuration](P59_P60.md) cover the retained US ETF screen and the P56 pinned universe respectively. The browser now qualifies the requested ETF and BIL before running momentum, moving average or volatility targeting. The SPY baseline replayed from encrypted storage. Next, connect inventory selection directly to the editor and test coverage beyond the original four ETF pins.
 
 **Joint release test.** From a retained checkpoint, select a listing by readiness, pin the exact panel including warm-up, run a saved strategy against its controls and reproduce the result after the archive advances. An invalid panel must return reasons without a performance result. Record eligible panels, time to first comparison, failed attempts and exact replays alongside the acquisition scorecard.
 
