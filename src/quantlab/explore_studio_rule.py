@@ -146,8 +146,24 @@ def _checked(pin, spec, handoff, batch=False):
     return policy, report, panel
 
 
+def portfolio_policy(studio, spec, batch=False):
+    from quantlab import explore_inputs
+    root = studio.root
+    symbols = spec["symbols"] if "symbols" in spec else [spec["symbol"]]
+    source = studio.source
+    pins = explore_variants._folder(root / "pins", create=True)
+    handoff = source.get("handoff_sha256")
+    if "bundle" in source:
+        pin = explore_variants._retain(pins, source["bundle"], handoff)
+    else:
+        pin = explore_inputs.pin(source["database"], source["quality"], pins,
+                                 addresses=sorted(["US:" + s for s in symbols] + ["US:BIL"]))
+    policy, report, _ = _checked(pin, spec, handoff, batch)
+    return policy, report
+
+
 def browser(studio, request):
-    from quantlab import explore_inputs, studio_rules
+    from quantlab import studio_rules
 
     request = request.copy()
     batch = request.pop("batch", False)
@@ -169,15 +185,7 @@ def browser(studio, request):
         require(not batch or rotation, "Batch requires a rotation")
         spec = (rotation_rules if rotation else studio_rules).validate(request["spec"])
         symbols = spec["symbols"] if rotation else [spec["symbol"]]
-        source = studio.source
-        pins = explore_variants._folder(root / "pins", create=True)
-        handoff = source.get("handoff_sha256")
-        if "bundle" in source:
-            pin = explore_variants._retain(pins, source["bundle"], handoff)
-        else:
-            pin = explore_inputs.pin(source["database"], source["quality"], pins,
-                                     addresses=sorted(["US:" + s for s in symbols] + ["US:BIL"]))
-        policy, report, _ = _checked(pin, spec, handoff, batch)
+        policy, report = portfolio_policy(studio, spec, batch)
         if policy is None:
             return dict(state="BLOCKED", message=" ".join(report["blockers"]) or "Incomplete history")
         check = digest(json_bytes(policy))

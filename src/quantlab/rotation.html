@@ -6,10 +6,15 @@
 main{max-width:1000px;margin:auto;padding:24px 4%}form{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
 label{display:grid;gap:6px}input,select{width:100%;min-width:0}iframe{width:100%;height:78vh;border:0}
 .actions{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}p{overflow-wrap:anywhere}
+#axes label{display:flex;align-items:center;margin:.5rem 0}#axes input{width:auto}
+#cases article{border-top:1px solid #89969e;padding:1em 0}td,th{padding:.5em;text-align:right}
+textarea{width:100%;min-width:0;resize:vertical;border:1px solid #89969e;border-radius:6px;padding:.6rem;font:14px/1.3 monospace;overflow-wrap:anywhere}
+#plan,#progress,#training,#status{margin:1rem 0}#cases button{margin-top:.6rem}
+main,section{min-width:0} #points table{font-variant-numeric:tabular-nums}
 </style><script defer src="/rotation.js"></script>
 <main><p>QuantLab · Historical exploration · Full calendar years</p>
-<h1>Compare ETF rotation</h1>
-<p>Rank two to eleven US ETFs by trailing total return. Buy the highest ranked funds at the next close.
+<h1>Portfolio studio</h1>
+<p>Hold every fund or choose the leaders by trailing total return. Trade at the next close.
 Size them using the chosen method over the same lookback, reduce equity holdings to the cap and keep the balance in BIL.
 Compare with the full universe held from entry or reset on the same dates.</p>
 <form>
@@ -19,15 +24,30 @@ Compare with the full universe held from entry or reset on the same dates.</p>
 <label>Universe, excluding BIL<input id="symbols" value="EFA, GLD, QQQ, SPY" required></label>
 <label>Equities subject to the cap<input id="equities" value="EFA, QQQ, SPY"></label>
 <label>Position sizing<select id="allocation"><option value="equal">Equal weight</option><option value="inverse_volatility">Inverse volatility</option><option value="risk_parity">Risk parity</option></select></label>
+<label>Selection<select id="selection"><option value="rank">Highest trailing returns</option><option value="all">All funds · no selection</option></select></label>
 <label>Number selected<input id="top_n" type="number" min="1" max="11" value="3" required></label>
 <label>Equity cap (%)<input id="equity_cap_pct" type="number" min="0" max="100" value="70" required></label>
 <label>Lookback in sessions<select id="lookback"><option>63</option><option>126</option><option selected>252</option></select></label>
 <label>Rebalance<select id="frequency"><option>quarterly</option><option>monthly</option></select></label>
 <label>Cost per dollar traded (bp)<input type="number" id="fee_bp" min="0" max="100" value="5" required></label>
 </form>
-<p>Check your equity classifications. Funds outside that list are uncapped. Holdings may drift between fills. Every fund needs a full warm-up. All six settings compare 63, 126 and 252 sessions at monthly and quarterly resets.</p>
+<p id="plan"></p><p>Check your equity classifications. Funds outside that list are uncapped. Holdings may drift between fills. Every fund needs a full warm-up. All six settings compare 63, 126 and 252 sessions at monthly and quarterly resets.</p>
 <div class="actions"><button id="check">Check dataset</button><button disabled id="run">Run comparison</button></div>
-<label>Saved result ID<input id="digest" autocomplete="off" required pattern="[0-9a-f]{64}"></label>
+<label>Saved result ID<textarea id="digest" rows="3" spellcheck="false" autocomplete="off" required></textarea></label>
 <div class="actions"><button id="replay">Replay result</button></div>
 <p role="status" id="status"></p><iframe id="report" sandbox="" title="Rotation report" hidden></iframe>
+<button id="analyze" disabled>Explain single result</button>
+<section hidden id="analysis"><iframe sandbox="" title="Attribution" id="attribution"></iframe>
+<h2>Efficient frontier at entry</h2><p id="training"></p><div id="points" style="overflow:auto"></div></section>
+<hr><h2>Parameter sweep</h2>
+<p>Compare selected combinations on one verified dataset. Each checked option varies the corresponding setting above. Select 2–36 cases. Every trial is exploratory. Choosing the best result afterwards can overstate future performance.</p>
+<div id="axes">
+<label><input type="checkbox" id="varySelection">Compare ranked selection and all funds</label>
+<label><input type="checkbox" id="varySizing" checked>All three sizing methods</label>
+<label><input type="checkbox" id="varyTiming">Monthly and quarterly</label>
+<label><input type="checkbox" id="varyWindow">63, 126 and 252 sessions</label></div>
+<div class="actions"><button id="preview">Preview sweep</button><button id="freeze" disabled>Freeze and run</button></div>
+<label>Saved sweep ID<textarea id="grid" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
+<div class="actions"><button id="resume">Open or resume</button><button id="pause" disabled>Pause after trial</button></div>
+<p id="progress" role="status"></p><div id="cases"></div>
 </main></html>

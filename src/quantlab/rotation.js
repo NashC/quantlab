@@ -4,7 +4,7 @@ const form = document.querySelector('form');
 const names = id => el(id).value.trim().toUpperCase().split(/[,\s]+/).filter(Boolean).sort();
 function settings() {
   return {schema:1, allocation:el('allocation').value, start_year:el("start_year").valueAsNumber, end_year:el("end_year").valueAsNumber, symbols:names('symbols'), equities:names('equities'), frequency:el('frequency').value,
-    lookback:Number(el('lookback').value), top_n:el('top_n').valueAsNumber,
+    lookback:Number(el('lookback').value), top_n:el('selection').value==='all'?names('symbols').length:el('top_n').valueAsNumber,
     equity_cap_pct:el('equity_cap_pct').valueAsNumber, fee_bp:el('fee_bp').valueAsNumber};
 }
 let check = null, version = 0;
@@ -20,6 +20,8 @@ if (location.hash.startsWith('#funds=')) {
 }
 function reset() {
   version++;
+  el('analysis').hidden=true;
+  el('analyze').disabled=true;
   check = null;
   el('run').disabled = true;
   el('report').hidden = true;
@@ -27,6 +29,8 @@ function reset() {
   el('status').textContent = '';
 }
 form.oninput = () => {
+  el('top_n').disabled=el('selection').value==='all';
+  invalidate();
   el('end_year').setCustomValidity(el('end_year').valueAsNumber < el('start_year').valueAsNumber
     ? 'Last year must be at least the first year.' : '');
   el('top_n').setCustomValidity(el('top_n').valueAsNumber > names('symbols').length
@@ -38,8 +42,12 @@ form.onsubmit = event => event.preventDefault();
 el('digest').oninput = reset;
 async function send(action) {
   const replay = action === 'replay';
+  if(replay && !/^[a-f0-9]{64}$/.test(el('digest').value.trim())){
+    el('status').textContent='Enter a 64-character result ID.';
+    return;
+  }
   if (!(replay ? el('digest') : form).reportValidity()) return;
-  const data = replay ? {action, sha256:el('digest').value} : {action, spec:settings(), batch:el('mode').value === 'batch'};
+  const data = replay ? {action, sha256:el('digest').value.trim()} : {action, spec:settings(), batch:el('mode').value === 'batch'};
   if (action === 'run') data.preflight_sha256 = check;
   reset();
   const current = version;
@@ -63,6 +71,7 @@ async function send(action) {
       el('digest').value = result.sha256;
       el('report').srcdoc = result.html;
       el('report').hidden = false;
+      el('analyze').disabled=false;
       el('status').textContent += ' Report SHA-256 · ' + result.report_sha256;
     }
   } catch {
@@ -72,3 +81,141 @@ async function send(action) {
   }
 }
 for (const action of ['check','run','replay']) el(action).onclick = () => send(action);
+
+let preview=null, generation=0, paused=false;
+function invalidate() {
+  generation++;
+  preview=null;
+  el('freeze').disabled=true;
+  el('plan').textContent=(el('mode').value==='batch'?'Fixed six-case batch':label(settings()))+' · '+settings().fee_bp+' bp per dollar traded';
+}
+function label(s) {
+  return [s.top_n===s.symbols.length?'All '+s.top_n+' funds':'Top '+s.top_n+' of '+s.symbols.length,
+    s.allocation.replaceAll('_',' '),s.lookback+' sessions',s.frequency].join(' · ');
+}
+function axes(s) {
+  return {top_n:el('varySelection').checked?[s.top_n,s.symbols.length]:[s.top_n],
+    allocation:el('varySizing').checked?['equal','inverse_volatility','risk_parity']:[s.allocation],
+    frequency:el('varyTiming').checked?['monthly','quarterly']:[s.frequency],
+    lookback:el('varyWindow').checked?[63,126,252]:[s.lookback]};
+}
+function add(parent,tag,text) {
+  const node=document.createElement(tag);
+  node.textContent=text;
+  parent.append(node);
+  return node;
+}
+async function portfolio(request) {
+  const res=await fetch('/api/portfolio',{method:'POST',redirect:'error',headers:{
+    'Content-Type':'application/json','X-QuantLab-Token':document.querySelector('[name=quantlab-token]').content
+  },body:JSON.stringify(request)});
+  const result=await res.json();
+  if(!res.ok || result.state==='BLOCKED')throw Error(result.message||result.error||'Review settings');
+  return result;
+}
+const pct=x=>(100*Number(x)).toFixed(2)+'%';
+function trial(row) {
+  if(!row.index){
+    const s=row.spec;
+    add(el('cases'),'p',s.symbols.join(', ')+' · '+s.start_year+'–'+s.end_year+
+      ' · '+s.fee_bp+' bp · '+s.equity_cap_pct+'% equity cap on '+(s.equities.join(', ')||'no funds'));
+  }
+  const card=add(el('cases'),'article','');
+  add(card,'strong',(row.index+1)+'. '+label(row.spec));
+  if(row.state==='FAILED'){add(card,'p','Failed · '+row.reason);return;}
+  for(const [key,title] of [['strategy','Portfolio'],['monthly','Reset'],['benchmark','Hold']]){
+    const m=row.metrics[key];
+    add(card,'p',title+' · CAGR '+pct(m.cagr)+' · Maximum loss '+pct(m.max_drawdown)+' · Costs $'+Number(m.cost_usd).toFixed(2));
+  }
+  const btn=add(card,'button','Replay this trial');
+  btn.onclick=()=>{
+    el('digest').value=row.sha256;
+    send('replay');
+    el('status').scrollIntoView();
+  };
+}
+async function sweep(action){
+  const ticket=generation;
+  const status=el('progress');
+  let count=0, failed=0;
+  paused=false;
+  for(const id of ['preview','freeze','resume','grid'])el(id).disabled=true;
+  status.textContent='Checking saved inputs…';
+  el('cases').replaceChildren();
+  try{
+    if(action==='preview'){
+      preview=null;
+      if(!form.reportValidity())throw Error('Check the portfolio settings.');
+      if(el('mode').value==='batch')throw Error('Choose One setting above to define the starting portfolio for a custom sweep.');
+      const spec=settings();
+      if(el('varySelection').checked && spec.top_n>=spec.symbols.length)
+        throw Error('Choose a ranked subset smaller than the universe to compare with all funds.');
+      const data={spec,axes:axes(spec)};
+      const v=await portfolio({action,...data});
+      if(ticket!==generation)throw Error('Settings changed. Preview again.');
+      preview={...data,check:v.check};
+      status.textContent=v.variants.length+' trials · Source '+v.source;
+      for(const s of v.variants)add(el('cases'),'p',label(s));
+      return;
+    }
+    if(action==='freeze'){
+      if(!preview)throw Error('Preview the sweep first.');
+      const v=await portfolio({action,...preview});
+      el('grid').value=v.grid;
+      preview=null;
+    }
+    const grid=el('grid').value.trim();
+    if(!/^[a-f0-9]{64}$/.test(grid))throw Error('Enter the saved sweep ID.');
+    el('pause').disabled=false;
+    let total=1;
+    while(count<total && !paused){
+      status.textContent='Checking trial '+(count+1)+' · Save the sweep ID to resume.';
+      const row=await portfolio({action:'step',grid,index:count});
+      total=row.total;
+      trial(row);
+      if(row.state==='FAILED')failed++;
+      count++;
+    }
+    status.textContent=(count===total?'Finished':'Paused')+' · '+count+' of '+total+' reviewed · '+failed+' failed. Results use the frozen settings.';
+  }catch(e){status.textContent=e.message;}
+  finally{
+    for(const id of ['preview','resume','grid'])el(id).disabled=false;
+    el('freeze').disabled=!preview;
+    el('pause').disabled=true;
+  }
+}
+for(const id of ['preview','freeze','resume'])el(id).onclick=()=>sweep(id);
+el('axes').oninput=invalidate;
+el('pause').onclick=()=>{paused=true;};
+el('analyze').onclick=async()=>{
+  const ticket=version;
+  el('analyze').disabled=true;
+  el('analysis').hidden=true;
+  el('status').textContent='Replaying the saved ledger…';
+  try{
+    const v=await portfolio({action:'analyze',sha256:el('digest').value});
+    if(ticket!==version)return;
+    el('attribution').srcdoc=v.html;
+    el('analysis').hidden=false;
+    const f=v.frontier;
+    el('points').replaceChildren();
+    el('training').textContent=f.points.length?
+      'All eligible funds · '+f.start+' to '+f.through+' · '+f.observations+
+      ' returns before entry. Annualized gross arithmetic estimates with 20% covariance shrinkage. First row minimizes estimated variance. These are training estimates only.':
+      'No feasible frontier verified for this window.';
+    if(f.points.length){
+      const table=add(el('points'),'table','');
+      const header=add(table,'tr','');
+      const funds=[...v.symbols,'BIL'];
+      for(const h of ['Volatility','Mean return',...funds])add(header,'th',h);
+      for(const point of f.points){
+        const tr=add(table,'tr','');
+        for(const x of [point.volatility,point.expected_return,...funds.map(s=>point.weights[s])])add(tr,'td',pct(x));
+      }
+    }
+    el('status').textContent='Verified portfolio attribution · Entry '+v.entry;
+    el('analysis').scrollIntoView();
+  }catch(e){if(ticket===version)el('status').textContent=e.message;}
+  finally{if(ticket===version)el('analyze').disabled=false;}
+};
+invalidate();

@@ -64,11 +64,41 @@
     return item.first_close+" – "+item.last_close;
   }
   let screening, limit = 12;
+  const shortlist = new Set();
+  function renderPicks() {
+    const codes = [...shortlist].sort();
+    $("universe-count").textContent = codes.length+" of 11 selected"+
+      (codes.length===11 ? " · Remove a fund to choose another." : "");
+    $("universe-open").hidden = codes.length<2;
+    if (codes.length>=2) $("universe-open").href = "/rotation#funds="+codes.join(",");
+    else $("universe-open").removeAttribute("href");
+    $("universe-clear").hidden = !codes.length;
+    $("universe-picks").replaceChildren();
+    for (const code of codes) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.textContent = code+" ×";
+      chip.setAttribute("aria-label","Remove "+code+" from shortlist");
+      chip.onclick = ()=>{
+        shortlist.delete(code);
+        screenList();
+        ($("universe-picks").firstElementChild || $("screen-query")).focus();
+      };
+      $("universe-picks").append(chip);
+    }
+  }
+  $("universe-clear").onclick = ()=>{
+    shortlist.clear();
+    screenList();
+    $("screen-query").focus();
+  };
   function currentWindow() {
     return [$("start").value,$("through").value,checkpoint].join("|");
   }
   function resetScreen() {
     screening = null;
+    shortlist.clear();
+    renderPicks();
     $("screen-results").hidden = true;
     $("screen-list").replaceChildren();
     $("screen-status").textContent = "";
@@ -78,7 +108,10 @@
     const used = new Set(rows().map(row=>row.dataset.symbol));
     const [venue,currency,mode] = ["venue","currency","mode"].map(k=>$("screen-"+k).value);
     const query = $("screen-query").value.trim().toUpperCase();
+    renderPicks();
+    const reason = $("screen-reason").value;
     const matches = screening.instruments.filter(item=>
+      (!reason || item.reasons.includes(reason)) &&
       (!venue || (item.venue || "Unknown")===venue) &&
       (!currency || (item.currency || "Unknown")===currency) &&
       (!mode || (item.reasons.length ? "fail":"pass")===mode) &&
@@ -93,6 +126,9 @@
       info.textContent = [item.venue,item.currency,item.reasons.length ?
         "Excluded · "+item.reasons.join(", ").replaceAll("_"," ") : "Candidate"].filter(Boolean).join(" · ");
       description.append(info);
+      const span = document.createElement("span");
+      span.textContent = dateSpan(catalog.get(item.code));
+      description.append(span);
       strategyLink(description,item.code);
       add.type = "button";
       add.textContent = used.has(item.code) ? "Added" : "Add";
@@ -105,12 +141,38 @@
         suggestName();
         row.querySelector("input").select();
       };
-      li.append(description,add);
+      const actions = document.createElement("div");
+      actions.className = "screen-actions";
+      actions.append(add);
+      if (!item.reasons.length && catalog.has(item.code) && item.code!=="BIL" &&
+          /^[A-Z][A-Z0-9]{0,9}$/.test(item.code)) {
+        const pick = document.createElement("button");
+        pick.type = "button";
+        pick.dataset.code = item.code;
+        const selected = shortlist.has(item.code);
+        pick.textContent = selected ? "Selected" : "Shortlist";
+        pick.setAttribute("aria-label","Shortlist "+item.code);
+        pick.setAttribute("aria-pressed",String(selected));
+        pick.disabled = !selected && shortlist.size>=11;
+        pick.onclick = ()=>{
+          if (selected) shortlist.delete(item.code);
+          else shortlist.add(item.code);
+          screenList();
+          $("screen-list").querySelector('button[data-code="'+item.code+'"]').focus({preventScroll:true});
+        };
+        actions.append(pick);
+      }
+      li.append(description,actions);
       $("screen-list").append(li);
     }
   }
   $("screen-more").onclick = ()=>{ limit+=12; screenList(); };
-  $("screen-results").oninput = ()=>{ limit=12; screenList(); };
+  $("screen-results").oninput = e=>{
+    if (e.target===$("screen-reason") && e.target.value) $("screen-mode").value="fail";
+    if (e.target===$("screen-mode") && e.target.value!=="fail") $("screen-reason").value="";
+    limit=12;
+    screenList();
+  };
   $("screen-query").onkeydown = e=>{ if(e.key==="Enter") e.preventDefault(); };
   $("coverage").onclick = async ()=>{
     if (busy) return;
@@ -135,6 +197,10 @@
         for (const value of [...new Set(result.instruments.map(i=>i[field] || "Unknown"))].sort())
           select.add(new Option(value,value));
       }
+      const reasons = $("screen-reason");
+      reasons.replaceChildren(new Option("All reasons",""));
+      for (const [key,count] of Object.entries(result.exclusion_counts).sort((a,b)=>b[1]-a[1]))
+        reasons.add(new Option(key.replaceAll("_"," ")+" ("+count+")",key));
       limit = 12;
       $("screen-mode").value = $("screen-query").value = "";
       $("screen-results").hidden = false;

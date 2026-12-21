@@ -1,0 +1,126 @@
+"""Bounded portfolio grids. Freeze before scoring, then run one trial per request."""
+import fcntl
+import json
+from itertools import product
+
+from quantlab import explore_inputs, explore_studio_rule as rules, rotation_rules
+from quantlab.codec import digest, json_bytes
+from quantlab.explore_studies import _get, _put, _replace
+from quantlab.explore_variants import _folder
+from quantlab.historian import now, require
+from quantlab.lineage import _provenance
+
+
+def expand(spec, axes):
+    base = rotation_rules.validate(spec)
+    require("allocation" in base and "start_year" in base, "Specify sizing and calendar years")
+    names = ("top_n", "allocation", "lookback", "frequency")
+    require(type(axes) is dict and set(axes) == set(names), "Expected four grid axes")
+    size = 1
+    for key in names:
+        choices = axes[key]
+        require(type(choices) is list and 1 <= len(choices) <= 11
+                and all(type(v) is type(base[key]) for v in choices)
+                and len(set(choices)) == len(choices), "Invalid or duplicate settings")
+        size *= len(choices)
+    require(2 <= size <= 36, "Choose between 2 and 36 trials")
+    return [rotation_rules.validate(dict(base, **dict(zip(names, values, strict=True))))
+            for values in product(*(axes[k] for k in names))]
+
+
+def _trial(root, grid, index):
+    policy = dict(grid["policy"], spec=grid["variants"][index])
+    child = dict(policy=policy, creator=grid["creator"], frozen_utc=grid["frozen_utc"])
+    folder = _folder(root / "studio-rule", create=True)
+    key = _put(folder, child)
+    try:
+        packet = rules._packet(root, folder, key, grid["creator"])
+        html = rules.render(packet).encode()
+    except (ValueError, ArithmeticError) as exc:
+        reason = str(exc)
+        return dict(state="FAILED", plan=key, reason=reason if "/" not in reason and len(reason)<200
+                    else "Check panel, sizing window and ledger")
+    require(_provenance() == grid["creator"], "Checkout changed during sweep")
+    result = _put(folder, packet)
+    _replace(folder / (result + ".html"), html)
+    return dict(state="COMPLETE", plan=key, sha256=result, report_sha256=digest(html))
+
+
+def _step(root, grids, key, index, before):
+    grid = _get(grids, key)
+    variants = expand(grid["policy"]["spec"], grid["axes"])
+    require(grid["creator"] == before and json_bytes(variants) == json_bytes(grid["variants"])
+            and type(index) is int and 0 <= index < len(variants), "Check trial or original revision")
+    path = grids / f"{key}-{index}.json"
+    if path.exists():
+        saved = json.loads(explore_inputs._read(path, 1024))
+        record = _get(grids, saved["receipt"])
+        require(record["grid"] == key and record["index"] == index, "Changed trial reference")
+        outcome = record["outcome"]
+    else:
+        outcome = _trial(root, grid, index)
+        require(before == _provenance(), "Changed checkout")
+        receipt = _put(grids, dict(grid=key, index=index, outcome=outcome))
+        _replace(path, json_bytes(dict(receipt=receipt)))
+    spec = variants[index]
+    folder = _folder(root / "studio-rule")
+    plan = _get(folder, outcome["plan"])
+    require(json_bytes(plan) == json_bytes(dict(policy=dict(grid["policy"], spec=spec),
+            creator=before, frozen_utc=grid["frozen_utc"])), "Trial does not match grid")
+    response = dict(outcome, spec=spec, total=len(variants), index=index)
+    if outcome["state"] == "COMPLETE":
+        packet = _get(folder, outcome["sha256"])
+        require(packet["plan_sha256"] == outcome["plan"] and
+                json_bytes(packet["result"]["policy"]) == json_bytes(plan["policy"]),
+                "Mismatched saved comparison")
+        raw = explore_inputs._read(folder / (outcome["sha256"]+".html"), 64 << 20)
+        require(digest(raw) == outcome["report_sha256"], "Report checksum mismatch")
+        response["metrics"] = {k:a["summary"] for k,a in packet["result"]["accounts"].items()}
+    return response
+
+
+def browser(studio, request):
+    before = _provenance()
+    require(before == studio.startup_provenance and not before["dirty"], "Use a clean studio revision")
+    root = studio.root
+    action = request["action"]
+    if action == "analyze":
+        require(set(request) == {"action","sha256"}, "Expected result ID")
+        from quantlab import studio_frontier, studio_attribution
+        result = rules.replay(root, request["sha256"])["result"]
+        p = result["policy"]
+        require(p["schema"] == 3, "Choose a single portfolio result")
+        spec = p["spec"]
+        checked, _, panel = rules._checked(root/"pins"/p["bundle_sha256"], spec, p["handoff_sha256"])
+        require(checked == p, "Changed portfolio inputs")
+        i = next(j for j,r in enumerate(panel["BIL"]) if r["date"] == p["entry"])
+        attribution = studio_attribution.analyze(panel, spec, result)
+        try:
+            frontier = studio_frontier.analyze(panel, spec, i)
+        except (ArithmeticError, ValueError):
+            frontier = dict(points=[], unavailable=True)
+        require(before == _provenance(), "Checkout changed during analysis")
+        return dict(html=attribution["html"], frontier=frontier, entry=p["entry"],
+                    lookback=spec["lookback"], symbols=spec["symbols"])
+    grids = _folder(root / "studio-grids", create=True)
+    if action == "step":
+        require(set(request) == {"action","grid","index"}, "Expected grid ID and index")
+        with (grids / ".lock").open("a+b") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return _step(root, grids, request["grid"], request["index"], before)
+    require(action in ("preview","freeze") and set(request) ==
+            ({"action","spec","axes"} | ({"check"} if action == "freeze" else set())),
+            "Unexpected grid request")
+    spec = rotation_rules.validate(request["spec"])
+    variants = expand(spec, request["axes"])
+    policy, report = rules.portfolio_policy(studio, spec)
+    if policy is None:
+        return dict(state="BLOCKED", message=" ".join(report["blockers"]) or "Incomplete history")
+    grid = dict(schema=1, creator=before, policy=policy, axes=request["axes"], variants=variants)
+    check = digest(json_bytes(grid))
+    require(before == _provenance(), "Changed checkout")
+    if action == "preview":
+        return dict(state="READY", check=check, variants=variants, source=policy["bundle_sha256"])
+    require(request["check"] == check, "Changed inputs or settings. Preview again.")
+    key = _put(grids, dict(grid, frozen_utc=now().isoformat()))
+    return dict(state="FROZEN", grid=key, total=len(variants))

@@ -1,0 +1,64 @@
+"use strict";
+const {chromium}=require("playwright");
+const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
+const {audit}=require("./run.cjs");
+const base="http://127.0.0.1:43233";
+async function run(b,width,colorScheme){
+ const p=await b.newPage({viewport:{width,height:900},colorScheme,isMobile:width<600});
+ p.setDefaultTimeout(5000);
+ const errors=[];
+ p.on("pageerror",e=>errors.push(e.message));
+ const id="a".repeat(64);
+ let spec;
+ await p.route("**/*",r=>{
+   const url=new URL(r.request().url()).pathname;
+   if(!url.startsWith("/api/")){
+     const file={"/rotation":"rotation.html","/rotation.js":"rotation.js","/studio.css":"explore_studio.css"}[url];
+     if(!file)return r.abort();
+     return r.fulfill({path:path.resolve(__dirname,"../../src/quantlab/"+file)});
+   }
+   const v=r.request().postDataJSON();
+   const send=json=>r.fulfill({json});
+   if(v.action==="preview"){
+     spec=v.spec;
+     assert.equal(spec.top_n,3);
+     assert.equal(v.axes.allocation.length,3);
+     return send({state:"READY",variants:[spec],check:id,source:id});
+   }
+   if(v.action==="freeze")return send({grid:id});
+   if(v.action==="step"){
+     const m={cagr:"0.05",max_drawdown:"0.1",cost_usd:"5"};
+     return send({index:v.index,total:3,spec,sha256:id,state:v.index===1?"FAILED":"COMPLETE",
+       reason:"Zero variance",metrics:{strategy:m,monthly:m,benchmark:m}});
+   }
+   if(v.action==="replay")return send({state:"REPLAY_VERIFIED",sha256:id,html:"<p>verified</p>",message:"ok"});
+   assert.equal(v.action,"analyze");
+   return send({entry:"2017-01-03",symbols:spec.symbols,html:"<h1>Attribution</h1>",
+    frontier:{points:[{weights:{AGG:1,SPY:0,GLD:0,BIL:0},volatility:.1,expected_return:.02}]}});
+ });
+ await p.goto(base+"/rotation#funds=AGG,GLD,SPY");
+ await p.selectOption("#selection","all");
+ assert.ok(await p.isDisabled("#top_n"));
+ await p.click("#preview");
+ await p.waitForSelector("#freeze:enabled");
+ await p.fill("#fee_bp","9");
+ assert.ok(await p.isDisabled("#freeze"));
+ await p.click("#preview");
+ await p.click("#freeze");
+ await p.getByText(/Finished.*1 failed/).waitFor();
+ assert.equal(await p.locator("#cases article").count(),3);
+ await p.click("#resume");
+ await p.getByText(/Finished.*1 failed/).waitFor();
+ await p.locator("#cases button").first().click();
+ await p.click("#analyze");
+ await p.waitForSelector("#points td");
+ await audit(p);
+ assert.deepEqual(errors,[]);
+ await p.close();
+ console.log("Passed portfolio studio",width,colorScheme);
+}
+(async()=>{
+ const b=await chromium.launch({channel:"chrome"});
+ try{for(const width of [1360,390,320])for(const theme of ["light","dark"])await run(b,width,theme);}
+ finally{await b.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

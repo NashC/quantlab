@@ -64,7 +64,7 @@
           </section>
         </div>
         <details id="coverage-box">
-          <summary>Find funds by date coverage</summary>
+          <summary>Find funds by date coverage · Universe explorer</summary>
           <p>Screen US ETFs for the dates above. A candidate can still have unresolved events. Check the selected portfolio before comparing returns.</p>
           <button id="coverage" type="button">Screen these dates</button>
           <p role="status" id="screen-status"></p>
@@ -75,6 +75,15 @@
               <label>Currency<select id="screen-currency"></select></label>
               <label>Screen status<select id="screen-mode"><option value="">All funds</option>
                 <option value="pass">Candidates</option><option value="fail">Excluded</option></select></label>
+            </div>
+            <label>Exclusion reason<select id="screen-reason"></select></label>
+            <div class="universe">
+              <strong>Strategy shortlist</strong>
+              <p>Choose 2–11 candidates across searches. BIL is reserved. Only tickers transfer. Review dates and equity classifications, then check the exact panel including warm-up in the strategy editor.</p>
+              <p id="universe-count" role="status"></p>
+              <div id="universe-picks"></div>
+              <a id="universe-open" target="_blank" rel="noopener" hidden>Open selection in strategy editor ↗</a>
+              <button type="button" id="universe-clear" hidden>Clear shortlist</button>
             </div>
             <p id="screen-count" aria-live="polite"></p>
             <ul id="screen-list"></ul>

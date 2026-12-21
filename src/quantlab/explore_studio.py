@@ -95,6 +95,9 @@ class Studio:
             from quantlab.experiment_library import library
             require(not request, "Library takes no parameters")
             return library(self.root)
+        if path == "/api/portfolio":
+            from quantlab.studio_sweep import browser
+            return browser(self, request)
         if path == "/api/strategy":
             from quantlab.explore_studio_rule import browser
             return browser(self, request)
@@ -189,7 +192,7 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.local() or self.headers.get_all("Origin") != [self.server.url]
                 or self.headers.get_all("X-QuantLab-Token") != [self.server.token]):
             return self.error(403, "Reload the local studio before continuing")
-        if self.path not in ("/api/experiments", "/api/strategy", "/api/catalog", "/api/run", "/api/open", "/api/coverage", "/api/eligibility", "/api/batch-preview", "/api/batch-run", "/api/batch-open"):
+        if self.path not in ("/api/portfolio", "/api/experiments", "/api/strategy", "/api/catalog", "/api/run", "/api/open", "/api/coverage", "/api/eligibility", "/api/batch-preview", "/api/batch-run", "/api/batch-open"):
             return self.error(404, "Not found")
         lengths = self.headers.get_all("Content-Length", [])
         if (self.headers.get_content_type() != "application/json" or "Transfer-Encoding" in self.headers
