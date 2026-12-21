@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · P53 on main · P54 locally implemented**
+**21 December 2026 UTC · P54 on main · P55 locally implemented**
 
 [Handoff](#current-handoff) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -11,8 +11,8 @@
 | Priority | Owner | Do now | Evidence to move on |
 |---|---|---|---|
 | 1 · Protect the acquisition window | Data | Reconcile the resumed groups and forecast storage in parallel. Protect scheduled jobs. | Account for every reservation and held request. Show two consecutive reconciled windows adding restored histories and a storage plan through the earlier of policy cutoff or access expiry. |
-| 2 · Review P54 | Research | Review [batch comparisons](P54_BATCHES.md) including a blocked panel, interruptions and recovery. | Preserve the six standalone results and three restored reports, pass [integration](#verify-the-combined-build-offline), then merge and push. Keep the live collector independent of this step. |
-| 3 · Measure usable coverage | Both | Prepare [P55](#after-p54--advance-by-evidence) using two consecutive quality-matched checkpoints. | Separate new eligible listings from removals and revisions. Run a new eligible panel using settings alone. |
+| 2 · Review P55 | Research | Review [ETF eligibility](P55_COVERAGE.md), checkpoint changes and restored portfolio results. | Check a newer matched pair when available, run full integration and merge the reviewed changes. |
+| 3 · Prepare P56 | Both | Choose a new eligible basket by data readiness and define the passive benchmark before scoring. | Repeat one existing rule without retuning. Track timing, exposure and costs. |
 
 **Current constraint.** The December 20 window narrowly cleared the daily pace required at that close. The two-day mean fell short. The Mac may run out of safe working room before the queue finishes. Check the [storage forecast](#data-agent) before raising throughput. If capacity is insufficient, complete the highest-priority histories first. Keep Research running offline on pinned inputs during interruptions.
 
@@ -28,7 +28,7 @@
 
 ### P54 · A reusable batch in the existing studio
 
-**Local evidence.** P53 and the roadmap merged at `f650d65`. At `5b7a9a7`, [three P54 batches](P54_BATCHES.md) matched standalone runs and replayed from encrypted storage. Full P54 integration remains pending. Use one named comparison, a list of variants and one pinned source per batch. Keep the first version within the existing US ETF and scheduling limits.
+**Local evidence.** P53 and the roadmap merged at `f650d65`. At `5b7a9a7`, [three P54 batches](P54_BATCHES.md) matched standalone runs and replayed from encrypted storage. P54 merged at `73e164f` after full integration and independent recovery audits. Use one named comparison, a list of variants and one pinned source per batch. Keep the first version within the existing US ETF and scheduling limits.
 
 | Stream | Owner | Deliverable and acceptance check |
 |---|---|---|
@@ -45,6 +45,8 @@
 **Scope limit.** The 19-fund global experiment exceeds the current studio limit. Retain P53 as a separate reference. Do not truncate that panel or require a port of every earlier report to ship P54. The existing [formal workflow](#from-evidence-to-the-first-result) stays available whenever its evidence clears.
 
 ### After P54 · Advance by evidence
+
+**P55 local evidence.** The [coverage workflow](P55_COVERAGE.md) reconciled two retained screens and verified three exact windows on a separate SPY/GLD/BIL pin. The ten-year batch replayed from encrypted storage. Full integration is pending. Keep reporting screen and panel denominators separately.
 
 | Order | Decision | Parallel work and finish condition |
 |---|---|---|

@@ -17,6 +17,10 @@ Keep `~/.quantlab/history/exploration-p17/pins` and `runs` together. The library
 
 To use another private library pass `--out PATH`. Use `--database PATH --quality-snapshot PATH` for a custom projection, or `--bundle PATH` to limit selection to a saved v2 pin. A D5 bundle additionally requires its independent `--handoff-sha256 DIGEST`. A saved run can be reopened when live inputs are unavailable. A fresh run requires a verified current source.
 
+## Find funds by date coverage
+
+Select dates and open **Find funds by date coverage**. Choose **Screen these dates** and filter by ticker, venue, currency or status. Add funds to the comparison and set weights. Choose **Check portfolio eligibility** before running. A candidate can still have action or identity conflicts. A structural exclusion may be outside the requested period. The exact check applies the reviewed cleaning rules to the selected panel. [Checkpoint comparison and preflight](P55_COVERAGE.md)
+
 ## Compare a batch
 
 Open **Compare a batch** in the interactive studio. Enter a short question. Fill in the usual settings for a comparison and add it to the batch. Change the variant name and portfolio schedule or weights, then add the next case. Use 2–12 unique variants with the same combined symbols, benchmark, dates, starting dollars and fees. Use separate batches for different costs.

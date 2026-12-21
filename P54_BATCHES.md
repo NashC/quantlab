@@ -26,4 +26,4 @@ Retain the original batch ID and SHA-256 of the downloaded HTML privately. After
 uv run --offline --locked python -IB collector/backup/audit_batch.py --sha256 "$BATCH" --report-sha256 "$REPORT"
 ```
 
-The verifier retrieves the plan and manifest by hash, restores the named pin and receipts in temporary storage, replays without the live dataset and checks the regenerated HTML against the retained digest. All three reports matched from one encrypted snapshot at `5b7a9a7`. Full integration and merge remain pending.
+The verifier retrieves the plan and manifest by hash, restores the named pin and receipts in temporary storage, replays without the live dataset and checks the regenerated HTML against the retained digest. All three reports matched from one encrypted snapshot at `5b7a9a7`. At 73e164f all three restored batches also passed independent daily reconstruction from closes, splits and distributions. Full verification passed 2,019 Python tests across Mac and Pi, 29 JavaScript tests and 249 Chrome checks. P54 merged and was pushed to main.
