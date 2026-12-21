@@ -1,15 +1,15 @@
 # QuantLab roadmap
 
-**P52 Research · 20 December 2026**
+**P53 Research · 20 December 2026**
 
-[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P52](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
+[Data](#data-agent) · [Research](#research-agent) · [First backtest](#first-backtest) · [Scorecard](#scorecard) · [P17–P53](#next-milestones) · [Formal studies](#from-evidence-to-the-first-result) · [Operations](#live-collection-checks)
 
 ## Current handoff
 
 | Priority | Owner | Start now | Finish when |
 |---|---|---|---|
 | **1. Make the most of paid EODHD access** | Data | Keep the collector running. Account for missed hours, interrupted groups and recovery lag after each UTC window. | Two consecutive windows each add restored histories and pass reconciliation. Quantify what will fit before expiry and prioritize any shortfall. |
-| **2. Backtest the existing archive** | Research | Review [P52 downside matching](P52_DOWNSIDE_MATCH.md). | Verify encrypted recovery and integration. Check realized downside risk and compare with fixed bill allocations to separate reserve timing from fund weighting. Keep SIP acquisition contingent on access and retention rights. Track RSP and sector issuer evidence separately. |
+| **2. Backtest the existing archive** | Research | Review [P53 fixed reserves](P53_FIXED_RESERVES.md). | Verify encrypted recovery and integration. Measure how much the fixed versus scaled growth gaps depend on particular years and trading costs across the entire grid. Keep SIP acquisition contingent on access and retention rights. Track RSP and sector issuer evidence separately. |
 
 **Parallel work.** Data continues monitoring acquisition and has verified the D5 handoff. Research can build on the [offline comparison](README.md#inspect-the-exploratory-workspace) while Data measures the next closed acquisition window. Keep the fixed example as a regression test for P17.
 
@@ -175,6 +175,8 @@ R5 owns recovery of the original run and comparison of both ledger hashes.
 
 **P52.1–P52.5 · [Matching downside risk](P52_DOWNSIDE_MATCH.md).** At all three delays scaled equal weights had higher growth and smaller drawdowns in bonds. Downside weights led on both measures globally. Local replay passed.
 
+**P53.1–P53.5 · [Fixed reserves](P53_FIXED_RESERVES.md).** Fixed 50% and 60% BIL in bonds and 40% globally improved growth and maximum drawdown versus P52 scaled equal weights at all delays. The 40% global control won only two of five windows. Local replay passed.
+
 **P49.1–P49.5 · [Reset influence](P49_RESET_INFLUENCE.md).** Encrypted recovery and integration at `4a667d6` verified three episodes and 351 single omissions. Reverting the autumn 2024 bond decisions left a small growth lead at one session. Skipping February 2022 reversed it. These overlapping comparisons measure historical sensitivity only.
 
 **P48.1–P48.5 · [Threshold feedback](P48_THRESHOLD_FEEDBACK.md).** Encrypted recovery and integration passed at `52ef0ac`. Replaying the six revised accounts confirmed the five-session bond reversal. The one-session improvement over the frozen schedule came from a single shifted reset. The global rule trailed monthly growth at every delay.
@@ -292,6 +294,7 @@ Keep [source conventions](DATA.md#research-findings) explicit. Use the [field an
 | **P50 · Missed resets** | Reuse all P49 omissions. | Resume monthly threshold decisions using actual simulated holdings. | Check schedule changes, growth and drawdown for each path and replay the report. |
 | **P51 · Downside weighting** | Measure missed reset harm against uninterrupted trading. | Compare two monthly weighting rules at each lag with a common 20% bill target. | Independently check monthly targets and daily accounts, then replay. |
 | **P52 · Matching downside risk** | Use the two P51 baskets. | Scale equal weights to match downside risk above bills. | Check each allocation independently, score three delays and replay. |
+| **P53 · Fixed reserves** | Retain both prior controls. | Test 20–60% BIL in ten-point steps. | Independently verify allocations and realized downside, then replay 42 paths. |
 
 ## From evidence to the first result
 

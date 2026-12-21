@@ -34,4 +34,4 @@ uv run --offline --locked python -IB -m quantlab explore downside-match run --sh
 uv run --offline --locked python -IB -m quantlab explore downside-match replay --sha256 "$RESULT"
 ```
 
-Local replay at f435cd4 reproduced the receipt and HTML. Real report checks passed in offline Chrome at 1360, 390 and 320 pixels. P52 encrypted recovery and full integration remain pending.
+Local replay at f435cd4 reproduced the receipt and HTML. Real report checks passed in offline Chrome at 1360, 390 and 320 pixels. At aa19236 the independent rational audit confirmed the risk summaries. Encrypted recovery verified 47 files across five bundles, six scaled accounts, twelve reference accounts and the saved report. Integration passed 2,000 Python tests across Mac and Pi, 29 JavaScript tests and 237 browser checks.
