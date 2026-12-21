@@ -48,6 +48,7 @@ def compare(inputs, prior):
         cases = {}
         groups[name] = dict(cases=cases, stats=stats, reserves={d:str(row["BIL"]) for d,row in matched.items()},
                             summary=downmatch_metrics.summarize(matched, stats))
+        downmatch_audit.verify_summary(matched, stats, groups[name]["summary"])
         selected = set(orders)
         for lag in lag_execution.LAGS:
             risk = prior[name][str(lag)]["risk"]

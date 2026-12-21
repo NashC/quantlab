@@ -53,7 +53,9 @@ def summarize(matched, stats):
             elif target > D(".8") * unit:
                 state, valid = "capped", reserve == D(".2")
             else:
-                state, valid = "matched", gap <= unit * D("5e-25")
+                # At an exact half-unit only the even reserve is valid.
+                state = "matched"
+                valid = reserve == (1 - target / unit).quantize(D("1e-24"))
             require(valid and row["state"] == state, "Inconsistent risk match")
             if day >= "2011":
                 reserves.append(reserve)

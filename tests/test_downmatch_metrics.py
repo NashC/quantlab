@@ -56,3 +56,16 @@ class MatchMetricsTests(unittest.TestCase):
         stripped["2011-01-03"]["BIL"] = D(".1")
         with self.assertRaises(ValueError):
             summarize(stripped, self.stats)
+
+    def test_half_even_and_independent_summary(self):
+        from quantlab.downmatch_audit import verify_summary
+        day = "2011-01-03"
+        self.assign(day, "matched", ".4999999999999999999999995", "1", ".5")
+        result = summarize(self.matched, self.stats)
+        verify_summary(self.matched, self.stats, result)
+        result["mean_gap_bp"] = "0"
+        with self.assertRaisesRegex(ValueError, "Independent P52"):
+            verify_summary(self.matched, self.stats, result)
+        self.assign(day, "matched", ".4999999999999999999999995", "1", ".500000000000000000000001")
+        with self.assertRaises(ValueError):
+            summarize(self.matched, self.stats)

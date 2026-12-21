@@ -78,3 +78,21 @@ def verify(panel, orders, matched, stats):
             _risk(record["target"], target)
             _risk(record["unit"], unit)
             _allocation(control, names, reserve)
+
+
+def verify_summary(matched, stats, summary):
+    """Recompute scored exposure and daily errors as exact rational numbers."""
+    from fractions import Fraction as F
+    dates = sorted(day for day in matched if "2011" <= day[:4] <= "2025")
+    reserves = [F(matched[d]["BIL"]) for d in dates]
+    errors = []
+    capped = 0
+    for day, reserve in zip(dates, reserves, strict=True):
+        target, unit = (F(stats[day][k]) for k in ("target", "unit"))
+        capped += 5 * target > 4 * unit
+        errors.append(10000 * abs(target - unit * (1 - reserve)))
+    require(summary["total"] == len(dates) == 180 and summary["capped"] == capped,
+            "Independent P52 month count mismatch")
+    for field, expected in (("mean_bil", sum(reserves)/180), ("mean_gap_bp", sum(errors)/180),
+                            ("worst_gap_bp", max(errors))):
+        require(abs(F(summary[field]) - expected) <= F("1e-65"), "Independent P52 metric mismatch")
