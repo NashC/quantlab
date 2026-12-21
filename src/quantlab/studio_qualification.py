@@ -6,8 +6,12 @@ from quantlab.historian import require
 
 def qualify(bundle, spec, handoff_sha256=None):
     """Authenticate the entire bundle, then assess only the requested US ETF pair."""
-    settings = studio_rules.validate(spec)
-    symbols = {settings["symbol"], settings["reserve"]}
+    if "symbols" in spec:
+        from quantlab import rotation_rules
+        symbols = set(rotation_rules.validate(spec)["symbols"]) | {"BIL"}
+    else:
+        settings = studio_rules.validate(spec)
+        symbols = {settings["symbol"], settings["reserve"]}
     addresses = sorted(f"US:{symbol}" for symbol in symbols)
     data, inputs = explore_inputs.read_bundle(bundle, handoff_sha256)
     days = strategy_walk.sessions()

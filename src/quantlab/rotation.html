@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="quantlab-token" content="__SESSION_TOKEN__">
+<title>ETF rotation · QuantLab</title><link rel="stylesheet" href="/studio.css">
+<style>
+main{max-width:1000px;margin:auto;padding:24px 4%}form{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
+label{display:grid;gap:6px}input,select{width:100%;min-width:0}iframe{width:100%;height:78vh;border:0}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}p{overflow-wrap:anywhere}
+</style><script defer src="/rotation.js"></script>
+<main><p>QuantLab · Historical exploration · 2017–2025</p>
+<h1>Compare ETF rotation</h1>
+<p>Rank two to eleven US ETFs by trailing total return. Buy the highest ranked funds at the next close.
+Give them equal weights, reduce equity holdings to the cap and keep the balance in BIL.
+Compare with the full universe held from entry or reset on the same dates.</p>
+<form>
+<label>Universe, excluding BIL<input id="symbols" value="EFA, GLD, QQQ, SPY" required></label>
+<label>Equities subject to the cap<input id="equities" value="EFA, QQQ, SPY"></label>
+<label>Number selected<input id="top_n" type="number" min="1" max="11" value="3" required></label>
+<label>Equity cap (%)<input id="equity_cap_pct" type="number" min="0" max="100" value="70" required></label>
+<label>Lookback in sessions<select id="lookback"><option>63</option><option>126</option><option selected>252</option></select></label>
+<label>Rebalance<select id="frequency"><option>quarterly</option><option>monthly</option></select></label>
+<label>Cost per dollar traded (bp)<input type="number" id="fee_bp" min="0" max="100" value="5" required></label>
+</form>
+<p>Check your equity classifications. Funds outside that list are uncapped. Holdings may drift between fills. Every fund needs coverage from December 31, 2015.</p>
+<div class="actions"><button id="check">Check dataset</button><button disabled id="run">Run comparison</button></div>
+<label>Saved result ID<input id="digest" autocomplete="off" required pattern="[0-9a-f]{64}"></label>
+<div class="actions"><button id="replay">Replay result</button></div>
+<p role="status" id="status"></p><iframe id="report" sandbox="" title="Rotation report" hidden></iframe>
+</main></html>

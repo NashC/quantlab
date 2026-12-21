@@ -116,3 +116,8 @@ iframe{display:block;width:100%;border:none}
 #screen-list span{display:block;font-size:13px;color:var(--dim)}
 #screen-list button{flex:none}
 .submit{flex-wrap:wrap}
+
+.strategy-link{display:inline-block;color:var(--a);font-size:13px;font-weight:600;line-height:1.35;padding:7px 0;overflow-wrap:anywhere;text-underline-offset:3px}
+#matches>div+div{border-top:1px solid var(--line)}
+#matches .strategy-link{padding:7px 10px 10px}
+#matches .strategy-link:focus-visible{outline-offset:-3px}

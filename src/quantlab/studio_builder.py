@@ -126,6 +126,13 @@ file.onchange = async () => {
     note.textContent = 'Unsupported strategy file. Your settings are unchanged.';
   }
 };
+if (token && location.hash) {
+  const selected = /^#symbol=([A-Z][A-Z0-9]{0,9})$/.exec(location.hash);
+  fields.symbol.value = selected && selected[1] !== 'BIL' ? selected[1] : '';
+  note.textContent = fields.symbol.value ?
+    'Selected ' + fields.symbol.value + '. Check the full 2015–2025 history including warm-up before running.' :
+    'Unsupported archive selection. Enter a valid ETF ticker.';
+}
 preview();
 """
 

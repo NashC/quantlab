@@ -43,7 +43,29 @@ async function test(browser, url, width, colorScheme) {
   assert.ok(await at("use-range").isHidden());
   await at("search").fill("PART");
   assert.match(await at("matches").innerText(),/Incomplete/);
+  assert.equal(await page.locator("#weights .strategy-link").count(),1);
+  assert.equal(await page.locator("#weights .strategy-link").getAttribute("href"),"/strategy-builder#symbol=QQQ");
+  const [picked] = await Promise.all([page.context().waitForEvent("page"),
+    click(at("matches").getByRole("link",{name:/Test strategy for PART /}))]);
+  picked.setDefaultTimeout(9000);
+  assert.equal(await picked.locator('[name="symbol"]').inputValue(),"PART");
+  assert.ok(await picked.locator("#run").isDisabled());
+  await picked.locator("#check").click();
+  await picked.waitForFunction(()=>!document.querySelector("#check").disabled);
+  assert.ok(await picked.locator("#run").isDisabled());
+  assert.ok(await picked.locator("#report").isHidden());
+  assert.ok(await picked.locator("#status").innerText());
+  await audit(picked);
+  await picked.close();
   await at("search").press("Escape");
+  await click(page.locator("#coverage-box summary"));
+  await click(at("coverage"));
+  await at("screen-results").waitFor();
+  assert.equal(await at("screen-list").getByRole("link",{name:/Test strategy for BIL /}).count(),0);
+  assert.equal(await at("screen-list").getByRole("link",{name:/Test strategy for QQQ /}).getAttribute("href"),
+               "/strategy-builder#symbol=QQQ");
+  await audit(page);
+  await click(page.locator("#coverage-box summary"));
   await at("portfolio").selectOption("annual");
   assert.match(await at("name").inputValue(),/Annual/);
   await at("name").fill("Quarter change with an extended portfolio name <example>");

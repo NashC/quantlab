@@ -93,6 +93,7 @@
       info.textContent = [item.venue,item.currency,item.reasons.length ?
         "Excluded · "+item.reasons.join(", ").replaceAll("_"," ") : "Candidate"].filter(Boolean).join(" · ");
       description.append(info);
+      strategyLink(description,item.code);
       add.type = "button";
       add.textContent = used.has(item.code) ? "Added" : "Add";
       add.disabled = used.has(item.code) || used.size>=12 || !catalog.has(item.code);
@@ -225,6 +226,7 @@
     }
     fund.title = fund.textContent;
     heading.append(fund);
+    strategyLink(heading,code);
     row.append(heading);
     for (const [index,side] of sides.entries()) {
       const input = document.createElement("input");
@@ -263,6 +265,17 @@
     for (const code of codes) addFund(code, sides.map(side=>data[side].weights[code] ?? "0"), listings?.[code]);
     automaticName = !listings || data.name===example.name || data.name===proposedTitle();
     allocations();
+  }
+  function strategyLink(parent, code) {
+    if (!catalog.has(code) || code === "BIL" || !/^[A-Z][A-Z0-9]{0,9}$/.test(code)) return;
+    const link = document.createElement("a");
+    link.href = "/strategy-builder#symbol="+code;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.className = "strategy-link";
+    link.textContent = "Test strategy";
+    link.setAttribute("aria-label","Test strategy for "+code+" in a new tab");
+    parent.append(link);
   }
   const finder = document.querySelector(".finder");
   function find() {
@@ -304,7 +317,10 @@
         matches.hidden = true;
         row.querySelector("input").select();
       });
-      matches.append(button);
+      const result = document.createElement("div");
+      result.append(button);
+      strategyLink(result,item.code);
+      matches.append(result);
     }
   }
   $("search").addEventListener("input",find);
@@ -320,7 +336,7 @@
     } else if (["ArrowUp","ArrowDown"].includes(e.key)) {
       e.preventDefault();
       if ($("matches").hidden) find();
-      const choices = [$("search"),...$("matches").querySelectorAll("button")];
+      const choices = [$("search"),...$("matches").querySelectorAll("button,a")];
       const i = choices.indexOf(e.target);
       choices[(i+(e.key==="ArrowDown"?1:choices.length-1))%choices.length].focus();
     }

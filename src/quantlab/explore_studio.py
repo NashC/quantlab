@@ -222,6 +222,8 @@ def server(studio, port=0):
     from quantlab import studio_builder
     builder = studio_builder.render(token=token)
     assets["/strategy-builder"] = (builder.encode(), "text/html")
+    assets["/rotation"] = ((ASSETS / "rotation.html").read_text().replace("__SESSION_TOKEN__", token).encode(), "text/html")
+    assets["/rotation.js"] = ((ASSETS / "rotation.js").read_bytes(), "text/javascript")
     builder_sha = studio_builder.script_hash()
     script = (ASSETS / "explore_workspace.js").read_text().encode()
     sha = base64.b64encode(hashlib.sha256(script).digest()).decode()

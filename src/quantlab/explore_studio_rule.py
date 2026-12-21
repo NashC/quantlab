@@ -42,12 +42,15 @@ def _evaluate(root, frozen):
     from quantlab import studio_rules, momentum_report, momentum_verify
 
     policy = frozen["policy"]
-    spec = studio_rules.validate(policy["spec"])
-    symbol, fee = spec["symbol"], str(spec["fee_bp"])
+    from quantlab import rotation_rules, rotation_report
+    rotation = policy.get("schema") == 3
+    spec = (rotation_rules if rotation else studio_rules).validate(policy["spec"])
+    if not rotation:
+        symbol, fee = spec["symbol"], str(spec["fee_bp"])
     require(set(frozen) == {"policy", "creator", "frozen_utc"} and frozen["creator"]["dirty"] is False
             and datetime.fromisoformat(frozen["frozen_utc"]).utcoffset() == timedelta(0), "Invalid freeze")
     original = None
-    if policy.get("schema") == 2:
+    if rotation or policy.get("schema") == 2:
         key = policy["bundle_sha256"]
         require(explore_variants._HASH.fullmatch(key), "Invalid input pin")
         pin = explore_variants._folder(root / "pins" / key)
@@ -62,6 +65,8 @@ def _evaluate(root, frozen):
         original = explore_momentum.replay(root, key)["result"]
         full, warnings = explore_transfer._panels(root, original["policy"])
         panel = {s: full[s] for s in (symbol, spec["reserve"])}
+    if rotation:
+        return rotation_report.evaluate(policy, panel, warnings)
     orders, accounts = studio_rules.evaluate(panel, spec)
     days = [r["date"] for r in panel[symbol] if r["date"] >= policy["entry"]]
     with localcontext(Context(prec=50)):
@@ -78,6 +83,9 @@ def render(packet):
     from html import escape
     from quantlab.forecast_report import _table
     result = packet["result"]
+    if result["policy"]["schema"] == 3:
+        from quantlab import rotation_report
+        return rotation_report.render(packet)
     s = result["policy"]["spec"]
     rows = []
     name = {"trend":"Moving average", "volatility":"Volatility target", "momentum":"Momentum"}[s["signal"]]
@@ -119,6 +127,8 @@ def _checked(pin, spec, handoff):
                   entry="2017-01-03", through="2025-12-31", starting_cash_usd="10000",
                   controls=["hold", "monthly"], retrospective=True, research_authorized=False,
                   qualification_sha256=digest(json_bytes(report)))
+    if "symbols" in spec:
+        policy.update(schema=3, controls=["equal_hold", "equal_reset"])
     return policy, report, panel
 
 
@@ -136,7 +146,11 @@ def browser(studio, request):
     if action == "replay":
         packet = replay(root, request["sha256"])
     else:
-        spec = studio_rules.validate(request["spec"])
+        from quantlab import rotation_rules
+        require(isinstance(request["spec"], dict), "Invalid settings")
+        rotation = "symbols" in request["spec"]
+        spec = (rotation_rules if rotation else studio_rules).validate(request["spec"])
+        symbols = spec["symbols"] if rotation else [spec["symbol"]]
         source = studio.source
         pins = explore_variants._folder(root / "pins", create=True)
         handoff = source.get("handoff_sha256")
@@ -144,14 +158,14 @@ def browser(studio, request):
             pin = explore_variants._retain(pins, source["bundle"], handoff)
         else:
             pin = explore_inputs.pin(source["database"], source["quality"], pins,
-                                     addresses=sorted(["US:" + spec["symbol"], "US:BIL"]))
+                                     addresses=sorted(["US:" + s for s in symbols] + ["US:BIL"]))
         policy, report, _ = _checked(pin, spec, handoff)
         if policy is None:
             return dict(state="BLOCKED", message=" ".join(report["blockers"]) or "Incomplete history")
         check = digest(json_bytes(policy))
         if action == "check":
             return dict(state="READY", preflight_sha256=check,
-                        message=f"{spec['symbol']} and BIL verified across {len(report['common_sessions'])} sessions including warm-up.")
+                        message=f"{', '.join(symbols)} and BIL verified across {len(report['common_sessions'])} sessions including warm-up.")
         require(check == request["preflight_sha256"], "Settings or inputs changed. Check dataset again.")
         require(not before["dirty"], "Use a clean checkout to freeze results")
         folder = explore_variants._folder(root / "studio-rule", create=True)
@@ -204,7 +218,7 @@ def process(root, folder, args):
     _replace(page, html)
     return dict(state="REPLAY_VERIFIED" if checking else "EXPLORATORY", sha256=identifier,
                 plan_sha256=packet["plan_sha256"], results=str(page), report_sha256=digest(html),
-                reproduced_p56=packet["result"]["reproduced_p56"])
+                reproduced_p56=packet["result"].get("reproduced_p56", False))
 
 
 def run(args):
