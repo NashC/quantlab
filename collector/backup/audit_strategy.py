@@ -1,4 +1,4 @@
-"""Recover a P19–P50 result by its original digest from one verified research snapshot."""
+"""Recover a P19–P56 result by its original digest from one verified research snapshot."""
 
 import argparse
 import json
@@ -28,7 +28,7 @@ def _key(value):
 def _fetch(snapshot, key, folder="strategies"):
     # The plans and results are in the research snapshot but outside the protected
     # P18 directory. Authenticate each one before following the next pointer.
-    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic", "resilience", "downside", "tails", "blend", "chrono", "general", "overlays", "mix", "matched", "friction", "bands", "bond-check", "fees", "liquidity", "quote-plan", "quote-pilot", "execution-delay", "threshold-feedback", "reset-influence", "missed-resets", "downside-weights", "downside-match", "fixed-reserves"}, "Unknown trial directory")
+    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic", "resilience", "downside", "tails", "blend", "chrono", "general", "overlays", "mix", "matched", "friction", "bands", "bond-check", "fees", "liquidity", "quote-plan", "quote-pilot", "execution-delay", "threshold-feedback", "reset-influence", "missed-resets", "downside-weights", "downside-match", "fixed-reserves", "momentum-transfer"}, "Unknown trial directory")
     path = b.LAB / "history/exploration-p17" / folder / (_key(key) + ".json")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): key})
     require(0 < size <= 64 << 20, "Unexpected strategy file size")
@@ -925,12 +925,23 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, reserves=
     return proof
 
 
-def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfer=False,
+def _momentum_files(snapshot, key, files):
+    directory = "momentum-transfer"
+    receipt = _fetch(snapshot, key, directory)
+    plan = _key(receipt["plan_sha256"])
+    frozen = _fetch(snapshot, plan, directory)
+    files[(directory, key)] = receipt
+    files[(directory, plan)] = frozen
+    packet, _, _ = _trial_files(snapshot, _key(frozen["policy"]["momentum_sha256"]), files)
+    return packet, plan, frozen
+
+
+def restore(key, *, momentum=False, robustness=False, forecast=False, diagnostics=False, transfer=False,
             allocations=False, annual=False, multi=False, equity=False, history=False, dynamic=False, resilience=False, downside=False, tails=False, blend=False, chrono=False, general=False, overlays=False, reserves=False, downmatch=False, weights=False, missed=False, influence=False, feedback=False, execution_delay=False, quote_pilot=False, quote_plan=False, liquidity=False, fees=False, bond_check=False, bands=False, friction=False, matched=False, mix=False, saved_report=None):
-    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic, resilience, downside, tails, blend, chrono, general, overlays, mix, matched, friction, bands, bond_check, fees, liquidity, quote_plan, quote_pilot, execution_delay, feedback, influence, missed, weights, downmatch, reserves)) <= 1, "Choose a single result type")
+    require(sum((momentum, robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic, resilience, downside, tails, blend, chrono, general, overlays, mix, matched, friction, bands, bond_check, fees, liquidity, quote_plan, quote_pilot, execution_delay, feedback, influence, missed, weights, downmatch, reserves)) <= 1, "Choose a single result type")
     if saved_report is not None:
-        require(diagnostics or transfer or allocations or annual or multi or equity or history or dynamic or resilience or downside or tails or blend or chrono or general or overlays or mix or matched or friction or bands or bond_check or fees or liquidity or quote_plan or quote_pilot or execution_delay or feedback or influence or missed or weights or downmatch or reserves,
-                "Saved page checks require P23 through P53")
+        require(momentum or diagnostics or transfer or allocations or annual or multi or equity or history or dynamic or resilience or downside or tails or blend or chrono or general or overlays or mix or matched or friction or bands or bond_check or fees or liquidity or quote_plan or quote_pilot or execution_delay or feedback or influence or missed or weights or downmatch or reserves,
+                "Saved page checks require P23 through P53 or P56")
         _key(saved_report)
     _key(key)
     checkpoint = _checkpoint()
@@ -942,7 +953,7 @@ def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfe
                               resilience=resilience, downside=downside, tails=tails, blend=blend, chrono=chrono)
     snapshot = checkpoint["snapshot"]
     files = {}
-    collect = next((fn for active, fn in ((annual, _annual_files), (allocations, _allocation_files),
+    collect = next((fn for active, fn in ((momentum, _momentum_files), (annual, _annual_files), (allocations, _allocation_files),
                                            (transfer, _transfer_files),
                                            (diagnostics, _diagnostic_files),
                                            (forecast, _forecast_files), (robustness, _comparison_files))
@@ -968,7 +979,16 @@ def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfe
             relative = f"{directory}/{sha}.json"
             record(root / relative, value)
             inventory[relative] = sha
-        if annual or allocations or transfer or diagnostics:
+        if momentum:
+            from quantlab import explore_momentum, momentum_report
+
+            restored = explore_momentum.replay(root, key)
+            html = digest(momentum_report.render(restored).encode())
+            details = dict(report_sha256=html, symbols=sorted(restored["result"]["groups"]))
+            if saved_report is not None:
+                require(html == saved_report, "Restored momentum report changed")
+                details["saved_report_sha256"] = _saved_report(snapshot, key, saved_report, "momentum-transfer")
+        elif annual or allocations or transfer or diagnostics:
             if annual:
                 folder, verify = "annual", _annual_proof
             elif allocations:
@@ -1034,7 +1054,8 @@ def main():
     mode.add_argument("--allocations", action="store_true", help="Verify P25 and the complete P24 chain")
     mode.add_argument("--transfer", action="store_true", help="Verify P24, P22 and their complete P18 sources")
     mode.add_argument("--diagnostics", action="store_true", help="Verify P23 and all linked P22 inputs")
-    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P53 HTML against its retained digest")
+    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P53 or P56 HTML against its retained digest")
+    mode.add_argument("--momentum-transfer", action="store_true", help="Verify the P56 momentum study")
     mode.add_argument("--forecast", action="store_true", help="Verify P22, its P20 comparison and both trials")
     mode.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
     parser.add_argument("--out", type=Path, required=True, help="New private proof file outside the library")
@@ -1045,13 +1066,14 @@ def main():
             "Choose a new proof path outside Git and the library")
     before = _provenance()
     require(not before["dirty"], "Use a clean verifier checkout")
-    proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast,
+    proof = restore(args.sha256, momentum=args.momentum_transfer, robustness=args.robustness, forecast=args.forecast,
                     diagnostics=args.diagnostics, transfer=args.transfer, allocations=args.allocations,
                     annual=args.annual, multi=args.multi, equity=args.equity, history=args.history, dynamic=args.dynamic,
                     resilience=args.resilience, downside=args.downside, tails=args.tails, blend=args.blend, chrono=args.chrono, general=args.general, overlays=args.overlays, mix=args.mix, matched=args.matched, friction=args.friction, bands=args.bands, bond_check=args.bond_check, fees=args.fees, liquidity=args.liquidity, quote_plan=args.quote_plan, quote_pilot=args.quote_pilot, execution_delay=args.execution_delay, feedback=args.threshold_feedback, influence=args.reset_influence, missed=args.missed_resets, weights=args.downside_weights, downmatch=args.downside_match, reserves=args.fixed_reserves, saved_report=args.saved_report_sha256)
     require(_provenance() == before, "Verifier changed during recovery")
     record(out, dict(proof, checked_utc=now().isoformat(), verifier=before, research_authorized=False))
-    count = ("42 reserve paths" if args.fixed_reserves else
+    count = ("24 momentum accounts" if args.momentum_transfer else
+             "42 reserve paths" if args.fixed_reserves else
              "6 scaled paths" if args.downside_match else
              "12 weighting paths" if args.downside_weights else
              "missed resets" if args.missed_resets else

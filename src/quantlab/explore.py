@@ -64,6 +64,8 @@ def arguments(commands):
     explore_downmatch.arguments(actions)
     from quantlab import explore_reserves
     explore_reserves.arguments(actions)
+    from quantlab import explore_momentum
+    explore_momentum.arguments(actions)
     explore_overlays.arguments(actions)
     explore_general.arguments(actions)
     explore_chrono.arguments(actions)
@@ -272,6 +274,9 @@ def run(args, home):
         if args.operation == "downside-match":
             from quantlab.explore_downmatch import run as downside_match
             return downside_match(args)
+        if args.operation == "momentum-transfer":
+            from quantlab.explore_momentum import run as momentum_transfer
+            return momentum_transfer(args)
         if args.operation == "fixed-reserves":
             from quantlab.explore_reserves import run as fixed_reserves
             return fixed_reserves(args)
