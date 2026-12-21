@@ -100,7 +100,7 @@ def _retain(pins, bundle, handoff_sha256):
     return dest
 
 
-def _evaluate(pin, handoff_sha256, request, settings, provenance, expected_checkpoint=None):
+def _evaluate(pin, handoff_sha256, request, settings, provenance, expected_checkpoint=None, *, _benchmark_cache=None):
     config, addresses, sessions = settings
     dataset, inputs = explore_inputs.read_bundle(pin, handoff_sha256)
     if expected_checkpoint is not None:
@@ -113,7 +113,8 @@ def _evaluate(pin, handoff_sha256, request, settings, provenance, expected_check
     explore.describe_inputs(report, inputs)
     report.update(variant=request, config=config, provenance=provenance)
     if panel:
-        result = research_engine.simulate(panel, config)
+        options = {} if _benchmark_cache is None else {"_benchmark_cache": _benchmark_cache}
+        result = research_engine.simulate(panel, config, **options)
         report.update(state="EXPLORATORY", result=result, result_sha256=digest(json_bytes(result)))
     return report
 
@@ -123,7 +124,7 @@ def identifier(report):
 
 
 def run(root: Path, request: dict, *, database=None, quality=None, bundle=None, handoff_sha256=None,
-        expected_checkpoint=None, expected_provenance=None):
+        expected_checkpoint=None, expected_provenance=None, _benchmark_cache=None):
     """Pin a single verified source and save one immutable scored or blocked comparison."""
     request = deepcopy(request)
     settings = _configuration(request)
@@ -142,7 +143,7 @@ def run(root: Path, request: dict, *, database=None, quality=None, bundle=None, 
     else:
         require(database is None and quality is None, "Choose a single data source")
         pin = _retain(pins, bundle, handoff_sha256)
-    report = _evaluate(pin, handoff_sha256, request, settings, provenance, expected_checkpoint)
+    report = _evaluate(pin, handoff_sha256, request, settings, provenance, expected_checkpoint, _benchmark_cache=_benchmark_cache)
     require(_provenance() == provenance, "QuantLab changed during this run. Restart the studio and retry.")
     raw = json_bytes(report)
     require(len(raw) <= _MAX_RECEIPT, "Comparison too large to save. Shorten the window or reduce the holdings")

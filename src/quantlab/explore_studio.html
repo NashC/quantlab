@@ -69,6 +69,26 @@
         </div>
       </fieldset>
     </form>
+    <details id="batch">
+      <summary>Compare a batch <span id="batch-count">0 variants</span></summary>
+      <div class="pairs">
+        <label>Research question<textarea id="question" rows="1" maxlength="100" placeholder="Does rebalancing frequency matter?" disabled></textarea></label>
+        <div>
+          <label for="batches">Saved batches</label>
+          <div class="row"><select id="batches" disabled><option value="">No saved batches</option></select>
+            <button id="batch-open" disabled>Reopen batch</button></div>
+        </div>
+      </div>
+      <p class="hint">Add 2–12 named variants from the form above. Change the portfolio weights or schedule between additions. Keep the benchmark, funds, dates, capital and fee the same. Only listed variants enter the batch.</p>
+      <fieldset id="batch-fields" disabled>
+        <div class="row"><button id="batch-add">Add current variant</button>
+          <button id="batch-cancel" hidden>Cancel edit</button></div>
+        <ol id="variants"></ol>
+        <div class="row"><button id="batch-preview">Preview coverage</button>
+          <button id="batch-run">Run batch</button></div>
+      </fieldset>
+      <p class="hint">Preview checks the data before scoring. Reopening verifies the original inputs and replaces this list. Running again uses the current archive.</p>
+    </details>
     <div class="feedback">
       <p id="status" role="status" tabindex="-1"></p>
       <a id="download" hidden>Download offline report</a>

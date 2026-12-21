@@ -1,0 +1,65 @@
+"""Restore a P54 batch from a single research snapshot without the live library."""
+import argparse
+import json
+import shutil
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from audit_exploration import _checkpoint, b
+from quantlab import batch_report, explore_batch, explore_studio
+from quantlab.codec import digest
+from quantlab.historian import require
+from quantlab.lineage import _provenance
+
+
+def recover(identifier, report_hash):
+    before = _provenance()
+    require(not before["dirty"], "Use a clean checkout")
+    root = explore_studio.DEFAULT_ROOT
+    checkpoint = _checkpoint()
+    b.inventory("research", checkpoint)
+    snapshot = checkpoint["snapshot"]
+
+    def fetch(folder, key):
+        path = root / folder / (explore_batch._key(key) + ".json")
+        raw = b.restic("research", "dump", snapshot, str(path))
+        require(digest(raw) == key, "Changed batch receipt")
+        return path, json.loads(raw)
+
+    first, manifest = fetch("batches", identifier)
+    second, frozen = fetch("batches/plans", manifest["freeze_sha256"])
+    runs = manifest["run_ids"]
+    require(isinstance(runs, list) and 2 <= len(runs) <= 12, "Invalid batch size")
+    pin = root / "pins" / explore_batch._key(frozen["bundle_sha256"])
+    paths = [first, second, pin, *(root / "runs" / (explore_batch._key(k)+".json") for k in runs)]
+    listing = b.restic("research", "ls", "--json", "--recursive", snapshot, *map(str, paths))
+    size = 0
+    for line in listing.splitlines():
+        item = json.loads(line)
+        if item.get("struct_type") == "snapshot" or item.get("type") == "dir":
+            continue
+        require(item.get("type") == "file", "Unexpected batch evidence")
+        size += item["size"]
+    require(0 < size < shutil.disk_usage(b.BASE).free - b.GIB, "Check batch restore space")
+    with TemporaryDirectory(dir=b.BASE, prefix="batch-restore-") as temp:
+        args = [arg for path in paths for arg in ("--include", str(path))]
+        b.restic("research", "restore", snapshot, "--target", temp, "--verify", *args)
+        restored = Path(temp) / root.relative_to("/")
+        require(restored.resolve() == restored, "Invalid restored path")
+        result = explore_batch.reopen(restored, identifier)
+        require(digest(batch_report.render(*result).encode()) == report_hash, "Changed batch report")
+    require(before == _provenance() and checkpoint == _checkpoint(), "Recovery inputs changed")
+    return dict(state="RESTORE_VERIFIED", snapshot=snapshot, batch=identifier, report_sha256=report_hash,
+                runs=runs, bytes=size, research_authorized=False)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sha256", required=True)
+    parser.add_argument("--report-sha256", required=True)
+    options = parser.parse_args()
+    print(json.dumps(recover(options.sha256, options.report_sha256)))

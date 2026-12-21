@@ -18,7 +18,7 @@
   async function api(endpoint, payload) {
     const headers = {"Content-Type":"application/json",
       "X-QuantLab-Token":document.querySelector('meta[name="quantlab-token"]').content};
-    if (endpoint === "run") headers["X-QuantLab-Catalog"] = checkpoint;
+    if (["run","batch-preview","batch-run"].includes(endpoint)) headers["X-QuantLab-Catalog"] = checkpoint;
     const response = await fetch("/api/" + endpoint, {
       method:"POST", headers, body: JSON.stringify(payload), redirect:"error", cache:"no-store"
     });
@@ -41,6 +41,12 @@
     $("fields").disabled = busy || !catalog.size;
     $("saved").disabled = busy || !$("saved").value;
     $("open").disabled = $("saved").disabled;
+    $("batches").disabled = $("batch-open").disabled = busy || !$("batches").value;
+    $("batch-fields").disabled = $("question").disabled = $("fields").disabled;
+    $("batch-preview").disabled = $("batch-run").disabled = variants.length < 2 || editing !== null;
+    $("batch-add").disabled = variants.length === 12 && editing === null;
+    $("batch-add").textContent = editing === null ? "Add current variant" : "Update variant "+(editing+1);
+    $("batch-cancel").hidden = editing === null;
   }
   function remember(item) {
     const label = item.name + " · " + item.start + " – " + item.through +
@@ -263,7 +269,7 @@
     message(endpoint==="run" ? "Checking coverage and running the comparison…" : "Verifying the saved inputs and replaying both portfolios…");
     try {
       const result = await api(endpoint,payload);
-      if (endpoint==="open") fill(result.variant, result.listings);
+      if (endpoint==="open") { editing = null; drawBatch(); fill(result.variant, result.listings); }
       if (!$("saved").value) $("saved").replaceChildren();
       if (![...$("saved").options].some(option=>option.value===result.id)) remember(result);
       $("saved").value = result.id;
@@ -290,9 +296,7 @@
     message("Reopen to load the selected comparison and verify its original inputs.");
   });
   $("open").addEventListener("click",()=>compare("open",{id:$("saved").value}));
-  $("builder").addEventListener("submit",e=>{
-    e.preventDefault();
-    if (busy || !catalog.size) return;
+  function currentVariant() {
     clearResult();
     const config = allocations();
     const start = $("start").value, through = $("through").value;
@@ -303,8 +307,112 @@
       return message("Use weights from 0 to 100 with up to eight decimal places. Both columns must total 100%.",true);
     if (rows().some(row=>sides.every(side=>!Object.hasOwn(config[side].weights,row.dataset.symbol))))
       return message("Remove any ETF with zero weight in both columns or give it a positive weight.",true);
-    compare("run",{...config,name,start,through,starting_cash_usd:$("capital").value.trim(),fee_bp:$("fee").value.trim()});
+    return {...config,name,start,through,starting_cash_usd:$("capital").value.trim(),fee_bp:$("fee").value.trim()};
+  }
+  $("builder").addEventListener("submit", e=>{
+    e.preventDefault();
+    if (busy || !catalog.size) return;
+    const variant = currentVariant();
+    if (variant) compare("run",variant);
   });
+
+  let variants = [], editing = null;
+  function rememberBatch(item) {
+    const saved = $("batches");
+    if (!saved.value) saved.replaceChildren();
+    if (![...saved.options].some(opt=>opt.value===item.id))
+      saved.add(new Option(item.question+" · "+item.id.slice(0,8),item.id));
+  }
+  function drawBatch() {
+    $("batch-count").textContent = variants.length+(variants.length===1 ? " variant" : " variants");
+    $("variants").replaceChildren();
+    variants.forEach((v,i)=>{
+      const li = document.createElement("li"), title = document.createElement("div");
+      title.textContent = (i+1)+". "+v.name;
+      const summary = document.createElement("p");
+      const weights = Object.entries(v.portfolio.weights).map(([k,w])=>k+" "+w+"%").join(", ");
+      summary.textContent = weights+" · "+v.portfolio.frequency.replaceAll("_"," ")+" · "+v.fee_bp+" bp";
+      title.append(summary);
+      li.append(title);
+      for (const label of ["Edit","Remove"]) {
+        const button = document.createElement("button");
+        button.textContent = label;
+        button.setAttribute("aria-label",label+" variant "+(i+1));
+        button.disabled = editing !== null;
+        button.onclick = ()=>{
+          clearResult();
+          if (label==="Edit") {
+            editing = i;
+            fill(v,{});
+            $("name").focus();
+          } else variants.splice(i,1);
+          drawBatch();
+        };
+        li.append(button);
+      }
+      $("variants").append(li);
+    });
+    controls();
+  }
+  $("batch-add").onclick = ()=>{
+    if (!$("builder").reportValidity()) return;
+    const v = currentVariant();
+    if (!v) return;
+    if (variants.some((other,i)=>i!==editing && other.name===v.name))
+      return message("Give each variant a different name.", true);
+    variants[editing ?? variants.length] = v;
+    editing = null;
+    drawBatch();
+  };
+  $("batch-cancel").onclick = ()=>{
+    fill(variants[editing],{});
+    editing = null;
+    clearResult();
+    drawBatch();
+  };
+  $("question").oninput = $("batches").onchange = clearResult;
+  async function batch(endpoint) {
+    if (busy) return;
+    clearResult();
+    const opening = endpoint==="batch-open", question = $("question").value.trim().replace(/[\r\n]+/g," ");
+    if (!opening && !question) {
+      $("question").focus();
+      return message("Enter a research question for the batch.",true);
+    }
+    busy = true;
+    controls();
+    message(opening ? "Verifying saved batch…" : endpoint==="batch-run" ? "Running batch…" : "Checking inputs…");
+    try {
+      const result = await api(endpoint,opening ? {id:$("batches").value} : {schema:1,question,variants});
+      if (opening) {
+        variants = result.plan.variants;
+        editing = null;
+        $("question").value = result.plan.question;
+        fill(variants[0],{});
+        drawBatch();
+      }
+      if (result.id) {
+        rememberBatch({id:result.id,question:result.plan.question});
+        $("batches").value = result.id;
+        $("download").href = URL.createObjectURL(new Blob([result.html],{type:"text/html"}));
+        $("download").download = "quantlab-batch-"+result.id.slice(0,12)+".html";
+        $("download").hidden = false;
+      }
+      $("report").srcdoc = result.html;
+      $("report").hidden = false;
+      const blocked = result.state==="BLOCKED";
+      const title = opening ? "Saved batch verified" : result.id ? "Batch saved" : "Coverage preview";
+      message(title+(blocked ? " · Blocked. Review the gaps below." : ""),blocked);
+    } catch(error) {
+      message(error.message,true);
+    } finally {
+      busy = false;
+      controls();
+      $("status").focus({preventScroll:true});
+      $("status").scrollIntoView({block:"start"});
+    }
+  }
+  for (const id of ["batch-preview","batch-run","batch-open"]) $(id).onclick = ()=>batch(id);
   async function init() {
     try {
       const data = await api("catalog",{});
@@ -318,6 +426,7 @@
       }
       $("saved").replaceChildren();
       data.saved.forEach(remember);
+      (data.batches || []).forEach(rememberBatch);
       if (!data.saved.length) $("saved").add(new Option("No saved comparisons",""));
       const available = catalog.has("QQQ") && catalog.has("BIL");
       fill(available ? example : {...example,name:"",benchmark:{...example.benchmark,weights:{}},portfolio:{...example.portfolio,weights:{}}});

@@ -257,7 +257,7 @@ def _audit_ledger(panel, config, spec, ledger, *, fill_weights=None):
             wealth = net
 
 
-def simulate(panel, config):
+def simulate(panel, config, *, _benchmark_cache=None):
     """Price a complete, prequalified study. This pure calculation grants no approval."""
     if not isinstance(panel, dict) or not panel:
         raise ValueError("Expected a panel of fund histories")
@@ -280,8 +280,18 @@ def simulate(panel, config):
         for name in [benchmark, *sorted(config["portfolios"].keys() - {benchmark})]:
             spec = config["portfolios"][name]
             weights = tuple(Decimal(spec["weights"].get(s, "0")) for s in symbols)
-            marks, cagr = _account_marks(inputs, symbols, weights, Rebalance(spec["frequency"]),
-                                          cash, (fee + slippage) * 10000)
+            # Scope reuse to one batch. Still audit each ledger and replay without the cache.
+            reuse = name == benchmark and _benchmark_cache is not None
+            if reuse:
+                key = digest(json_bytes([panel, spec, config["starting_cash_usd"],
+                                         config["fee_bp"], config["slippage_bp"]]))
+            if reuse and key in _benchmark_cache:
+                marks, cagr = _benchmark_cache[key]
+            else:
+                marks, cagr = _account_marks(inputs, symbols, weights, Rebalance(spec["frequency"]),
+                                              cash, (fee + slippage) * 10000)
+                if reuse:
+                    _benchmark_cache[key] = marks, cagr
             ledger = [_entry(m, fee, slippage) for m in marks]
             _audit_ledger(panel, config, spec, ledger)
             ledgers[name] = ledger

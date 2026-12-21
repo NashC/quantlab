@@ -17,7 +17,7 @@ from quantlab.historian import require
 from quantlab.history_sources import _unique
 
 ASSETS = Path(__file__).parent
-MAX_REQUEST = 16 * 1024
+MAX_REQUEST = 64 * 1024
 DEFAULT_ROOT = Path.home() / ".quantlab/history/exploration-p17"
 
 
@@ -89,21 +89,38 @@ class Studio:
     def call(self, path, request, catalog_id=None):
         from quantlab import explore_variants
 
+        from quantlab import explore_batch
         require(isinstance(request, dict), "Expected an object")
         if path == "/api/catalog":
             require(not request, "Catalog takes no parameters")
             saved = explore_variants.saved(self.root)
+            batches = explore_batch.saved(self.root)
             self.checkpoint = None
             try:
                 checkpoint, instruments = catalog(**self.source)
             except (duckdb.Error, OSError, ValueError, TypeError, KeyError):
-                return dict(saved=saved, instruments=[], catalog_id="", source="Unavailable",
+                return dict(saved=saved, batches=batches, instruments=[], catalog_id="", source="Unavailable",
                             vintage=None, responses=0, warning="Cannot verify the current inputs. Check the bundle "
                             "or reload after archive maintenance. You can still reopen saved comparisons.")
             self.checkpoint = checkpoint
-            return dict(saved=saved, instruments=instruments, catalog_id=digest(json_bytes(checkpoint)),
+            return dict(saved=saved, batches=batches, instruments=instruments, catalog_id=digest(json_bytes(checkpoint)),
                         source="Pinned bundle" if "bundle" in self.source else "Local archive",
                         vintage=checkpoint["vintage"], responses=checkpoint["responses"])
+        if path in ("/api/batch-run", "/api/batch-preview", "/api/batch-open"):
+            from quantlab import batch_plan, batch_report
+            if path == "/api/batch-open":
+                require(request.keys() == {"id"}, "Expected a saved batch ID")
+                result = explore_batch.reopen(self.root, request["id"])
+            else:
+                require(self.checkpoint is not None and catalog_id == digest(json_bytes(self.checkpoint)),
+                        "Archive changed. Reload the ETF list before running.")
+                if path == "/api/batch-preview":
+                    return batch_plan.preview(self.root, request, self.checkpoint, **self.source)
+                result = explore_batch.run(self.root, request, expected_checkpoint=self.checkpoint,
+                                           expected_provenance=self.startup_provenance, **self.source)
+            identifier, plan, reports = result
+            return dict(id=identifier, plan=plan, state=reports[0]["state"],
+                        html=batch_report.render(identifier, plan, reports))
         if path == "/api/run":
             require(self.checkpoint is not None and catalog_id == digest(json_bytes(self.checkpoint)),
                     "Archive changed. Reload the ETF list before running.")
@@ -157,7 +174,7 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.local() or self.headers.get_all("Origin") != [self.server.url]
                 or self.headers.get_all("X-QuantLab-Token") != [self.server.token]):
             return self.error(403, "Reload the local studio before continuing")
-        if self.path not in ("/api/catalog", "/api/run", "/api/open"):
+        if self.path not in ("/api/catalog", "/api/run", "/api/open", "/api/batch-preview", "/api/batch-run", "/api/batch-open"):
             return self.error(404, "Not found")
         lengths = self.headers.get_all("Content-Length", [])
         if (self.headers.get_content_type() != "application/json" or "Transfer-Encoding" in self.headers

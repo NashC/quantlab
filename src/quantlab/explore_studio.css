@@ -88,3 +88,20 @@ iframe{display:block;width:100%;border:none}
  thead th{font-size:11px}.fund{font-size:11px}
  th:nth-child(2),th:nth-child(3),td:nth-child(2),td:nth-child(3){width:31%}
 }
+
+#batch{background:var(--paper);border:1px solid var(--line);border-radius:14px;margin-top:20px;padding:16px}
+#batch summary{cursor:pointer;font-size:17px;font-weight:600}
+#batch-count{margin-left:6px;font-size:13px;color:var(--a)}
+#batch .pairs{margin-top:16px}
+#batch .row{flex-wrap:wrap;margin-top:10px}
+#batch .row select{margin-top:0}
+#variants{list-style:none;margin:14px 0;padding:0}
+#variants li{display:flex;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding:10px 0}
+#variants div{flex:1 1 250px;min-width:0;overflow-wrap:anywhere;font-weight:600}
+#variants p{font-weight:400}
+#batch-run{background:var(--a);color:var(--paper)}
+@media(max-width:600px){
+ #batch{padding:12px}
+ #batch .pairs{grid-template-columns:1fr}
+ #batch .row>*{flex-basis:100%}
+}
