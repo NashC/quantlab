@@ -67,6 +67,7 @@ def chart(accounts, field, start, end):
 
 
 def render(packet):
+    from quantlab.rotation_rules import sizing_note
     result = packet["result"]
     s = result["policy"]["spec"]
     start, end = s.get("start_year", 2017), s.get("end_year", 2025)
@@ -91,7 +92,7 @@ def render(packet):
     <h1>Top {s['top_n']} · {s['frequency']} rotation</h1>
     <p>{escape(', '.join(s['symbols']))} · {s['lookback']} sessions · {s['equity_cap_pct']}% equity cap
     on {escape(', '.join(s['equities']) or 'no selected ETFs')} at fills.</p>
-    <p>Rank by trailing total return at period end. Buy at the next close. Ties use ticker order.
+    <p>Rank by trailing total return at period end. Buy at the next close. Ties use ticker order.{sizing_note(s)}
     All accounts send excess equity weight to BIL. Equal reset rebalances the full universe on
     the same dates. Equal hold keeps the initial positions.</p>
     {stats}<p>Longest and open count underwater sessions. Volatility uses daily net returns annualized

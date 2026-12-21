@@ -10,7 +10,7 @@ label{display:grid;gap:6px}input,select{width:100%;min-width:0}iframe{width:100%
 <main><p>QuantLab · Historical exploration · Full calendar years</p>
 <h1>Compare ETF rotation</h1>
 <p>Rank two to eleven US ETFs by trailing total return. Buy the highest ranked funds at the next close.
-Give them equal weights, reduce equity holdings to the cap and keep the balance in BIL.
+Size them using the chosen method over the same lookback, reduce equity holdings to the cap and keep the balance in BIL.
 Compare with the full universe held from entry or reset on the same dates.</p>
 <form>
 <label>First year<input id="start_year" type="number" min="2011" max="2025" value="2017" required></label>
@@ -18,6 +18,7 @@ Compare with the full universe held from entry or reset on the same dates.</p>
 <label>Comparison<select id="mode"><option value="single">One setting</option><option value="batch">All six settings</option></select></label>
 <label>Universe, excluding BIL<input id="symbols" value="EFA, GLD, QQQ, SPY" required></label>
 <label>Equities subject to the cap<input id="equities" value="EFA, QQQ, SPY"></label>
+<label>Position sizing<select id="allocation"><option value="equal">Equal weight</option><option value="inverse_volatility">Inverse volatility</option><option value="risk_parity">Risk parity</option></select></label>
 <label>Number selected<input id="top_n" type="number" min="1" max="11" value="3" required></label>
 <label>Equity cap (%)<input id="equity_cap_pct" type="number" min="0" max="100" value="70" required></label>
 <label>Lookback in sessions<select id="lookback"><option>63</option><option>126</option><option selected>252</option></select></label>

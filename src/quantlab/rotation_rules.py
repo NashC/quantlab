@@ -13,6 +13,9 @@ from quantlab.research_engine import _amount
 
 def validate(spec):
     fields = {"schema", "symbols", "equities", "lookback", "frequency", "top_n", "equity_cap_pct", "fee_bp"}
+    if type(spec) is dict and "allocation" in spec:
+        fields.add("allocation")
+        require(spec["allocation"] in ("equal", "inverse_volatility", "risk_parity"), "Unknown allocation")
     require(type(spec) is dict and spec.keys() in (fields, fields | {"start_year", "end_year"}), "Expected exact rotation settings")
     rotation_dates.years(spec)
     for field in ("symbols", "equities"):
@@ -79,6 +82,17 @@ def build(panel, spec):
             growth[s] = Fraction(end) / Fraction(start)
         # Exact ratios avoid rounding near ties. Never use the fill-day mark.
         ranked = sorted(symbols, key=lambda s: (-growth[s], s))
-        rotation[day] = _weights(spec, ranked[:spec["top_n"]])
+        selected = ranked[:spec["top_n"]]
+        if spec.get("allocation", "equal") == "equal":
+            rotation[day] = _weights(spec, selected)
+        else:
+            from quantlab.rotation_allocation import weights
+            rotation[day] = weights(panel, selected, index, spec)
         resets[day] = fixed.copy()
     return dict(strategy=rotation, monthly=resets, benchmark={min(rotation): fixed})
+
+
+def sizing_note(spec):
+    return {"equal": "", "inverse_volatility": " Size selected funds by inverse volatility before applying the cap.",
+            "risk_parity": " Equalize risk contributions before the cap using 20% covariance shrinkage toward the diagonal."
+            }[spec.get("allocation", "equal")]

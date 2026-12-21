@@ -9,6 +9,37 @@ from quantlab.historian import require
 from quantlab.rotation_dates import years
 
 
+def _audit_sizing(actual, spec, factors, funds, start, stop):
+    """Cross-check decimal allocations using raw returns and a damped Newton solve."""
+    import numpy as np
+    samples = np.array([[float(v-1) for v in factors[k][start:stop]] for k in funds])
+    cov = np.atleast_2d(np.cov(samples, ddof=1))
+    x = 1/np.sqrt(np.diag(cov))
+    if spec["allocation"] == "risk_parity":
+        matrix = .8*cov + .2*np.diag(np.diag(cov))
+        for _ in range(100):
+            gradient = matrix@x - 1/x
+            if np.max(np.abs(x*gradient)) < 1e-11:
+                break
+            direction = np.linalg.solve(matrix + np.diag(1/x**2), gradient)
+            step = 1.0
+            while np.min(x-step*direction) <= 0 and step > 1e-10:
+                step *= .5
+            require(step > 1e-10, "Unstable risk budget")
+            x -= step*direction
+        require(np.max(abs(x*(matrix@x)-1)) < 1e-9, "Risk budget failed independent check")
+    x /= x.sum()
+    equity = np.array([s in spec["equities"] for s in funds])
+    cap = spec["equity_cap_pct"]/100
+    if x[equity].sum() > cap:
+        x[equity] *= cap/x[equity].sum()
+    target = dict(zip(funds, x, strict=True), BIL=1-x.sum())
+    require(set(actual) == {*spec["symbols"], "BIL"} and sum(map(F, actual.values())) == 1
+            and sum(F(actual[k]) for k in spec["equities"]) <= F(spec["equity_cap_pct"],100)
+            and all(abs(float(v)-target.get(k,0)) < 1e-8 for k,v in actual.items()),
+            "Independent sizing mismatch")
+
+
 def schedules(panel, spec, orders, entry):
     names = spec["symbols"]
     days = [row["date"] for row in panel["BIL"]]
@@ -38,6 +69,9 @@ def schedules(panel, spec, orders, entry):
             if days[i] not in schedule:
                 continue
             funds = winners if label == "strategy" else names
+            if label == "strategy" and spec.get("allocation", "equal") != "equal":
+                _audit_sizing(schedule[days[i]], spec, factors, funds, start, i-1)
+                continue
             eq = set(funds) & set(spec["equities"])
             share = F(1, len(funds))
             cap = F(spec["equity_cap_pct"], 100)

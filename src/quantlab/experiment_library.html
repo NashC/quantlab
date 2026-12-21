@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="quantlab-token" content="__SESSION_TOKEN__">
+<title>Experiment library · QuantLab</title>
+<link rel="stylesheet" href="/studio.css">
+<style>
+main{padding-bottom:48px}
+nav{margin-top:22px}a{color:var(--a)}
+.filters,#results,.stats{display:grid;gap:14px}
+.filters{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+#results{grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+#results section{display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere}
+#results section.chosen{border-color:var(--a);background:var(--wash)}
+#results h2{margin:0;font-size:19px}
+.stats{grid-template-columns:1fr 1fr;gap:9px;margin:8px 0}
+.stats strong{display:block;font-size:20px;color:var(--ink)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+#matches-note,#compare,#replayed{margin:16px 0}
+#replayed iframe{width:100%;height:75vh;border:0}
+#compare h2{margin-bottom:8px}
+#comparison{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));margin:16px 0}
+#comparison div{overflow-wrap:anywhere;min-width:0}
+#comparison strong{display:block}
+#replay-note{margin:10px 0}
+</style>
+<script defer src="/experiment_library.js"></script>
+</head>
+<body>
+<header><div class="wrap"><strong>QuantLab</strong><small>Exploratory</small></div></header>
+<main class="wrap">
+<nav><a href="/">Back to studio</a></nav>
+<div class="heading"><div><h1>Experiment library</h1>
+<p>Saved strategy results and individual batch cases. Checksums verify saved files. Replay a result to recalculate it from its inputs.</p></div></div>
+<section class="filters">
+<label>Find an experiment<input id="query" type="search" placeholder="Ticker, rule or result ID"></label>
+<label>Family<select id="family"><option value="">All families</option><option value="single">Single ETF</option><option value="rotation">Rotation</option><option value="batch">Batch</option></select></label>
+<label>Allocation<select id="allocation"><option value="">All allocations</option></select></label>
+</section>
+<section id="compare" hidden>
+<h2>Selected cases</h2><p id="hint" role="status"></p>
+<div id="comparison"></div>
+<button id="clear">Clear selection</button>
+</section>
+<section id="replayed" hidden>
+<h2>Historical replay</h2><button id="close">Close replay</button>
+<p id="replay-note" role="status"></p>
+<iframe sandbox="" title="Reproduced result" hidden></iframe>
+</section>
+<p id="matches-note" role="status">Checking receipts…</p>
+<div id="results"></div>
+</main>
+</body>
+</html>

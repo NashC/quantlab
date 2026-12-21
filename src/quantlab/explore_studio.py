@@ -91,6 +91,10 @@ class Studio:
 
         from quantlab import explore_batch
         require(isinstance(request, dict), "Expected an object")
+        if path == "/api/experiments":
+            from quantlab.experiment_library import library
+            require(not request, "Library takes no parameters")
+            return library(self.root)
         if path == "/api/strategy":
             from quantlab.explore_studio_rule import browser
             return browser(self, request)
@@ -185,7 +189,7 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.local() or self.headers.get_all("Origin") != [self.server.url]
                 or self.headers.get_all("X-QuantLab-Token") != [self.server.token]):
             return self.error(403, "Reload the local studio before continuing")
-        if self.path not in ("/api/strategy", "/api/catalog", "/api/run", "/api/open", "/api/coverage", "/api/eligibility", "/api/batch-preview", "/api/batch-run", "/api/batch-open"):
+        if self.path not in ("/api/experiments", "/api/strategy", "/api/catalog", "/api/run", "/api/open", "/api/coverage", "/api/eligibility", "/api/batch-preview", "/api/batch-run", "/api/batch-open"):
             return self.error(404, "Not found")
         lengths = self.headers.get_all("Content-Length", [])
         if (self.headers.get_content_type() != "application/json" or "Transfer-Encoding" in self.headers
@@ -224,6 +228,8 @@ def server(studio, port=0):
     assets["/strategy-builder"] = (builder.encode(), "text/html")
     assets["/rotation"] = ((ASSETS / "rotation.html").read_text().replace("__SESSION_TOKEN__", token).encode(), "text/html")
     assets["/rotation.js"] = ((ASSETS / "rotation.js").read_bytes(), "text/javascript")
+    assets["/experiments"] = ((ASSETS / "experiment_library.html").read_text().replace("__SESSION_TOKEN__", token).encode(), "text/html")
+    assets["/experiment_library.js"] = ((ASSETS / "experiment_library.js").read_bytes(), "text/javascript")
     builder_sha = studio_builder.script_hash()
     script = (ASSETS / "explore_workspace.js").read_text().encode()
     sha = base64.b64encode(hashlib.sha256(script).digest()).decode()

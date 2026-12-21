@@ -128,7 +128,7 @@ def render(packet):
     <p>Top {spec['top_n']} of {escape(', '.join(spec['symbols']))} · $10,000 · {spec['fee_bp']} bp per traded dollar.
     Cap {escape(', '.join(spec['equities']) or 'no equity funds')} at {spec['equity_cap_pct']}% combined at fills.
     BIL holds the remainder.</p>
-    <p>Rank trailing total returns at period end and trade at the next close.
+    <p>Rank trailing total returns at period end and trade at the next close.{rotation_rules.sizing_note(spec)}
     All six cases use the same history. These related trials cannot establish a future advantage.</p>
     <section><h2>Net results</h2>{levels}</section>
     <section><h2>Rotation minus each passive control</h2>
