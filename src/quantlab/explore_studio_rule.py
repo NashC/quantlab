@@ -42,20 +42,32 @@ def _evaluate(root, frozen):
     from quantlab import studio_rules, momentum_report, momentum_verify
 
     policy = frozen["policy"]
-    spec, key = policy["spec"], policy["transfer_sha256"]
-    require(set(frozen) == {"policy", "creator", "frozen_utc"} and frozen["creator"]["dirty"] is False
-            and datetime.fromisoformat(frozen["frozen_utc"]).utcoffset() == timedelta(0)
-            and json_bytes(policy) == json_bytes(_prepare(root, key, spec)), "Changed strategy settings")
-    original = explore_momentum.replay(root, key)["result"]
-    full, warnings = explore_transfer._panels(root, original["policy"])
+    spec = studio_rules.validate(policy["spec"])
     symbol, fee = spec["symbol"], str(spec["fee_bp"])
-    panel = {s: full[s] for s in (symbol, spec["reserve"])}
+    require(set(frozen) == {"policy", "creator", "frozen_utc"} and frozen["creator"]["dirty"] is False
+            and datetime.fromisoformat(frozen["frozen_utc"]).utcoffset() == timedelta(0), "Invalid freeze")
+    original = None
+    if policy.get("schema") == 2:
+        key = policy["bundle_sha256"]
+        require(explore_variants._HASH.fullmatch(key), "Invalid input pin")
+        pin = explore_variants._folder(root / "pins" / key)
+        rebuilt, report, panel = _checked(pin, spec, policy["handoff_sha256"])
+        require(rebuilt and json_bytes(rebuilt) == json_bytes(policy), "Changed dataset qualification")
+        warnings = list(report["limitations"])
+        for code, item in sorted(report["instruments"].items()):
+            warnings.extend(f"{code} · {w}" for w in item["warnings"])
+    else:
+        key = policy["transfer_sha256"]
+        require(json_bytes(policy) == json_bytes(_prepare(root, key, spec)), "Changed strategy settings")
+        original = explore_momentum.replay(root, key)["result"]
+        full, warnings = explore_transfer._panels(root, original["policy"])
+        panel = {s: full[s] for s in (symbol, spec["reserve"])}
     orders, accounts = studio_rules.evaluate(panel, spec)
     days = [r["date"] for r in panel[symbol] if r["date"] >= policy["entry"]]
     with localcontext(Context(prec=50)):
         summary = {k: momentum_report._account(symbol, rows, days) for k, rows in accounts.items()}
     momentum_verify.verify_summary(symbol, {fee: accounts}, {fee: summary})
-    reference = spec["cap_pct"] == 80 and spec["lookback"] == 252 and fee in ("5", "15")
+    reference = original is not None and spec["signal"] == "momentum" and spec["cap_pct"] == 80 and spec["lookback"] == 252 and fee in ("5", "15")
     if reference:
         require(summary == original["groups"][symbol][fee], "Different P56 control")
     return dict(policy=policy, accounts=summary, warnings=warnings, reproduced_p56=reference,
@@ -68,7 +80,15 @@ def render(packet):
     result = packet["result"]
     s = result["policy"]["spec"]
     rows = []
-    for key, label in (("strategy","Momentum"), ("benchmark","Hold"), ("monthly","Monthly reset")):
+    name = {"trend":"Moving average", "volatility":"Volatility target", "momentum":"Momentum"}[s["signal"]]
+    rule = f"""target {s['cap_pct']}% in the ETF when its prior
+    {s['lookback']}-session return is positive and zero otherwise."""
+    if s["signal"] == "trend":
+        rule = f"target {s['cap_pct']}% when the total return index exceeds its {s['lookback']}-session mean and zero otherwise."
+    elif s["signal"] == "volatility":
+        rule = (f"divide the {s['target_pct']}% target by annualized volatility over {s['lookback']} returns. "
+                f"Cap exposure at {s['cap_pct']}% and use the cap for zero volatility.")
+    for key, label in (("strategy",name), ("benchmark","Hold"), ("monthly","Monthly reset")):
         r = result["accounts"][key]
         rows.append((label, *(f"{D(r[k]):.2%}" for k in ("cagr","max_drawdown","mean_weight")),
                      f'{D(r["cost_usd"]):,.2f}', f'{D(r["ending_wealth_usd"]):,.2f}'))
@@ -79,14 +99,73 @@ def render(packet):
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
     <title>Strategy comparison</title><style>{css}code{{overflow-wrap:anywhere}}</style>
     <main><p>QuantLab · Exploratory · 2017–2025</p><h1>{escape(s['symbol'])} and BIL</h1>
-    <p>At the next close after month end, target {s['cap_pct']}% in the ETF when its prior
-    {s['lookback']}-session return is positive and zero otherwise. BIL holds the rest.
+    <p>At the next close after month end, {rule} BIL holds the rest.
     Both controls start at the cap. Hold drifts and Monthly resets to the cap.</p>
     <p>$10,000 initial value · {s['fee_bp']} bp per dollar traded including entry · No terminal sale</p>
     {table}<h2>Historical data limitations</h2>
     {''.join('<p>'+escape(w)+'</p>' for w in result['warnings'])}
     <p>Plan <code>{packet['plan_sha256']}</code></p>
     <p>Result <code>{digest(json_bytes(packet))}</code></p></main></html>"""
+
+
+def _checked(pin, spec, handoff):
+    from quantlab.studio_qualification import qualify
+
+    report, panel = qualify(pin, spec, handoff)
+    if report["state"] != "READY":
+        return None, report, {}
+    require(report["bundle_sha256"] == pin.name, "Incorrect input pin")
+    policy = dict(schema=2, spec=spec, bundle_sha256=pin.name, handoff_sha256=handoff,
+                  entry="2017-01-03", through="2025-12-31", starting_cash_usd="10000",
+                  controls=["hold", "monthly"], retrospective=True, research_authorized=False,
+                  qualification_sha256=digest(json_bytes(report)))
+    return policy, report, panel
+
+
+def browser(studio, request):
+    from quantlab import explore_inputs, studio_rules
+
+    action = request["action"]
+    require(action in ("check", "run", "replay") and set(request) == (
+        {"action", "sha256"} if action == "replay" else
+        {"action", "spec", "preflight_sha256"} if action == "run" else {"action", "spec"}),
+        "Unexpected strategy request")
+    before = _provenance()
+    require(before == studio.startup_provenance, "Restart the studio after code changes")
+    root = studio.root
+    if action == "replay":
+        packet = replay(root, request["sha256"])
+    else:
+        spec = studio_rules.validate(request["spec"])
+        source = studio.source
+        pins = explore_variants._folder(root / "pins", create=True)
+        handoff = source.get("handoff_sha256")
+        if "bundle" in source:
+            pin = explore_variants._retain(pins, source["bundle"], handoff)
+        else:
+            pin = explore_inputs.pin(source["database"], source["quality"], pins,
+                                     addresses=sorted(["US:" + spec["symbol"], "US:BIL"]))
+        policy, report, _ = _checked(pin, spec, handoff)
+        if policy is None:
+            return dict(state="BLOCKED", message=" ".join(report["blockers"]) or "Incomplete history")
+        check = digest(json_bytes(policy))
+        if action == "check":
+            return dict(state="READY", preflight_sha256=check,
+                        message=f"{spec['symbol']} and BIL verified across {len(report['common_sessions'])} sessions including warm-up.")
+        require(check == request["preflight_sha256"], "Settings or inputs changed. Check dataset again.")
+        require(not before["dirty"], "Use a clean checkout to freeze results")
+        folder = explore_variants._folder(root / "studio-rule", create=True)
+        frozen = dict(policy=policy, creator=before, frozen_utc=now().isoformat())
+        packet = _packet(root, folder, _put(folder, frozen), before)
+    html = render(packet)
+    require(_provenance() == before, "Checkout changed during execution")
+    key = digest(json_bytes(packet))
+    if action == "run":
+        require(_put(folder, packet) == key, "Changed result")
+        _replace(folder / (key + ".html"), html.encode())
+    return dict(state="REPLAY_VERIFIED" if action == "replay" else "EXPLORATORY",
+                message="Verified comparison. Save the result ID for replay.", sha256=key,
+                report_sha256=digest(html.encode()), html=html)
 
 
 def _packet(root, folder, key, creator=None):
@@ -131,7 +210,7 @@ def process(root, folder, args):
 def run(args):
     root = explore_studio.prepare_root(args.out)
     folder = explore_variants._folder(root / "studio-rule", create=args.step == "freeze")
-    with (explore_variants._folder(root / "strategies") / ".lock").open("a+b") as lock:
+    with (folder / ".lock").open("a+b") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         output = process(root, folder, args)
     print(json.dumps(dict(output, research_authorized=False, prospective_approved=False), indent=2))

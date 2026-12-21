@@ -50,3 +50,27 @@ class StudioRuleTests(unittest.TestCase):
         panel["BIL"].pop()
         with self.assertRaises(ValueError):
             studio_rules.evaluate(panel, spec)
+
+    def test_rule_specific_settings(self):
+        for overrides in (dict(signal="volatility"), dict(signal="trend", target_pct=10),
+                          dict(target_pct=10), dict(signal="volatility", target_pct=True),
+                          dict(signal="volatility", target_pct=0), dict(signal="volatility", target_pct=51),
+                          dict(symbol="../ETF"), dict(symbol="ETF "), dict(symbol="spy"), dict(symbol="")):
+            with self.subTest(overrides=overrides), self.assertRaises(ValueError):
+                studio_rules.validate(dict(SPEC, **overrides))
+
+    def test_trend_and_volatility_use_prior_close_only(self):
+        panel = fixture(strategy_walk.sessions())
+        panel["TLT"] = panel.pop("SPY")
+        # The final warm-up level doubles and the entry close halves.
+        # A single +100% return in 63 sessions has 200% annualized sample volatility.
+        spec = dict(SPEC, symbol="TLT", signal="volatility", lookback=63, target_pct=10)
+        targets, accounts = studio_rules.evaluate(panel, spec)
+        self.assertEqual(targets["2017-01-03"], D("0.05"))
+        self.assertEqual(targets["2017-06-01"], D("0.8"))
+        with patch.dict(targets, {"2017-01-03": D(".051")}), self.assertRaises(ValueError):
+            studio_rules._verify(panel, spec, targets, accounts)
+        targets, _ = studio_rules.evaluate(panel, dict(SPEC, symbol="TLT", signal="trend", lookback=63))
+        self.assertEqual(targets["2017-01-03"], D("0.8"))
+        self.assertEqual(targets["2017-02-01"], 0)
+        self.assertEqual(targets["2017-06-01"], 0)  # Equal to the mean.
