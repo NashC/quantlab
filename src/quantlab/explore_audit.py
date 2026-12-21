@@ -80,31 +80,32 @@ def _source(history, days, review):
     return prices, dividends, splits
 
 
-def _invest(gross, marked, weights):
+def _invest(gross, marked, weights, rate=_RATE):
     # Fixed-point iteration on the cash left after both trade legs. The update
-    # contracts by at most 0.0005, independent of which sleeve is sold.
+    # contracts by the fee rate, independent of which sleeve is sold.
     net = gross
-    for _ in range(25):
+    for _ in range(100):
         targets = {s: w * net for s, w in weights.items()}
-        cost = _RATE * sum(abs(targets[s] - marked[s]) for s in targets)
+        cost = rate * sum(abs(targets[s] - marked[s]) for s in targets)
         if abs(gross - cost - net) < D("1e-60"):
             return targets
         net = gross - cost
     raise ValueError("Post-trade wealth did not converge")
 
 
-def _ledger(mode, entries, days, closes, source, weights):
+def _ledger(mode, entries, days, closes, source, weights, *, cash=_CASH, rate=_RATE):
     _require(len(entries) == len(days), f"{mode}: ledger length mismatch")
     shares = dict.fromkeys(weights, D(0))
     unit = {s: 1 / source[s][0][days[0]] for s in shares}
     path = []
-    peak = previous = _CASH
+    peak = previous = cash
     fees = turnover = D(0)
     resets = 0
     for i, (day, row) in enumerate(zip(days, entries, strict=True)):
-        # First trading session of January, April, July, October.
-        rebalance = (i > 0 and mode == "reset" and day[5:7] in ("01", "04", "07", "10")
-                     and days[i - 1][:7] != day[:7])
+        new_month = i > 0 and days[i-1][:7] != day[:7]
+        rebalance = new_month and (mode == "monthly"
+            or mode in ("reset", "quarterly") and day[5:7] in ("01","04","07","10")
+            or mode == "annual" and day[5:7] == "01")
         resets += int(rebalance)
         marked = {}
         for s, (prices, dividends, splits) in source.items():
@@ -113,8 +114,8 @@ def _ledger(mode, entries, days, closes, source, weights):
             shares[s] *= multiplier
             unit[s] *= multiplier
             marked[s] = shares[s] * prices[day]
-        gross = sum(marked.values()) if i else _CASH
-        after = _invest(gross, marked, weights) if not i or rebalance else marked
+        gross = sum(marked.values()) if i else cash
+        after = _invest(gross, marked, weights, rate) if not i or rebalance else marked
         net = sum(after.values())
         peak = max(peak, net)
         sleeves = {}
@@ -125,7 +126,7 @@ def _ledger(mode, entries, days, closes, source, weights):
             sleeves[s] = dict(close=price, total_index=unit[s] * price, marked_usd=marked[s],
                               trade_usd=after[s] - marked[s], after_usd=after[s], weight=after[s] / net)
         traded = sum(abs(s["trade_usd"]) for s in sleeves.values())
-        cost = traded * _RATE
+        cost = traded * rate
         fees += cost
         turnover += traded / gross
         expected = dict(date=day, close_utc=closes[i], action="entry" if not i else "rebalance" if rebalance else "hold",
@@ -308,3 +309,32 @@ def audit_study(dataset, receipt, plan):
             source[symbol] = _source(history, days, review)
         _require(sorted(source) == symbols, "Missing study history")
         return _accounts(dataset, receipt, days, closes, source, accounts)
+
+
+def audit_batch(dataset, reports):
+    """Reprice each scored P54 ledger from raw closes and corporate actions."""
+    with localcontext(Context(prec=90)):
+        first = reports[0]
+        if first["state"] == "BLOCKED":
+            _require(all(r["state"] == "BLOCKED" and "result" not in r for r in reports),
+                     "Blocked batch has scores")
+            return
+        start, end = (date.fromisoformat(first[k]) for k in ("start", "through"))
+        cal = xnys(start, end)
+        stamps = cal.sessions_in_range(start, end)
+        days = [s.date().isoformat() for s in stamps]
+        closes = [cal.session_close(s).isoformat() for s in stamps]
+        source = {}
+        for h in dataset["histories"]:
+            address = f"{h['market']}:{h['code']}"
+            if address in first["instruments"]:
+                source[h["code"]] = _source(h, days, first["instruments"][address])
+        _require(len(source) == len(first["instruments"]), "Missing batch histories")
+        for report in reports:
+            config = report["config"]
+            _require(report["checkpoint"] == dataset["checkpoint"] and report["common_sessions"] == days,
+                     "Different batch history")
+            for label, spec in config["portfolios"].items():
+                weights = {s:D(spec["weights"].get(s, "0")) for s in source}
+                _ledger(spec["frequency"], report["result"]["ledgers"][label], days, closes, source,
+                        weights, cash=D(config["starting_cash_usd"]), rate=D(config["fee_bp"])/10000)

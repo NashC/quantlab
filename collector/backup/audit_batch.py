@@ -51,6 +51,9 @@ def recover(identifier, report_hash):
         restored = Path(temp) / root.relative_to("/")
         require(restored.resolve() == restored, "Invalid restored path")
         result = explore_batch.reopen(restored, identifier)
+        from quantlab import explore_inputs, explore_audit
+        dataset, _ = explore_inputs.read_bundle(restored / "pins" / pin.name, frozen["handoff_sha256"])
+        explore_audit.audit_batch(dataset, result[2])
         require(digest(batch_report.render(*result).encode()) == report_hash, "Changed batch report")
     require(before == _provenance() and checkpoint == _checkpoint(), "Recovery inputs changed")
     return dict(state="RESTORE_VERIFIED", snapshot=snapshot, batch=identifier, report_sha256=report_hash,

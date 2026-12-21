@@ -94,6 +94,10 @@ def _read(folder, identifier):
             and manifest["research_authorized"] is frozen["research_authorized"] is False
             and frozen["handoff_sha256"] in (None, _key(frozen["bundle_sha256"])),
             "Invalid batch metadata")
+    require(type(manifest["schema"]) is type(frozen["schema"]) is int
+            and manifest.keys() == {"schema","freeze_sha256","run_ids","research_authorized"}
+            and frozen.keys() == {"schema","plan","bundle_sha256","handoff_sha256","provenance","research_authorized"},
+            "Unexpected batch fields")
     settings = batch_plan.validate(frozen["plan"])
     ids = manifest["run_ids"]
     require(isinstance(ids, list) and len(ids) == len(settings), "Incomplete batch receipts")

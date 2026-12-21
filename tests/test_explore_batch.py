@@ -43,6 +43,16 @@ class BatchTests(TestCase):
         with self.assertRaises(ValueError):
             batch.reopen(self.root, key)
 
+    def test_independent_batch_audit(self):
+        from quantlab import explore_audit, explore_inputs
+        _, _, reports = batch.run(self.root, self.plan, **self.source)
+        pin = self.root / "pins" / reports[0]["bundle_sha256"]
+        data, _ = explore_inputs.read_bundle(pin, None)
+        explore_audit.audit_batch(data, reports)
+        reports[1]["result"]["ledgers"]["portfolio"][-1]["wealth_usd"] = "1"
+        with self.assertRaises(ValueError):
+            explore_audit.audit_batch(data, reports)
+
     def test_reuse_only_common_benchmark(self):
         from quantlab import research_engine
         with patch.object(research_engine, "_account_marks", wraps=research_engine._account_marks) as calc:
