@@ -32,6 +32,17 @@ class MomentumReportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"reconcile"):
             mr.render(packet)
 
+    def test_invalid_risk_metrics(self):
+        packet = fixture()
+        row = packet["result"]["groups"]["GLD"]["15"]["monthly"]
+        for key, value in (("turnover","-1"), ("cost_usd","NaN"), ("mean_weight","1.1"),
+                           ("max_drawdown","-0.2"), ("cagr","Infinity")):
+            before = row[key]
+            row[key] = value
+            with self.assertRaisesRegex(ValueError, "metrics"):
+                mr.render(packet)
+            row[key] = before
+
     def test_incomplete_targets(self):
         packet = fixture()
         packet["result"]["targets"]["EFA"].popitem()

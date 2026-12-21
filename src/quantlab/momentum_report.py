@@ -83,7 +83,13 @@ def render(packet):
                         and re.fullmatch("[0-9a-f]{64}",row["ledger_sha256"]), "Invalid annual evidence")
                 with localcontext(Context(prec=65)):
                     for year in YEARS:
-                        compound *= 1 + D(row["years"][year])
+                        value = D(row["years"][year])
+                        require(value.is_finite() and value > -1, "Invalid annual return")
+                        compound *= 1 + value
+                    require(all(D(row[k]).is_finite() and 0 <= D(row[k]) <= 1
+                                for k in ("mean_weight", "max_drawdown"))
+                            and all(D(row[k]).is_finite() and D(row[k]) >= 0 for k in ("turnover", "cost_usd"))
+                            and D(row["cagr"]).is_finite(), "Invalid momentum metrics")
                     require(abs(compound-1-D(row["total_return"])) < D("1e-40")
                             and abs(compound*10000-D(row["ending_wealth_usd"])) < D("1e-36"),
                             "Annual returns do not reconcile")

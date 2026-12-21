@@ -68,6 +68,7 @@ def _evaluate(root, frozen):
                         "Different P19 control")
         targets[symbol] = {day: str(weight) for day, weight in orders.items()}
         groups[symbol] = momentum_report.summarize(symbol, accounts)
+        momentum_verify.verify_summary(symbol, accounts, groups[symbol])
     return dict(policy=policy, groups=groups, targets=targets, warnings=warnings)
 
 

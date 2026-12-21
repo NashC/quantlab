@@ -4,6 +4,8 @@ from datetime import date
 from decimal import Context, Decimal as D, localcontext
 from fractions import Fraction
 from math import prod
+from itertools import accumulate, groupby
+from quantlab.codec import digest, json_bytes
 
 from quantlab.calendar import xnys
 from quantlab.explore_audit import _invest, _match, _positive
@@ -29,7 +31,10 @@ def _reconstruct(rows, days, symbol):
             published = row.get("total_return")
             require(isinstance(published, str) and 0 < len(published) <= 100,
                     f"{where}: invalid published return")
-            _match(str(D(published)), growth - 1, f"{where} return")
+            value = D(published)
+            require(value.is_finite() and -150 <= value.adjusted() <= 100,
+                    f"{where}: invalid return magnitude")
+            _match(str(value), growth - 1, f"{where} return")
             index *= growth
         else:
             require(all(row.get(k) is None for k in ("split", "cash", "total_return")),
@@ -92,3 +97,25 @@ def verify(panel, symbol, targets, accounts):
             require(isinstance(cases, dict) and cases.keys() == plans.keys(), "Incorrect control cases")
             for name, weights in plans.items():
                 _check(cases[name], f"{fee}bp {name}", D(fee) / 10000, weights, panel, growth, timeline)
+
+
+def verify_summary(symbol, accounts, summary):
+    """Compound net returns independently of the report's marked wealth series."""
+    require(summary.keys() == accounts.keys(), "Changed fee grid")
+    with localcontext(Context(prec=80)):
+        for fee, cases in accounts.items():
+            require(summary[fee].keys() == cases.keys(), "Changed comparison grid")
+            for label, rows in cases.items():
+                factors = [1 + D(r["net_return"]) for r in rows]
+                path = list(accumulate(factors, lambda a, b: a*b, initial=D(1)))
+                loss = max(1 - x/p for x, p in zip(path, accumulate(path, max)))
+                elapsed = (date.fromisoformat(rows[-1]["date"]) - date.fromisoformat(rows[0]["date"])).days
+                annual = {year: prod(1 + D(r["net_return"]) for r in group) - 1
+                          for year, group in groupby(rows, lambda r: r["date"][:4])}
+                weight = sum(D(r["sleeves"][symbol]["after_usd"]) / D(r["wealth_usd"]) for r in rows[:-1])
+                expected = dict(ledger_sha256=digest(json_bytes(rows)), ending_wealth_usd=10000*path[-1],
+                                total_return=path[-1]-1, cagr=(path[-1].ln()*D("365.25")/elapsed).exp()-1,
+                                max_drawdown=loss, mean_weight=weight/(len(rows)-1), years=annual,
+                                turnover=sum(D(r["traded_usd"])/D(r["wealth_before_costs_usd"]) for r in rows),
+                                cost_usd=sum(D(r["traded_usd"]) for r in rows)*D(fee)/10000)
+                _match(summary[fee][label], expected, f"{symbol} {fee}bp {label} summary")

@@ -25,6 +25,13 @@ class MomentumVerificationTests(unittest.TestCase):
             momentum_verify.verify(panel, "QQQ", targets, accounts)
 
         check()
+        from quantlab import momentum_report
+        summary = momentum_report.summarize("QQQ", accounts)
+        momentum_verify.verify_summary("QQQ", accounts, summary)
+        for field in ("mean_weight", "turnover", "cost_usd", "cagr", "max_drawdown", "ledger_sha256"):
+            with self.subTest(field=field), patch.dict(summary["15"]["monthly"], {field: "999"}):
+                with self.assertRaises(ValueError):
+                    momentum_verify.verify_summary("QQQ", accounts, summary)
         for mapping, key, replacement in (
             (targets, "2017-01-03", D(0)),  # fill-day loss must not enter the signal
             (targets, "2017-02-01", D(".8")),  # flat trailing return
