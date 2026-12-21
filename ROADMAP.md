@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · P63 on main · Longer history, position sizing and experiment library in review**
+**21 December 2026 UTC · Sizing and experiment library on main · P67–P71 in development**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -11,8 +11,8 @@
 | Priority | Owner | Do now | Evidence to move on |
 |---|---|---|---|
 | 1 · Protect the acquisition window | Data | Reconcile the resumed groups and forecast storage in parallel. Protect scheduled jobs. | Account for every reservation and held request. Show two consecutive reconciled windows adding restored histories and a storage plan through the earlier of policy cutoff or access expiry. |
-| 2 · Review sizing | Research | P63 merged at `42e891e`. [All six settings](P63_SENSITIVITY.md#longer-history) trailed equal hold on growth over 2011–2025. Keep both controls. | Freeze a matched comparison of equal weight, inverse volatility and risk parity at the original 252-session quarterly setting. Include costs, turnover and all outcomes. |
-| 3 · Verify library | Research | Search saved cases and compare like windows. Replay from original pinned inputs. | Check a new sizing receipt through encrypted recovery and run full integration before merging. |
+| 2 · Open the archive | Joint | Start P67 alongside acquisition. | Measure eligible panels, restored histories and time to first saved comparison. |
+| 3 · Self-service research | Research | Build P68–P71 in parallel. | Run the six-fund acceptance study below. |
 | Conditional · P58 | Owner + Research | Keep paper observation on hold. | Require independent evidence, an unseen period, dated instructions and explicit approval. |
 
 **Current constraint.** The December 20 window narrowly cleared the daily pace required at that close. The two-day mean fell short. The Mac may run out of safe working room before the queue finishes. Check the [storage forecast](#data-agent) before raising throughput. If capacity is insufficient, complete the highest-priority histories first. Keep Research running offline on pinned inputs during interruptions.
@@ -20,6 +20,30 @@
 **What you can use today.** The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches US ETFs and compares two portfolios across up to 12 funds, with configurable dates, fees, weights and rebalance schedules. It can reopen saved runs. The [study library](DEVELOPMENT_HISTORY.md#p16-through-p53) also covers momentum, volatility, stress, costs, delays and recovery. Those studies use specialized workflows. The immediate gap is repeating a comparison across many settings and datasets without writing another study module.
 
 ## Next builds
+
+**Release baseline.** Main at `94bb71a` passed full integration. The studio supports 2011–2025 rotation, fixed sensitivity grids, three weighting methods and library replay. Top-three and all-six comparisons passed independent calculations and encrypted recovery. Removing selection improved growth and drawdowns across all three methods in this sample. Equal quarterly weights returned 6.65% annualized with a 24.05% maximum loss. Inverse volatility and risk parity reduced losses to 22.15% and 22.50% but grew at 5.42% and 5.48%. These overlapping histories are exploratory. Keep BIL/IEF parked.
+
+### Product delivery order
+
+Start the first five together. Data owns acquisition. Research uses retained snapshots offline. Share source identity, versioned settings, dates and receipts. Preserve replay of earlier studies.
+
+| Phase | Owner | Outcome and release test |
+|---|---|---|
+| P67 · Universe explorer | Joint | Filter US ETFs by history and readiness, explain exclusions and transfer selections. Check exact dates and warm-up on the pin before scoring. |
+| P68 · Strategy studio | Research | Compose selection, sizing, cap, frequency and costs. Preview settings and compare against reset and hold. Extend to defensive overlays and custom controls. |
+| P69 · Batch research | Research | Freeze bounded grids before scoring, retain trial counts, failures and receipts. Resume interruptions safely and profile before scaling to hundreds. |
+| P70 · Optimization | Research | Verify long-only minimum variance and an efficient frontier independently. Require lagged estimates, costs and rolling comparisons before interpreting performance. |
+| P71 · Portfolio intelligence | Research | Reconcile per-fund contributions and costs to wealth. Explain risk and drawdowns on desktop and mobile. |
+| P72 · Robustness (P65) | Research | Extend walk-forward splits, execution delays, fee sensitivity and multiple-testing disclosures to saved studies. |
+| P73 · Global and cross-asset (P64) | Joint | Validate calendars, FX, corporate actions, delistings and point-in-time membership. |
+| P74 · Personal portfolios (P66) | Owner + Research | Compare read-only holdings, drift and risks against saved benchmarks privately. |
+| P75 · Prospective validation (P58) | Owner + Research | Require frozen instructions, unseen observations and explicit approval. No live trading. |
+
+**Acceptance study.** Select AGG, EEM, EFA, GLD, SPY and TLT. Reserve BIL for residuals, cap EEM, EFA and SPY together at 70%, use 252 completed sessions, quarterly fills and 5 bp per traded dollar. Compare all six with the top three for 2011–2025. Reproduce earlier controls, reconcile attribution, retain blocked attempts, test mobile and desktop and restore saved results from encrypted storage before release.
+
+**Effort during paid access.** Allocate 25% to acquisition and readiness, 25% to strategy tools and automation, 20% to portfolio construction, 15% to visualization and attribution, 10% to verification and 5% to individual studies. Reassess against restored histories, eligible panels, completion time and replay success.
+
+### Earlier commitments and dependencies
 
 Protect acquisition first. Measure progress by recoverable histories and reproducible comparisons. The numbering preserves P58 as the existing prospective decision. No observation, new subscription or Pi cutover follows automatically.
 
@@ -48,7 +72,7 @@ Protect acquisition first. Measure progress by recoverable histories and reprodu
 
 **Joint example.** Compare a quarterly top-three allocation with a passive portfolio on the same eligible universe. Limit combined equity exposure to 70% and put unused weight in BIL. Begin with a supported common window. Require verified coverage before extending to 15 years. Never shorten the requested window silently.
 
-**Acquisition scorecard.** Data tracks newly complete and restored histories per day, coverage by country, venue, asset class and listing status, and the forecast through access expiry. Add 15- and 20-year eligibility to the existing one-, five- and ten-year counts as verified calendars permit. Report unsupported windows separately. Keep requests and retries for reconciliation. Suggested effort during paid access is 30% acquisition and readiness, 35% tools, 25% studies and 10% reliability.
+**Acquisition scorecard.** Data tracks newly complete and restored histories per day, coverage by country, venue, asset class and listing status, and the forecast through access expiry. Add 15- and 20-year eligibility to the existing one-, five- and ten-year counts as verified calendars permit. Report unsupported windows separately. Keep requests and retries for reconciliation.
 
 **Research order.** Start with multi-asset and global diversification, then relative momentum, volatility management, factor exposures and tactical allocation. Consider stock selection after P64 and predictive models only against established simple baselines. Exploratory runs can screen broadly with automatic logging. Formal studies require frozen hypotheses, independent evidence, verified recovery and unseen evaluation periods. Keep P58 inactive until separately approved.
 
