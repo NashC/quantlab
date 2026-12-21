@@ -8,6 +8,16 @@ function settings() {
     equity_cap_pct:el('equity_cap_pct').valueAsNumber, fee_bp:el('fee_bp').valueAsNumber};
 }
 let check = null, version = 0;
+if (location.hash.startsWith('#funds=')) {
+  const funds = location.hash.slice(7).split(',');
+  if (funds.length>=2 && funds.length<=11 && new Set(funds).size===funds.length &&
+      funds.every(s=>/^[A-Z][A-Z0-9]{0,9}$/.test(s) && s!=='BIL')) {
+    el('symbols').value = funds.join(', ');
+    el('equities').value = funds.join(', ');
+    el('top_n').value = Math.min(3,funds.length);
+    el('status').textContent = 'All imported funds initially count as equities. Review classifications before checking.';
+  }
+}
 function reset() {
   version++;
   check = null;
@@ -36,10 +46,13 @@ async function send(action) {
     if (current !== version) return;
     el('status').textContent = result.message || result.error;
     if (!response.ok || result.state === 'BLOCKED') return;
-    if (result.state === 'READY') {
+    if (action === 'check' && result.state === 'READY' && /^[a-f0-9]{64}$/.test(result.preflight_sha256)) {
       check = result.preflight_sha256;
       el('run').disabled = false;
     } else {
+      if (result.state !== (replay ? 'REPLAY_VERIFIED' : 'EXPLORATORY') ||
+          !/^[a-f0-9]{64}$/.test(result.sha256) || !result.html ||
+          (replay && result.sha256 !== data.sha256)) throw Error();
       el('digest').value = result.sha256;
       el('report').srcdoc = result.html;
       el('report').hidden = false;

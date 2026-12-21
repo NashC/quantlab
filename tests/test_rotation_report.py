@@ -16,6 +16,11 @@ class RotationComparison(TestCase):
         spec = dict(schema=1, symbols=["QQQ", "SPY"], equities=["QQQ", "SPY"],
                     lookback=252, frequency="quarterly", top_n=1, equity_cap_pct=70, fee_bp=5)
         policy = dict(schema=3, spec=spec, entry="2017-01-03", through="2025-12-31")
+        from quantlab import rotation_rules, rotation_audit
+        orders = rotation_rules.build(panel, spec)
+        orders["strategy"][policy["entry"]] = orders["monthly"][policy["entry"]]
+        with self.assertRaisesRegex(ValueError, "ranks"):
+            rotation_audit.schedules(panel, spec, orders, policy["entry"])
         result = report.evaluate(policy, panel, ["<private>"])
         self.assertEqual(len(result["orders"]), 36)
         self.assertEqual(set(result["accounts"]), set(report.LABELS))

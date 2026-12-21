@@ -1,0 +1,54 @@
+"""Verify selection from raw events and risk from an independent return series."""
+from decimal import Decimal as D
+from fractions import Fraction as F
+from itertools import groupby
+from math import prod
+from statistics import stdev
+
+from quantlab.historian import require
+
+
+def schedules(panel, spec, orders, entry):
+    names = spec["symbols"]
+    days = [row["date"] for row in panel["BIL"]]
+    factors = {}
+    for name in names:
+        rows = panel[name]
+        factors[name] = [F(b["split"])*(F(b["close"])+F(b["cash"]))/F(a["close"])
+                         for a, b in zip(rows, rows[1:])]
+    months = 3 if spec["frequency"] == "quarterly" else 1
+    fills = [i for i,d in enumerate(days) if d >= entry and days[i-1][:7] != d[:7]
+             and (int(d[5:7])-1) % months == 0]
+    require(fills and days[fills[0]] == entry, "Unexpected first fill")
+    dates = {days[i] for i in fills}
+    require(set(orders["strategy"]) == set(orders["monthly"]) == dates and
+            set(orders["benchmark"]) == {entry}, "Changed rotation dates")
+    for i in fills:
+        start = i-1-spec["lookback"]
+        require(start >= 0, "Insufficient lookback")
+        gains = {s: prod(factors[s][start:i-1]) for s in names}
+        winners = sorted(names, key=gains.get, reverse=True)[:spec["top_n"]]
+        for label, schedule in orders.items():
+            if days[i] not in schedule:
+                continue
+            funds = winners if label == "strategy" else names
+            eq = set(funds) & set(spec["equities"])
+            share = F(1, len(funds))
+            cap = F(spec["equity_cap_pct"], 100)
+            expected = {s: min(share, cap/len(eq)) if s in eq else share if s in funds else F(0)
+                        for s in names}
+            expected["BIL"] = 1-sum(expected.values())
+            actual = schedule[days[i]]
+            require(actual.keys() == expected.keys() and sum(map(F,actual.values())) == 1
+                    and sum(F(actual[s]) for s in eq) <= cap
+                    and all(abs(F(actual[k])-v) <= F(len(names),10**24) for k,v in expected.items()),
+                    "Changed ranks or allocation")
+
+
+def risk(rows, result):
+    lengths = [sum(1 for _ in group) for underwater, group in
+               groupby(rows, lambda row: D(row["drawdown"]) > 0) if underwater]
+    ongoing = lengths[-1] if D(rows[-1]["drawdown"]) > 0 else 0
+    sigma = stdev(D(r["net_return"]) for r in rows)*D(252).sqrt()
+    require(result["longest"] == max(lengths, default=0) and result["open_sessions"] == ongoing
+            and abs(D(result["volatility"])-sigma) < D("1e-35"), "Changed rotation risk")

@@ -187,6 +187,10 @@
     if (automaticName) $("name").value = proposedTitle();
   }
   function allocations() {
+    const basket = rows().map(r=>r.dataset.symbol).filter(s=>s!=="BIL").sort();
+    const eligible = basket.length>=2 && basket.length<=11 && basket.every(s=>/^[A-Z][A-Z0-9]{0,9}$/.test(s));
+    $("rotation-link").href = eligible ? "/rotation#funds="+basket.join(",") : "/rotation";
+    $("rotation-link").textContent = eligible ? "Compare rotation for "+basket.length+" funds" : "Compare ETF rotation";
     const result = {};
     for (const [index,side] of sides.entries()) {
       let total = 0;

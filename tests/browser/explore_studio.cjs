@@ -33,6 +33,12 @@ async function test(browser, url, width, colorScheme) {
     await Promise.all([editor.waitForEvent("download", {timeout:5000}),
       editor.getByText("Download strategy.json").click()]);
     await editor.close();
+    const rotation = await page.context().newPage();
+    await rotation.goto(url+"/rotation#funds=QQQ,SPY");
+    assert.equal(await rotation.locator("#symbols").inputValue(),"QQQ, SPY");
+    assert.equal(await rotation.locator("#top_n").inputValue(),"2");
+    assert.ok(await rotation.locator("#run").isDisabled());
+    await rotation.close();
   }
   await weight("QQQ").waitFor();
   await audit(page);

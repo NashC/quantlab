@@ -29,13 +29,14 @@ def risk(rows):
 
 
 def evaluate(policy, panel, warnings):
-    from quantlab import rotation_account, rotation_rules
+    from quantlab import rotation_account, rotation_rules, rotation_audit
 
     spec = policy["spec"]
     fee = spec["fee_bp"]
     orders = rotation_rules.build(panel, spec)
     days = [d for d in strategy_walk.sessions() if d >= policy["entry"]]
     require(orders.keys() == LABELS.keys() and days[-1] == policy["through"], "Different comparison scope")
+    rotation_audit.schedules(panel, spec, orders, days[0])
     results = {}
     for name, schedule in orders.items():
         require(min(schedule) == days[0], "Different entry")
@@ -46,6 +47,7 @@ def evaluate(policy, panel, warnings):
             results[name] = dict(summary=summary, risk=risk(rows),
                                  wealth=[r["wealth_usd"] for r in rows],
                                  drawdown=[r["drawdown"] for r in rows])
+            rotation_audit.risk(rows, results[name]["risk"])
     return dict(policy=policy, warnings=warnings, accounts=results, days=days,
                 orders={d:{k:str(v) for k,v in w.items()} for d,w in orders["strategy"].items()})
 
