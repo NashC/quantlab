@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · P54 on main · P55 locally implemented**
+**21 December 2026 UTC · P55 on main · P56 under review**
 
 [Handoff](#current-handoff) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -11,8 +11,8 @@
 | Priority | Owner | Do now | Evidence to move on |
 |---|---|---|---|
 | 1 · Protect the acquisition window | Data | Reconcile the resumed groups and forecast storage in parallel. Protect scheduled jobs. | Account for every reservation and held request. Show two consecutive reconciled windows adding restored histories and a storage plan through the earlier of policy cutoff or access expiry. |
-| 2 · Review P55 | Research | Review [ETF eligibility](P55_COVERAGE.md), checkpoint changes and restored portfolio results. | Check a newer matched pair when available, run full integration and merge the reviewed changes. |
-| 3 · Prepare P56 | Both | Choose a new eligible basket by data readiness and define the passive benchmark before scoring. | Repeat one existing rule without retuning. Track timing, exposure and costs. |
+| 2 · Review P56 | Research | Review the [momentum transfer](P56_MOMENTUM.md) across four ETFs and two costs. | Confirm the independent account checks and encrypted replay, then run full integration before merging. |
+| 3 · Prepare P57 | Research | Test whether lower exposure explains the drawdown changes. Keep all four ETFs and both fee levels. | Freeze passive exposure controls and calendar comparisons before scoring. Label any full-sample exposure match as retrospective attribution. |
 
 **Current constraint.** The December 20 window narrowly cleared the daily pace required at that close. The two-day mean fell short. The Mac may run out of safe working room before the queue finishes. Check the [storage forecast](#data-agent) before raising throughput. If capacity is insufficient, complete the highest-priority histories first. Keep Research running offline on pinned inputs during interruptions.
 
@@ -46,7 +46,9 @@
 
 ### After P54 · Advance by evidence
 
-**P55 local evidence.** The [coverage workflow](P55_COVERAGE.md) reconciled two retained screens and verified three exact windows on a separate SPY/GLD/BIL pin. The ten-year batch replayed from encrypted storage. Full integration is pending. Keep reporting screen and panel denominators separately.
+**P55 merged at `26e49cc`.** The [coverage workflow](P55_COVERAGE.md) reconciled two retained screens and verified three exact windows on a separate SPY/GLD/BIL pin. The ten-year batch and exact eligibility check replayed from encrypted storage. Full integration passed. Keep reporting screen and panel denominators separately.
+
+**P56 local evidence.** The [frozen rule](P56_MOMENTUM.md) trailed both controls on growth at both fees in all four markets. QQQ showed smaller drawdowns and lower average exposure. GLD and EFA suffered larger drawdowns. Keep the passive controls and investigate attribution before further rule changes.
 
 | Order | Decision | Parallel work and finish condition |
 |---|---|---|

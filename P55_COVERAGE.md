@@ -30,4 +30,4 @@ The separate 41,233-receipt pin for SPY, GLD and BIL passed 251, 1,256 and 2,515
 | Monthly | 12.521% | 21.447% |
 | Quarterly | 12.591% | 21.011% |
 
-At 9510979 both comparisons passed raw-event reconstruction, local replay and encrypted recovery with matching HTML. The trial reuses previously examined history and a single provider. It does not establish a future advantage. Full P55 integration is pending.
+At 9510979 both comparisons passed raw-event reconstruction, local replay and encrypted recovery with matching HTML. The trial reuses previously examined history and a single provider. It does not establish a future advantage. At `26e49cc`, full integration passed and the encrypted recovery audit reproduced the exact eligibility check, both variants and the saved report. Pass the original check digest with `--preflight-sha256` to `collector/backup/audit_batch.py` to include that check on restore.
