@@ -37,29 +37,44 @@ def validate(plan):
 
 
 def preview(root, plan, checkpoint, *, database=None, quality=None, bundle=None, handoff_sha256=None):
-    _, addresses, days = validate(plan)[0]
-    with TemporaryDirectory(dir=root) as temp:
-        if bundle is None:
-            bundle = explore_inputs.pin(database, quality, Path(temp), addresses=addresses,
-                                        expected_checkpoint=checkpoint)
+    validate(plan)
+    return eligibility(root, plan["variants"][0], checkpoint, database=database, quality=quality,
+                       bundle=bundle, handoff_sha256=handoff_sha256, title=plan["question"])
+
+
+def eligibility(root, request, checkpoint, *, database=None, quality=None, bundle=None,
+                handoff_sha256=None, title=None):
+    """Assess the whole panel without creating a simulation or permanent pin."""
+    from quantlab import explore_readiness
+    addresses, days = explore_readiness._scope(request)
+    if bundle is None:
+        with TemporaryDirectory(dir=root) as temp:
+            evidence = explore_readiness.assess(Path(temp), {"panel":request},
+                                               database=database, quality=quality, shared=True)
+        require(json_bytes(evidence["checkpoint"]) == json_bytes(checkpoint), "Reload the archive")
+        report = evidence["studies"]["panel"]
+        common = report["common_sessions"]
+    else:
         data, _ = explore_inputs.read_bundle(bundle, handoff_sha256)
         require(json_bytes(data["checkpoint"]) == json_bytes(checkpoint), "Reload the archive")
         require(set(addresses) <= set(data["scope"]), "Outside the selected bundle")
         histories = [h for h in data["histories"] if f"{h['market']}:{h['code']}" in addresses]
         report, _ = explore.inspect_panel(dict(data, histories=histories, scope=addresses), days)
+        common = len(report["common_sessions"])
     state = report["state"]
-    body = [f"<h1>{escape(plan['question'])}</h1><h2>{state}</h2>",
-            f"<p>{days[0]} to {days[-1]} · {len(report['common_sessions'])} of {len(days)} sessions in common",
+    body = [f"<h1>{escape(title or request['name'])}</h1><h2>{state}</h2>",
+            f"<p>{days[0]} to {days[-1]} · {common} of {len(days)} sessions in common",
             f" · {checkpoint['responses']} source receipts</p>"]
     for name, row in report["instruments"].items():
         body.append(f"<h3>{escape(name)}</h3>")
         for label, field in (("Missing","missing_sessions"), ("Unusable","unusable_sessions"),
                              ("Blocked","blockers"), ("Warning","warnings")):
-            if row[field]:
+            if row.get(field):
                 body.append(f"<p>{label} · {escape(', '.join(map(str,row[field])))}</p>")
     if state == "BLOCKED":
         body.append("<p>Review flagged events or choose a complete common window. No scores available.</p>")
-    return dict(state=state, html="""<!doctype html><html lang="en"><meta charset="utf-8">
+    return dict(state=state, research_authorized=False, expected_sessions=len(days),
+                common_sessions=common, checkpoint=checkpoint, html="""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Batch readiness</title>
 <style>body{font:1rem/1.6 system-ui;overflow-wrap:anywhere;color-scheme:light dark;
 color:CanvasText;background:Canvas;margin:1.2rem}h1{font-size:1.4rem}</style><body>"""

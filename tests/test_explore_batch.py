@@ -43,6 +43,18 @@ class BatchTests(TestCase):
         with self.assertRaises(ValueError):
             batch.reopen(self.root, key)
 
+    def test_preflight_binds_exact_plan_and_pin(self):
+        from quantlab import panel_check
+        result = batch.run(self.root, self.plan, **self.source)
+        pin = self.root / "pins" / result[2][0]["bundle_sha256"]
+        with patch("quantlab.research_engine.simulate", side_effect=AssertionError):
+            evidence = panel_check.check(self.plan, pin)
+        self.assertNotIn("result", evidence)
+        self.assertEqual(panel_check.verify_handoff(evidence, result)["batch"], result[0])
+        evidence["quality_sha256"] = "f"*64
+        with self.assertRaisesRegex(ValueError,"Changed inputs"):
+            panel_check.verify_handoff(evidence,result)
+
     def test_independent_batch_audit(self):
         from quantlab import explore_audit, explore_inputs
         _, _, reports = batch.run(self.root, self.plan, **self.source)

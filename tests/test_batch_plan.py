@@ -43,3 +43,19 @@ class BatchPlanTests(unittest.TestCase):
         self.fx.fx.database.unlink()
         self.assertEqual(len(call("/api/catalog", {})["batches"]), 2)
         self.assertEqual(call("/api/batch-open", {"id":run["id"]}), run)
+
+    def test_single_panel_before_simulation(self):
+        call = self.fx.app.call
+        key = call("/api/catalog", {})["catalog_id"]
+        with self.assertRaisesRegex(ValueError, "Reload"):
+            call("/api/eligibility", self.fx.request, "stale")
+        with patch("quantlab.research_engine.simulate", side_effect=AssertionError):
+            result = call("/api/eligibility", self.fx.request, key)
+            self.assertFalse(result["research_authorized"])
+            self.assertEqual((result["state"],result["common_sessions"]), ("READY",3))
+            request = deepcopy(self.fx.request)
+            request["portfolio"]["weights"] = {"MISSING":"100"}
+            blocked = call("/api/eligibility", request, key)
+            self.assertEqual(blocked["state"],"BLOCKED")
+            self.assertIn("Missing responses", blocked["html"])
+        self.assertEqual(call("/api/catalog", {})["saved"], [])

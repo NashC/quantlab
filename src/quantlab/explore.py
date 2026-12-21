@@ -16,6 +16,13 @@ from quantlab.records import record
 def arguments(commands):
     parser = commands.add_parser("explore", help="Screen or compare historical US ETF portfolios offline")
     actions = parser.add_subparsers(dest="operation", required=True)
+    panel = actions.add_parser("panel-check", help="Check a pinned batch without seeing results")
+    for name in ("plan", "bundle", "out"):
+        panel.add_argument("--"+name, type=Path, required=True)
+    panel.add_argument("--handoff-sha256")
+    delta = actions.add_parser("coverage-delta", help="Reconcile consecutive ETF coverage snapshots")
+    for name in ("previous", "current", "out"):
+        delta.add_argument("--"+name, type=Path, required=True)
     from quantlab import explore_forecast, explore_observation, explore_robustness, explore_strategy, explore_studies
     from quantlab import explore_allocations, explore_annual, explore_diagnostics, explore_transfer
     from quantlab import explore_dynamic, explore_equity, explore_history, explore_multi
@@ -240,6 +247,22 @@ def run(args, home):
     from quantlab.explore_inputs import private_output
 
     try:
+        if args.operation == "panel-check":
+            from quantlab.panel_check import check
+            report = check(json.loads(_read(args.plan), object_pairs_hook=_unique),
+                           args.bundle, args.handoff_sha256)
+            record(private_output(args.out), report)
+            print(json.dumps(dict(state=report["state"], sessions=len(report["common_sessions"]),
+                                  expected=report["expected_sessions"], sha256=digest(json_bytes(report)),
+                                  research_authorized=False)))
+            return
+        if args.operation == "coverage-delta":
+            from quantlab.coverage_delta import compare
+            report = compare(args.previous, args.current)
+            record(private_output(args.out), report)
+            print(json.dumps({k:{key:len(value) if isinstance(value,list) else value
+                                 for key,value in row.items()} for k,row in report["horizons"].items()}, indent=2))
+            return
         if args.operation == "missed-resets":
             from quantlab.explore_missed import run as missed_resets
             return missed_resets(args)

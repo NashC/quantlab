@@ -106,6 +106,14 @@ class Studio:
             return dict(saved=saved, batches=batches, instruments=instruments, catalog_id=digest(json_bytes(checkpoint)),
                         source="Pinned bundle" if "bundle" in self.source else "Local archive",
                         vintage=checkpoint["vintage"], responses=checkpoint["responses"])
+        if path in ("/api/coverage", "/api/eligibility"):
+            require(self.checkpoint is not None and catalog_id == digest(json_bytes(self.checkpoint)),
+                    "Archive changed. Reload the ETF list before checking.")
+            if path == "/api/coverage":
+                from quantlab.studio_coverage import screen
+                return screen(request, self.checkpoint, **self.source)
+            from quantlab.batch_plan import eligibility
+            return eligibility(self.root, request, self.checkpoint, **self.source)
         if path in ("/api/batch-run", "/api/batch-preview", "/api/batch-open"):
             from quantlab import batch_plan, batch_report
             if path == "/api/batch-open":
@@ -174,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.local() or self.headers.get_all("Origin") != [self.server.url]
                 or self.headers.get_all("X-QuantLab-Token") != [self.server.token]):
             return self.error(403, "Reload the local studio before continuing")
-        if self.path not in ("/api/catalog", "/api/run", "/api/open", "/api/batch-preview", "/api/batch-run", "/api/batch-open"):
+        if self.path not in ("/api/catalog", "/api/run", "/api/open", "/api/coverage", "/api/eligibility", "/api/batch-preview", "/api/batch-run", "/api/batch-open"):
             return self.error(404, "Not found")
         lengths = self.headers.get_all("Content-Length", [])
         if (self.headers.get_content_type() != "application/json" or "Transfer-Encoding" in self.headers

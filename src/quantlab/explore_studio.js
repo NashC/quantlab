@@ -18,12 +18,15 @@
   async function api(endpoint, payload) {
     const headers = {"Content-Type":"application/json",
       "X-QuantLab-Token":document.querySelector('meta[name="quantlab-token"]').content};
-    if (["run","batch-preview","batch-run"].includes(endpoint)) headers["X-QuantLab-Catalog"] = checkpoint;
+    if (["coverage","eligibility","run","batch-preview","batch-run"].includes(endpoint)) headers["X-QuantLab-Catalog"] = checkpoint;
     const response = await fetch("/api/" + endpoint, {
       method:"POST", headers, body: JSON.stringify(payload), redirect:"error", cache:"no-store"
     });
     const result = await response.json();
-    if (!response.ok || result.error) throw new Error(result.error || "The comparison could not be loaded.");
+    if (!response.ok || result.error) {
+      resetScreen();
+      throw new Error(result.error || "The comparison could not be loaded.");
+    }
     return result;
   }
   function message(text, error = false) {
@@ -60,7 +63,88 @@
     if (!item.first_close) return "No positive closes";
     return item.first_close+" – "+item.last_close;
   }
+  let screening, limit = 12;
+  function currentWindow() {
+    return [$("start").value,$("through").value,checkpoint].join("|");
+  }
+  function resetScreen() {
+    screening = null;
+    $("screen-results").hidden = true;
+    $("screen-list").replaceChildren();
+    $("screen-status").textContent = "";
+  }
+  function screenList() {
+    if (!screening) return;
+    const used = new Set(rows().map(row=>row.dataset.symbol));
+    const [venue,currency,mode] = ["venue","currency","mode"].map(k=>$("screen-"+k).value);
+    const query = $("screen-query").value.trim().toUpperCase();
+    const matches = screening.instruments.filter(item=>
+      (!venue || (item.venue || "Unknown")===venue) &&
+      (!currency || (item.currency || "Unknown")===currency) &&
+      (!mode || (item.reasons.length ? "fail":"pass")===mode) &&
+      (item.code+" "+(catalog.get(item.code)?.name || "")).toUpperCase().includes(query));
+    $("screen-list").replaceChildren();
+    $("screen-count").textContent = "Showing "+Math.min(limit,matches.length)+" of "+matches.length+" matches";
+    $("screen-more").hidden = matches.length<=limit;
+    for (const item of matches.slice(0,limit)) {
+      const li = document.createElement("li"), description = document.createElement("div");
+      const info = document.createElement("span"), add = document.createElement("button");
+      description.textContent = [item.code,catalog.get(item.code)?.name].filter(Boolean).join(" · ");
+      info.textContent = [item.venue,item.currency,item.reasons.length ?
+        "Excluded · "+item.reasons.join(", ").replaceAll("_"," ") : "Candidate"].filter(Boolean).join(" · ");
+      description.append(info);
+      add.type = "button";
+      add.textContent = used.has(item.code) ? "Added" : "Add";
+      add.disabled = used.has(item.code) || used.size>=12 || !catalog.has(item.code);
+      add.setAttribute("aria-label",add.textContent+" screened "+item.code);
+      add.onclick = ()=>{
+        clearResult();
+        const row = addFund(item.code,["0","0"]);
+        allocations();
+        suggestName();
+        row.querySelector("input").select();
+      };
+      li.append(description,add);
+      $("screen-list").append(li);
+    }
+  }
+  $("screen-more").onclick = ()=>{ limit+=12; screenList(); };
+  $("screen-results").oninput = ()=>{ limit=12; screenList(); };
+  $("screen-query").onkeydown = e=>{ if(e.key==="Enter") e.preventDefault(); };
+  $("coverage").onclick = async ()=>{
+    if (busy) return;
+    clearResult();
+    resetScreen();
+    const start = $("start").value, through = $("through").value, key = currentWindow();
+    if (!start || !through || start>=through) {
+      $("screen-status").textContent = "Choose a start date before the end date.";
+      return;
+    }
+    busy = true;
+    controls();
+    $("screen-status").textContent = "Checking the selected dates…";
+    try {
+      const result = await api("coverage",{start,through});
+      if (key!==currentWindow()) return resetScreen();
+      screening = {...result,key};
+      $("screen-status").textContent = start+" – "+through+" · "+result.candidates+" candidates among "+result.examined+" ETFs";
+      for (const field of ["venue","currency"]) {
+        const select = $("screen-"+field);
+        select.replaceChildren(new Option("All",""));
+        for (const value of [...new Set(result.instruments.map(i=>i[field] || "Unknown"))].sort())
+          select.add(new Option(value,value));
+      }
+      limit = 12;
+      $("screen-mode").value = $("screen-query").value = "";
+      $("screen-results").hidden = false;
+      screenList();
+    } catch(error) {
+      $("screen-status").textContent = error.message;
+    } finally { busy=false; controls(); }
+  };
   function updateRange() {
+    if (screening && screening.key!==currentWindow()) resetScreen();
+    if (screening) screenList();
     const symbols = rows().map(row=>row.dataset.symbol);
     $("range").parentElement.hidden = !symbols.length || !catalog.size;
     $("use-range").hidden = true;
@@ -250,7 +334,7 @@
     if (name.value.includes("\n")) name.value = name.value.replace(/[\r\n]+/g," ");
   });
   $("builder").addEventListener("input",e=>{
-    if (e.target!==$("search")) {
+    if (e.target!==$("search") && !e.target.closest("#screen-results")) {
       clearResult();
       allocations();
       if (sides.includes(e.target.id) || e.target.closest("#weights")) suggestName();
@@ -316,6 +400,26 @@
     if (variant) compare("run",variant);
   });
 
+  $("eligibility").onclick = async ()=>{
+    if (busy || !$("builder").reportValidity()) return;
+    const variant = currentVariant();
+    if (!variant) return;
+    busy=true;
+    controls();
+    message("Checking portfolio eligibility…");
+    try {
+      const result = await api("eligibility",variant);
+      $("report").srcdoc = result.html;
+      $("report").hidden = false;
+      message(result.state==="READY" ? "Ready for exploratory backtesting" :
+        "Blocked · Check prices and events below.",result.state!=="READY");
+    } catch(error) { message(error.message,true); }
+    finally {
+      busy=false; controls();
+      $("status").focus({preventScroll:true});
+      $("status").scrollIntoView({block:"start"});
+    }
+  };
   let variants = [], editing = null;
   function rememberBatch(item) {
     const saved = $("batches");
