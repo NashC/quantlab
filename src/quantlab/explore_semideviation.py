@@ -62,7 +62,7 @@ def compare(inputs, prior):
     return groups
 
 
-def _evaluate(root, frozen):
+def _evaluate(root, frozen, *, capture=None):
     source = frozen["policy"]
     policy, plan = _prepare(root, source["missed_sha256"])
     require(set(frozen) == {"policy", "creator", "frozen_utc"} and frozen["creator"]["dirty"] is False
@@ -72,6 +72,8 @@ def _evaluate(root, frozen):
     parent = explore_missed._evaluate(root, plan, capture=inputs)
     packet = dict(schema=1, plan_sha256=policy["missed_plan_sha256"], result=parent, research_authorized=False)
     require(digest(json_bytes(packet)) == policy["missed_sha256"], "P50 replay mismatch")
+    if capture is not None:
+        capture.update(inputs)
     return dict(policy=policy, groups=compare(inputs, parent["groups"]))
 
 
