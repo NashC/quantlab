@@ -27,6 +27,10 @@ function reset() {
   el('status').textContent = '';
 }
 form.oninput = () => {
+  el('end_year').setCustomValidity(el('end_year').valueAsNumber < el('start_year').valueAsNumber
+    ? 'Last year must be at least the first year.' : '');
+  el('top_n').setCustomValidity(el('top_n').valueAsNumber > names('symbols').length
+    ? 'Select no more funds than the universe contains.' : '');
   reset();
   el('lookback').disabled = el('frequency').disabled = el('mode').value === 'batch';
 };

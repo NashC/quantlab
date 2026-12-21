@@ -44,6 +44,10 @@ class RotationBatchTests(TestCase):
                        lambda c:c[2]["policy"].update(bundle_sha256="b"*64),
                        lambda c:c[2]["policy"]["spec"].update(fee_bp=10),
                        lambda c:c[2]["days"].pop(),
+                       lambda c:c[2]["accounts"]["strategy"]["summary"]["years"].update({"2017":"0.2"}),
+                       lambda c:c[2]["accounts"]["strategy"]["risk"].update(open_sessions=-1),
+                       lambda c:c[2]["accounts"]["strategy"]["summary"].update(cost_usd="-1"),
+                       lambda c:c[2]["accounts"]["strategy"]["summary"].update(ending_wealth_usd="1"),
                        lambda c:c[2]["accounts"]["monthly"]["summary"].update(ledger_sha256="f"*64),
                        lambda c:c[2]["accounts"]["strategy"]["summary"].update(max_drawdown="2")):
             modified = deepcopy(self.cases)

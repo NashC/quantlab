@@ -38,7 +38,12 @@ async function test(browser, url, width, colorScheme) {
     assert.equal(await rotation.locator("#symbols").inputValue(),"QQQ, SPY");
     assert.equal(await rotation.locator("#top_n").inputValue(),"2");
     assert.ok(await rotation.locator("#run").isDisabled());
+    await rotation.fill("#start_year","2024");
+    await rotation.fill("#end_year","2022");
+    assert.ok(await rotation.locator("#end_year:invalid").count());
+    await rotation.fill("#end_year","2025");
     await rotation.fill("#start_year","2011");
+    assert.equal(await rotation.locator("#end_year:invalid").count(),0);
     await rotation.selectOption("#mode","batch");
     assert.ok(await rotation.isDisabled("#frequency"));
     assert.ok(await rotation.isDisabled("#lookback"));

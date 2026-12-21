@@ -22,17 +22,33 @@ def expand(spec):
             for n in (63, 126, 252) for f in ("monthly", "quarterly")]
 
 
-def _metrics(account, count, elapsed):
+def _metrics(account, days, elapsed, fee_bp):
+    count = len(days)
     summary = account["summary"]
     require(len(account["wealth"]) == len(account["drawdown"]) == count, "Different account lengths")
     peak, loss = D(10000), D(0)
-    for raw, reported in zip(account["wealth"], account["drawdown"], strict=True):
+    previous = peak
+    annual, daily = {}, []
+    for day, raw, reported in zip(days, account["wealth"], account["drawdown"], strict=True):
         wealth = D(raw)
         require(wealth.is_finite() and wealth > 0, "Invalid wealth")
+        factor = wealth / previous
+        annual[day[:4]] = annual.get(day[:4], D(1))*factor
+        daily.append(dict(drawdown=reported, net_return=factor-1))
+        previous = wealth
         peak = max(peak, wealth)
         gap = 1 - wealth/peak
         require(abs(gap-D(reported)) <= D("1e-38"), "Different daily drawdown")
         loss = max(gap, loss)
+    from quantlab.rotation_audit import risk
+    risk(daily, account["risk"])
+    require(summary["years"].keys() == annual.keys()
+            and all(abs(v-1-D(summary["years"][y])) < D("1e-38") for y,v in annual.items())
+            and D(summary["ending_wealth_usd"]) == wealth, "Changed annual or final wealth")
+    require(D(summary["cost_usd"]).is_finite() and D(summary["cost_usd"]) >= 0
+            and (fee_bp or D(summary["cost_usd"]) == 0)
+            and D(summary["turnover"]).is_finite() and D(summary["turnover"]) > 0
+            and 0 <= D(summary["mean_weight"]) <= 1, "Invalid account costs or exposure")
     multiple = wealth / 10000
     expected = dict(total_return=multiple-1, max_drawdown=loss,
                     cagr=(multiple.ln()*D("365.25")/elapsed).exp()-1)
@@ -51,6 +67,7 @@ def summarize(results):
             and base["starting_cash_usd"] == "10000" and base["controls"] == ["equal_hold", "equal_reset"]
             and len(days) > 1 and days == sorted(set(days))
             and days[0] == base["entry"] and days[-1] == base["through"], "Invalid rotation batch scope")
+    rotation_rules.validate(base["spec"])
     entry = rotation_dates.entry(base["spec"])
     require(days == [d for d in rotation_dates.sessions(base["spec"]) if d >= entry],
             "Changed batch calendar")
@@ -63,7 +80,7 @@ def summarize(results):
                     "Changed rotation case or source")
             accounts = result["accounts"]
             require(accounts.keys() == {"strategy", *CONTROLS}, "Missing control")
-            metrics = {k: _metrics(a, len(days), elapsed) for k, a in accounts.items()}
+            metrics = {k: _metrics(a, days, elapsed, spec["fee_bp"]) for k, a in accounts.items()}
             row = dict(lookback=spec["lookback"], frequency=spec["frequency"])
             for k in CONTROLS:
                 # The reset control varies with cadence only. Hold never varies.
