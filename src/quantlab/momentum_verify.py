@@ -24,7 +24,12 @@ def _reconstruct(rows, days, symbol):
             factor = split * (close + cash) / previous
             factors.append(factor)
             growth = D(factor.numerator) / factor.denominator
-            _match(row.get("total_return"), growth - 1, f"{where} return")
+            # Source fractions use .50g, which switches to scientific notation
+            # for small returns. Ledger strings have a different canonical form.
+            published = row.get("total_return")
+            require(isinstance(published, str) and 0 < len(published) <= 100,
+                    f"{where}: invalid published return")
+            _match(str(D(published)), growth - 1, f"{where} return")
             index *= growth
         else:
             require(all(row.get(k) is None for k in ("split", "cash", "total_return")),

@@ -7,6 +7,15 @@ from test_strategy_walk import fixture
 
 
 class MomentumVerificationTests(unittest.TestCase):
+    def test_scientific_notation_from_source(self):
+        rows = [dict(date="a", close="100000", total_index="1"),
+                dict(date="b", close="100001", split="1", cash="0",
+                     total_index="1.00001", total_return="1e-05")]
+        momentum_verify._reconstruct(rows, ["a", "b"], "SPY")
+        rows[1]["total_return"] = "2e-05"
+        with self.assertRaises(ValueError):
+            momentum_verify._reconstruct(rows, ["a", "b"], "SPY")
+
     def test_raw_signals_and_daily_accounting(self):
         panel = fixture(strategy_walk.sessions())
         panel["QQQ"] = panel.pop("SPY")
