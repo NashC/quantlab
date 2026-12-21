@@ -94,7 +94,7 @@ form.addEventListener('submit', e => {
   link.download = 'strategy.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-  note.textContent = 'Download requested. Freeze the saved file before running a backtest.';
+  note.textContent = 'Download requested. Browser runs freeze settings automatically.';
 });
 document.querySelector('#open').onclick = () => file.click();
 file.onchange = async () => {

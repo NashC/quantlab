@@ -27,7 +27,7 @@ async function test(browser, url, width, colorScheme) {
   await page.goto(url);
   if (width === 1360 && colorScheme === "light") {
     const [editor] = await Promise.all([page.context().waitForEvent("page"),
-      page.getByText("Configure a momentum strategy").click()]);
+      page.getByText("Configure and run a strategy").click()]);
     await editor.waitForLoadState();
     assert.equal(new URL(editor.url()).pathname, "/strategy-builder");
     await Promise.all([editor.waitForEvent("download", {timeout:5000}),
