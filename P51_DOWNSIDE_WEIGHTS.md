@@ -45,4 +45,4 @@ uv run --offline --locked python -IB -m quantlab explore downside-weights run --
 uv run --offline --locked python -IB -m quantlab explore downside-weights replay --sha256 "$RESULT"
 ```
 
-Local replay at 87e1c38 matched both receipt and HTML. The private report passed offline Chrome checks at 1360, 390 and 320 pixels. Encrypted recovery and full integration remain pending for P51.
+Local replay at 87e1c38 matched both receipt and HTML. The private report passed offline Chrome checks at 1360, 390 and 320 pixels. At 66d4996 encrypted recovery verified 45 files across five bundles, all 12 weighting ledgers and the original HTML. Independent checks covered both fixed and revised shortfalls and comparator allocations. Integration passed 1,988 Python tests across Mac and Pi, 29 JavaScript tests and 231 browser checks.
