@@ -18,6 +18,9 @@ def render(packet):
             and p["benchmark"] == "BIL" and p["fixed_pct"] == [20,30,40,50,60] and p["order_cost_bp"] == 5 and p["lags"] == [0,1,5]
             and (p["start"],p["end"]) == (2011,2025)
             and groups.keys() == {"bonds","global"}, "Unexpected P53 scope")
+    from quantlab.history_accounts import sessions
+    from decimal import Context, localcontext
+    counts = {w:sum(w[:4] <= day[:4] <= w[-4:] for day in sessions()) for w in WINDOWS}
     tables = []
     labels = {"scaled":"Scaled", "risk":"Downside", **{v:v+"%" for v in fixed_grid.RESERVES}}
     for group in ("bonds","global"):
@@ -34,6 +37,10 @@ def render(packet):
                 account, realized = entry["account"], entry["realized"]
                 require(realized.keys() == {FULL,*WINDOWS} and all(
                     D(x).is_finite() and D(x) >= 0 for x in realized.values()), "Invalid realized risk")
+                with localcontext(Context(prec=85)):
+                    pooled = sum(counts[w] * D(realized[w])**2 for w in WINDOWS)
+                    require(abs((pooled / sum(counts.values())).sqrt() - D(realized[FULL])) < D("1e-60"),
+                            "Inconsistent realized risk periods")
                 require(entry["gap"] == lag_periods.compare(base, account), "Changed reserve comparison")
                 row = account["periods"][FULL]
                 levels.append((label,lag,f'{D(row["cagr"]):.3%}',f'{D(row["max_drawdown"]):.3%}',

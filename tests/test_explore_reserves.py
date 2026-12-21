@@ -29,6 +29,12 @@ def fixture():
 
 
 class ReserveReportTests(unittest.TestCase):
+    def test_inconsistent_positive_risk(self):
+        packet = fixture()
+        packet["result"]["groups"]["bonds"]["0"]["50"]["realized"][WINDOWS[0]] = ".051"
+        with self.assertRaisesRegex(ValueError, "Inconsistent realized"):
+            reserve_report.render(packet)
+
     def test_corrupt_results_rejected(self):
         packet = fixture()
         self.assertIn("+0.200",reserve_report.render(packet))

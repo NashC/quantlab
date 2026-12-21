@@ -28,7 +28,7 @@ def _key(value):
 def _fetch(snapshot, key, folder="strategies"):
     # The plans and results are in the research snapshot but outside the protected
     # P18 directory. Authenticate each one before following the next pointer.
-    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic", "resilience", "downside", "tails", "blend", "chrono", "general", "overlays", "mix", "matched", "friction", "bands", "bond-check", "fees", "liquidity", "quote-plan", "quote-pilot", "execution-delay", "threshold-feedback", "reset-influence", "missed-resets", "downside-weights", "downside-match"}, "Unknown trial directory")
+    require(folder in {"strategies", "robustness", "forecasts", "diagnostics", "transfers", "allocations", "annual", "multi", "equity", "history", "dynamic", "resilience", "downside", "tails", "blend", "chrono", "general", "overlays", "mix", "matched", "friction", "bands", "bond-check", "fees", "liquidity", "quote-plan", "quote-pilot", "execution-delay", "threshold-feedback", "reset-influence", "missed-resets", "downside-weights", "downside-match", "fixed-reserves"}, "Unknown trial directory")
     path = b.LAB / "history/exploration-p17" / folder / (_key(key) + ".json")
     size = _restore_size(snapshot, [path], {str(path.relative_to(b.HOME)): key})
     require(0 < size <= 64 << 20, "Unexpected strategy file size")
@@ -529,11 +529,11 @@ def _multi_restore(checkpoint, key, saved_report, *, equity=False, history=False
     return proof
 
 
-def _general_restore(checkpoint, key, saved_report, *, overlays=False, downmatch=False, weights=False, missed=False, influence=False, feedback=False, execution_delay=False, quote_pilot=False, quote_plan=False, liquidity=False, fees=False, bond_check=False, bands=False, friction=False, matched=False, mix=False):
+def _general_restore(checkpoint, key, saved_report, *, overlays=False, reserves=False, downmatch=False, weights=False, missed=False, influence=False, feedback=False, execution_delay=False, quote_pilot=False, quote_plan=False, liquidity=False, fees=False, bond_check=False, bands=False, friction=False, matched=False, mix=False):
     from quantlab import explore_general, general_report
 
     snapshot = checkpoint["snapshot"]
-    folder = "downside-match" if downmatch else "downside-weights" if weights else "missed-resets" if missed else "reset-influence" if influence else "threshold-feedback" if feedback else "execution-delay" if execution_delay else "quote-pilot" if quote_pilot else "quote-plan" if quote_plan else "liquidity" if liquidity else "fees" if fees else "bond-check" if bond_check else "bands" if bands else "friction" if friction else "matched" if matched else "mix" if mix else "overlays" if overlays else "general"
+    folder = "fixed-reserves" if reserves else "downside-match" if downmatch else "downside-weights" if weights else "missed-resets" if missed else "reset-influence" if influence else "threshold-feedback" if feedback else "execution-delay" if execution_delay else "quote-pilot" if quote_pilot else "quote-plan" if quote_plan else "liquidity" if liquidity else "fees" if fees else "bond-check" if bond_check else "bands" if bands else "friction" if friction else "matched" if matched else "mix" if mix else "overlays" if overlays else "general"
     packet = _fetch(snapshot, key, folder)
     plan_key = _key(packet["plan_sha256"])
     plan = _fetch(snapshot, plan_key, folder)
@@ -542,6 +542,17 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, downmatch
     receipts = {(folder,key):packet,(folder,plan_key):plan}
     replay, render = explore_general.replay, general_report.render
     extra = []
+    if reserves:
+        downmatch = True
+        match_key = _key(policy["match_sha256"])
+        match_packet = _fetch(snapshot, match_key, "downside-match")
+        match_plan = _key(match_packet["plan_sha256"])
+        require(match_plan == policy["match_plan_sha256"], "Different P53 parent")
+        match_frozen = _fetch(snapshot, match_plan, "downside-match")
+        require(match_frozen["policy"] == match_packet["result"]["policy"], "Different P53 inputs")
+        receipts["downside-match", match_key] = match_packet
+        receipts["downside-match", match_plan] = match_frozen
+        policy = match_frozen["policy"]
     if downmatch:
         weights = True
         weights_key = _key(policy["weights_sha256"])
@@ -787,6 +798,9 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, downmatch
         if downmatch:
             from quantlab import explore_downmatch, downmatch_report
             replay, render = explore_downmatch.replay, downmatch_report.render
+        if reserves:
+            from quantlab import explore_reserves, reserve_report
+            replay, render = explore_reserves.replay, reserve_report.render
         if quote_pilot:
             from quantlab import explore_quote_pilot, quote_pilot_report
             rebuilt = explore_quote_plan.replay(root, plan_receipt)
@@ -883,13 +897,26 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, downmatch
             proof.update(parent_sha256=missed_key, weighting_ledgers=ledgers)
         if downmatch:
             scaled = {}
-            for group, basket in verified["result"]["groups"].items():
+            for group, basket in (match_packet if reserves else verified)["result"]["groups"].items():
                 for lag, case in basket["cases"].items():
                     require(case["risk"]["ledger_sha256"] == ledgers[f"{group}/{lag}/risk"],
                             "Different P52 reference account")
                     scaled[f"{group}/{lag}"] = _key(case["scaled"]["ledger_sha256"])
             require(len(scaled) == 6, "Incomplete P52 accounts")
             proof.update(parent_sha256=weights_key, scaled_ledgers=scaled)
+        if reserves:
+            paths53 = {}
+            for group, cases in verified["result"]["groups"].items():
+                for lag, grid in cases.items():
+                    prefix = f"{group}/{lag}"
+                    for label, entry in grid.items():
+                        paths53[f"{prefix}/{label}"] = _key(entry["account"]["ledger_sha256"])
+                    require(paths53[prefix+"/scaled"] == scaled[prefix]
+                            and paths53[prefix+"/risk"] == ledgers[prefix+"/risk"]
+                            and paths53[prefix+"/20"] == ledgers[prefix+"/equal"],
+                            "Changed P53 control")
+            require(len(paths53) == 42, "Incomplete P53 accounts")
+            proof.update(parent_sha256=match_key, reserve_ledgers=paths53)
         if quote_pilot:
             proof.update(parent_sha256=plan_receipt, pages_sha256=packet["pages_sha256"])
         if saved_report is not None:
@@ -899,17 +926,17 @@ def _general_restore(checkpoint, key, saved_report, *, overlays=False, downmatch
 
 
 def restore(key, *, robustness=False, forecast=False, diagnostics=False, transfer=False,
-            allocations=False, annual=False, multi=False, equity=False, history=False, dynamic=False, resilience=False, downside=False, tails=False, blend=False, chrono=False, general=False, overlays=False, downmatch=False, weights=False, missed=False, influence=False, feedback=False, execution_delay=False, quote_pilot=False, quote_plan=False, liquidity=False, fees=False, bond_check=False, bands=False, friction=False, matched=False, mix=False, saved_report=None):
-    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic, resilience, downside, tails, blend, chrono, general, overlays, mix, matched, friction, bands, bond_check, fees, liquidity, quote_plan, quote_pilot, execution_delay, feedback, influence, missed, weights, downmatch)) <= 1, "Choose a single result type")
+            allocations=False, annual=False, multi=False, equity=False, history=False, dynamic=False, resilience=False, downside=False, tails=False, blend=False, chrono=False, general=False, overlays=False, reserves=False, downmatch=False, weights=False, missed=False, influence=False, feedback=False, execution_delay=False, quote_pilot=False, quote_plan=False, liquidity=False, fees=False, bond_check=False, bands=False, friction=False, matched=False, mix=False, saved_report=None):
+    require(sum((robustness, forecast, diagnostics, transfer, allocations, annual, multi, equity, history, dynamic, resilience, downside, tails, blend, chrono, general, overlays, mix, matched, friction, bands, bond_check, fees, liquidity, quote_plan, quote_pilot, execution_delay, feedback, influence, missed, weights, downmatch, reserves)) <= 1, "Choose a single result type")
     if saved_report is not None:
-        require(diagnostics or transfer or allocations or annual or multi or equity or history or dynamic or resilience or downside or tails or blend or chrono or general or overlays or mix or matched or friction or bands or bond_check or fees or liquidity or quote_plan or quote_pilot or execution_delay or feedback or influence or missed or weights or downmatch,
-                "Saved page checks require P23 through P52")
+        require(diagnostics or transfer or allocations or annual or multi or equity or history or dynamic or resilience or downside or tails or blend or chrono or general or overlays or mix or matched or friction or bands or bond_check or fees or liquidity or quote_plan or quote_pilot or execution_delay or feedback or influence or missed or weights or downmatch or reserves,
+                "Saved page checks require P23 through P53")
         _key(saved_report)
     _key(key)
     checkpoint = _checkpoint()
     b.inventory("research", checkpoint)
-    if general or overlays or mix or matched or friction or bands or bond_check or fees or liquidity or quote_plan or quote_pilot or execution_delay or feedback or influence or missed or weights or downmatch:
-        return _general_restore(checkpoint, key, saved_report, overlays=overlays, mix=mix, matched=matched, friction=friction, bands=bands, bond_check=bond_check, fees=fees, liquidity=liquidity, quote_plan=quote_plan, quote_pilot=quote_pilot, execution_delay=execution_delay, feedback=feedback, influence=influence, missed=missed, weights=weights, downmatch=downmatch)
+    if general or overlays or mix or matched or friction or bands or bond_check or fees or liquidity or quote_plan or quote_pilot or execution_delay or feedback or influence or missed or weights or downmatch or reserves:
+        return _general_restore(checkpoint, key, saved_report, overlays=overlays, mix=mix, matched=matched, friction=friction, bands=bands, bond_check=bond_check, fees=fees, liquidity=liquidity, quote_plan=quote_plan, quote_pilot=quote_pilot, execution_delay=execution_delay, feedback=feedback, influence=influence, missed=missed, weights=weights, downmatch=downmatch, reserves=reserves)
     if multi or equity or history or dynamic or resilience or downside or tails or blend or chrono:
         return _multi_restore(checkpoint, key, saved_report, equity=equity, history=history, dynamic=dynamic,
                               resilience=resilience, downside=downside, tails=tails, blend=blend, chrono=chrono)
@@ -976,6 +1003,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha256", required=True, help="Original result SHA-256")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--fixed-reserves", action="store_true", help="Verify P53 and its controls")
     mode.add_argument("--downside-match", action="store_true", help="Verify P52 and its P51 parent")
     mode.add_argument("--downside-weights", action="store_true", help="Verify P51 and its P50 parent")
     mode.add_argument("--missed-resets", action="store_true", help="Verify P50 and the P49 comparison")
@@ -1006,7 +1034,7 @@ def main():
     mode.add_argument("--allocations", action="store_true", help="Verify P25 and the complete P24 chain")
     mode.add_argument("--transfer", action="store_true", help="Verify P24, P22 and their complete P18 sources")
     mode.add_argument("--diagnostics", action="store_true", help="Verify P23 and all linked P22 inputs")
-    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P52 HTML against its retained digest")
+    parser.add_argument("--saved-report-sha256", help="Also verify archived P23 through P53 HTML against its retained digest")
     mode.add_argument("--forecast", action="store_true", help="Verify P22, its P20 comparison and both trials")
     mode.add_argument("--robustness", action="store_true", help="Verify a P20 result and both linked trials")
     parser.add_argument("--out", type=Path, required=True, help="New private proof file outside the library")
@@ -1020,10 +1048,11 @@ def main():
     proof = restore(args.sha256, robustness=args.robustness, forecast=args.forecast,
                     diagnostics=args.diagnostics, transfer=args.transfer, allocations=args.allocations,
                     annual=args.annual, multi=args.multi, equity=args.equity, history=args.history, dynamic=args.dynamic,
-                    resilience=args.resilience, downside=args.downside, tails=args.tails, blend=args.blend, chrono=args.chrono, general=args.general, overlays=args.overlays, mix=args.mix, matched=args.matched, friction=args.friction, bands=args.bands, bond_check=args.bond_check, fees=args.fees, liquidity=args.liquidity, quote_plan=args.quote_plan, quote_pilot=args.quote_pilot, execution_delay=args.execution_delay, feedback=args.threshold_feedback, influence=args.reset_influence, missed=args.missed_resets, weights=args.downside_weights, downmatch=args.downside_match, saved_report=args.saved_report_sha256)
+                    resilience=args.resilience, downside=args.downside, tails=args.tails, blend=args.blend, chrono=args.chrono, general=args.general, overlays=args.overlays, mix=args.mix, matched=args.matched, friction=args.friction, bands=args.bands, bond_check=args.bond_check, fees=args.fees, liquidity=args.liquidity, quote_plan=args.quote_plan, quote_pilot=args.quote_pilot, execution_delay=args.execution_delay, feedback=args.threshold_feedback, influence=args.reset_influence, missed=args.missed_resets, weights=args.downside_weights, downmatch=args.downside_match, reserves=args.fixed_reserves, saved_report=args.saved_report_sha256)
     require(_provenance() == before, "Verifier changed during recovery")
     record(out, dict(proof, checked_utc=now().isoformat(), verifier=before, research_authorized=False))
-    count = ("6 scaled paths" if args.downside_match else
+    count = ("42 reserve paths" if args.fixed_reserves else
+             "6 scaled paths" if args.downside_match else
              "12 weighting paths" if args.downside_weights else
              "missed resets" if args.missed_resets else
              "reset influence" if args.reset_influence else
