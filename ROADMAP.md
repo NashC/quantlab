@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · P59 and P60 release · Multi-asset research next**
+**21 December 2026 UTC · P59 and P60 on main · Multi-asset research under review**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -11,7 +11,7 @@
 | Priority | Owner | Do now | Evidence to move on |
 |---|---|---|---|
 | 1 · Protect the acquisition window | Data | Reconcile the resumed groups and forecast storage in parallel. Protect scheduled jobs. | Account for every reservation and held request. Show two consecutive reconciled windows adding restored histories and a storage plan through the earlier of policy cutoff or access expiry. |
-| 2 · Research release | Research | Verify [P59 and P60](P59_P60.md), including encrypted recovery and browser execution. | Reproduce the baseline, block invalid inputs and pass full integration before merging. |
+| 2 · Review rotation | Research | Verify [multi-asset comparisons](P61_ROTATION.md) beyond the two-fund example. | Independently check rankings, classifications and fees. Run full integration before merging. |
 | 3 · Four parallel builds | Research | Connect archive selection, multi-ETF accounting, ranking rules and comparisons. | Run a saved multi-asset comparison from the studio and reproduce it after the archive advances. |
 | Conditional · P58 | Owner + Research | Keep paper observation on hold. | Require independent evidence, an unseen period, dated instructions and explicit approval. |
 
@@ -52,7 +52,7 @@ Protect acquisition first. Measure progress by recoverable histories and reprodu
 
 **Research order.** Start with multi-asset and global diversification, then relative momentum, volatility management, factor exposures and tactical allocation. Consider stock selection after P64 and predictive models only against established simple baselines. Exploratory runs can screen broadly with automatic logging. Formal studies require frozen hypotheses, independent evidence, verified recovery and unseen evaluation periods. Keep P58 inactive until separately approved.
 
-**First implementation.** P57 passed full integration and encrypted recovery at `874e1e9`. [Archive readiness and strategy configuration](P59_P60.md) cover the retained US ETF screen and the P56 pinned universe respectively. The browser now qualifies the requested ETF and BIL before running momentum, moving average or volatility targeting. The SPY baseline replayed from encrypted storage. Next, connect inventory selection directly to the editor and test coverage beyond the original four ETF pins.
+**First implementation.** P57 passed full integration and encrypted recovery at `874e1e9`. [Archive readiness and strategy configuration](P59_P60.md) cover the retained US ETF screen and the P56 pinned universe respectively. The browser now qualifies the requested ETF and BIL before running momentum, moving average or volatility targeting. The SPY baseline replayed from encrypted storage. P59 and P60 merged at `b9d7581`. The research branch connects single-ETF archive selection to the editor and supports a separate multi-ETF rotation form. The two-fund rehearsal reproduced from encrypted storage. Test a wider universe next.
 
 **Joint release test.** From a retained checkpoint, select a listing by readiness, pin the exact panel including warm-up, run a saved strategy against its controls and reproduce the result after the archive advances. An invalid panel must return reasons without a performance result. Record eligible panels, time to first comparison, failed attempts and exact replays alongside the acquisition scorecard.
 
