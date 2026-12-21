@@ -63,6 +63,9 @@ class ExperimentLibraryTests(TestCase):
         self.assertNotEqual(report["rows"][-1]["scope"], report["rows"][-2]["scope"])
         self.assertEqual(len({r["scope"] for r in report["rows"][:7]}), 1)
         self.assertEqual(report["rows"][0]["cap_pct"], 70)
+        for r in report["rows"]:
+            self.assertEqual((r["hold_cagr"], r["hold_drawdown"], r["control_drawdown"]),
+                             ("0.06", "0.2", "0.2"))
 
     def test_tampering_and_atomic_batches(self):
         packet = self.packet(4)

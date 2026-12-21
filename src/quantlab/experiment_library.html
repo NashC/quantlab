@@ -25,6 +25,15 @@ nav{margin-top:22px}a{color:var(--a)}
 #comparison div{overflow-wrap:anywhere;min-width:0}
 #comparison strong{display:block}
 #replay-note{margin:10px 0}
+#risk{margin:16px 0;overflow-wrap:anywhere}
+#risk h2{margin-bottom:5px}
+#risk .filters{margin:16px 0}
+.risk-body{display:grid;gap:18px;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:center}
+#plot{display:block;width:100%;height:260px;font:12px system-ui;fill:var(--dim)}
+#inspect{display:grid;gap:8px;margin-bottom:12px}
+.key-strategy{color:var(--a)}.key-reset{color:var(--b)}.key-hold{color:var(--focus)}
+#results section:focus{outline:3px solid var(--focus)}
+@media(max-width:760px){.risk-body{grid-template-columns:minmax(0,1fr)}}
 </style>
 <script defer src="/experiment_library.js"></script>
 </head>
@@ -38,6 +47,21 @@ nav{margin-top:22px}a{color:var(--a)}
 <label>Find an experiment<input id="query" type="search" placeholder="Ticker, rule or result ID"></label>
 <label>Family<select id="family"><option value="">All families</option><option value="single">Single ETF</option><option value="rotation">Rotation</option><option value="batch">Batch</option></select></label>
 <label>Allocation<select id="allocation"><option value="">All allocations</option></select></label>
+</section>
+<section id="risk" hidden aria-labelledby="risk-title">
+<h2 id="risk-title">Growth and drawdown</h2>
+<p>The chart groups filtered cases by inputs, universe, dates, fees and cap. Higher points grew faster. Points farther right had deeper losses.</p>
+<div class="filters">
+<label>Matched group<select id="scope"></select></label>
+<label>Inspect a case<select id="case"></select></label>
+</div>
+<div class="risk-body">
+<div><p>Annualized growth (CAGR)</p>
+<svg id="plot" role="img" aria-label="Annualized growth by maximum drawdown. Each dot is a case. The ring marks the selection. Use Inspect a case to read exact values."></svg>
+<p>Dots can overlap. The diamond and square show the selected case’s reset and hold controls.</p>
+</div>
+<div><div id="inspect" aria-live="polite"></div><button id="inspect-card">Go to saved case</button></div>
+</div>
 </section>
 <section id="compare" hidden>
 <h2>Selected cases</h2><p id="hint" role="status"></p>

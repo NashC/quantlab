@@ -79,7 +79,8 @@ def _row(key, saved, family, result):
                 allocation=s.get("allocation", "equal"), frequency=s.get("frequency", "monthly"),
                 fee_bp=s["fee_bp"], lookback=s["lookback"], cagr=m["cagr"],
                 max_drawdown=m["max_drawdown"], turnover=m["turnover"],
-                control_cagr=metrics["monthly"]["cagr"])
+                control_cagr=metrics["monthly"]["cagr"], control_drawdown=metrics["monthly"]["max_drawdown"],
+                hold_cagr=metrics["benchmark"]["cagr"], hold_drawdown=metrics["benchmark"]["max_drawdown"])
 
 
 def _rows(folder, key):

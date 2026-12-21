@@ -9,7 +9,7 @@ const source = name => fs.readFileSync(path.join(root,name),"utf8");
 const base = "http://127.0.0.1:43217";
 const a = {scope:"d".repeat(64),cap_pct:70,result_id:"a".repeat(64),family:"single",label:"Momentum <safe>",symbols:["SPY"],
   start:"2017-01-03",through:"2025-12-31",fee_bp:5,lookback:252,frequency:"monthly",allocation:"equal",
-  cagr:"0.08",max_drawdown:"0.17",turnover:"1.56",control_cagr:"0.09",saved_utc:"2026-12-21T01:02:03Z"};
+  cagr:"0.08",max_drawdown:"0.17",turnover:"1.56",control_cagr:"0.09",control_drawdown:"0.11",hold_cagr:"0.12",hold_drawdown:"0.22",saved_utc:"2026-12-21T01:02:03Z"};
 const rows = [a,{...a,result_id:"b".repeat(64),label:"Alternate",cagr:"0.1",allocation:"inverse_volatility"},
   {...a,result_id:"c".repeat(64),family:"batch",label:"Other",scope:"e".repeat(64)}];
 async function test(browser,width,colorScheme) {
@@ -30,7 +30,20 @@ async function test(browser,width,colorScheme) {
     return r.fulfill({json:{state:"REPLAY_VERIFIED",sha256:mismatch?a.result_id:rows[2].result_id,html:"<h1>Replay</h1>"}});
   });
   await p.goto(base+"/experiments");
-  await p.getByText("Momentum <safe>").waitFor();
+  await p.getByRole("heading",{name:"Momentum <safe>"}).waitFor();
+  assert.equal(await p.locator("#scope option").count(),2);
+  assert.equal(await p.locator("#plot circle").count(),3);
+  assert.equal(await p.locator("#plot rect").count(),2);
+  await p.selectOption("#case","1");
+  assert.match(await p.innerText("#inspect"),/10.00% CAGR/);
+  await p.click("#inspect-card");
+  assert.ok(await p.locator("#case-1:focus").count());
+  await p.selectOption("#scope","1");
+  assert.equal(await p.locator("#case option").count(),1);
+  assert.match(await p.innerText("#inspect"),/Other/);
+  await p.fill("#query","no-such-symbol");
+  assert.ok(await p.isHidden("#risk"));
+  await p.fill("#query","");
   assert.equal(await p.locator("safe").count(),0);
   await audit(p);
   await p.selectOption("#family","single");

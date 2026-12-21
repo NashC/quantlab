@@ -26,3 +26,11 @@ Use **Defensive overlay** to test a rule after sizing. The signal simulates toda
 A sweep can vary selection, sizing, window, frequency and overlay together. The volatility case defaults to 10% when comparing overlays unless an explicit target is selected. The paired interval uses daily net portfolio return minus equal reset, including entry, annualized arithmetically. It estimates long-run variance with Bartlett weights through lag 21 and uses a two-sided normal critical value adjusted for the full planned grid, including failed cases. The interval is approximate and conditional on this grid. It does not correct for earlier searches or establish out-of-sample performance. Identical controls have zero spread by construction.
 
 See [global coverage](GLOBAL_STUDIO.md) for the separate, read-only inventory.
+
+## Evaluating a frozen sweep
+
+Open the experiment library for a chart of annualized growth and maximum drawdown. Use the matched input group and case selectors to view overlapping points and compare with reset and hold. The chart reads saved summaries. Replay verifies a particular result.
+
+To evaluate a completed quarterly sweep with at least six calendar years, paste its ID under **Saved sweep ID** and choose **Evaluate saved sweep**. Every trial must have completed. The studio replays all trials before choosing the rule with the highest net growth over the previous five full years each January. Ties follow the original grid order. Switching and fees flow through one continuous account. This is a historical selection simulation. The 2011–2025 panel is already known, so an independent prospective test still requires a frozen rule and fresh observations.
+
+The [Toronto pilot](INTERNATIONAL_PILOT.md) checks CAD history separately. Foreign trading and FX conversion remain unavailable.

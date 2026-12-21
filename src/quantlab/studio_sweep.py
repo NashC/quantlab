@@ -67,7 +67,7 @@ def _trial(root, grid, index):
     return dict(state="COMPLETE", plan=key, sha256=result, report_sha256=digest(html))
 
 
-def _step(root, grids, key, index, before):
+def _step(root, grids, key, index, before, *, read_only=False):
     grid = _get(grids, key)
     variants = expand(grid["policy"]["spec"], grid["axes"])
     require(json_bytes(variants) == json_bytes(grid["variants"])
@@ -79,6 +79,7 @@ def _step(root, grids, key, index, before):
         require(record["grid"] == key and record["index"] == index, "Changed trial reference")
         outcome = record["outcome"]
     else:
+        require(not read_only, "Missing trial record")
         require(grid["creator"] == before, "Resume incomplete trials on the original clean revision")
         outcome = _trial(root, grid, index)
         require(before == _provenance(), "Changed checkout")
@@ -102,6 +103,35 @@ def _step(root, grids, key, index, before):
         response["path_id"] = digest(json_bytes(packet["result"]["accounts"]["strategy"]["wealth"]))
         response["metrics"] = {k:a["summary"] for k,a in packet["result"]["accounts"].items()}
     return response
+
+
+def _walk(root, grids, key, before):
+    """Use every frozen trial. Never fill missing trials or silently select survivors."""
+    grid = _get(grids,key)
+    variants = expand(grid["policy"]["spec"], grid["axes"])
+    require(json_bytes(variants) == json_bytes(grid["variants"]), "Changed grid")
+    require(all(s["frequency"] == "quarterly" for s in variants)
+            and variants[0]["end_year"] - variants[0]["start_year"] >= 5,
+            "Choose a quarterly sweep spanning at least six full years")
+    require(all((grids/f"{key}-{i}.json").is_file() for i in range(len(variants))),
+            "Finish the entire sweep before evaluating")
+    rows = [_step(root,grids,key,i,before,read_only=True) for i in range(len(variants))]
+    require(all(row["state"]=="COMPLETE" for row in rows),"Cannot exclude failed trials")
+    from quantlab import studio_walk
+    p = grid["policy"]
+    checked, _, panel = rules._checked(root/"pins"/p["bundle_sha256"],p["spec"],p["handoff_sha256"])
+    require(checked == p,"Grid source changed")
+    ids = [row["sha256"] for row in rows]
+    results = [rules.replay(root,identifier)["result"] for identifier in ids]
+    result = studio_walk.evaluate(panel,results)
+    html = studio_walk.render(result)
+    require(before == _provenance(),"Checkout changed during evaluation")
+    folder = _folder(root/"studio-walk",create=True)
+    packet = dict(schema=1,grid=key,creator=before,source_results=ids,result=result,
+                  report_sha256=digest(html.encode()),research_authorized=False,retrospective=True)
+    identifier = _put(folder,packet)
+    _replace(folder/(identifier+".html"),html.encode())
+    return dict(state="HISTORICAL",sha256=identifier,html=html,report_sha256=packet["report_sha256"])
 
 
 def browser(studio, request):
@@ -128,6 +158,9 @@ def browser(studio, request):
         return dict(html=attribution["html"], frontier=frontier, entry=p["entry"],
                     lookback=spec["lookback"], symbols=spec["symbols"])
     grids = _folder(root / "studio-grids", create=True)
+    if action == "walk":
+        require(set(request) == {"action","grid"}, "Expected a saved grid ID")
+        return _walk(root, grids, request["grid"], before)
     if action == "step":
         require(set(request) == {"action","grid","index"}, "Expected grid ID and index")
         with (grids / ".lock").open("a+b") as lock:

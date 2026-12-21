@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · P67–P71 on main · Rolling optimization, overlays, statistics and global coverage under review**
+**21 December 2026 UTC · Rolling optimization, overlays, statistics and global coverage on main · Portfolio evaluation in development**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -41,7 +41,7 @@ Start the first five together. Data owns acquisition. Research uses retained sna
 
 **Integrated studio.** [Portfolio studio guide](PORTFOLIO_STUDIO.md) covers the first P67–P71 implementation. The six-case rehearsal on `1b5d1da` paused after one trial, resumed after reload and matched all six original result payloads. Recovery from encrypted snapshot `baf14ed4` reproduced the grid, progress records, all six trials and reports. P67–P71 passed full integration and encrypted replay on `debac67`.
 
-**Next research branch.** Compare rolling long-only minimum variance against the quarterly reset control and separate the effect of defensive overlays. Larger sweeps retain the full planned denominator for statistical adjustment. Use [global coverage](GLOBAL_STUDIO.md) to prioritize listing identity, FX and venue calendar work. Continue to block non-US scoring until those checks and event reconciliation pass.
+**Release update.** `de711ad` passed full integration, independent calculations and encrypted replay. The next branch adds the risk–return dashboard, equal-weight overlay study, quarterly five-year walk-forward simulation and [Toronto source qualification](INTERNATIONAL_PILOT.md). Historical folds are exploratory. Preserve a genuinely unseen period before prospective decisions. Larger sweeps retain the full planned denominator for statistical adjustment. Use [global coverage](GLOBAL_STUDIO.md) to prioritize listing identity, FX and venue calendar work. Continue to block non-US scoring until those checks and event reconciliation pass.
 
 **Acceptance study.** Select AGG, EEM, EFA, GLD, SPY and TLT. Reserve BIL for residuals, cap EEM, EFA and SPY together at 70%, use 252 completed sessions, quarterly fills and 5 bp per traded dollar. Compare all six with the top three for 2011–2025. Reproduce earlier controls, reconcile attribution, retain blocked attempts, test mobile and desktop and restore saved results from encrypted storage before release.
 

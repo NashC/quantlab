@@ -52,6 +52,17 @@ class SweepTests(TestCase):
         for s in variants:
             self.assertEqual(s.get("target_pct"),8 if s["defense"]=="volatility" else None)
 
+    def test_walk_never_launches_missing_cases(self):
+        key=self.call("freeze",check=self.call("preview")["check"])["grid"]
+        with patch.object(sweep,"_trial") as trial:
+            with self.assertRaisesRegex(ValueError,"entire sweep"):
+                sweep.browser(self.studio,dict(action="walk",grid=key))
+            trial.assert_not_called()
+        self.axes.update(frequency=["monthly","quarterly"])
+        key=self.call("freeze",check=self.call("preview")["check"])["grid"]
+        with self.assertRaisesRegex(ValueError,"quarterly"):
+            sweep.browser(self.studio,dict(action="walk",grid=key))
+
     def test_invalid_grid(self):
         for override in (dict(top_n=[1,1]),dict(top_n=[True,2]),dict(allocation=["bogus"]),
                          dict(lookback=[20]),dict(frequency=[]),dict(top_n=[1,2,3,4,5,6,7,8,9,10],

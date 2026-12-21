@@ -149,6 +149,8 @@ function trial(row, paths) {
 }
 async function sweep(action){
   if(action==='resume')preview=null;
+  clearWalk();
+  el('walk').disabled=true;
   const ticket=generation;
   const status=el('progress');
   const paths=new Map();
@@ -204,6 +206,7 @@ async function sweep(action){
     for(const id of ['preview','resume','grid'])el(id).disabled=false;
     el('freeze').disabled=!preview;
     el('pause').disabled=true;
+    el('walk').disabled=false;
   }
 }
 for(const id of ['preview','freeze','resume'])el(id).onclick=()=>sweep(id);
@@ -241,3 +244,31 @@ el('analyze').onclick=async()=>{
   finally{if(ticket===version)el('analyze').disabled=false;}
 };
 invalidate();
+function clearWalk(){
+  el('walk-report').hidden=true;
+  el('walk-report').removeAttribute('srcdoc');
+  el('walk-status').textContent='';
+}
+el('grid').oninput=clearWalk;
+el('walk').onclick=async()=>{
+  clearWalk();
+  const grid=el('grid').value.trim();
+  const status=el('walk-status');
+  if(!/^[a-f0-9]{64}$/.test(grid)){
+    status.textContent='Enter the saved sweep ID first.';
+    return;
+  }
+  for(const id of ['walk','grid','preview','resume','freeze'])el(id).disabled=true;
+  status.textContent='Verifying the frozen sweep and replaying each account…';
+  try{
+    const result=await portfolio({action:'walk',grid});
+    if(result.state!=='HISTORICAL'||!result.html)throw Error('Missing historical report.');
+    el('walk-report').srcdoc=result.html;
+    el('walk-report').hidden=false;
+    status.textContent='Historical evaluation · '+result.sha256;
+  }catch(e){status.textContent=e.message;}
+  finally{
+    for(const id of ['walk','grid','preview','resume'])el(id).disabled=false;
+    el('freeze').disabled=!preview;
+  }
+};

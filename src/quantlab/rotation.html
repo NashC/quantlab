@@ -52,5 +52,9 @@ Compare with the full universe held from entry or reset on the same dates.</p>
 <div class="actions"><button id="preview">Preview sweep</button><button id="freeze" disabled>Freeze and run</button></div>
 <label>Saved sweep ID<textarea id="grid" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
 <div class="actions"><button id="resume">Open or resume</button><button id="pause" disabled>Pause after trial</button></div>
+<section><h2>Walk-forward evaluation</h2>
+<p>Use a completed quarterly sweep of at least six years. Rank trials on five prior calendar years and hold the selected rule for the next year. Repeat with one continuous account. This historical simulation replays every case and can take several minutes. Previously reviewed dates remain exploratory.</p>
+<button id="walk">Evaluate saved sweep</button><p role="status" id="walk-status"></p>
+<iframe title="Walk-forward review" sandbox="" id="walk-report" hidden></iframe></section>
 <p id="progress" role="status"></p><div id="cases"></div>
 </main></html>

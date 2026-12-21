@@ -27,6 +27,10 @@ async function run(b,width,colorScheme){
      assert.equal(v.axes.defense.length,3);
      return send({state:"READY",variants:[spec],check:id,source:id});
    }
+   if(v.action==="walk"){
+     assert.equal(v.grid,id);
+     return send({state:"HISTORICAL",sha256:id,html:"<h1>Annual selections</h1>"});
+   }
    if(v.action==="freeze")return send({grid:id});
    if(v.action==="step"){
      const m={cagr:"0.05",max_drawdown:"0.1",cost_usd:"5"};
@@ -61,7 +65,11 @@ async function run(b,width,colorScheme){
  await p.locator("#cases button").first().click();
  await p.click("#analyze");
  await p.waitForSelector("#points td");
+ await p.click("#walk");
+ await p.frameLocator("#walk-report").locator("h1").waitFor();
  await audit(p);
+ await p.fill("#grid","bad");
+ assert.ok(await p.isHidden("#walk-report"));
  assert.deepEqual(errors,[]);
  await p.close();
  console.log("Passed portfolio studio",width,colorScheme);
