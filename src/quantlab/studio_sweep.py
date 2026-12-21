@@ -28,6 +28,16 @@ def expand(spec, axes):
             for values in product(*(axes[k] for k in names))]
 
 
+def distinct_rules(variants):
+    """Count structurally distinct trading rules without consulting returns."""
+    def identity(s):
+        size = "equal" if s["top_n"] == 1 else s["allocation"]
+        ranked = s["top_n"] < len(s["symbols"])
+        window = s["lookback"] if ranked or size != "equal" else None
+        return s["top_n"], size, window, s["frequency"]
+    return len({identity(s) for s in variants})
+
+
 def _trial(root, grid, index):
     policy = dict(grid["policy"], spec=grid["variants"][index])
     child = dict(policy=policy, creator=grid["creator"], frozen_utc=grid["frozen_utc"])
@@ -121,7 +131,9 @@ def browser(studio, request):
     check = digest(json_bytes(grid))
     require(before == _provenance(), "Changed checkout")
     if action == "preview":
-        return dict(state="READY", check=check, variants=variants, source=policy["bundle_sha256"])
+        return dict(state="READY", check=check, variants=variants, source=policy["bundle_sha256"],
+                    distinct=distinct_rules(variants))
+    require(distinct_rules(variants) > 1, "All cases implement the same trading rule")
     require(request["check"] == check, "Changed inputs or settings. Preview again.")
     key = _put(grids, dict(grid, frozen_utc=now().isoformat()))
     return dict(state="FROZEN", grid=key, total=len(variants))

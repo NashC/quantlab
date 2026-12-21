@@ -35,6 +35,7 @@ async function test(browser,width,colorScheme) {
   await page.waitForSelector("#screen-results");
   assert.equal(await pick("BIL").count(),0);
   assert.equal(await pick("EFA").count(),0);
+  assert.ok(await page.getByRole("button",{name:"Add screened EFA"}).isDisabled());
   await page.selectOption("#screen-reason","missing_sessions");
   assert.equal(await page.locator("#screen-list li").count(),1);
   assert.match(await page.innerText("#screen-list"),/missing sessions/);

@@ -135,6 +135,7 @@ function trial(row) {
   };
 }
 async function sweep(action){
+  if(action==='resume')preview=null;
   const ticket=generation;
   const status=el('progress');
   let count=0, failed=0;
@@ -154,13 +155,20 @@ async function sweep(action){
       const v=await portfolio({action,...data});
       if(ticket!==generation)throw Error('Settings changed. Preview again.');
       preview={...data,check:v.check};
-      status.textContent=v.variants.length+' trials · Source '+v.source;
+      status.textContent=v.variants.length+' trials · '+(v.distinct??v.variants.length)+
+        ' distinct rule settings · Source '+v.source;
+      if(v.distinct<v.variants.length)add(el('cases'),'p','Some settings repeat the same rule. Equal weights across all funds ignore the lookback. Selecting one fund makes sizing irrelevant.');
       for(const s of v.variants)add(el('cases'),'p',label(s));
+      if(v.distinct===1)preview=null;
       return;
     }
     if(action==='freeze'){
       if(!preview)throw Error('Preview the sweep first.');
       const v=await portfolio({action,...preview});
+      if(ticket!==generation){
+        el('grid').value=v.grid;
+        throw Error('Settings changed during freeze. Review the frozen sweep before resuming.');
+      }
       el('grid').value=v.grid;
       preview=null;
     }

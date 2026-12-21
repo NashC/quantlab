@@ -34,6 +34,15 @@ class SweepTests(TestCase):
         self.check.return_value = None, dict(blockers=["ETF missing"])
         self.assertEqual(self.call("preview")["state"],"BLOCKED")
 
+    def test_equivalent_rules_are_disclosed_before_freeze(self):
+        self.axes.update(top_n=[1])
+        preview=self.call("preview")
+        self.assertEqual(preview["distinct"],1)
+        with self.assertRaisesRegex(ValueError,"same trading rule"):
+            self.call("freeze",check=preview["check"])
+        self.axes.update(top_n=[2],allocation=["equal"],lookback=[63,252])
+        self.assertEqual(self.call("preview")["distinct"],1)
+
     def test_invalid_grid(self):
         for override in (dict(top_n=[1,1]),dict(top_n=[True,2]),dict(allocation=["bogus"]),
                          dict(lookback=[20]),dict(frequency=[]),dict(top_n=[1,2,3,4,5,6,7,8,9,10],

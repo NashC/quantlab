@@ -66,6 +66,12 @@ class FrontierTests(TestCase):
             self.assertAlmostEqual(w @ mu, target)
             self.assertGreaterEqual(np.min((check-w) @ cov @ w), -1e-9)
 
+    def test_excluded_flat_asset_does_not_block_feasible_weights(self):
+        for row in self.panel["AAA"]:
+            row["total_index"] = "1"
+        point = self.analyze(equity_cap_pct=0)["points"][0]
+        self.assertEqual(point["weights"]["BBB"],1)
+
     def test_invalid_data(self):
         with self.assertRaises(ValueError):
             frontier.analyze(self.panel, self.spec, self.index+1)

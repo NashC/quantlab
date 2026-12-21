@@ -47,8 +47,11 @@ async function run(b,width,colorScheme){
  await p.click("#freeze");
  await p.getByText(/Finished.*1 failed/).waitFor();
  assert.equal(await p.locator("#cases article").count(),3);
+ await p.click("#preview");
+ await p.waitForSelector("#freeze:enabled");
  await p.click("#resume");
  await p.getByText(/Finished.*1 failed/).waitFor();
+ assert.ok(await p.isDisabled("#freeze"));
  await p.locator("#cases button").first().click();
  await p.click("#analyze");
  await p.waitForSelector("#points td");

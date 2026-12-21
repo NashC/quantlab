@@ -83,6 +83,10 @@ def _attribute(rows, rate):
             share = str(sum((v-average)*d for v, d in zip(values, centered, strict=True))/variance_sum)
         funds[s] = dict(gross_usd=str(gross[s]), cost_usd=str(fees[s]), net_usd=str(gross[s]-fees[s]),
                         drawdown_net_usd=str(loss_net[s]), variance_share=share)
+    if variance_sum:
+        shares = [D(fund["variance_share"]) for fund in funds.values()]
+        require(abs(sum(shares)-1) <= D("1e-32")*max(D(1),sum(map(abs,shares))),
+                "Unreconciled variance contributions")
     return dict(funds=funds, cost_usd=str(sum(fees.values())), ending_wealth_usd=str(levels[-1]),
                 volatility=str(volatility), max_drawdown=str(worst),
                 peak=rows[peak-1]["date"] if peak else None, trough=rows[bottom-1]["date"] if bottom else None,

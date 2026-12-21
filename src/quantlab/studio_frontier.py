@@ -94,10 +94,16 @@ def analyze(panel, spec, index):
     mu = 252 * sample.mean(axis=1)
     raw = 252 * np.cov(sample, ddof=1)
     cov = .8 * raw + .2 * np.diag(raw.diagonal())
-    require(np.all(cov.diagonal() > 0) and np.linalg.cond(cov) < 1e12, "Unstable frontier covariance")
     vertices = _vertices(equity, cap)
     if names[-1] == "BIL" and cap > 0:
         vertices = vertices[1:]  # fixed reserve only
+    # A zero equity cap can force weights to zero. Flat excluded series
+    # must neither block the feasible portfolio nor distort solver tolerances.
+    active = vertices.any(axis=0)
+    eligible = cov[np.ix_(active, active)]
+    require(np.all(eligible.diagonal() > 0) and np.linalg.cond(eligible) < 1e12,
+            "Unstable frontier covariance")
+    cov[~active,:] = cov[:,~active] = 0
     minimum = _minimum(vertices, cov)
     low, high = float(mu @ minimum), float(np.max(vertices @ mu))
     points = []
