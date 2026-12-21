@@ -49,7 +49,7 @@ def _trial(root, grid, index):
 def _step(root, grids, key, index, before):
     grid = _get(grids, key)
     variants = expand(grid["policy"]["spec"], grid["axes"])
-    require(grid["creator"] == before and json_bytes(variants) == json_bytes(grid["variants"])
+    require(json_bytes(variants) == json_bytes(grid["variants"])
             and type(index) is int and 0 <= index < len(variants), "Check trial or original revision")
     path = grids / f"{key}-{index}.json"
     if path.exists():
@@ -58,6 +58,7 @@ def _step(root, grids, key, index, before):
         require(record["grid"] == key and record["index"] == index, "Changed trial reference")
         outcome = record["outcome"]
     else:
+        require(grid["creator"] == before, "Resume incomplete trials on the original clean revision")
         outcome = _trial(root, grid, index)
         require(before == _provenance(), "Changed checkout")
         receipt = _put(grids, dict(grid=key, index=index, outcome=outcome))
@@ -66,7 +67,7 @@ def _step(root, grids, key, index, before):
     folder = _folder(root / "studio-rule")
     plan = _get(folder, outcome["plan"])
     require(json_bytes(plan) == json_bytes(dict(policy=dict(grid["policy"], spec=spec),
-            creator=before, frozen_utc=grid["frozen_utc"])), "Trial does not match grid")
+            creator=grid["creator"], frozen_utc=grid["frozen_utc"])), "Trial does not match grid")
     response = dict(outcome, spec=spec, total=len(variants), index=index)
     if outcome["state"] == "COMPLETE":
         packet = _get(folder, outcome["sha256"])

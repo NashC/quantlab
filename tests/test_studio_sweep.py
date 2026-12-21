@@ -59,6 +59,10 @@ class SweepTests(TestCase):
                 with self.assertRaises(ValueError):
                     self.call("step",grid=key,index=i)
             directory=self.studio.root/"studio-grids"
+            newer = dict(dirty=False, commit="new")
+            self.assertEqual(sweep._step(self.studio.root,directory,key,0,newer),first)
+            with self.assertRaisesRegex(ValueError,"original clean revision"):
+                sweep._step(self.studio.root,directory,key,2,newer)
             (directory/(key+"-0.json")).write_bytes((directory/(key+"-1.json")).read_bytes())
             with self.assertRaisesRegex(ValueError,"Changed trial"):
                 self.call("step",grid=key,index=0)

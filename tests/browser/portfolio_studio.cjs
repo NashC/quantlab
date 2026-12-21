@@ -31,7 +31,7 @@ async function run(b,width,colorScheme){
      return send({index:v.index,total:3,spec,sha256:id,state:v.index===1?"FAILED":"COMPLETE",
        reason:"Zero variance",metrics:{strategy:m,monthly:m,benchmark:m}});
    }
-   if(v.action==="replay")return send({state:"REPLAY_VERIFIED",sha256:id,html:"<p>verified</p>",message:"ok"});
+   if(v.action==="replay")return send({state:"REPLAY_VERIFIED",portfolio_analysis:true,sha256:id,html:"<p>verified</p>",message:"ok"});
    assert.equal(v.action,"analyze");
    return send({entry:"2017-01-03",symbols:spec.symbols,html:"<h1>Attribution</h1>",
     frontier:{points:[{weights:{AGG:1,SPY:0,GLD:0,BIL:0},volatility:.1,expected_return:.02}]}});

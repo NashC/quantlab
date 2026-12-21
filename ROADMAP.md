@@ -17,7 +17,7 @@
 
 **Current constraint.** The December 20 window narrowly cleared the daily pace required at that close. The two-day mean fell short. The Mac may run out of safe working room before the queue finishes. Check the [storage forecast](#data-agent) before raising throughput. If capacity is insufficient, complete the highest-priority histories first. Keep Research running offline on pinned inputs during interruptions.
 
-**What you can use today.** The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches US ETFs and compares two portfolios across up to 12 funds, with configurable dates, fees, weights and rebalance schedules. It can reopen saved runs. The [study library](DEVELOPMENT_HISTORY.md#p16-through-p53) also covers momentum, volatility, stress, costs, delays and recovery. Those studies use specialized workflows. The immediate gap is repeating a comparison across many settings and datasets without writing another study module.
+**What you can use today.** The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches US ETFs and compares two portfolios across up to 12 funds, with configurable dates, fees, weights and rebalance schedules. It can reopen saved runs. The [study library](DEVELOPMENT_HISTORY.md#p16-through-p53) also covers momentum, volatility, stress, costs, delays and recovery. Those studies use specialized workflows. On the working branch, the studio can freeze a bounded grid on one qualified panel. Extend cross-panel testing only after verifying matched assumptions.
 
 ## Next builds
 
@@ -38,6 +38,8 @@ Start the first five together. Data owns acquisition. Research uses retained sna
 | P73 · Global and cross-asset (P64) | Joint | Validate calendars, FX, corporate actions, delistings and point-in-time membership. |
 | P74 · Personal portfolios (P66) | Owner + Research | Compare read-only holdings, drift and risks against saved benchmarks privately. |
 | P75 · Prospective validation (P58) | Owner + Research | Require frozen instructions, unseen observations and explicit approval. No live trading. |
+
+**Working branch.** [Portfolio studio guide](PORTFOLIO_STUDIO.md) covers the first P67–P71 implementation. The six-case rehearsal on `1b5d1da` paused after one trial, resumed after reload and matched all six original result payloads. Recovery from encrypted snapshot `baf14ed4` reproduced the grid, progress records, all six trials and reports. Full integration remains pending. Rolling optimizer performance and wider asset coverage remain open.
 
 **Acceptance study.** Select AGG, EEM, EFA, GLD, SPY and TLT. Reserve BIL for residuals, cap EEM, EFA and SPY together at 70%, use 252 completed sessions, quarterly fills and 5 bp per traded dollar. Compare all six with the top three for 2011–2025. Reproduce earlier controls, reconcile attribution, retain blocked attempts, test mobile and desktop and restore saved results from encrypted storage before release.
 

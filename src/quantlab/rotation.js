@@ -71,7 +71,7 @@ async function send(action) {
       el('digest').value = result.sha256;
       el('report').srcdoc = result.html;
       el('report').hidden = false;
-      el('analyze').disabled=false;
+      el('analyze').disabled=result.portfolio_analysis!==true;
       el('status').textContent += ' Report SHA-256 · ' + result.report_sha256;
     }
   } catch {

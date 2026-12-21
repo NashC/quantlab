@@ -205,6 +205,7 @@ def browser(studio, request):
         _replace(folder / (key + ".html"), html.encode())
     return dict(state="REPLAY_VERIFIED" if action == "replay" else "EXPLORATORY",
                 message="Verified comparison. Save the result ID for replay.", sha256=key,
+                portfolio_analysis=packet["result"]["policy"]["schema"] == 3,
                 report_sha256=digest(html.encode()), html=html)
 
 
