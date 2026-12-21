@@ -131,8 +131,8 @@
       description.append(span);
       strategyLink(description,item.code);
       add.type = "button";
-      add.textContent = used.has(item.code) ? "Added" : "Add";
-      add.disabled = item.reasons.length>0 || used.has(item.code) || used.size>=12 || !catalog.has(item.code);
+      add.textContent = used.has(item.code) ? "Added" : item.reasons.length ? "Add for review" : "Add";
+      add.disabled = used.has(item.code) || used.size>=12 || !catalog.has(item.code);
       add.setAttribute("aria-label",add.textContent+" screened "+item.code);
       add.onclick = ()=>{
         clearResult();

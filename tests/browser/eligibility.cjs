@@ -49,7 +49,7 @@ async function test(browser, url, width, colorScheme) {
   assert.ok(await at("download").isHidden());
   await at("screen-mode").selectOption("");
   await at("screen-query").fill("GAP");
-  await click(page.getByRole("button",{name:"Add screened GAP"}));
+  await click(page.getByRole("button",{name:"Add for review screened GAP"}));
   await weight("GAP").fill("10");
   await weight("QQQ").fill("70");
   await click(at("eligibility"));
