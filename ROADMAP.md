@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · P52 on main · P53 locally replayed · P54 proposed**
+**21 December 2026 UTC · P53 on main · P54 locally implemented**
 
 [Handoff](#current-handoff) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -11,8 +11,8 @@
 | Priority | Owner | Do now | Evidence to move on |
 |---|---|---|---|
 | 1 · Protect the acquisition window | Data | Reconcile the resumed groups and forecast storage in parallel. Protect scheduled jobs. | Account for every reservation and held request. Show two consecutive reconciled windows adding restored histories and a storage plan through the earlier of policy cutoff or access expiry. |
-| 2 · Close P53 | Research | Review [fixed reserves](P53_FIXED_RESERVES.md), independently check the calculations and restore the study. | Recreate all 42 paths and the saved page from encrypted storage, pass [integration](#verify-the-combined-build-offline), then merge and push. Keep the live collector independent of this step. |
-| 3 · Make the next comparison routine | Both | Use the existing studio and verified exports for [P54](#next-milestones). Data supplies one fresh quality-matched bundle when safe. Research can start on a prior pin. | A user can run, compare and recover a new batch by changing settings alone. Show exactly which requested instruments were excluded. |
+| 2 · Review P54 | Research | Review [batch comparisons](P54_BATCHES.md) including a blocked panel, interruptions and recovery. | Preserve the six standalone results and three restored reports, pass [integration](#verify-the-combined-build-offline), then merge and push. Keep the live collector independent of this step. |
+| 3 · Measure usable coverage | Both | Prepare [P55](#after-p54--advance-by-evidence) using two consecutive quality-matched checkpoints. | Separate new eligible listings from removals and revisions. Run a new eligible panel using settings alone. |
 
 **Current constraint.** The December 20 window narrowly cleared the daily pace required at that close. The two-day mean fell short. The Mac may run out of safe working room before the queue finishes. Check the [storage forecast](#data-agent) before raising throughput. If capacity is insufficient, complete the highest-priority histories first. Keep Research running offline on pinned inputs during interruptions.
 
@@ -28,7 +28,7 @@
 
 ### P54 · A reusable batch in the existing studio
 
-Start after P53 integration. Agree on an example request, response and blocked case first. Then run the five workstreams in parallel against those examples. Use one named comparison, a list of variants and one pinned source per batch. Keep the first version within the existing US ETF and scheduling limits.
+**Local evidence.** P53 and the roadmap merged at `f650d65`. At `5b7a9a7`, [three P54 batches](P54_BATCHES.md) matched standalone runs and replayed from encrypted storage. Full P54 integration remains pending. Use one named comparison, a list of variants and one pinned source per batch. Keep the first version within the existing US ETF and scheduling limits.
 
 | Stream | Owner | Deliverable and acceptance check |
 |---|---|---|
@@ -179,7 +179,7 @@ After each [closed window](HISTORIAN_FORECAST.md#daily-window-report), divide re
 | Quality | At 120,538 receipts the database replayed 6,281 additions. The 114,257-receipt batch review replayed the cleaned BNE control. | No archive-wide cleaned percentage is established. Report screened listings, reproducibly cleaned sets and study-eligible panels with explicit denominators at the same checkpoint. |
 | Storage | The 01:02 UTC maintenance report showed about 64.8 GiB free on the Mac and 5.8 GiB of additional archive capacity after reserves. | Refresh before scaling. Track archive, database and restore growth separately. A free-space reading alone cannot establish that the remaining queue fits. |
 | Coverage | The restored 21,133-response checkpoint held 9,046,032 price rows. The preliminary US ETF screen found 2,269 one-year, 1,032 five-year and 510 ten-year candidates through 2025. | R2 reports candidates and eligible panels separately. Reproduce the screen below, publish exclusion counts and track incremental coverage by venue and active or delisted status. |
-| Research | P52 merged at `aa19236` after encrypted recovery of 47 files and the full suite. P53 locally replayed 42 paths at `6571f34`. No formal portfolio study has been approved and completed. | Count distinct questions separately from variants. Report blocks, successful runs, independent checks, encrypted recoveries, time spent and edits required per question. |
+| Research | P53 merged after encrypted recovery of 42 paths. P54 has three recovered batches from two pinned panels. No formal portfolio study has been approved and completed. | Count distinct questions separately from variants. Report blocks, successful runs, independent checks, encrypted recoveries, time spent and edits required per question. |
 | Usable panels | The old candidate counts do not measure current eligibility. The archive-wide total eligible for a requested study is unknown. | At a common checkpoint publish counts from addressed listings through complete sets, nonempty prices, screened listings, clean exports and exact-window eligibility. Include distinct listing counts, panel counts and exclusion reasons. |
 
 Count a history once when all three responses exist for the same market, code and vintage. A late backup can recover earlier receipts. Attribute acquisition to the original window and recovery to the verified restore. Report empty price responses, empty event lists and rejected records separately.

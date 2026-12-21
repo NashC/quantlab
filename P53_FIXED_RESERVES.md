@@ -21,7 +21,7 @@ The 50% bond account had slightly higher realized downside despite a smaller max
 2. P53.2 subtracts BIL daily total return from each net portfolio return. Replace gains relative to BIL with zero, average squared shortfalls over all scored sessions and take the square root after multiplying by 252.
 3. P53.3 independently checks every target and rebuilds shortfalls from daily wealth and BIL index ratios, including the first return of each window.
 4. P53.4 compares five fixed targets with P51 downside weights and P52 scaled equal weights at delays of zero, one and five sessions. Keep entry fixed, warm up in 2008–2010 and charge 5 bp per dollar traded. Reconcile all three previously simulated accounts per basket and delay.
-5. P53.5 reports all 42 paths. Local replay at 6571f34 matched receipt and HTML. Offline Chrome passed at 1360, 390 and 320 pixels. P53 encrypted recovery and full integration remain pending.
+5. P53.5 reports all 42 paths. Local replay at 6571f34 matched receipt and HTML. Offline Chrome passed at 1360, 390 and 320 pixels. At f650d65, encrypted recovery verified all 42 paths and the saved report from 49 files across five bundles. Independent checks included pooling the five windows by session count. Integration passed 2,009 Python tests across Mac and Pi, 29 JavaScript tests and 243 Chrome checks.
 
 ## Reproduce
 

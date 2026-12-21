@@ -17,6 +17,12 @@ Keep `~/.quantlab/history/exploration-p17/pins` and `runs` together. The library
 
 To use another private library pass `--out PATH`. Use `--database PATH --quality-snapshot PATH` for a custom projection, or `--bundle PATH` to limit selection to a saved v2 pin. A D5 bundle additionally requires its independent `--handoff-sha256 DIGEST`. A saved run can be reopened when live inputs are unavailable. A fresh run requires a verified current source.
 
+## Compare a batch
+
+Open **Compare a batch** in the interactive studio. Enter a short question. Fill in the usual settings for a comparison and add it to the batch. Change the variant name and portfolio schedule or weights, then add the next case. Use 2–12 unique variants with the same combined symbols, benchmark, dates, starting dollars and fees. Use separate batches for different costs.
+
+Preview coverage before scoring. A gap in the shared panel blocks every case. Check the flagged dates and events. Run to save the batch or its blocked reasons. Reopen a saved batch to recompute on the original data. Editing settings and running again uses the currently selected source. See [batch recovery and examples](P54_BATCHES.md).
+
 ## Inspect a saved ETF comparison
 
 The exploratory view runs separately from Q1 and Q2. Follow the [CLI example](README.md#inspect-the-exploratory-workspace) and open the resulting HTML file directly. It loads no remote resources. The page includes portfolio paths, assumptions, source identifiers and hashes, so keep it private.

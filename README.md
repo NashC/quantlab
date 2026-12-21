@@ -6,6 +6,8 @@ The [portfolio engine](PORTFOLIO.md) and [diversification analytics](DIVERSIFICA
 
 ## Interactive ETF backtesting
 
+Use [Compare a batch](P15_WORKSPACE.md#compare-a-batch) to test multiple allocations or schedules against one control.
+
 From this checkout with the locked dependencies installed, run
 
 ```sh
