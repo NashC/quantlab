@@ -51,6 +51,10 @@ class BatchTests(TestCase):
             evidence = panel_check.check(self.plan, pin)
         self.assertNotIn("result", evidence)
         self.assertEqual(panel_check.verify_handoff(evidence, result)["batch"], result[0])
+        with self.assertRaisesRegex(ValueError, "identity"):
+            panel_check.verify_handoff(evidence, ("f"*64, *result[1:]))
+        with self.assertRaisesRegex(ValueError, "scope"):
+            panel_check.verify_handoff(dict(evidence, addresses=[]), result)
         evidence["quality_sha256"] = "f"*64
         with self.assertRaisesRegex(ValueError,"Changed inputs"):
             panel_check.verify_handoff(evidence,result)

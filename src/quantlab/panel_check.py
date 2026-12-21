@@ -27,6 +27,10 @@ def verify_handoff(evidence, result):
             and digest(json_bytes(plan)) == evidence["plan_sha256"]
             and plan == evidence["plan"] and len(reports) == evidence["expected_variants"],
             "Different plan or blocked preflight")
+    settings = batch_plan.validate(plan)
+    _, addresses, days = settings[0]
+    require(evidence["addresses"] == addresses and evidence["expected_sessions"] == len(days)
+            and evidence["common_sessions"] == days, "Changed preflight scope")
     for request, report in zip(plan["variants"], reports, strict=True):
         require(report["variant"] == request and report["state"] == "EXPLORATORY"
                 and report["research_authorized"] is False
@@ -34,5 +38,14 @@ def verify_handoff(evidence, result):
                     "bundle_sha256","checkpoint","quality_sha256","dataset_sha256",
                     "instruments","common_sessions","start","through")),
                 "Changed inputs after preflight")
+    runs = [explore_variants.identifier(r) for r in reports]
+    pin = evidence["bundle_sha256"]
+    frozen = dict(schema=1, plan=plan, bundle_sha256=pin,
+                  handoff_sha256=pin if evidence["input_format"] == "d5_handoff" else None,
+                  provenance=reports[0]["provenance"], research_authorized=False)
+    manifest = dict(schema=1, freeze_sha256=digest(json_bytes(frozen)), run_ids=runs,
+                    research_authorized=False)
+    require(digest(json_bytes(manifest)) == identifier and
+            all(r["provenance"] == frozen["provenance"] for r in reports), "Different batch identity")
     return dict(batch=identifier, preflight_sha256=digest(json_bytes(evidence)),
-                runs=[explore_variants.identifier(r) for r in reports], research_authorized=False)
+                runs=runs, research_authorized=False)

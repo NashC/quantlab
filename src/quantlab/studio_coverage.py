@@ -14,7 +14,7 @@ def _pinned(history, sessions):
     reasons = []
     if not (listing["isin"] or "").strip():
         reasons.append("ambiguous or missing identity")
-    if listing["currency"] != "USD" or listing["venue"].upper().strip() not in world_quality.VENUES:
+    if listing["currency"] != "USD" or (listing["venue"] or "").upper().strip() not in world_quality.VENUES:
         reasons.append("unsupported units or venue")
     if history["screen_status"] != "SCREENED":
         reasons.append(history["screen_status"])

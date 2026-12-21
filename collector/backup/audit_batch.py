@@ -16,7 +16,7 @@ from quantlab.historian import require
 from quantlab.lineage import _provenance
 
 
-def recover(identifier, report_hash):
+def recover(identifier, report_hash, preflight=None):
     before = _provenance()
     require(not before["dirty"], "Use a clean checkout")
     root = explore_studio.DEFAULT_ROOT
@@ -54,15 +54,21 @@ def recover(identifier, report_hash):
         from quantlab import explore_inputs, explore_audit
         dataset, _ = explore_inputs.read_bundle(restored / "pins" / pin.name, frozen["handoff_sha256"])
         explore_audit.audit_batch(dataset, result[2])
+        if preflight is not None:
+            from quantlab import panel_check
+            evidence = panel_check.check(result[1], restored / "pins" / pin.name, frozen["handoff_sha256"])
+            proof = panel_check.verify_handoff(evidence, result)
+            require(proof["preflight_sha256"] == preflight, "Changed eligibility evidence")
         require(digest(batch_report.render(*result).encode()) == report_hash, "Changed batch report")
     require(before == _provenance() and checkpoint == _checkpoint(), "Recovery inputs changed")
     return dict(state="RESTORE_VERIFIED", snapshot=snapshot, batch=identifier, report_sha256=report_hash,
-                runs=runs, bytes=size, research_authorized=False)
+                runs=runs, bytes=size, preflight_sha256=preflight, research_authorized=False)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--report-sha256", required=True)
+    parser.add_argument("--preflight-sha256", help="Rebuild P55 eligibility from restored inputs")
     options = parser.parse_args()
-    print(json.dumps(recover(options.sha256, options.report_sha256)))
+    print(json.dumps(recover(options.sha256, options.report_sha256, options.preflight_sha256)))
