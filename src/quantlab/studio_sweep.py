@@ -15,7 +15,10 @@ def expand(spec, axes):
     base = rotation_rules.validate(spec)
     require("allocation" in base and "start_year" in base, "Specify sizing and calendar years")
     names = ("top_n", "allocation", "lookback", "frequency")
-    require(type(axes) is dict and set(axes) == set(names), "Expected four grid axes")
+    if type(axes) is dict and "defense" in axes:
+        names += ("defense",)
+        require("defense" in base, "Supply the base defense")
+    require(type(axes) is dict and set(axes) == set(names), "Invalid grid axes")
     size = 1
     for key in names:
         choices = axes[key]
@@ -23,9 +26,16 @@ def expand(spec, axes):
                 and all(type(v) is type(base[key]) for v in choices)
                 and len(set(choices)) == len(choices), "Invalid or duplicate settings")
         size *= len(choices)
-    require(2 <= size <= 36, "Choose between 2 and 36 trials")
-    return [rotation_rules.validate(dict(base, **dict(zip(names, values, strict=True))))
-            for values in product(*(axes[k] for k in names))]
+    require(2 <= size <= 144, "Choose between 2 and 144 trials")
+    variants = []
+    for values in product(*(axes[k] for k in names)):
+        s = dict(base, **dict(zip(names, values, strict=True)))
+        if s.get("defense") == "volatility":
+            s.setdefault("target_pct", 10)
+        else:
+            s.pop("target_pct", None)
+        variants.append(rotation_rules.validate(s))
+    return variants
 
 
 def distinct_rules(variants):
@@ -33,8 +43,9 @@ def distinct_rules(variants):
     def identity(s):
         size = "equal" if s["top_n"] == 1 else s["allocation"]
         ranked = s["top_n"] < len(s["symbols"])
-        window = s["lookback"] if ranked or size != "equal" else None
-        return s["top_n"], size, window, s["frequency"]
+        defense = s.get("defense","none")
+        window = s["lookback"] if ranked or size != "equal" or defense != "none" else None
+        return s["top_n"], size, window, s["frequency"], defense, s.get("target_pct")
     return len({identity(s) for s in variants})
 
 
@@ -86,6 +97,8 @@ def _step(root, grids, key, index, before):
                 "Mismatched saved comparison")
         raw = explore_inputs._read(folder / (outcome["sha256"]+".html"), 64 << 20)
         require(digest(raw) == outcome["report_sha256"], "Report checksum mismatch")
+        from quantlab.studio_statistics import paired
+        response["statistics"] = paired(packet["result"]["accounts"], len(variants))
         response["metrics"] = {k:a["summary"] for k,a in packet["result"]["accounts"].items()}
     return response
 

@@ -75,6 +75,7 @@ def _row(key, saved, family, result):
                  cap=s["cap_pct"] if single else s["equity_cap_pct"])
     return dict(scope=digest(json_bytes(scope)), cap_pct=scope["cap"], result_id=key, saved_utc=saved, family=family, label=label,
                 symbols=[s["symbol"]] if single else s["symbols"], start=p["entry"], through=p["through"],
+                defense=s.get("defense", "none"), target_pct=s.get("target_pct"),
                 allocation=s.get("allocation", "equal"), frequency=s.get("frequency", "monthly"),
                 fee_bp=s["fee_bp"], lookback=s["lookback"], cagr=m["cagr"],
                 max_drawdown=m["max_drawdown"], turnover=m["turnover"],

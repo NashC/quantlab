@@ -19,7 +19,7 @@
   }
   function pct(value) { return (Number(value)*100).toFixed(2)+"%"; }
   function settings(row) {
-    return [row.symbols.join(", "),row.allocation.replaceAll("_"," "),row.frequency,row.cap_pct+"% cap",row.lookback+" sessions",row.fee_bp+" bp"].join(" · ");
+    return [row.symbols.join(", "),row.allocation.replaceAll("_"," "),row.frequency, row.defense==="volatility"?row.target_pct+"% volatility target":row.defense==="trend"?"Trend filter":"No overlay",row.cap_pct+"% cap",row.lookback+" sessions",row.fee_bp+" bp"].join(" · ");
   }
   function metrics(parent, row) {
     const box = add(parent,"div");

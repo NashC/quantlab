@@ -43,6 +43,15 @@ class SweepTests(TestCase):
         self.axes.update(top_n=[2],allocation=["equal"],lookback=[63,252])
         self.assertEqual(self.call("preview")["distinct"],1)
 
+    def test_large_grid_keeps_target_with_volatility_only(self):
+        axes=dict(top_n=[1,2],allocation=["equal","inverse_volatility","risk_parity","minimum_variance"],
+                  frequency=["monthly","quarterly"],lookback=[63,126,252],
+                  defense=["none","trend","volatility"])
+        variants=sweep.expand(dict(self.spec,defense="volatility",target_pct=8),axes)
+        self.assertEqual(len(variants),144)
+        for s in variants:
+            self.assertEqual(s.get("target_pct"),8 if s["defense"]=="volatility" else None)
+
     def test_invalid_grid(self):
         for override in (dict(top_n=[1,1]),dict(top_n=[True,2]),dict(allocation=["bogus"]),
                          dict(lookback=[20]),dict(frequency=[]),dict(top_n=[1,2,3,4,5,6,7,8,9,10],
@@ -56,7 +65,7 @@ class SweepTests(TestCase):
             policy=sweep._get(folder,plan)["policy"]
             if policy["spec"]["allocation"]=="risk_parity":
                 raise ValueError("Zero variance")
-            return dict(plan_sha256=plan,result=dict(policy=policy,accounts=dict(strategy=dict(summary={}))))
+            return dict(plan_sha256=plan,result=dict(policy=policy,accounts={k:dict(summary={},wealth=['10000']*30) for k in ('strategy','monthly','benchmark')}))
         with patch.object(sweep.rules,"_packet",side_effect=packet) as compute, patch.object(sweep.rules,"render",return_value="HTML"):
             first=self.call("step",grid=key,index=0)
             self.assertEqual(first["state"],"COMPLETE")

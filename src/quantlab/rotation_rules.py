@@ -15,7 +15,14 @@ def validate(spec):
     fields = {"schema", "symbols", "equities", "lookback", "frequency", "top_n", "equity_cap_pct", "fee_bp"}
     if type(spec) is dict and "allocation" in spec:
         fields.add("allocation")
-        require(spec["allocation"] in ("equal", "inverse_volatility", "risk_parity"), "Unknown allocation")
+        require(spec["allocation"] in ("equal", "inverse_volatility", "risk_parity", "minimum_variance"), "Unknown allocation")
+    if type(spec) is dict and "defense" in spec:
+        fields.add("defense")
+        require(spec["defense"] in ("none", "trend", "volatility"), "Unknown defensive overlay")
+        if spec["defense"] == "volatility":
+            fields.add("target_pct")
+            require(type(spec.get("target_pct")) is int and 1 <= spec["target_pct"] <= 50,
+                    "Choose an annual volatility target of 1 to 50 percent")
     require(type(spec) is dict and spec.keys() in (fields, fields | {"start_year", "end_year"}), "Expected exact rotation settings")
     rotation_dates.years(spec)
     for field in ("symbols", "equities"):
@@ -54,6 +61,16 @@ def _weights(spec, selected):
     return weights
 
 
+def base_weights(panel, selected, index, spec):
+    if spec.get("allocation", "equal") == "equal":
+        return _weights(spec, selected)
+    if spec["allocation"] == "minimum_variance":
+        from quantlab.studio_rolling import weights
+    else:
+        from quantlab.rotation_allocation import weights
+    return weights(panel, selected, index, spec)
+
+
 def build(panel, spec):
     """Decide on the last completed close and fill at the next session close."""
     spec = validate(spec)
@@ -83,16 +100,24 @@ def build(panel, spec):
         # Exact ratios avoid rounding near ties. Never use the fill-day mark.
         ranked = sorted(symbols, key=lambda s: (-growth[s], s))
         selected = ranked[:spec["top_n"]]
-        if spec.get("allocation", "equal") == "equal":
-            rotation[day] = _weights(spec, selected)
-        else:
-            from quantlab.rotation_allocation import weights
-            rotation[day] = weights(panel, selected, index, spec)
+        target = base_weights(panel, selected, index, spec)
+        if spec.get("defense", "none") != "none":
+            from quantlab import studio_defense
+            target = studio_defense.apply(panel, target, index, spec)
+        rotation[day] = target
         resets[day] = fixed.copy()
     return dict(strategy=rotation, monthly=resets, benchmark={min(rotation): fixed})
 
 
 def sizing_note(spec):
-    return {"equal": "", "inverse_volatility": " Size selected funds by inverse volatility before applying the cap.",
+    note = {"equal": "",
+            "minimum_variance": " Refit long-only minimum variance each period using prior returns and 20% diagonal shrinkage.",
+            "inverse_volatility": " Size selected funds by inverse volatility before applying the cap.",
             "risk_parity": " Equalize risk contributions before the cap using 20% covariance shrinkage toward the diagonal."
             }[spec.get("allocation", "equal")]
+
+    if spec.get("defense") == "trend":
+        note += " Hold BIL when the base basket finishes at or below its moving average."
+    elif spec.get("defense") == "volatility":
+        note += f" Reduce exposure toward {spec['target_pct']}% annual volatility without leverage. BIL holds the residual."
+    return note

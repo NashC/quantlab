@@ -22,7 +22,9 @@ async function run(b,width,colorScheme){
    if(v.action==="preview"){
      spec=v.spec;
      assert.equal(spec.top_n,3);
-     assert.equal(v.axes.allocation.length,3);
+     assert.equal(v.axes.allocation.length,4);
+     assert.equal(v.spec.target_pct,8);
+     assert.equal(v.axes.defense.length,3);
      return send({state:"READY",variants:[spec],check:id,source:id});
    }
    if(v.action==="freeze")return send({grid:id});
@@ -38,6 +40,9 @@ async function run(b,width,colorScheme){
  });
  await p.goto(base+"/rotation#funds=AGG,GLD,SPY");
  await p.selectOption("#selection","all");
+ await p.selectOption("#defense","volatility");
+ await p.fill("#target_pct","8");
+ await p.check("#varyDefense");
  assert.ok(await p.isDisabled("#top_n"));
  await p.click("#preview");
  await p.waitForSelector("#freeze:enabled");

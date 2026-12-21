@@ -3,7 +3,8 @@ const el = id => document.getElementById(id);
 const form = document.querySelector('form');
 const names = id => el(id).value.trim().toUpperCase().split(/[,\s]+/).filter(Boolean).sort();
 function settings() {
-  return {schema:1, allocation:el('allocation').value, start_year:el("start_year").valueAsNumber, end_year:el("end_year").valueAsNumber, symbols:names('symbols'), equities:names('equities'), frequency:el('frequency').value,
+  const defense=el('defense').value;
+  return {schema:1, defense,...(defense==='volatility'?{target_pct:el('target_pct').valueAsNumber}:{}), allocation:el('allocation').value, start_year:el("start_year").valueAsNumber, end_year:el("end_year").valueAsNumber, symbols:names('symbols'), equities:names('equities'), frequency:el('frequency').value,
     lookback:Number(el('lookback').value), top_n:el('selection').value==='all'?names('symbols').length:el('top_n').valueAsNumber,
     equity_cap_pct:el('equity_cap_pct').valueAsNumber, fee_bp:el('fee_bp').valueAsNumber};
 }
@@ -29,6 +30,7 @@ function reset() {
   el('status').textContent = '';
 }
 form.oninput = () => {
+  el('target_pct').disabled=el('defense').value!=='volatility';
   el('top_n').disabled=el('selection').value==='all';
   invalidate();
   el('end_year').setCustomValidity(el('end_year').valueAsNumber < el('start_year').valueAsNumber
@@ -91,11 +93,13 @@ function invalidate() {
 }
 function label(s) {
   return [s.top_n===s.symbols.length?'All '+s.top_n+' funds':'Top '+s.top_n+' of '+s.symbols.length,
-    s.allocation.replaceAll('_',' '),s.lookback+' sessions',s.frequency].join(' · ');
+    s.allocation.replaceAll('_',' '),s.lookback+' sessions',s.frequency,
+    s.defense==='volatility'?s.target_pct+'% target':s.defense==='trend'?'Trend':'No overlay'].join(' · ');
 }
 function axes(s) {
   return {top_n:el('varySelection').checked?[s.top_n,s.symbols.length]:[s.top_n],
-    allocation:el('varySizing').checked?['equal','inverse_volatility','risk_parity']:[s.allocation],
+    allocation:el('varySizing').checked?['equal','inverse_volatility','risk_parity','minimum_variance']:[s.allocation],
+    defense:el('varyDefense').checked?['none','trend','volatility']:[s.defense],
     frequency:el('varyTiming').checked?['monthly','quarterly']:[s.frequency],
     lookback:el('varyWindow').checked?[63,126,252]:[s.lookback]};
 }
@@ -126,6 +130,10 @@ function trial(row) {
   for(const [key,title] of [['strategy','Portfolio'],['monthly','Reset'],['benchmark','Hold']]){
     const m=row.metrics[key];
     add(card,'p',title+' · CAGR '+pct(m.cagr)+' · Maximum loss '+pct(m.max_drawdown)+' · Costs $'+Number(m.cost_usd).toFixed(2));
+  }
+  if(row.statistics){
+    const st=row.statistics;
+    add(card,'p','Mean excess vs reset '+pct(st.annual_mean)+' · Adjusted interval '+pct(st.low)+' to '+pct(st.high));
   }
   const btn=add(card,'button','Replay this trial');
   btn.onclick=()=>{

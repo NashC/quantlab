@@ -45,7 +45,9 @@ def schedules(panel, spec, orders, entry):
     names = spec["symbols"]
     days = [row["date"] for row in panel["BIL"]]
     factors = {}
-    for name in names:
+    defense = spec.get("defense","none") != "none"
+    rolling = spec.get("allocation") == "minimum_variance"
+    for name in names + (["BIL"] if defense or rolling else []):
         rows = panel[name]
         factors[name] = [F(b["split"])*(F(b["close"])+F(b["cash"]))/F(a["close"])
                          for a, b in zip(rows, rows[1:])]
@@ -70,8 +72,18 @@ def schedules(panel, spec, orders, entry):
             if days[i] not in schedule:
                 continue
             funds = winners if label == "strategy" else names
+            actual = schedule[days[i]]
+            if label == "strategy" and defense:
+                from quantlab import rotation_rules, studio_defense
+                base = rotation_rules.base_weights(panel, funds, i, spec)
+                studio_defense.audit(actual, base, spec, factors, start, i-1)
+                actual = base
+            if label == "strategy" and rolling:
+                from quantlab import studio_rolling
+                studio_rolling.audit(actual, spec, factors, funds, start, i-1)
+                continue
             if label == "strategy" and spec.get("allocation", "equal") != "equal":
-                _audit_sizing(schedule[days[i]], spec, factors, funds, start, i-1)
+                _audit_sizing(actual, spec, factors, funds, start, i-1)
                 continue
             eq = set(funds) & set(spec["equities"])
             share = F(1, len(funds))
@@ -79,7 +91,6 @@ def schedules(panel, spec, orders, entry):
             expected = {s: min(share, cap/len(eq)) if s in eq else share if s in funds else F(0)
                         for s in names}
             expected["BIL"] = 1-sum(expected.values())
-            actual = schedule[days[i]]
             require(actual.keys() == expected.keys() and sum(map(F,actual.values())) == 1
                     and sum(F(actual[s]) for s in eq) <= cap
                     and all(abs(F(actual[k])-v) <= F(len(names),10**24) for k,v in expected.items()),
