@@ -1,4 +1,4 @@
-"""Freeze and replay one configurable momentum study."""
+"""Freeze and replay one configurable ETF study."""
 
 import fcntl
 import json
@@ -15,7 +15,7 @@ from quantlab.lineage import _provenance
 
 
 def arguments(actions):
-    parser = actions.add_parser("studio-rule", help="Configure a historical momentum comparison")
+    parser = actions.add_parser("studio-rule", help="Configure a historical ETF comparison")
     steps = parser.add_subparsers(dest="step", required=True)
     for step in ("freeze", "run", "replay"):
         item = steps.add_parser(step)

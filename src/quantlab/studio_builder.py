@@ -16,6 +16,7 @@ let version = 0, checked = '', busy = false;
 function clearResult() {
   version++;
   checked = '';
+  button('hash').textContent = '';
   button('report').hidden = true;
   button('report').removeAttribute('srcdoc');
   button('status').textContent = '';
@@ -73,6 +74,9 @@ async function request(action) {
                /^[a-f0-9]{64}$/.test(result.sha256) && (!replay || result.sha256 === data.sha256) &&
                typeof result.html === 'string' && result.html) {
       digest.value = result.sha256;
+      if (/^[a-f0-9]{64}$/.test(result.report_sha256)) {
+        button('hash').textContent = 'Report SHA-256 · ' + result.report_sha256;
+      }
       status.textContent = result.message || result.state;
       button('report').srcdoc = result.html;
       button('report').hidden = false;
@@ -171,7 +175,7 @@ Compare with buy-and-hold and monthly rebalancing at the chosen ETF target.</p>
 <p><label for="digest">Saved result SHA-256</label>
 <input id="digest" pattern="[a-f0-9]{{64}}" required autocomplete="off">
 <button id="replay">Replay result</button></p>
-<p id="status" role="status"></p>
+<p id="status" role="status"></p><p id="hash" style="overflow-wrap:anywhere"></p>
 <iframe sandbox="" title="Historical comparison" hidden id="report"></iframe></section>
 <h2>Command line for P56 holdings</h2><p>From the folder containing the download, set P56_RESULT to the retained P56 result hash.
 This command uses the original SPY, QQQ, GLD and EFA universe.</p>
