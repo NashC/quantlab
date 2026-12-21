@@ -13,12 +13,12 @@ Use the 252-session trailing total return through the previous month end. At the
 | ETF | Fee bp | Momentum | Hold | Monthly |
 |---|---:|---:|---:|---:|
 | SPY | 5 | 9.91 / 27.34 | 13.17 / 28.90 | 12.53 / 27.34 |
-| QQQ | 5 | 16.40 / 23.18 | 18.56 / 32.63 | 17.23 / 28.77 |
-| GLD | 5 | 8.35 / 24.48 | 13.46 / 19.10 | 12.69 / 17.73 |
-| EFA | 5 | 2.93 / 33.64 | 7.87 / 28.28 | 7.81 / 27.56 |
+| QQQ | 5 | 16.40 / 23.18 | 18.55 / 32.63 | 17.23 / 28.77 |
+| GLD | 5 | 8.35 / 24.48 | 13.46 / 19.09 | 12.69 / 17.73 |
+| EFA | 5 | 2.93 / 33.64 | 7.87 / 28.28 | 7.81 / 27.55 |
 | SPY | 15 | 9.77 / 27.34 | 13.16 / 28.90 | 12.50 / 27.34 |
 | QQQ | 15 | 16.29 / 23.18 | 18.54 / 32.63 | 17.19 / 28.79 |
-| GLD | 15 | 8.02 / 25.45 | 13.45 / 19.10 | 12.66 / 17.75 |
+| GLD | 15 | 8.02 / 25.45 | 13.45 / 19.09 | 12.66 / 17.75 |
 | EFA | 15 | 2.73 / 34.07 | 7.85 / 28.28 | 7.79 / 27.56 |
 
 Each cell gives annualized growth / maximum drawdown in percent. Larger drawdowns are worse. All cases are exploratory. No formal or prospective approval follows.
