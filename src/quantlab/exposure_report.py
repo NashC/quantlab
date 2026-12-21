@@ -42,7 +42,7 @@ def _tables(groups):
             for lag in LAGS:
                 case = groups[symbol][fee][lag]
                 target = D(case["matched_target"])
-                require(target.is_finite() and 0 <= target <= 1
+                require(target.is_finite() and 0 <= target <= D(".8")
                         and case["accounts"].keys() == LABELS.keys(), "Invalid exposure controls")
                 rows = {k: _read(case["accounts"][k]) for k in LABELS}
                 rule = rows["strategy"]

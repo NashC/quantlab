@@ -1,8 +1,8 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · P56 on main · P57 under review**
+**21 December 2026 UTC · P57 exposure study · P59 and P60 next**
 
-[Handoff](#current-handoff) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
+[Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
 ## Current handoff
 
@@ -11,12 +11,29 @@
 | Priority | Owner | Do now | Evidence to move on |
 |---|---|---|---|
 | 1 · Protect the acquisition window | Data | Reconcile the resumed groups and forecast storage in parallel. Protect scheduled jobs. | Account for every reservation and held request. Show two consecutive reconciled windows adding restored histories and a storage plan through the earlier of policy cutoff or access expiry. |
-| 2 · Review P57 | Research | Review [exposure attribution](P57_EXPOSURE.md), delays and calendar sensitivity. | Confirm all 72 accounts, restore the saved report and run full integration before merging. |
-| 3 · Decide on P58 | Research | Retain the passive controls. Keep prospective observation on hold. | Revisit only with a distinct question, independent evidence and owner approval. Avoid selecting QQQ from the four retrospective results. |
+| 2A · P59 archive readiness | Data + Research | Turn retained coverage into a searchable inventory by window and listing. | Reconcile every listing to an outcome and verify a selected panel before scoring. |
+| 2B · P60 strategy studio | Research | Configure a rule and passive controls without editing Python. | Reproduce P56 from settings, change a setting and replay the new case. |
+| Conditional · P58 | Owner + Research | Keep paper observation on hold. | Require independent evidence, an unseen period, dated instructions and explicit approval. |
 
 **Current constraint.** The December 20 window narrowly cleared the daily pace required at that close. The two-day mean fell short. The Mac may run out of safe working room before the queue finishes. Check the [storage forecast](#data-agent) before raising throughput. If capacity is insufficient, complete the highest-priority histories first. Keep Research running offline on pinned inputs during interruptions.
 
 **What you can use today.** The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches US ETFs and compares two portfolios across up to 12 funds, with configurable dates, fees, weights and rebalance schedules. It can reopen saved runs. The [study library](DEVELOPMENT_HISTORY.md#p16-through-p53) also covers momentum, volatility, stress, costs, delays and recovery. Those studies use specialized workflows. The immediate gap is repeating a comparison across many settings and datasets without writing another study module.
+
+## Next builds
+
+Protect acquisition first. Run P59 and P60 in parallel after P57 integration. The numbering preserves P58 as the existing prospective decision. No observation, new subscription or Pi cutover follows automatically.
+
+| Stage | Responsibility | Deliverable and acceptance |
+|---|---|---|
+| P59.1–2 · Inventory | Data publishes versioned snapshots. Research reads them offline. | Start with the complete US ETF screen at one, five and ten years. Show coverage, exclusions, unknowns and checkpoint for every listing. Reconcile unique counts without scoring returns. |
+| P59.3–5 · Qualification | Joint | Connect candidate search to the exact P55 panel check and D5 pin. Verify dates, currency, identity, dividends and splits. Show the next remedy for a blocked case. Extend venue by venue with its own calendar. Track coverage changes and restored exports separately. |
+| P60.1–2 · Strategy definition | Research | Use a versioned, validated specification for instrument, reserve, signal, lookback, rebalance, timing, costs and controls. Begin with the original monthly momentum comparison. Reject unsupported combinations before scoring. |
+| P60.3–5 · Studio workflow | Research | In the existing studio, choose qualified inputs, freeze, run, compare and reopen. Reuse P54 batches and independent ledger checks. Demonstrate two configurations, one blocked panel, no lookahead, offline mobile review and recovery. |
+| P61 · Research breadth | Research | Test global diversification and multi-asset allocation first. Then compare factor ETFs, relative momentum and volatility targeting with matched passive controls. Register one question per family before scoring. Stock selection waits for point-in-time membership, delistings and exit proceeds. |
+| P62 · Portfolio decisions | Owner + Research | Set acceptable drawdown relief and growth sacrifice before comparison. Show costs, recovery time, exposure, stress and sensitivity alongside every baseline. Record a keep, reject or investigate decision. |
+| P58 · Conditional observation | Owner + Research | Reuse the rehearsal only when the evidence and approval checks below pass. The QQQ result depends on 2022. Keep the simple control. |
+
+**Joint release test.** From a retained checkpoint, select a listing by readiness, pin the exact panel including warm-up, run a saved strategy against its controls and reproduce the result after the archive advances. An invalid panel must return reasons without a performance result. Record eligible panels, time to first comparison, failed attempts and exact replays alongside the acquisition scorecard.
 
 ## Research agent
 
@@ -50,7 +67,7 @@
 
 **P56 merged at `d0eb93f`.** The [frozen rule](P56_MOMENTUM.md) trailed both controls on growth at both fees in all four markets. QQQ showed smaller drawdowns and lower average exposure. GLD and EFA suffered larger drawdowns. Independent verification reproduced all 384 summary values from restored accounts.
 
-**P57 local evidence.** The [matched comparison](P57_EXPOSURE.md) found a QQQ growth and drawdown advantage across both costs and three delays. Removing 2022’s contribution erased the growth advantage in every case. Retain passive controls.
+**P57 evidence.** The [matched comparison](P57_EXPOSURE.md) found a QQQ growth and drawdown advantage across both costs and three delays. Removing 2022’s contribution erased the growth advantage in every case. Retain passive controls.
 
 | Order | Decision | Parallel work and finish condition |
 |---|---|---|

@@ -21,6 +21,21 @@ class ExposureFreezeTests(unittest.TestCase):
                 study.replay(Path("."), "b"*64)
 
 
+    def test_independent_attribution(self):
+        from quantlab.exposure_verify import verify_attribution
+        accounts, reports = {}, {}
+        for k, r, w in (("strategy", "0.1", "11000"), ("matched", "0", "10000"),
+                        ("monthly", "-0.1", "9000")):
+            accounts[k] = [dict(date="2017-01-03", net_return=r), dict(date="2018-01-02", net_return="0")]
+            reports[k] = dict(ending_wealth_usd=w, years={"2017": r, "2018": "0"})
+        a = study.attribute(accounts, reports)
+        verify_attribution(accounts, a)
+        for key in ("timing_log_gap", "exposure_log_gap", "annual_log_gap", "omit_year_gap", "annual_volatility"):
+            section = a[key]
+            target, field = (section, next(iter(section))) if isinstance(section, dict) else (a, key)
+            with self.subTest(key=key), patch.dict(target, {field:"1"}), self.assertRaises(ValueError):
+                verify_attribution(accounts, a)
+
     def test_log_attribution_and_omissions(self):
         from math import log
         years = {"2017":"0.1", "2018":"-0.2"}

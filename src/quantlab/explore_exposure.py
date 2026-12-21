@@ -96,6 +96,7 @@ def _evaluate(root, frozen):
                         require(reports[name] == original["groups"][symbol][fee][name], "Changed P56 reference")
                 cases[str(lag)] = dict(accounts=reports, matched_target=str(orders["matched"][days[0]]),
                                        attribution=attribute(accounts, reports))
+                exposure_verify.verify_attribution(accounts, cases[str(lag)]["attribution"])
     return dict(policy=policy, groups=groups, warnings=warnings)
 
 

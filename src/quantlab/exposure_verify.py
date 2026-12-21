@@ -56,3 +56,29 @@ def verify(panel, symbol, targets, fee, lag, orders, accounts):
                    weights, panel, growth, timeline)
         gap = _held(accounts["matched"], symbol) - _held(accounts["strategy"], symbol)
         require(abs(gap) <= D("1e-10"), "Realized ETF exposure mismatch")
+
+
+def verify_attribution(accounts, attribution):
+    """Recover the decomposition directly from daily net factors, without summaries."""
+    from quantlab.explore_audit import _match
+
+    with localcontext(Context(prec=80)):
+        gains, volatility = {}, {}
+        for name, rows in accounts.items():
+            annual = gains[name] = {}
+            returns = [D(r["net_return"]) for r in rows]
+            for row, value in zip(rows, returns, strict=True):
+                year = row["date"][:4]
+                annual[year] = annual.get(year, D(1)) * (1 + value)
+            n = len(returns)
+            ss = sum(x*x for x in returns) - sum(returns)**2 / n
+            volatility[name] = (252 * max(D(0), ss) / (n - 1)).sqrt()
+        years = gains["strategy"].keys()
+        require(all(g.keys() == years for g in gains.values()), "Different attribution calendars")
+        ratios = {y: gains["strategy"][y] / gains["matched"][y] for y in years}
+        excluded = {y: prod(v for k, v in ratios.items() if k != y).ln() for y in years}
+        expected = dict(annual_volatility=volatility, omit_year_gap=excluded,
+                        annual_log_gap={y: v.ln() for y, v in ratios.items()},
+                        timing_log_gap=prod(ratios.values()).ln(),
+                        exposure_log_gap=prod(gains["matched"][y]/gains["monthly"][y] for y in years).ln())
+        _match(attribution, expected, "P57 attribution")
