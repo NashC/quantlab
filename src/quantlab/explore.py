@@ -68,6 +68,9 @@ def arguments(commands):
     explore_momentum.arguments(actions)
     from quantlab import explore_exposure
     explore_exposure.arguments(actions)
+    from quantlab import archive_readiness, explore_studio_rule
+    archive_readiness.arguments(actions)
+    explore_studio_rule.arguments(actions)
     explore_overlays.arguments(actions)
     explore_general.arguments(actions)
     explore_chrono.arguments(actions)
@@ -276,6 +279,12 @@ def run(args, home):
         if args.operation == "downside-match":
             from quantlab.explore_downmatch import run as downside_match
             return downside_match(args)
+        if args.operation == "archive-readiness":
+            from quantlab.archive_readiness import run as readiness_inventory
+            return readiness_inventory(args)
+        if args.operation == "studio-rule":
+            from quantlab.explore_studio_rule import run as studio_rule
+            return studio_rule(args)
         if args.operation == "exposure-match":
             from quantlab.explore_exposure import run as exposure_match
             return exposure_match(args)

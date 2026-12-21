@@ -216,13 +216,17 @@ def server(studio, port=0):
               "/studio.js": ((ASSETS / "explore_studio.js").read_bytes(), "text/javascript"),
               "/studio.css": ((ASSETS / "explore_studio.css").read_bytes(), "text/css")}
     # A sandboxed srcdoc inherits this policy as well as the standalone report's CSP.
+    from quantlab import studio_builder
+    builder = studio_builder.render()
+    assets["/strategy-builder"] = (builder.encode(), "text/html")
+    builder_sha = studio_builder.script_hash()
     script = (ASSETS / "explore_workspace.js").read_text().encode()
     sha = base64.b64encode(hashlib.sha256(script).digest()).decode()
     http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     http.authority = f"127.0.0.1:{http.server_port}"
     http.url = "http://" + http.authority
     http.token, http.assets, http.studio, http.lock = token, assets, studio, threading.Lock()
-    http.csp = (f"default-src 'none'; script-src 'self' 'sha256-{sha}'; style-src 'self' 'unsafe-inline'; "
+    http.csp = (f"default-src 'none'; script-src 'self' 'sha256-{sha}' 'sha256-{builder_sha}'; style-src 'self' 'unsafe-inline'; "
                 "connect-src 'self'; frame-src 'self' about:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
     return http
 

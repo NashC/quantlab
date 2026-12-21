@@ -25,6 +25,15 @@ async function test(browser, url, width, colorScheme) {
   const frame = page.frameLocator("#report");
   const weight = symbol => page.getByLabel(symbol+" portfolio weight (%)");
   await page.goto(url);
+  if (width === 1360 && colorScheme === "light") {
+    const [editor] = await Promise.all([page.context().waitForEvent("page"),
+      page.getByText("Configure a momentum strategy").click()]);
+    await editor.waitForLoadState();
+    assert.equal(new URL(editor.url()).pathname, "/strategy-builder");
+    await Promise.all([editor.waitForEvent("download", {timeout:5000}),
+      editor.getByText("Download strategy.json").click()]);
+    await editor.close();
+  }
   await weight("QQQ").waitFor();
   await audit(page);
   assert.match(await at("range-note").innerText(), /exceed/);
