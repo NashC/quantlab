@@ -33,7 +33,7 @@ def recover(identifier, report_hash):
     first, receipt = fetch("studio-rule", identifier)
     second, frozen = fetch("studio-rule", receipt["plan_sha256"])
     policy = frozen["policy"]
-    require(policy["schema"] in (2, 3), "Expected a browser strategy")
+    require(policy["schema"] in (2, 3, 4), "Expected a browser strategy")
     pin = root / "pins" / explore_batch._key(policy["bundle_sha256"])
     page = first.with_suffix(".html")
     paths = [first, second, pin, page]

@@ -3,7 +3,7 @@ from decimal import Context, Decimal as D, localcontext
 from html import escape
 from pathlib import Path
 
-from quantlab import momentum_report, momentum_verify, strategy_walk
+from quantlab import momentum_report, momentum_verify
 from quantlab.codec import digest, json_bytes
 from quantlab.forecast_report import _table
 from quantlab.historian import require
@@ -29,18 +29,18 @@ def risk(rows):
 
 
 def evaluate(policy, panel, warnings):
-    from quantlab import rotation_account, rotation_rules, rotation_audit
+    from quantlab import rotation_account, rotation_rules, rotation_audit, rotation_dates
 
     spec = policy["spec"]
     fee = spec["fee_bp"]
     orders = rotation_rules.build(panel, spec)
-    days = [d for d in strategy_walk.sessions() if d >= policy["entry"]]
+    days = [d for d in rotation_dates.sessions(spec) if d >= policy["entry"]]
     require(orders.keys() == LABELS.keys() and days[-1] == policy["through"], "Different comparison scope")
     rotation_audit.schedules(panel, spec, orders, days[0])
     results = {}
     for name, schedule in orders.items():
         require(min(schedule) == days[0], "Different entry")
-        rows = rotation_account.ledger(panel, schedule, fee)
+        rows = rotation_account.ledger(panel, schedule, fee, spec=spec)
         with localcontext(Context(prec=50)):
             summary = momentum_report._account("BIL", rows, days)
             momentum_verify.verify_summary("BIL", {str(fee): {name: rows}}, {str(fee): {name: summary}})
@@ -52,7 +52,7 @@ def evaluate(policy, panel, warnings):
                 orders={d:{k:str(v) for k,v in w.items()} for d,w in orders["strategy"].items()})
 
 
-def chart(accounts, field):
+def chart(accounts, field, start, end):
     series = [[float(v) for v in accounts[k][field]] for k in LABELS]
     roof = max(max(values) for values in series) or 1
     label = f"${roof:,.0f}" if field == "wealth" else f"{roof:.1%}"
@@ -63,12 +63,13 @@ def chart(accounts, field):
         paths.append(f'<polyline fill="none" stroke="{color}" stroke-width="1.8" points="{points}"/>')
     return (f'<p>Scale from 0 to {label}</p><svg role="img" aria-label="{field} over time" '
             f'viewBox="0 0 800 162" width="100%">{"".join(paths)}</svg>'
-            '<div style="display:flex;justify-content:space-between"><span>Jan 2017</span><span>Dec 2025</span></div>')
+            f'<div style="display:flex;justify-content:space-between"><span>Jan {start}</span><span>Dec {end}</span></div>')
 
 
 def render(packet):
     result = packet["result"]
     s = result["policy"]["spec"]
+    start, end = s.get("start_year", 2017), s.get("end_year", 2025)
     accounts = result["accounts"]
     rows = []
     for key, label in LABELS.items():
@@ -86,7 +87,7 @@ def render(packet):
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
     <title>Rotation comparison</title><style>{css}code{{overflow-wrap:anywhere}}</style>
-    <main><p>Exploratory · 2017–2025 · $10,000 · {s['fee_bp']} bp per traded dollar</p>
+    <main><p>Exploratory · {start}–{end} · $10,000 · {s['fee_bp']} bp per traded dollar</p>
     <h1>Top {s['top_n']} · {s['frequency']} rotation</h1>
     <p>{escape(', '.join(s['symbols']))} · {s['lookback']} sessions · {s['equity_cap_pct']}% equity cap
     on {escape(', '.join(s['equities']) or 'no selected ETFs')} at fills.</p>
@@ -95,8 +96,8 @@ def render(packet):
     the same dates. Equal hold keeps the initial positions.</p>
     {stats}<p>Longest and open count underwater sessions. Volatility uses daily net returns annualized
     over 252 sessions. Higher drawdown means a deeper loss.</p>
-    <section><h2>Wealth</h2>{legend}{chart(accounts,'wealth')}</section>
-    <section><h2>Drawdown</h2>{legend}{chart(accounts,'drawdown')}</section>
+    <section><h2>Wealth</h2>{legend}{chart(accounts,'wealth', start, end)}</section>
+    <section><h2>Drawdown</h2>{legend}{chart(accounts,'drawdown', start, end)}</section>
     <h2>Limitations</h2><p>Historical selection and user-supplied equity classifications. No prospective approval.</p>
     {''.join('<p>'+escape(w)+'</p>' for w in result['warnings'])}
     <p>Result <code>{digest(json_bytes(packet))}</code></p></main></html>"""

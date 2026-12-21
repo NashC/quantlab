@@ -6,6 +6,7 @@ from math import prod
 from statistics import stdev
 
 from quantlab.historian import require
+from quantlab.rotation_dates import years
 
 
 def schedules(panel, spec, orders, entry):
@@ -19,7 +20,12 @@ def schedules(panel, spec, orders, entry):
     months = 3 if spec["frequency"] == "quarterly" else 1
     fills = [i for i,d in enumerate(days) if d >= entry and days[i-1][:7] != d[:7]
              and (int(d[5:7])-1) % months == 0]
-    require(fills and days[fills[0]] == entry, "Unexpected first fill")
+    first_year, last_year = years(spec)
+    expected_months = [f"{year}-{month:02d}" for year in range(first_year, last_year+1)
+                       for month in range(1, 13, months)]
+    require(fills and days[fills[0]] == entry and fills[0] >= 253 and
+            [days[i][:7] for i in fills] == expected_months and days[-1][:7] == f"{last_year}-12",
+            "Unexpected rotation window or first fill")
     dates = {days[i] for i in fills}
     require(set(orders["strategy"]) == set(orders["monthly"]) == dates and
             set(orders["benchmark"]) == {entry}, "Changed rotation dates")

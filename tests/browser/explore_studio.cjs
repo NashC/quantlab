@@ -38,6 +38,12 @@ async function test(browser, url, width, colorScheme) {
     assert.equal(await rotation.locator("#symbols").inputValue(),"QQQ, SPY");
     assert.equal(await rotation.locator("#top_n").inputValue(),"2");
     assert.ok(await rotation.locator("#run").isDisabled());
+    await rotation.fill("#start_year","2011");
+    await rotation.selectOption("#mode","batch");
+    assert.ok(await rotation.isDisabled("#frequency"));
+    assert.ok(await rotation.isDisabled("#lookback"));
+    await rotation.selectOption("#mode","single");
+    assert.ok(await rotation.isEnabled("#frequency"));
     await rotation.close();
   }
   await weight("QQQ").waitFor();

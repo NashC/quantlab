@@ -43,7 +43,7 @@ def _evaluate(root, frozen):
 
     policy = frozen["policy"]
     from quantlab import rotation_rules, rotation_report
-    rotation = policy.get("schema") == 3
+    rotation = policy.get("schema") in (3, 4)
     spec = (rotation_rules if rotation else studio_rules).validate(policy["spec"])
     if not rotation:
         symbol, fee = spec["symbol"], str(spec["fee_bp"])
@@ -54,7 +54,7 @@ def _evaluate(root, frozen):
         key = policy["bundle_sha256"]
         require(explore_variants._HASH.fullmatch(key), "Invalid input pin")
         pin = explore_variants._folder(root / "pins" / key)
-        rebuilt, report, panel = _checked(pin, spec, policy["handoff_sha256"])
+        rebuilt, report, panel = _checked(pin, spec, policy["handoff_sha256"], policy["schema"] == 4)
         require(rebuilt and json_bytes(rebuilt) == json_bytes(policy), "Changed dataset qualification")
         warnings = list(report["limitations"])
         for code, item in sorted(report["instruments"].items()):
@@ -65,6 +65,12 @@ def _evaluate(root, frozen):
         original = explore_momentum.replay(root, key)["result"]
         full, warnings = explore_transfer._panels(root, original["policy"])
         panel = {s: full[s] for s in (symbol, spec["reserve"])}
+    if policy["schema"] == 4:
+        from quantlab import rotation_batch
+        base = dict(policy, schema=3)
+        variants = base.pop("variants")
+        cases = [rotation_report.evaluate(dict(base, spec=v), panel, warnings) for v in variants]
+        return dict(policy=policy, cases=cases, sensitivity=rotation_batch.summarize(cases))
     if rotation:
         return rotation_report.evaluate(policy, panel, warnings)
     orders, accounts = studio_rules.evaluate(panel, spec)
@@ -83,6 +89,9 @@ def render(packet):
     from html import escape
     from quantlab.forecast_report import _table
     result = packet["result"]
+    if result["policy"]["schema"] == 4:
+        from quantlab import rotation_batch
+        return rotation_batch.render(packet)
     if result["policy"]["schema"] == 3:
         from quantlab import rotation_report
         return rotation_report.render(packet)
@@ -116,7 +125,7 @@ def render(packet):
     <p>Result <code>{digest(json_bytes(packet))}</code></p></main></html>"""
 
 
-def _checked(pin, spec, handoff):
+def _checked(pin, spec, handoff, batch=False):
     from quantlab.studio_qualification import qualify
 
     report, panel = qualify(pin, spec, handoff)
@@ -128,14 +137,22 @@ def _checked(pin, spec, handoff):
                   controls=["hold", "monthly"], retrospective=True, research_authorized=False,
                   qualification_sha256=digest(json_bytes(report)))
     if "symbols" in spec:
-        policy.update(schema=3, controls=["equal_hold", "equal_reset"])
+        from quantlab import rotation_dates
+        policy.update(schema=3, controls=["equal_hold", "equal_reset"], entry=rotation_dates.entry(spec),
+                      through=report["common_sessions"][-1])
+        if batch:
+            from quantlab import rotation_batch
+            policy.update(schema=4, variants=rotation_batch.expand(spec))
     return policy, report, panel
 
 
 def browser(studio, request):
     from quantlab import explore_inputs, studio_rules
 
+    request = request.copy()
+    batch = request.pop("batch", False)
     action = request["action"]
+    require(type(batch) is bool and not (batch and action == "replay"), "Invalid batch request")
     require(action in ("check", "run", "replay") and set(request) == (
         {"action", "sha256"} if action == "replay" else
         {"action", "spec", "preflight_sha256"} if action == "run" else {"action", "spec"}),
@@ -149,6 +166,7 @@ def browser(studio, request):
         from quantlab import rotation_rules
         require(isinstance(request["spec"], dict), "Invalid settings")
         rotation = "symbols" in request["spec"]
+        require(not batch or rotation, "Batch requires a rotation")
         spec = (rotation_rules if rotation else studio_rules).validate(request["spec"])
         symbols = spec["symbols"] if rotation else [spec["symbol"]]
         source = studio.source
@@ -159,7 +177,7 @@ def browser(studio, request):
         else:
             pin = explore_inputs.pin(source["database"], source["quality"], pins,
                                      addresses=sorted(["US:" + s for s in symbols] + ["US:BIL"]))
-        policy, report, _ = _checked(pin, spec, handoff)
+        policy, report, _ = _checked(pin, spec, handoff, batch)
         if policy is None:
             return dict(state="BLOCKED", message=" ".join(report["blockers"]) or "Incomplete history")
         check = digest(json_bytes(policy))

@@ -14,7 +14,11 @@ def qualify(bundle, spec, handoff_sha256=None):
         symbols = {settings["symbol"], settings["reserve"]}
     addresses = sorted(f"US:{symbol}" for symbol in symbols)
     data, inputs = explore_inputs.read_bundle(bundle, handoff_sha256)
-    days = strategy_walk.sessions()
+    if "symbols" in spec:
+        from quantlab import rotation_dates
+        days = rotation_dates.sessions(spec)
+    else:
+        days = strategy_walk.sessions()
     histories = [h for h in data["histories"] if h["market"] == "US" and h["code"] in symbols]
     present = {h["code"] for h in histories}
     require(len(present) == len(histories), "Duplicate strategy instrument")

@@ -4,7 +4,7 @@ from decimal import Context, Decimal as D, localcontext
 from fractions import Fraction
 import re
 
-from quantlab import strategy_walk
+from quantlab import rotation_dates
 from quantlab.general_orders import SCALE
 from quantlab.historian import require
 from quantlab.portfolio import ordered_weights
@@ -13,7 +13,8 @@ from quantlab.research_engine import _amount
 
 def validate(spec):
     fields = {"schema", "symbols", "equities", "lookback", "frequency", "top_n", "equity_cap_pct", "fee_bp"}
-    require(type(spec) is dict and spec.keys() == fields, "Expected exact rotation settings")
+    require(type(spec) is dict and spec.keys() in (fields, fields | {"start_year", "end_year"}), "Expected exact rotation settings")
+    rotation_dates.years(spec)
     for field in ("symbols", "equities"):
         names = spec[field]
         require(type(names) is list and all(type(s) is str and re.fullmatch("[A-Z][A-Z0-9]{0,9}", s)
@@ -54,20 +55,21 @@ def build(panel, spec):
     """Decide on the last completed close and fill at the next session close."""
     spec = validate(spec)
     symbols = spec["symbols"]
-    days = strategy_walk.sessions()
+    days = rotation_dates.sessions(spec)
     require(type(panel) is dict and panel.keys() == {*symbols, "BIL"}, "Unexpected rotation panel")
     for rows in panel.values():
         require(isinstance(rows, list) and len(rows) == len(days)
                 and all(isinstance(r, dict) and r.get("date") == d for r, d in zip(rows, days)),
                 "Incomplete rotation calendar")
-    positions = {day: i for i, day in enumerate(days)}
+    entry = rotation_dates.entry(spec)
     fixed = _weights(spec, symbols)
     rotation, resets = {}, {}
-    for slot in strategy_walk.schedule(days, "momentum"):
-        day = slot["fill_date"]
+    for index, day in enumerate(days):
+        if day < entry or days[index-1][:7] == day[:7]:
+            continue
         if spec["frequency"] == "quarterly" and day[5:7] not in ("01", "04", "07", "10"):
             continue
-        last = positions[day] - 1
+        last = index - 1
         first = last - spec["lookback"]
         require(first >= 0, "Incomplete rotation warm-up")
         growth = {}
