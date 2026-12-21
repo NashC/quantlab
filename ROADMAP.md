@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · P61 on main · Broader rotation and sensitivity under review**
+**21 December 2026 UTC · P63 on main · Longer history, position sizing and experiment library in review**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -11,8 +11,8 @@
 | Priority | Owner | Do now | Evidence to move on |
 |---|---|---|---|
 | 1 · Protect the acquisition window | Data | Reconcile the resumed groups and forecast storage in parallel. Protect scheduled jobs. | Account for every reservation and held request. Show two consecutive reconciled windows adding restored histories and a storage plan through the earlier of policy cutoff or access expiry. |
-| 2 · Review sensitivity | Research | P61 merged at `6353473`. Review [six rotation settings](P63_SENSITIVITY.md) and configurable dates. | Retain passive controls. Verify full integration before merging the follow-up. |
-| 3 · Four parallel builds | Research | Connect archive selection, multi-ETF accounting, ranking rules and comparisons. | Run a saved multi-asset comparison from the studio and reproduce it after the archive advances. |
+| 2 · Review sizing | Research | P63 merged at `42e891e`. [All six settings](P63_SENSITIVITY.md#longer-history) trailed equal hold on growth over 2011–2025. Keep both controls. | Freeze a matched comparison of equal weight, inverse volatility and risk parity at the original 252-session quarterly setting. Include costs, turnover and all outcomes. |
+| 3 · Verify library | Research | Search saved cases and compare like windows. Replay from original pinned inputs. | Check a new sizing receipt through encrypted recovery and run full integration before merging. |
 | Conditional · P58 | Owner + Research | Keep paper observation on hold. | Require independent evidence, an unseen period, dated instructions and explicit approval. |
 
 **Current constraint.** The December 20 window narrowly cleared the daily pace required at that close. The two-day mean fell short. The Mac may run out of safe working room before the queue finishes. Check the [storage forecast](#data-agent) before raising throughput. If capacity is insufficient, complete the highest-priority histories first. Keep Research running offline on pinned inputs during interruptions.

@@ -22,4 +22,24 @@ The primary case grew 5.99% annualized with 33.15% maximum drawdown. Equal quart
 | 126 | 7.24% | 23.80% | 7.53% | 24.46% |
 | 252 | 9.92% | 23.15% | 5.99% | 33.15% |
 
-All 18 wealth paths reconciled independently for annualized growth, volatility and daily drawdown. The archived result and report matched after restoration from the scheduled encrypted backup. Full integration of this follow-up branch is pending.
+All 18 wealth paths reconciled independently for annualized growth, volatility and daily drawdown. The archived result and report matched after restoration from the scheduled encrypted backup. Full integration passed and P63 merged into main at `42e891e`.
+
+## Longer history
+
+Extending the same six cases to 2011–2025 gives 3,772 sessions per account after warmup. Every case trailed equal hold on growth. The original quarterly 252-session rule also had deeper losses than either control. The extended sample includes the entire original study and remains exploratory.
+
+| Lookback | Monthly CAGR | Monthly drawdown | Quarterly CAGR | Quarterly drawdown |
+|---|---:|---:|---:|---:|
+| 63 | 6.00% | 27.32% | 5.59% | 31.72% |
+| 126 | 6.74% | 23.80% | 4.54% | 24.46% |
+| 252 | 6.66% | 23.15% | 4.35% | 33.15% |
+| Equal reset | 6.53% | 23.86% | 6.65% | 24.05% |
+| Equal hold | 7.14% | 24.29% | 7.14% | 24.29% |
+
+Drawdowns are positive loss magnitudes. All 18 account paths passed independent checks. The studio library replayed the saved six-case batch. Encrypted snapshot `f56fd68d` reproduced the result and HTML report with matching SHA-256 digests.
+
+## Position sizing and replay
+
+On the follow-up branch, choose position sizing in the rotation form. Inverse volatility and risk parity use daily returns over the ranking lookback ending before the fill. Risk parity shrinks sample covariance 20% toward its diagonal. Both methods apply the equity cap after sizing and send excess to BIL, so realized risk shares can differ. The two controls remain equal weighted. The independent raw-event calculation checked 60 quarterly targets per method. The table above uses equal sizing throughout.
+
+Open the experiment library from the studio to filter saved rule receipts and compare two cases. The index checks receipt and plan integrity. Use Replay to recalculate from pinned inputs. Cases from one batch share a receipt and replay together.
