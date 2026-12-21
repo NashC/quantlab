@@ -69,7 +69,11 @@ def _row(key, saved, family, result):
     m = metrics["strategy"]
     label = ({"volatility": "Volatility target", "trend": "Moving average", "momentum": "Momentum"}[s["signal"]]
              if single else f"Top {s['top_n']} rotation")
-    return dict(result_id=key, saved_utc=saved, family=family, label=label,
+    # Compare only accounts built from the same inputs and equity constraints.
+    scope = dict(source=p.get("bundle_sha256", p.get("transfer_sha256")),
+                 qualification=p.get("qualification_sha256"), equities=s.get("equities"),
+                 cap=s["cap_pct"] if single else s["equity_cap_pct"])
+    return dict(scope=digest(json_bytes(scope)), cap_pct=scope["cap"], result_id=key, saved_utc=saved, family=family, label=label,
                 symbols=[s["symbol"]] if single else s["symbols"], start=p["entry"], through=p["through"],
                 allocation=s.get("allocation", "equal"), frequency=s.get("frequency", "monthly"),
                 fee_bp=s["fee_bp"], lookback=s["lookback"], cagr=m["cagr"],

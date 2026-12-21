@@ -19,7 +19,7 @@
   }
   function pct(value) { return (Number(value)*100).toFixed(2)+"%"; }
   function settings(row) {
-    return [row.symbols.join(", "),row.allocation.replaceAll("_"," "),row.frequency,row.lookback+" sessions",row.fee_bp+" bp"].join(" · ");
+    return [row.symbols.join(", "),row.allocation.replaceAll("_"," "),row.frequency,row.cap_pct+"% cap",row.lookback+" sessions",row.fee_bp+" bp"].join(" · ");
   }
   function metrics(parent, row) {
     const box = add(parent,"div");
@@ -67,9 +67,9 @@
     const [a,b] = picked;
     const hint = el("hint");
     if (!b) hint.textContent = "Select one more case to compare. Selection persists across filters.";
-    else if (a.start !== b.start || a.through !== b.through || a.fee_bp !== b.fee_bp ||
+    else if (!a.scope || a.scope !== b.scope || a.start !== b.start || a.through !== b.through || a.fee_bp !== b.fee_bp ||
              a.symbols.slice().sort().join() !== b.symbols.slice().sort().join()) {
-      hint.textContent = "Different dates, fees or universes. Differences are withheld.";
+      hint.textContent = "Different inputs, caps, classifications, dates, fees or universes. Differences are withheld.";
     } else {
       const delta = field => (100*(Number(a[field])-Number(b[field]))).toFixed(2);
       hint.textContent = "First minus second in percentage points · CAGR "+delta("cagr")+

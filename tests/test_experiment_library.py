@@ -60,6 +60,9 @@ class ExperimentLibraryTests(TestCase):
         self.assertEqual([r["result_id"] for r in report["rows"]], [keys[-1]]*6 + keys[2::-1])
         self.assertEqual(report["verification"], "checksum_only")
         self.assertFalse(report["research_authorized"])
+        self.assertNotEqual(report["rows"][-1]["scope"], report["rows"][-2]["scope"])
+        self.assertEqual(len({r["scope"] for r in report["rows"][:7]}), 1)
+        self.assertEqual(report["rows"][0]["cap_pct"], 70)
 
     def test_tampering_and_atomic_batches(self):
         packet = self.packet(4)

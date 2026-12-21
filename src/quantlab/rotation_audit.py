@@ -36,7 +36,8 @@ def _audit_sizing(actual, spec, factors, funds, start, stop):
     target = dict(zip(funds, x, strict=True), BIL=1-x.sum())
     require(set(actual) == {*spec["symbols"], "BIL"} and sum(map(F, actual.values())) == 1
             and sum(F(actual[k]) for k in spec["equities"]) <= F(spec["equity_cap_pct"],100)
-            and all(abs(float(v)-target.get(k,0)) < 1e-8 for k,v in actual.items()),
+            and all(v >= 0 and (k in target or v == 0)
+                    and abs(float(v)-target.get(k,0)) < 1e-10 for k,v in actual.items()),
             "Independent sizing mismatch")
 
 

@@ -47,6 +47,9 @@ class RotationAllocationTests(TestCase):
             spec = dict(self.spec, allocation=method, equity_cap_pct=40)
             actual = self.compute(**spec)
             _audit_sizing(actual, spec, factors, self.selected, 189, 252)
+            with self.assertRaisesRegex(ValueError, "Independent sizing mismatch"):
+                moved = dict(actual, DDD=D("1e-15"), CCC=actual["CCC"]-D("1e-15"))
+                _audit_sizing(moved, spec, factors, self.selected, 189, 252)
             actual["CCC"] -= D(".01")
             actual["BIL"] += D(".01")
             with self.assertRaisesRegex(ValueError, "Independent sizing mismatch"):

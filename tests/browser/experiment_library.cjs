@@ -7,11 +7,11 @@ const {audit} = require("./run.cjs");
 const root = path.resolve(__dirname,"../../src/quantlab");
 const source = name => fs.readFileSync(path.join(root,name),"utf8");
 const base = "http://127.0.0.1:43217";
-const a = {result_id:"a".repeat(64),family:"single",label:"Momentum <safe>",symbols:["SPY"],
+const a = {scope:"d".repeat(64),cap_pct:70,result_id:"a".repeat(64),family:"single",label:"Momentum <safe>",symbols:["SPY"],
   start:"2017-01-03",through:"2025-12-31",fee_bp:5,lookback:252,frequency:"monthly",allocation:"equal",
   cagr:"0.08",max_drawdown:"0.17",turnover:"1.56",control_cagr:"0.09",saved_utc:"2026-12-21T01:02:03Z"};
 const rows = [a,{...a,result_id:"b".repeat(64),label:"Alternate",cagr:"0.1",allocation:"inverse_volatility"},
-  {...a,result_id:"c".repeat(64),family:"batch",label:"Other",symbols:["GLD","EFA"]}];
+  {...a,result_id:"c".repeat(64),family:"batch",label:"Other",scope:"e".repeat(64)}];
 async function test(browser,width,colorScheme) {
   const p = await browser.newPage({viewport:{width,height:900},colorScheme,isMobile:width<600});
   p.setDefaultTimeout(5000);
@@ -33,7 +33,7 @@ async function test(browser,width,colorScheme) {
   await p.getByText("Momentum <safe>").waitFor();
   assert.equal(await p.locator("safe").count(),0);
   await audit(p);
-  await p.fill("#query","spy");
+  await p.selectOption("#family","single");
   assert.equal(await p.locator("#results section").count(),2);
   await p.getByText("Compare",{exact:true}).first().click();
   await p.selectOption("#allocation","inverse_volatility");
