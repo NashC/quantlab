@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · P57 exposure study · P59 and P60 next**
+**21 December 2026 UTC · P57 on main · P59 and P60 in development**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -32,6 +32,8 @@ Protect acquisition first. Run P59 and P60 in parallel after P57 integration. Th
 | P61 · Research breadth | Research | Test global diversification and multi-asset allocation first. Then compare factor ETFs, relative momentum and volatility targeting with matched passive controls. Register one question per family before scoring. Stock selection waits for point-in-time membership, delistings and exit proceeds. |
 | P62 · Portfolio decisions | Owner + Research | Set acceptable drawdown relief and growth sacrifice before comparison. Show costs, recovery time, exposure, stress and sensitivity alongside every baseline. Record a keep, reject or investigate decision. |
 | P58 · Conditional observation | Owner + Research | Reuse the rehearsal only when the evidence and approval checks below pass. The QQQ result depends on 2022. Keep the simple control. |
+
+**First implementation.** P57 passed full integration and encrypted recovery at `874e1e9`. On the research branch, [archive readiness and strategy configuration](P59_P60.md) cover the retained US ETF screen and the P56 pinned universe respectively. The next step is to connect selected listings to validated panels, then run and reopen those comparisons in the studio.
 
 **Joint release test.** From a retained checkpoint, select a listing by readiness, pin the exact panel including warm-up, run a saved strategy against its controls and reproduce the result after the archive advances. An invalid panel must return reasons without a performance result. Record eligible panels, time to first comparison, failed attempts and exact replays alongside the acquisition scorecard.
 
