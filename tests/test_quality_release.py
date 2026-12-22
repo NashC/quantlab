@@ -68,3 +68,15 @@ class SnapshotTests(unittest.TestCase):
         f["conflicts"]=["difference"]
         self.assertEqual(release.field_state(f),"conflict")
         self.assertEqual(release.field_state({}),"missing")
+
+    def test_destination_alias(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            synced=root/"dropbox - personal"
+            synced.mkdir()
+            (root/"alias").symlink_to(synced)
+            with self.assertRaises(ValueError):
+                snap.destination(root/"alias"/"store")
+            (root/".git").mkdir()
+            with self.assertRaises(ValueError):
+                snap.destination(root/"store")

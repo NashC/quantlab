@@ -44,3 +44,10 @@ class SourceCrosscheck(unittest.TestCase):
         self.assertFalse(actions(self.days,{},record)["complete"])
         record = _Ledger(self.days[0],self.days[-1],"a"*64,{})
         self.assertTrue(actions(self.days,{},record)["complete"])
+
+    def test_reference_event_between_sessions(self):
+        days = ["2024-01-05","2024-01-08"]
+        ledger = _Ledger(days[0],days[1],"a"*64,{"2024-01-07":"1.00"})
+        result = actions(days,{},ledger)
+        self.assertEqual(result["off_calendar"],["2024-01-07"])
+        self.assertFalse(result["complete"])

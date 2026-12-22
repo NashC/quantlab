@@ -1,6 +1,6 @@
 """Evaluate an immutable research snapshot. Reproduction is separate from certification."""
 import argparse
-from collections import Counter,defaultdict
+from collections import Counter
 from contextlib import closing
 import json
 import os
@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 
-from quantlab import quality_snapshot as snapshots
+from quantlab import quality_overlap, quality_snapshot as snapshots
 from quantlab.codec import digest,json_bytes
 from quantlab.explore_variants import _folder
 from quantlab.historian import require
@@ -21,15 +21,16 @@ def field_state(field):
         return "missing"
     if field["conflicts"]:
         return "conflict"
-    if field["complete"] and not field.get("provisional") and field["expected"]>0 and (
-            field["checked"]==field["matched"] and
-            field.get("covered_sessions",field["checked"])==field["expected"]):
+    if (field["complete"] and not any(field.get(key) for key in
+            ("provisional","unverified_events","missing_archive","missing_reference","off_calendar"))
+            and field["expected"]>0 and field.get("covered_sessions",field["checked"])==field["expected"]
+            and 0<=field["checked"]==field["matched"]<=field["expected"]):
         return "matched"
     return "partial" if field["checked"] or field.get("covered_sessions") else "missing"
 
 
 def classify(identity,states,history,independent,settled,mandate):
-    if identity=="quarantine" or "conflict" in states:
+    if identity not in {"directory_only","alias_evidence","issuer_reviewed"} or "conflict" in states:
         return "Quarantine"
     if len(states)!=3 or set(states)!={"matched"} or not independent:
         return "Bronze"
@@ -59,7 +60,8 @@ def inputs(source,work):
 def attach(db,path,name):
     db.execute("ATTACH DATABASE ? AS "+name,(path.resolve().as_uri()+"?mode=ro&immutable=1",))
     require(db.execute("PRAGMA "+name+".integrity_check").fetchall()==[("ok",)],"Corrupt "+name)
-    return json.loads(db.execute("SELECT report FROM "+name+".metadata").fetchone()[0])
+    (result,) = db.execute("SELECT report FROM "+name+".metadata").fetchall()
+    return json.loads(result[0])
 
 
 def assess(db,source,work):
@@ -76,6 +78,14 @@ def assess(db,source,work):
             and reg["attribution"]==hashes["attribution.sqlite"]
             and all(life["inputs"][s]==hashes[s+".sqlite"] for s in
                     ("eligibility-2021-25","attribution","exposure-study")),"Foreign evidence")
+    require(replay=={k:v for k,v in reports["replay"].items() if k!="sqlite_sha256"}
+            and reports["survivorship-audit"]["report_sha256"]==reports["attribution"]["audit"]
+            ==reports["eligibility-2021-25"]["audit"]
+            and reports["eligibility-2021-25"]["history"]==reg["history"]
+            and replay["prior_sha256"]==digest(json_bytes(reports["attribution"]))
+            and all(reports[s]["catalog"]==reg["catalog"] for s in
+                    ("attribution","survivorship-audit","eligibility-2021-25")),"Inconsistent report lineage")
+    require(db.execute("PRAGMA reg.foreign_key_check").fetchall()==[],"Orphaned registry links")
     db.executescript("""
     CREATE TABLE instruments(code TEXT PRIMARY KEY,security_id TEXT,name TEXT,population TEXT,
         identity TEXT,price TEXT,dividends TEXT,splits TEXT,grade TEXT,targets INTEGER,
@@ -116,6 +126,7 @@ def assess(db,source,work):
         db.execute("INSERT INTO instruments VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (code,sid,name,pop,identity,*states,grade,counts.get(code,0),history,exit_status,review))
         db.executemany("INSERT INTO issues VALUES(?,?,?)",((code,k,v) for k,v in issues))
+    review = quality_overlap.build(db,replay)
     for year,results in replay["results"].items():
         totals = db.execute("""SELECT t.scenario,count(*),sum(i.grade='Quarantine'),sum(t.basis='assumed'),
             sum(i.grade='Gold'),count(distinct t.planned) FROM runs.targets t JOIN instruments i USING(code)
@@ -135,7 +146,11 @@ def assess(db,source,work):
     require(replayed==84,"Unexpected grid size")
     priority = db.execute("""SELECT code,coalesce(name,''),grade,identity,price,dividends,splits,targets,exit_status
         FROM instruments ORDER BY (targets>0) DESC,(grade='Quarantine') DESC,targets DESC,code""").fetchall()
-    summary = dict(schema=1,checkpoint=base["checkpoint"],inputs=hashes,inventory=base,
+    gaps = Counter(quality_overlap.severity(field,item) for fund in cross["funds"].values()
+                   for field in FIELDS for item in fund[field]["conflicts"])
+    require(sum(gaps.values())==
+            sum(cross["summary"][field]["conflicts"] for field in FIELDS),"Source count mismatch")
+    summary = dict(schema=2,overlap=review,differences=gaps,checkpoint=base["checkpoint"],inputs=hashes,inventory=base,
                    identity=reg["identity"],aliases=reg["aliases"],securities=reg["securities"],
                    lifecycle=life,source_checks=cross["summary"],grades=grades,
                    used=tally("SELECT grade,count(*) FROM instruments WHERE targets>0 GROUP BY grade"),
@@ -143,14 +158,23 @@ def assess(db,source,work):
                    historical_eligibility_verified=False,research_authorized=False)
     db.execute("CREATE TABLE metadata(report TEXT)")
     db.execute("INSERT INTO metadata VALUES(?)",(json_bytes(summary).decode(),))
+    require(db.execute("SELECT count(*) FROM run_review").fetchone()[0]
+            ==replayed,"Incomplete exposure review")
     return summary,priority
 
 
 def render(db,summary,rows):
     payload = dict(rows=rows,summary=summary,
                    issues=db.execute("SELECT code,group_concat(reason,' · ') FROM reg.exceptions GROUP BY code").fetchall(),
+                   detail=db.execute("""SELECT code,name,session,category,max(in_signal),
+                       max(in_holding),max(at_mark) FROM overlap
+                       GROUP BY name,code,field,session,category
+                       ORDER BY max(at_mark) DESC,max(in_holding) DESC,session DESC,name""").fetchall(),
                    differences=db.execute("SELECT code,field,session,evidence FROM comparisons ORDER BY session").fetchall(),
-                   runs=db.execute("SELECT * FROM strategy ORDER BY start_year,name").fetchall())
+                   runs=db.execute("""SELECT s.start_year,s.name,s.targets,s.quarantined,r.identity_targets,
+                     r.signal_prices,r.holding_prices,r.mark_prices,r.holding_actions,r.small_dividends,
+                     r.unfilled,s.assumption_count,s.certified FROM strategy s
+                     JOIN run_review r USING(name,start_year) ORDER BY 1,2""").fetchall())
     template = Path(__file__).with_name("quality_release.html").read_text()
     return template.replace("__DATA__",json.dumps(payload,ensure_ascii=True).replace("<","\\u003c"))
 

@@ -126,11 +126,23 @@ def verify(folder,key):
     return manifest
 
 
+def destination(root):
+    # Resolve the system /tmp alias on macOS, but reject redirection into synced storage.
+    root = Path(root)
+    require(not root.is_symlink(),"Use a physical private folder")
+    resolved = root.resolve()
+    for part in (*root.parts,*resolved.parts):
+        require(not part.casefold().startswith((".git","dropbox","cloudstorage","mobile documents",
+                                                 "onedrive","google drive","icloud drive")),
+                "Choose private local storage")
+    require(not any((p/".git").exists() for p in (resolved,*resolved.parents)),
+            "Keep private reports outside a checkout")
+    return _folder(resolved,create=True)
+
+
 def install(source,key,root=STORE):
     manifest = verify(source,key)
-    require(root.resolve()==root.absolute() and not any(t in root.parts for t in
-            (".git","Dropbox","CloudStorage","Mobile Documents","OneDrive")),"Choose private local storage")
-    _folder(root,create=True)
+    root = destination(root)
     target = root/key
     if target.exists():
         verify(target,key)
@@ -151,9 +163,11 @@ def install(source,key,root=STORE):
 
 
 def package(source,catalog,work,root):
-    _folder(root,create=True)
+    root = destination(root)
     audit = json.loads((source/"survivorship-audit.json").read_bytes())
     history = json.loads((source/"eligibility-2021-25.json").read_bytes())["history"]
+    require(all(isinstance(k,str) and re.fullmatch("[a-f0-9]{64}",k)
+                for k in (audit["catalog"],history)),"Invalid input digest")
     with TemporaryDirectory(dir=root) as temp:
         stage = Path(temp)/"snapshot"
         stage.mkdir(mode=0o700)
@@ -170,6 +184,8 @@ def package(source,catalog,work,root):
         summary = json.loads((stage/"summary.json").read_bytes())
         require(members["dashboard.html"]==summary["dashboard_sha256"] and
                 members["qualification.sqlite"]==summary["qualification_sha256"],"Report changed")
+        require(set(summary["inputs"])==set(INPUTS+OUTPUTS[:4])
+                and summary["checkpoint"]==audit["checkpoint"],"Incomplete input lineage")
         for name,value in summary["inputs"].items():
             require(members[name]==value,"Input changed after qualification")
         raw = json_bytes(dict(schema=1,members=members,checkpoint=audit["checkpoint"],

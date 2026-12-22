@@ -52,12 +52,16 @@ def actions(days,primary,ledger):
         a,b = primary.get(d),reference.get(d)
         if a is None or b is None or a!=Decimal(b):
             conflicts.append(dict(date=d,archive=None if a is None else str(a),reference=b))
+    calendar = set(days)
+    # Never infer that non-session reference events are evidence of no actions.
+    off_calendar = sorted(d for d in primary.keys() | reference.keys()
+                          if days and days[0]<=d<=days[-1] and d not in calendar)
     outside = sorted(primary.keys()-covered)
     provisional = bool(ledger and ledger.provisional(days[0],days[-1]))
     return dict(expected=len(days),covered_sessions=len(covered),checked=len(events),
-                matched=len(events)-len(conflicts),conflicts=conflicts,unverified_events=outside,
+                matched=len(events)-len(conflicts),conflicts=conflicts,unverified_events=outside,off_calendar=off_calendar,
                 provisional=provisional,complete=bool(days) and len(covered)==len(days)
-                and not (provisional or conflicts or outside))
+                and not (provisional or conflicts or outside or off_calendar))
 
 
 def references(home):

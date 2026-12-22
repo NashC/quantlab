@@ -75,3 +75,28 @@ in eligibility, orders, settlements and wealth. Never edit a sealed package in p
 
 See SECURITY_REGISTRY.md, SOURCE_CROSSCHECK.md, LIFECYCLE_QUALIFICATION.md and
 CONCENTRATION_STUDY.md for the scope and assumptions behind each table.
+
+## Dated review (summary schema 2)
+
+The strategy table retains the whole-history quarantine count. Use run_review
+for distinct source differences by strategy and restart year. The overlap table
+retains individual planned rebalance dates, so summing its rows can double-count
+shared marks and repeated lookbacks. The dashboard's Dated review tab combines
+the full paths, while Strategy checks separates each restart.
+
+Selected active targets use the 253 closing levels ending at the signal date.
+Passive benchmarks have no ranking window. Held prices include the actual fill
+and final valuation close, including earlier announced sales. Actions exclude
+the initial close of each interval. Unfilled targets have no holding exposure.
+Dividend differences up to and including $0.0005 are labeled separately and
+still count as conflicts. Off-calendar action evidence blocks a complete match.
+
+Overlap measures exposure to a disagreement. It cannot identify the correct
+source, prove a change in returns, or detect a different candidate displacing
+a selected instrument. Missing comparisons remain unknown. Historical eligibility,
+settlement evidence and mandate coverage remain separate certification gates.
+
+The pipeline checks the destination before rebuilding. Use a physical private
+directory outside source checkouts and cloud-sync folders. Preserve the printed
+key separately and verify the installed copy against it. Temporary storage can
+be purged even after a successful restore test.

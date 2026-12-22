@@ -9,7 +9,6 @@ from tempfile import TemporaryDirectory
 
 from quantlab import quality_snapshot as snapshot
 from quantlab.explore_variants import _folder
-from quantlab.historian import require
 from quantlab.universe_attribution import RECEIPTS
 
 MATRICES = (
@@ -32,8 +31,10 @@ def run(name,*args,output=None):
 
 
 def rebuild(root):
-    require(root.resolve()==root.absolute() and not {"Dropbox","CloudStorage","Mobile Documents","OneDrive",
-            ".git"}.intersection(root.parts),"Use a private local root")
+    root = snapshot.destination(root)
+    # Check actual write access before rebuilding the large price panels.
+    with TemporaryDirectory(dir=root):
+        pass
     with TemporaryDirectory(prefix="quality-release-") as temp:
         folder = Path(temp).resolve()
         catalog = _folder(folder/"catalog",create=True)
