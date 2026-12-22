@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · Rolling optimization, overlays, statistics and global coverage on main · Portfolio evaluation in development**
+**21 December 2026 UTC · Portfolio evaluation on main · Portfolio lab in development**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -11,21 +11,21 @@
 | Priority | Owner | Do now | Evidence to move on |
 |---|---|---|---|
 | 1 · Protect the acquisition window | Data | Reconcile the resumed groups and forecast storage in parallel. Protect scheduled jobs. | Account for every reservation and held request. Show two consecutive reconciled windows adding restored histories and a storage plan through the earlier of policy cutoff or access expiry. |
-| 2 · Open the archive | Joint | Start P67 alongside acquisition. | Measure eligible panels, restored histories and time to first saved comparison. |
-| 3 · Self-service research | Research | Build P68–P71 in parallel. | Run the six-fund acceptance study below. |
+| 2 · Open the archive | Joint | Check restored panels for usable history and explain exclusions. | Measure eligible panels, restored histories and time to first saved comparison. |
+| 3 · Self-service research | Research | Check background replay, frontier comparisons and stress reports together. | Run the six-fund acceptance study below. |
 | Conditional · P58 | Owner + Research | Keep paper observation on hold. | Require independent evidence, an unseen period, dated instructions and explicit approval. |
 
 **Current constraint.** The December 20 window narrowly cleared the daily pace required at that close. The two-day mean fell short. The Mac may run out of safe working room before the queue finishes. Check the [storage forecast](#data-agent) before raising throughput. If capacity is insufficient, complete the highest-priority histories first. Keep Research running offline on pinned inputs during interruptions.
 
-**What you can use today.** The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches US ETFs and compares two portfolios across up to 12 funds, with configurable dates, fees, weights and rebalance schedules. It can reopen saved runs. The [study library](DEVELOPMENT_HISTORY.md#p16-through-p53) also covers momentum, volatility, stress, costs, delays and recovery. Those studies use specialized workflows. On the working branch, the studio can freeze a bounded grid on one qualified panel. Extend cross-panel testing only after verifying matched assumptions.
+**What you can use today.** The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches US ETFs and compares two portfolios across up to 12 funds, with configurable dates, fees, weights and rebalance schedules. It can reopen saved runs. The [study library](DEVELOPMENT_HISTORY.md#p16-through-p53) also covers momentum, volatility, stress, costs, delays and recovery. Those studies use specialized workflows. The studio can freeze a bounded grid on one qualified panel. Extend cross-panel testing only after verifying matched assumptions.
 
 ## Next builds
 
-**Release baseline.** Main at `94bb71a` passed full integration. The studio supports 2011–2025 rotation, fixed sensitivity grids, three weighting methods and library replay. Top-three and all-six comparisons passed independent calculations and encrypted recovery. Removing selection improved growth and drawdowns across all three methods in this sample. Equal quarterly weights returned 6.65% annualized with a 24.05% maximum loss. Inverse volatility and risk parity reduced losses to 22.15% and 22.50% but grew at 5.42% and 5.48%. These overlapping histories are exploratory. Keep BIL/IEF parked.
+**Release baseline.** Main at `def011c` passed full integration. Encrypted recovery reproduced the three overlay reports and the walk-forward report. All ten annual selections matched the independent ledger. The studio supports 2011–2025 rotation, fixed sensitivity grids, three weighting methods and library replay. Top-three and all-six comparisons passed independent calculations and encrypted recovery. Removing selection improved growth and drawdowns across all three methods in this sample. Equal quarterly weights returned 6.65% annualized with a 24.05% maximum loss. Inverse volatility and risk parity reduced losses to 22.15% and 22.50% but grew at 5.42% and 5.48%. These overlapping histories are exploratory. Keep BIL/IEF parked.
 
 ### Product delivery order
 
-Start the first five together. Data owns acquisition. Research uses retained snapshots offline. Share source identity, versioned settings, dates and receipts. Preserve replay of earlier studies.
+The current branch adds [background sweeps, interactive frontier comparisons and stress analysis](PORTFOLIO_STUDIO.md) plus a [synthetic CAD ledger](CAD_STUDIO.md). Verify restart from receipts and stress estimates on pinned portfolios before release. Keep XIU unscored until independent listing, calendar and split checks clear. Data owns acquisition. Research uses retained snapshots offline. Share source identity, versioned settings, dates and receipts. Preserve replay of earlier studies.
 
 | Phase | Owner | Outcome and release test |
 |---|---|---|

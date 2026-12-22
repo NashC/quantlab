@@ -84,6 +84,8 @@ class Studio:
                        dict(database=database or world_trade_dates.DEFAULT_DATABASE,
                             quality=quality or world_trade_dates.DEFAULT_QUALITY))
         self.checkpoint = None
+        from quantlab.studio_jobs import SweepJob
+        self.sweep_job = SweepJob()
         self.startup_provenance = None
 
     def call(self, path, request, catalog_id=None):
@@ -96,6 +98,8 @@ class Studio:
             require(not request, "Library takes no parameters")
             return library(self.root)
         if path == "/api/portfolio":
+            if request.get("action") in ("job-start","job-pause","job-status"):
+                return self.sweep_job.call(self, request)
             from quantlab.studio_sweep import browser
             return browser(self, request)
         if path == "/api/strategy":

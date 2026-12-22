@@ -27,6 +27,10 @@ async function run(b,width,colorScheme){
      assert.equal(v.axes.defense.length,3);
      return send({state:"READY",variants:[spec],check:id,source:id});
    }
+   if(v.action.startsWith("job-")){
+     if(v.action!=="job-status")assert.equal(v.grid,id);
+     return send({grid:id,total:3,reviewed:1,failed:0,state:v.action==="job-start"?"RUNNING":"PAUSED"});
+   }
    if(v.action==="walk"){
      assert.equal(v.grid,id);
      return send({state:"HISTORICAL",sha256:id,html:"<h1>Annual selections</h1>"});
@@ -39,8 +43,9 @@ async function run(b,width,colorScheme){
    }
    if(v.action==="replay")return send({state:"REPLAY_VERIFIED",portfolio_analysis:true,sha256:id,html:"<p>verified</p>",message:"ok"});
    assert.equal(v.action,"analyze");
-   return send({entry:"2017-01-03",symbols:spec.symbols,html:"<h1>Attribution</h1>",
-    frontier:{points:[{weights:{AGG:1,SPY:0,GLD:0,BIL:0},volatility:.1,expected_return:.02}]}});
+   return send({entry:"2017-01-03",symbols:spec.symbols,html:"<h1>Attribution</h1>",stress:"<h1>Stress</h1>",
+    frontier:{points:[{weights:{AGG:1,SPY:0,GLD:0,BIL:0},volatility:.1,expected_return:-.02},
+      {weights:{AGG:.25,SPY:.5,GLD:.25,BIL:0},volatility:.2,expected_return:.06}]}});
  });
  await p.goto(base+"/rotation#funds=AGG,GLD,SPY");
  await p.selectOption("#selection","all");
@@ -64,8 +69,22 @@ async function run(b,width,colorScheme){
  assert.ok(await p.isDisabled("#freeze"));
  await p.locator("#cases button").first().click();
  await p.click("#analyze");
+ await p.frameLocator("#stress").locator("h1").waitFor();
  await p.waitForSelector("#points td");
- await p.click("#walk");
+ await p.locator("#frontier svg").scrollIntoViewIfNeeded();
+ assert.match(await p.innerText("#frontier p"),/75.00%/);
+ assert.equal(await p.locator("#frontier tr").nth(2).locator("td").last().innerText(),"-8.00");
+ await p.locator("#frontier circle").last().click();
+ assert.match(await p.innerText("#frontier p"),/ 0.00%/);
+ await p.locator("#frontier select").last().selectOption("0");
+ assert.equal(await p.locator("#frontier tr").nth(2).locator("td").last().innerText(),"8.00");
+ await audit(p);
+ await p.click("#background");
+ await p.waitForSelector("#stopJob:enabled");
+ await p.click("#stopJob");
+ await p.getByText(/PAUSED.*1 of 3/).waitFor();
+ await p.click("#monitor");
+ await p.locator("#walk").press("Enter");
  await p.frameLocator("#walk-report").locator("h1").waitFor();
  await audit(p);
  await p.fill("#grid","bad");

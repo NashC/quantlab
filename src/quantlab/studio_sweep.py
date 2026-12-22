@@ -149,13 +149,15 @@ def browser(studio, request):
         checked, _, panel = rules._checked(root/"pins"/p["bundle_sha256"], spec, p["handoff_sha256"])
         require(checked == p, "Changed portfolio inputs")
         i = next(j for j,r in enumerate(panel["BIL"]) if r["date"] == p["entry"])
+        from quantlab import studio_stress
+        stress = studio_stress.render(studio_stress.analyze(panel, spec, result))
         attribution = studio_attribution.analyze(panel, spec, result)
         try:
             frontier = studio_frontier.analyze(panel, spec, i)
         except (ArithmeticError, ValueError):
             frontier = dict(points=[], unavailable=True)
         require(before == _provenance(), "Checkout changed during analysis")
-        return dict(html=attribution["html"], frontier=frontier, entry=p["entry"],
+        return dict(html=attribution["html"], stress=stress, frontier=frontier, entry=p["entry"],
                     lookback=spec["lookback"], symbols=spec["symbols"])
     grids = _folder(root / "studio-grids", create=True)
     if action == "walk":

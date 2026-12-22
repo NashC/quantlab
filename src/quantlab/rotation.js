@@ -147,6 +147,44 @@ function trial(row, paths) {
     el('status').scrollIntoView();
   };
 }
+let jobGrid, timer, jobTicket=0;
+async function job(action){
+  clearTimeout(timer);
+  const ticket=++jobTicket;
+  const state=el('jobState'), bar=el('jobBar');
+  el('stopJob').disabled=el('background').disabled=true;
+  try{
+    const req={action};
+    if(action==='job-start'){
+      req.grid=el('grid').value.trim();
+      if(!/^[a-f0-9]{64}$/.test(req.grid))throw Error('Enter the saved sweep ID first.');
+    }
+    if(action==='job-pause')req.grid=jobGrid;
+    const v=await portfolio(req);
+    if(ticket!==jobTicket)return;
+    jobGrid=v.grid;
+    const active=['RUNNING','PAUSING'].includes(v.state);
+    bar.hidden=!jobGrid;
+    if(jobGrid){
+      bar.max=v.total;
+      bar.value=v.reviewed;
+      if(!el('grid').value && !el('grid').disabled)el('grid').value=jobGrid;
+    }
+    state.textContent=jobGrid?[v.state,v.reviewed+' of '+v.total+' reviewed',v.failed+' failed',
+      v.message,jobGrid,v.state==='FINISHED'?'Open the saved sweep to inspect trials.':''].filter(Boolean).join(' · '):'No sweep in this server session.';
+    el('stopJob').disabled=v.state!=='RUNNING';
+    el('background').disabled=active;
+    if(active)timer=setTimeout(()=>job('job-status'),1500);
+  }catch(e){
+    if(ticket!==jobTicket)return;
+    state.textContent=e.message;
+    bar.hidden=true;
+    el('background').disabled=false;
+  }
+}
+el('background').onclick=()=>job('job-start');
+el('monitor').onclick=()=>job('job-status');
+el('stopJob').onclick=()=>job('job-pause');
 async function sweep(action){
   if(action==='resume')preview=null;
   clearWalk();
@@ -188,6 +226,11 @@ async function sweep(action){
       el('grid').value=v.grid;
       preview=null;
     }
+    if(action==='freeze' && el('useJob').checked){
+      status.textContent='Frozen. See background sweep progress below.';
+      await job('job-start');
+      return;
+    }
     const grid=el('grid').value.trim();
     if(!/^[a-f0-9]{64}$/.test(grid))throw Error('Enter the saved sweep ID.');
     el('pause').disabled=false;
@@ -212,6 +255,76 @@ async function sweep(action){
 for(const id of ['preview','freeze','resume'])el(id).onclick=()=>sweep(id);
 el('axes').oninput=invalidate;
 el('pause').onclick=()=>{paused=true;};
+function frontierView(points,funds){
+  const box=add(el('points'),'article','');
+  box.id='frontier';
+  const chart=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  box.append(chart);
+  chart.setAttribute('viewBox','0 0 360 212');
+  chart.setAttribute('role','img');
+  chart.setAttribute('aria-label','Training estimates of annual mean return against volatility. Select portfolios below.');
+  function draw(tag,attrs,text=''){
+    const node=document.createElementNS(chart.namespaceURI,tag);
+    for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+    node.textContent=text;
+    chart.append(node);
+    return node;
+  }
+  function label(x,y,value,anchor='middle'){
+    draw('text',{x,y,fill:'currentColor','font-size':14,'text-anchor':anchor},value);
+  }
+  const lo=points[0],hi=points.at(-1);
+  const scale=(x,a,b)=>a===b ? 0.5 : (x-a)/(b-a);
+  const xy=points.map(p=>[84+226*scale(p.volatility,lo.volatility,hi.volatility),
+                           158-118*scale(p.expected_return,lo.expected_return,hi.expected_return)]);
+  label(8,18,'Mean return','start');
+  label(196,208,'Volatility');
+  for(const i of new Set([0,points.length-1])){
+    const [x,y]=xy[i];
+    draw('path',{d:'M78 '+y+'H318 M'+x+' 34V165',stroke:'var(--edge)',fill:'none','stroke-dasharray':'3 3'});
+    label(72,y+5,pct(points[i].expected_return),'end');
+    label(x,182,pct(points[i].volatility));
+  }
+  draw('polyline',{points:xy.join(' '),stroke:'var(--a)','stroke-width':2,fill:'none'});
+  const selectors=add(box,'div','');
+  function picker(title,index){
+    const select=add(add(selectors,'label',title),'select','');
+    points.forEach((p,i)=>select.add(new Option((i+1)+' · '+pct(p.volatility)+' volatility',i)));
+    select.selectedIndex=index;
+    select.onchange=update;
+    return select;
+  }
+  const a=picker('A · Select on chart or here',0);
+  const b=picker('B · Compare against',points.length-1);
+  const note=add(box,'p','');
+  note.setAttribute('aria-live','polite');
+  const table=add(box,'table','');
+  const dots=xy.map(([cx,cy],i)=>{
+    const dot=draw('circle',{cx,cy,stroke:'var(--paper)','stroke-width':2});
+    dot.onclick=()=>{a.selectedIndex=i; update();};
+    return dot;
+  });
+  function update(){
+    dots.forEach((dot,i)=>{
+      dot.setAttribute('r',i===a.selectedIndex?9:6);
+      dot.setAttribute('fill',i===a.selectedIndex?'var(--a)':i===b.selectedIndex?'var(--b)':'var(--dim)');
+    });
+    const first=points[a.selectedIndex],second=points[b.selectedIndex];
+    const shift=funds.reduce((n,s)=>n+Math.abs(first.weights[s]-second.weights[s]),0)/2;
+    note.textContent='Moving from B to A reallocates '+pct(shift)+' of capital before costs.';
+    table.replaceChildren();
+    function line(tag,values){
+      const row=add(table,'tr','');
+      for(const value of values)add(row,tag,value);
+    }
+    line('th',['Estimate','A','B','A − B (pp)']);
+    const metric=(title,x,y)=>line('td',[title,pct(x),pct(y),(100*(x-y)).toFixed(2)]);
+    metric('Volatility',first.volatility,second.volatility);
+    metric('Mean return',first.expected_return,second.expected_return);
+    for(const name of funds)metric(name,first.weights[name],second.weights[name]);
+  }
+  update();
+}
 el('analyze').onclick=async()=>{
   const ticket=version;
   el('analyze').disabled=true;
@@ -220,18 +333,21 @@ el('analyze').onclick=async()=>{
   try{
     const v=await portfolio({action:'analyze',sha256:el('digest').value});
     if(ticket!==version)return;
+    el('stress').hidden=!v.stress;
+    el('stress').srcdoc=v.stress||'';
     el('attribution').srcdoc=v.html;
     el('analysis').hidden=false;
     const f=v.frontier;
     el('points').replaceChildren();
     el('training').textContent=f.points.length?
       'All eligible funds · '+f.start+' to '+f.through+' · '+f.observations+
-      ' returns before entry. Annualized gross arithmetic estimates with 20% covariance shrinkage. First row minimizes estimated variance. These are training estimates only.':
+      ' returns before entry. Annualized gross arithmetic estimates with 20% covariance shrinkage. Portfolio 1 minimizes estimated variance. These are training estimates only.':
       'No feasible frontier verified for this window.';
     if(f.points.length){
+      const funds=[...v.symbols,'BIL'];
+      frontierView(f.points,funds);
       const table=add(el('points'),'table','');
       const header=add(table,'tr','');
-      const funds=[...v.symbols,'BIL'];
       for(const h of ['Volatility','Mean return',...funds])add(header,'th',h);
       for(const point of f.points){
         const tr=add(table,'tr','');

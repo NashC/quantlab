@@ -10,7 +10,15 @@ label{display:grid;gap:6px}input,select{width:100%;min-width:0}iframe{width:100%
 #cases article{border-top:1px solid #89969e;padding:1em 0}td,th{padding:.5em;text-align:right}
 textarea{width:100%;min-width:0;resize:vertical;border:1px solid #89969e;border-radius:6px;padding:.6rem;font:14px/1.3 monospace;overflow-wrap:anywhere}
 #plan,#progress,#training,#status{margin:1rem 0}#cases button{margin-top:.6rem}
-main,section{min-width:0} #points table{font-variant-numeric:tabular-nums}
+main,section{min-width:0} #points table{table-layout:auto;font-variant-numeric:tabular-nums}
+#points :is(td,th){white-space:nowrap;width:auto}
+#frontier svg{display:block;width:100%;max-width:560px;margin:auto;color:var(--ink)}
+#frontier circle{cursor:pointer}
+#frontier{padding:12px;border-radius:12px;background:var(--paper);border:1px solid var(--line)}
+#frontier div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:10px}
+#frontier p{margin-top:12px;color:var(--ink)}
+@media(max-width:480px){#frontier{padding:6px}#frontier :is(td,th){padding:6px 3px;font-size:12px}}
+#frontier td:nth-child(2){color:var(--a)}#frontier td:nth-child(3){color:var(--b)}
 </style><script defer src="/rotation.js"></script>
 <main><p>QuantLab · Historical exploration · Full calendar years</p>
 <h1>Portfolio studio</h1>
@@ -39,7 +47,7 @@ Compare with the full universe held from entry or reset on the same dates.</p>
 <div class="actions"><button id="replay">Replay result</button></div>
 <p role="status" id="status"></p><iframe id="report" sandbox="" title="Rotation report" hidden></iframe>
 <button id="analyze" disabled>Explain single result</button>
-<section hidden id="analysis"><iframe sandbox="" title="Attribution" id="attribution"></iframe>
+<section hidden id="analysis"><iframe id="stress" title="Portfolio stress tests" sandbox="" hidden></iframe><iframe sandbox="" title="Attribution" id="attribution"></iframe>
 <h2>Efficient frontier at entry</h2><p id="training"></p><div id="points" style="overflow:auto"></div></section>
 <hr><h2>Parameter sweep</h2>
 <p>Compare selected combinations on one verified dataset. Each checked option varies the corresponding setting above. Select 2–144 cases. The interval estimates the annualized arithmetic difference in daily net returns against reset. It uses a 21-lag Newey–West estimate and a 95% family confidence level with Bonferroni correction across planned trials. This approximation does not account for earlier studies. Every trial is exploratory. Choosing the best result afterwards can overstate future performance.</p>
@@ -49,9 +57,16 @@ Compare with the full universe held from entry or reset on the same dates.</p>
 <label><input type="checkbox" id="varyDefense">Compare no overlay, moving average and volatility targeting (10% unless a different volatility target is selected above)</label>
 <label><input type="checkbox" id="varyTiming">Monthly and quarterly</label>
 <label><input type="checkbox" id="varyWindow">63, 126 and 252 sessions</label></div>
+<label><span><input type="checkbox" id="useJob"> Run in background after freezing</span></label>
 <div class="actions"><button id="preview">Preview sweep</button><button id="freeze" disabled>Freeze and run</button></div>
 <label>Saved sweep ID<textarea id="grid" rows="3" spellcheck="false" autocomplete="off"></textarea></label>
 <div class="actions"><button id="resume">Open or resume</button><button id="pause" disabled>Pause after trial</button></div>
+<section><h3>Background sweep</h3>
+<p>Save the sweep ID. A background sweep continues while this studio server runs. After restarting, enter the ID to verify saved trials and finish missing ones on the original revision.</p>
+<div class="actions"><button id="background">Run saved sweep in background</button>
+<button id="monitor">Check progress</button><button id="stopJob" disabled>Pause background sweep</button></div>
+<p id="jobState" role="status" style="overflow-wrap:anywhere"></p>
+<progress id="jobBar" hidden></progress></section>
 <section><h2>Walk-forward evaluation</h2>
 <p>Use a completed quarterly sweep of at least six years. Rank trials on five prior calendar years and hold the selected rule for the next year. Repeat with one continuous account. This historical simulation replays every case and can take several minutes. Previously reviewed dates remain exploratory.</p>
 <button id="walk">Evaluate saved sweep</button><p role="status" id="walk-status"></p>

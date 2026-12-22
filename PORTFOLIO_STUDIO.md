@@ -34,3 +34,11 @@ Open the experiment library for a chart of annualized growth and maximum drawdow
 To evaluate a completed quarterly sweep with at least six calendar years, paste its ID under **Saved sweep ID** and choose **Evaluate saved sweep**. Every trial must have completed. The studio replays all trials before choosing the rule with the highest net growth over the previous five full years each January. Ties follow the original grid order. Switching and fees flow through one continuous account. This is a historical selection simulation. The 2011–2025 panel is already known, so an independent prospective test still requires a frozen rule and fresh observations.
 
 The [Toronto pilot](INTERNATIONAL_PILOT.md) checks CAD history separately. Foreign trading and FX conversion remain unavailable.
+
+## Portfolio lab
+
+Select **Run in background after freezing** before freezing a preview, or paste a frozen ID and select **Run saved sweep in background**. Save that ID. One background worker per server rechecks existing receipts and runs missing trials. Check progress from another tab on the same server. Pausing takes effect after a trial. A stopped server loses its in-memory status. Resume with the ID on the original clean revision. Failed trials count toward progress and block walk-forward selection.
+
+Analyze a saved single portfolio to compare two frontier allocations. The chart uses estimates from the training window. The allocation shift shows half the absolute weight differences, before fees and drift. The stress report uses actual closing holdings for illustrative shocks, plus complete historical windows from the replayed ledger. It shows recoveries observed after each trough through the end of the simulation. These scenarios have no assigned probability.
+
+See [Toronto CAD rehearsal](CAD_STUDIO.md) for the separate synthetic ledger.
