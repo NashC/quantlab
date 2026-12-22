@@ -417,24 +417,56 @@ function frontierView(points,funds){
   }
   update();
 }
-el('robust').onclick=async()=>{
+const comparisons=['robust','benchmark','history','joint','horizons'];
+function busyComparison(value){
+  for(const id of comparisons)el(id).disabled=value;
+  for(const input of el('benchWeights').querySelectorAll('input'))input.disabled=value;
+}
+function setupBenchmark(v){
+  el('custom').open=false;
+  el('benchWeights').replaceChildren();
+  el('benchHint').textContent='Use percentages totaling 100. Saved equity cap '+v.cap+'% applies to '+(v.equities?.join(', ')||'no funds')+'. These are study weights, separate from private holdings.';
+  for(const symbol of [...v.symbols,'BIL']){
+    const input=add(add(el('benchWeights'),'label',symbol+' (%)'),'input','');
+    input.dataset.symbol=symbol;
+    input.inputMode='decimal';
+    input.autocomplete='off';
+    input.placeholder='0';
+    input.oninput=()=>{el('robustReport').hidden=true;el('robustStatus').textContent='';};
+  }
+}
+for(const id of comparisons)el(id).onclick=async()=>{
   const ticket=version, sha256=el('digest').value;
   const report=el('robustReport'), status=el('robustStatus');
-  el('robust').disabled=true;
+  busyComparison(true);
   report.hidden=true;
-  status.textContent='Replaying fees and delays for all three accounts…';
+  status.textContent=id==='history'?'Checking pinned history…':'Replaying the saved portfolio…';
   try{
-    const v=await portfolio({action:'robustness',sha256});
+    const req={action:id==='robust'?'robustness':id,sha256};
+    if(id==='benchmark'){
+      req.weights={};
+      for(const input of el('benchWeights').querySelectorAll('input')){
+        const raw=input.value.trim()||'0';
+        if(!/^\d{1,3}(?:\.\d{1,2})?$/.test(raw))throw Error('Use nonnegative percentages with up to two decimal places.');
+        req.weights[input.dataset.symbol]=Math.round(Number(raw)*100);
+      }
+      if(Object.values(req.weights).reduce((a,b)=>a+b,0)!==10000)throw Error('Weights must total 100%.');
+    }
+    const v=await portfolio(req);
     if(ticket!==version)return;
     if(v.sha256!==sha256 || !v.html)throw Error('Unexpected result.');
-    report.srcdoc=v.html;
-    report.hidden=false;
-    status.textContent='Verified against the saved ledger.';
+    // Replace the browsing context so a previous result cannot flash during navigation.
+    const next=report.cloneNode(false);
+    next.srcdoc=v.html;
+    next.hidden=false;
+    report.replaceWith(next);
+    status.textContent=id==='history'?'Pinned data check only.':'Verified against the saved ledger.';
   }catch(e){if(ticket===version)status.textContent=e.message;}
-  finally{if(ticket===version)el('robust').disabled=false;}
+  finally{if(ticket===version)busyComparison(false);}
 };
 el('analyze').onclick=async()=>{
-  el('robust').disabled=false;
+  version++;
+  busyComparison(false);
   el('robustReport').hidden=true;
   el('robustStatus').textContent='';
   const ticket=version;
@@ -449,6 +481,7 @@ el('analyze').onclick=async()=>{
     el('stress').srcdoc=v.stress||'';
     el('attribution').srcdoc=v.html;
     el('analysis').hidden=false;
+    setupBenchmark(v);
     showDrift(v.holdings,v.symbols);
     const f=v.frontier;
     el('points').replaceChildren();

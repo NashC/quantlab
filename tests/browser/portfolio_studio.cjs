@@ -32,6 +32,11 @@ async function run(b,width,colorScheme){
      if(v.action==="job-pause")assert.equal(v.run,"current");
      return send({grid:id,run:"current",total:3,reviewed:1,failed:0,state:v.action==="job-start"?"RUNNING":"PAUSED"});
    }
+   if(["benchmark","joint","history","horizons"].includes(v.action)){
+     assert.equal(v.sha256,id);
+     if(v.action==="benchmark")assert.deepEqual(v.weights,{AGG:4025,SPY:5975,GLD:0,BIL:0});
+     return send({sha256:id,html:"<h1>"+v.action+"</h1>"});
+   }
    if(v.action==="robustness"){
      assert.equal(v.sha256,id);
      return send({sha256:id,html:"<h1>Fees and delays</h1>"});
@@ -118,7 +123,19 @@ async function run(b,width,colorScheme){
  p.off("request",watch);
  await p.click("#robust");
  await p.frameLocator("#robustReport").locator("h1").waitFor();
- await p.click("#background");
+ await p.click("#custom summary");
+ await p.getByLabel("AGG (%)",{exact:true}).fill("40.25");
+ await p.locator("#benchmark").press("Enter");
+ assert.match(await p.innerText("#robustStatus"),/total 100/);
+ await p.getByLabel("SPY (%)",{exact:true}).fill("59.75");
+ for(const action of ["benchmark","history","joint","horizons"]){
+   await p.locator("#"+action).press("Enter");
+   await p.locator("#robustReport").waitFor({state:"visible"});
+   await p.locator("#robustReport").scrollIntoViewIfNeeded();
+   await p.frameLocator("#robustReport").locator("h1").filter({hasText:action}).waitFor();
+ }
+ await audit(p);
+ await p.locator("#background").press("Enter");
  await p.waitForSelector("#stopJob:enabled");
  await p.click("#stopJob");
  await p.getByText(/PAUSED.*1 of 3/).waitFor();

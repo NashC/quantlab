@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · Trading sensitivity and holdings on main · Portfolio evidence in development**
+**21 December 2026 UTC · Portfolio evidence on main · Saved portfolio comparisons in development**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -21,11 +21,11 @@
 
 ## Next builds
 
-**Release baseline.** Main at `0da4db8` passed full integration. All 63 fee and fill-delay rows matched independent calculations. The restored reports matched the originals. Synthetic currency marks and private holdings drift passed independent checks. All 11 frontier portfolios matched independent constrained solutions. Restored trial receipts reproduced the frontier and stress reports. Encrypted recovery reproduced the three overlay reports and the walk-forward report. All ten annual selections matched the independent ledger. The studio supports 2011–2025 rotation, fixed sensitivity grids, three weighting methods and library replay. Top-three and all-six comparisons passed independent calculations and encrypted recovery. Removing selection improved growth and drawdowns across all three methods in this sample. Equal quarterly weights returned 6.65% annualized with a 24.05% maximum loss. Inverse volatility and risk parity reduced losses to 22.15% and 22.50% but grew at 5.42% and 5.48%. These overlapping histories are exploratory. Keep BIL/IEF parked.
+**Release baseline.** Main at `329df34` passed full integration. Independent checks matched 24 historical selections, the statistical corrections, private stress estimates and 257 calendar marks. Encrypted recovery reproduced the matched reviews. All 63 fee and fill-delay rows matched independent calculations. The restored reports matched the originals. Synthetic currency marks and private holdings drift passed independent checks. All 11 frontier portfolios matched independent constrained solutions. Restored trial receipts reproduced the frontier and stress reports. Encrypted recovery reproduced the three overlay reports and the walk-forward report. All ten annual selections matched the independent ledger. The studio supports 2011–2025 rotation, fixed sensitivity grids, three weighting methods and library replay. Top-three and all-six comparisons passed independent calculations and encrypted recovery. Removing selection improved growth and drawdowns across all three methods in this sample. Equal quarterly weights returned 6.65% annualized with a 24.05% maximum loss. Inverse volatility and risk parity reduced losses to 22.15% and 22.50% but grew at 5.42% and 5.48%. These overlapping histories are exploratory. Keep BIL/IEF parked.
 
 ### Product delivery order
 
-The current branch adds [matched walk-forward windows, a statistical review of the entire sweep and local holdings shocks](PORTFOLIO_STUDIO.md) alongside [cross-market calendar rehearsal](CAD_STUDIO.md). Before release, check common evaluation dates, the full statistical denominator, private shock coverage and stale cross-market marks. Keep XIU unscored until independent listing, calendar, FX and split evidence clears. Data owns acquisition. Research uses retained snapshots offline. Share source identity, versioned settings, dates and receipts. Preserve replay of earlier studies.
+The comparison branch adds [custom benchmarks, rolling comparisons, combined costs and delays, and historical coverage by start year](PORTFOLIO_STUDIO.md). Before release, verify net resets against an independent ledger, reconcile month-end comparisons, reproduce the combined trading scenarios and check every eligible year against the pinned history. Keep XIU unscored until independent listing, calendar, FX and split evidence clears. Data owns acquisition. Research uses retained snapshots offline. Share source identity, versioned settings, dates and receipts. Preserve replay of earlier studies.
 
 | Phase | Owner | Outcome and release test |
 |---|---|---|

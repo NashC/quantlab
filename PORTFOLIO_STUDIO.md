@@ -56,3 +56,12 @@ Enter a completed sweep ID. **Review all trial statistics** shows each net daily
 **Compare training windows** uses 3, 5 and 7 years of training on the same test dates. Six or seven full years of quarterly history support only the first two lengths. Every trial must have succeeded. These retrospective comparisons are separate from the original five-year saved evaluation.
 
 The private holdings panel applies the same shocks as the saved portfolio. When Other has a balance, the dollar estimate covers named holdings only. The browser withholds whole-portfolio returns and gaps until every holding is covered.
+
+## Comparing a saved portfolio
+
+Choose **Explain single result** after replaying one portfolio. The comparison controls reuse its pinned universe. New comparisons leave the original study unchanged.
+
+- **Check available history** tests candidate start years from 2011 through the saved end year. It checks the full warm-up window for each candidate without scoring returns.
+- **Rolling comparisons** counts wins, ties and losses versus both controls over complete 12-, 36- and 60-month windows. Overlapping windows share observations.
+- **Combine fees and delays** crosses 0, saved and 25 bp with 0, 1 and 3 extra sessions, retaining the same targets. Duplicate fee levels appear once.
+- **Custom benchmark** takes target percentages totaling 100, including BIL. The benchmark resets at the saved fill dates and respects the saved equity cap. Targets go to the local server. Private holdings remain separate and stay in the browser.

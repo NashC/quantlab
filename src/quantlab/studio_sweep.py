@@ -153,8 +153,32 @@ def browser(studio, request):
     require(before == studio.startup_provenance and not before["dirty"], "Use a clean studio revision")
     root = studio.root
     action = request["action"]
-    if action in ("analyze","robustness"):
+    def report(title, section):
+        require(before == _provenance(),"Checkout changed during analysis")
+        html = """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Portfolio comparisons</title><style>:root{color-scheme:light dark;font:16px/1.5 system-ui}
+section{overflow:auto}table{width:100%;font-variant-numeric:tabular-nums}
+td,th{padding:.5rem;text-align:right;white-space:nowrap;border-bottom:1px solid #8888}
+</style><main><h1>""" + title + "</h1>" + section + "</main></html>"
+        return dict(sha256=request["sha256"],html=html,report_sha256=digest(html.encode()))
+
+    if action == "history":
+        from quantlab import studio_history
         require(set(request) == {"action","sha256"}, "Expected result ID")
+        folder = _folder(root/"studio-rule")
+        packet = _get(folder,request["sha256"])
+        p = _get(folder,packet["plan_sha256"])["policy"]
+        require(p == packet["result"]["policy"] and p["schema"] == 3, "Expected single saved portfolio")
+        key = p["bundle_sha256"]
+        require(isinstance(key,str) and len(key)==64 and all(c in "0123456789abcdef" for c in key),
+                "Invalid bundle identity")
+        data = studio_history.analyze(root/"pins"/key,p["spec"],p["handoff_sha256"])
+        return report("History check",studio_history.render(data))
+
+    if action in ("analyze","robustness","benchmark","joint","horizons"):
+        require(set(request) == ({"action","sha256","weights"} if action=="benchmark"
+                                 else {"action","sha256"}), "Unexpected comparison settings")
         from quantlab import studio_frontier, studio_attribution
         result = rules.replay(root, request["sha256"])["result"]
         p = result["policy"]
@@ -162,17 +186,21 @@ def browser(studio, request):
         spec = p["spec"]
         checked, _, panel = rules._checked(root/"pins"/p["bundle_sha256"], spec, p["handoff_sha256"])
         require(checked == p, "Changed portfolio inputs")
+        if action == "benchmark":
+            from quantlab import studio_benchmark
+            data = studio_benchmark.compare(panel,result,request["weights"])
+            return report("Custom benchmark",studio_benchmark.render(data))
+        if action == "horizons":
+            from quantlab import studio_horizons
+            return report("Consistency",studio_horizons.render(studio_horizons.analyze(result)))
+        if action == "joint":
+            from quantlab import studio_delay
+            return report("Combined costs and delays",studio_delay.combined(panel,spec,result))
         if action == "robustness":
             from quantlab import studio_fees, studio_delay
             fees = studio_fees.render(studio_fees.analyze(panel,spec,result))
             delays = studio_delay.render(studio_delay.analyze(panel,spec,result))
-            require(before == _provenance(), "Checkout changed during analysis")
-            return dict(sha256=request["sha256"], html="""<!doctype html><html lang="en">
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Trading sensitivity</title><style>:root{color-scheme:light dark;font:16px/1.5 system-ui}
-section{overflow:auto}table{width:100%;font-variant-numeric:tabular-nums}
-td,th{padding:.5rem;text-align:right;white-space:nowrap;border-bottom:1px solid #8888}
-</style><main><h1>Trading sensitivity</h1>""" + fees + delays + "</main></html>")
+            return report("Trading sensitivity",fees + delays)
         i = next(j for j,r in enumerate(panel["BIL"]) if r["date"] == p["entry"])
         from quantlab import studio_stress
         shocks = studio_stress.analyze(panel, spec, result)
@@ -184,7 +212,7 @@ td,th{padding:.5rem;text-align:right;white-space:nowrap;border-bottom:1px solid 
         except (ArithmeticError, ValueError):
             frontier = dict(points=[], unavailable=True)
         require(before == _provenance(), "Checkout changed during analysis")
-        return dict(html=attribution["html"], stress=stress, holdings=holdings, frontier=frontier, entry=p["entry"],
+        return dict(html=attribution["html"], stress=stress, holdings=holdings, cap=spec["equity_cap_pct"], equities=spec["equities"], frontier=frontier, entry=p["entry"],
                     lookback=spec["lookback"], symbols=spec["symbols"])
     grids = _folder(root / "studio-grids", create=True)
     if action in ("walk","family","windows"):

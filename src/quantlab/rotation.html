@@ -12,7 +12,7 @@ textarea{width:100%;min-width:0;resize:vertical;border:1px solid #89969e;border-
 #plan,#progress,#training,#status{margin:1rem 0}#cases button{margin-top:.6rem}
 main,section{min-width:0} #points table{table-layout:auto;font-variant-numeric:tabular-nums}
 #points :is(td,th){white-space:nowrap;width:auto}
-#drift .amounts{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}
+#benchWeights,#drift .amounts{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr))}
 #drift table{font-variant-numeric:tabular-nums;table-layout:auto}#drift :is(td,th){width:auto;white-space:nowrap}
 #frontier svg{display:block;width:100%;max-width:560px;margin:auto;color:var(--ink)}
 #frontier circle{cursor:pointer}
@@ -49,9 +49,16 @@ Compare with the full universe held from entry or reset on the same dates.</p>
 <div class="actions"><button id="replay">Replay result</button></div>
 <p role="status" id="status"></p><iframe id="report" sandbox="" title="Rotation report" hidden></iframe>
 <button id="analyze" disabled>Explain single result</button>
-<section hidden id="analysis"><button id="robust">Test fees and execution delays</button>
+<section hidden id="analysis"><h2>Compare this result</h2>
+<div class="actions"><button id="history">Check available history</button>
+<button id="horizons">Rolling comparisons</button>
+<button id="robust">Test fees and execution delays</button>
+<button id="joint">Combine fees and delays</button></div>
+<details id="custom"><summary>Custom benchmark</summary>
+<p id="benchHint"></p><div id="benchWeights"></div>
+<button id="benchmark">Compare fixed weights</button></details>
 <p role="status" id="robustStatus"></p>
-<iframe sandbox="" id="robustReport" title="Trading sensitivity" hidden></iframe>
+<iframe sandbox="" id="robustReport" title="Portfolio comparison" hidden></iframe>
 <iframe id="stress" title="Portfolio stress tests" sandbox="" hidden></iframe><iframe sandbox="" title="Attribution" id="attribution"></iframe>
 <section id="drift" hidden></section>
 <h2>Efficient frontier at entry</h2><p id="training"></p><div id="points" style="overflow:auto"></div></section>
