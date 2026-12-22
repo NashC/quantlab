@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Quantlab • Data quality</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f8fa;color:#172c37;font:15px/1.5 system-ui}main{max-width:1240px;margin:auto;padding:32px 4%}header,.tools,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer{justify-content:space-between}header{color:#006752;letter-spacing:.1em;font-size:12px;font-weight:700}header span{background:#fce5d6;color:#89380c;padding:6px 12px;border-radius:7px;letter-spacing:0}h1{font-size:clamp(27px,4vw,40px);line-height:1.1;letter-spacing:-.04em;margin:28px 0 12px}p,footer{color:#495e69}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin:22px 0}article,.grid{background:white;border:1px solid #d8e0e3;border-radius:11px}article{padding:16px;color:#495e69}strong{display:block;font-size:28px;font-variant-numeric:tabular-nums;color:#123f42}button,input,select{font:inherit;padding:8px 12px;background:white;border:1px solid #bdcdd4;border-radius:7px;color:inherit;max-width:100%}button{cursor:pointer}button:disabled{opacity:.4}button[aria-pressed=true]{background:#134947;color:white}input{flex:1;min-width:140px}.grid{overflow:auto;margin:16px 0}table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:10px;border-bottom:1px solid #e6eded}th{background:#e6efee;white-space:nowrap}td:first-child{font-weight:650}td.bad{color:#a13b12;font-weight:600}td:nth-child(2){min-width:180px}footer{font-size:13px}small{display:block;margin-top:24px;color:#526670}tr:hover{background:#f3f8f7}
+</style>
+<main><header>QUANTLAB / RESEARCH DATA<span id="state"></span></header>
+<h1>US ETF quality review</h1><p id="intro"></p><section id="cards"></section>
+<div class="tools" id="tabs"></div><p id="note"></p>
+<div class="tools"><input id="find" placeholder="Search ticker, fund or issue" aria-label="Filter table">
+<select id="filter" aria-label="Filter by status"></select><span id="count"></span></div>
+<div class="grid"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<footer><button id="prev">Previous</button><span id="page"></span><button id="next">Next</button></footer>
+<small id="source"></small></main>
+<script>
+const data=__DATA__,s=data.summary,el=id=>document.getElementById(id),fmt=x=>x.toLocaleString('en-US');
+function add(parent,tag,text){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
+el('state').textContent=s.certified+' of '+s.replayed+' runs certified';
+el('intro').textContent='All '+s.replayed+' historical runs reproduced. Complete dated membership and independent corporate action histories remain unverified.';
+for(const [name,n] of [['Listings',data.rows.length],['Identity holds',s.identity.quarantine],['Price differences',s.source_checks.price.conflicts],['Runs with a price gap at a mark',Object.values(s.overlap).reduce((n,x)=>n+x.marks,0)]]){
+ const card=add(el('cards'),'article',name);add(card,'strong',fmt(n))}
+const issues=new Map(data.issues),tabs=[
+ ['Listings',['Ticker','Fund','Grade','Identity','Prices','Dividends','Splits','Targets','Exit review','Identity issue'],data.rows.map(([c,n,g,i,p,d,x,t,e])=>[c,n,g,i,p,d,x,t,e,issues.get(c)||'']),2,
+ 'Selected listings appear first. Quarantine flags an identity or field conflict, including small rounding differences. Bronze indicates incomplete evidence. Targets count shared paths only once.'],
+ ['Source differences',['Ticker','Field','Session','Archive USD','Reference USD','Absolute gap'],data.differences.map(([c,k,d,v])=>{let a=JSON.parse(v);return [c,k,d,a.archive,a.reference,a.archive!=null&&a.reference!=null?Math.abs(a.archive-a.reference).toFixed(6):'missing']}),1,
+ 'Closes differ by more than $0.005. Dividend checks retain exact differences, including '+(s.differences['small dividend gap']||0)+' of $0.0005 or less. No source has been overwritten.'],
+ ['Strategy checks',['Start','Strategy','Targets','Flagged ticker targets','Identity holds','Signal prices','Held prices','Mark prices','Held actions','Small dividends','Unfilled','Assumed 1×','Status'],data.runs.map(row=>[...row.slice(0,-1),row.at(-1)?'Certified':'Blocked']),0,
+ 'Ticker flags cover all dates. Price and action columns count distinct discrepancies on selected signals or during holdings. Marks are a subset of held prices at valuation endpoints. Small dividends are a subset of held actions. Zero overlap does not establish complete coverage.'],
+ ['Inventory',['Root','Group','Files','Bytes'],Object.entries(s.inventory.groups).map(([k,v])=>[...k.split('/'),fmt(v.count),fmt(v.bytes)]),0,
+ 'Local research and market folders only. File hashes are in inventory.sqlite. Credentials, locks and transient items are excluded.'],
+ ['Dated review',['Ticker','Strategy','Session','Difference','Signal','Holding','At mark'],data.detail.map(([c,n,d,k,a,b,m])=>[c,n,d,k,a?'Yes':'—',b?'Yes':'—',m?'Yes':'—']),3,
+ 'Full 2011–25 paths, counted once per strategy, symbol, date and field. A discrepancy can appear in multiple columns. Only selected names are checked. Signals before 2011 lack source comparisons.']
+];
+let current=0,page=0;
+function draw(){let [,head,rows,field,note]=tabs[current],query=el('find').value.trim().toLowerCase(),filter=el('filter').value;
+ const lines=rows.filter(r=>(!filter||String(r[field])===filter)&&(!query||r.join(' ').toLowerCase().includes(query)));
+ el('count').textContent=fmt(lines.length)+' rows';el('note').textContent=note;
+ el('head').replaceChildren();el('body').replaceChildren();let h=add(el('head'),'tr','');for(let title of head)add(h,'th',title);
+ for(let row of lines.slice(page*30,page*30+30)){let tr=add(el('body'),'tr','');for(let v of row){let td=add(tr,'td',v??'—');if(['Quarantine','conflict','Blocked'].includes(v))td.className='bad'}}
+ el('prev').disabled=page===0;el('next').disabled=(page+1)*30>=lines.length;el('page').textContent='Page '+(page+1)+' of '+Math.max(1,Math.ceil(lines.length/30))}
+function change(i){current=i;page=0;el('find').value='';let [,head,rows,field]=tabs[i];el('filter').replaceChildren(new Option('All · '+head[field],''));
+ el('filter').value='';for(const v of new Set(rows.map(r=>r[field])))el('filter').add(new Option(v,v));
+ [...el('tabs').children].forEach((b,j)=>b.setAttribute('aria-pressed',String(i===j)));draw()}
+tabs.forEach(([label],i)=>add(el('tabs'),'button',label).onclick=()=>change(i));el('prev').onclick=()=>{page--;draw()};el('next').onclick=()=>{page++;draw()};
+el('find').oninput=el('filter').onchange=()=>{page=0;draw()};el('source').textContent='Private snapshot • '+s.checkpoint.vintage+' • '+fmt(s.checkpoint.responses)+' receipts • '+s.checkpoint.projection_key.slice(0,16);change(0)
+</script></html>
