@@ -1,0 +1,49 @@
+from unittest import TestCase
+from unittest.mock import patch
+
+import test_explore as fixtures
+from quantlab import archive_qualification as archive, explore_inputs, world_quality
+
+
+class QualificationTests(TestCase):
+    def setUp(self):
+        self.fx = fixtures.ExplorationTests()
+        self.addCleanup(self.fx.doCleanups)
+        self.fx.setUp()
+        self.days = ["2025-03-31","2025-04-01","2025-04-02"]
+        self.source = dict(database=self.fx.database,quality=self.fx.quality)
+
+    def pin(self):
+        return explore_inputs.pin(self.fx.database,self.fx.quality,self.fx.root/"pins",
+                                  addresses=["US:BIL","US:QQQ","US:ZERO"])
+
+    def test_scoped_archive_matches_private_pin(self):
+        db, pin = {}, {}
+        report = archive.qualify(self.source,self.days,db.__setitem__)
+        self.assertFalse(report["research_authorized"])
+        self.assertEqual(list(db),["BIL","QQQ","ZERO"])
+        self.assertEqual(len(report["instruments"]),6)
+        for item in report["instruments"]:
+            self.assertEqual(bool(item["reasons"]),item["code"] not in db)
+        snapshot = archive.qualify(dict(bundle=self.pin()),self.days,pin.__setitem__)
+        self.assertEqual(snapshot["checkpoint"],report["checkpoint"])
+        self.assertEqual(db,pin)
+
+    def test_duplicate_identity_and_invalid_prices(self):
+        body, metadata = explore_inputs.read_bundle(self.pin())
+        a,b,c = body["histories"]
+        a["listing"]["isin"]=" "+b["listing"]["isin"].lower()
+        c["prices"][1]["volume"]="0"
+        with patch.object(explore_inputs,"read_bundle",return_value=(body,metadata)):
+            report = archive.qualify(dict(bundle="test"),self.days,lambda *_:self.fail())
+        self.assertTrue(all(row["state"]=="BLOCKED" for row in report["instruments"]))
+        self.assertIn("Duplicate ISIN",report["instruments"][0]["reasons"][0])
+
+    def test_bad_calendar_and_unmatched_quality_stop_before_emit(self):
+        with self.assertRaises(ValueError):
+            archive.qualify(self.source,self.days[::2],lambda *_:self.fail())
+        quality = world_quality.read_snapshot(self.fx.quality)
+        quality["report"]["checkpoint"]["responses"] += 1
+        with patch.object(world_quality,"read_snapshot",return_value=quality):
+            with self.assertRaisesRegex(ValueError,"matching"):
+                archive.qualify(self.source,self.days,lambda *_:self.fail())

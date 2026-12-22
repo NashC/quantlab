@@ -1,0 +1,107 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+from types import SimpleNamespace
+
+import numpy as np
+
+from quantlab import archive_matrix as matrix, archive_qualification
+
+
+class MatrixTests(TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        version = dict(dirty=False,commit="abc")
+        self.app = SimpleNamespace(root=root, startup_provenance=version, source={}, archive_keys=set())
+        self.enterContext(patch.object(matrix,"_provenance",return_value=version))
+        self.source = self.enterContext(patch.object(matrix,"_identity",
+            return_value=dict(checkpoint={"responses":1},pin=None)))
+        self.build = self.enterContext(patch.object(archive_qualification,"qualify",side_effect=self.qualify))
+        self.window = dict(start_year=2025,end_year=2025)
+        self.settings = dict(self.window,top_n=1,frequency="monthly",lookback=63,fee_bp=5)
+
+    def qualify(self, source, days, emit):
+        for name in ("AAA","BBB","CCC"):
+            rate = .001 if name=="CCC" else 0.
+            emit(name,[dict(date=d,total_index=str((1+rate)**i),
+                            total_return=str(rate) if i else None) for i,d in enumerate(days)])
+        return dict(checkpoint=self.source.return_value["checkpoint"],research_authorized=False,
+                    instruments=[dict(code=n,state="READY" if n!="XXX" else "BLOCKED")
+                                 for n in ("AAA","BBB","CCC","XXX")])
+
+    def call(self,action,**kw):
+        return matrix.browser(self.app,dict(action=action,**kw))
+
+    def test_reuse_subset_and_replay(self):
+        original=self.call("qualify",**self.window)
+        self.assertFalse(original["cached"])
+        self.assertTrue(self.call("qualify",**self.window)["cached"])
+        self.build.assert_called_once()
+        key=original["matrix"]
+        packet, values=matrix._load(self.app.root/"archive-matrices",key,["BBB","CCC"])
+        self.assertEqual(values.shape,(len(packet["days"])-1,2))
+        self.assertTrue(np.all(values[:,0]==0) and np.all(values[:,1]==.001))
+        result=self.call("run",matrix=key,symbols=["BBB","CCC"],settings=self.settings)
+        self.assertGreater(result["accounts"]["strategy"]["ending_wealth"],10000)
+        self.app.archive_keys.clear()
+        with self.assertRaises(ValueError):
+            self.call("run",matrix=key,symbols=["BBB","CCC"],settings=self.settings)
+        self.source.side_effect=ValueError("Offline")
+        self.assertEqual(result,self.call("replay",sha256=result["sha256"]))
+        with self.assertRaisesRegex(ValueError,"Offline"):
+            self.call("qualify",**self.window)
+
+    def test_reject_mixed_window_symbols_and_tampering(self):
+        key=self.call("qualify",**self.window)["matrix"]
+        for symbols in (["BBB","AAA"],["AAA","AAA"],["AAA","XXX"],None):
+            with self.assertRaises(ValueError):
+                self.call("run",matrix=key,symbols=symbols,settings=self.settings)
+        with self.assertRaisesRegex(ValueError,"original revision"):
+            self.call("run",matrix=key,symbols=["BBB","CCC"],settings=dict(self.settings,start_year=2024))
+        blob=next(self.app.root.rglob("*.bin"))
+        raw=blob.read_bytes()
+        blob.write_bytes(bytes([raw[0]^1])+raw[1:])
+        with self.assertRaisesRegex(ValueError,"Changed return"):
+            self.call("qualify",**self.window)
+        with self.assertRaisesRegex(ValueError,"Changed return"):
+            self.call("run",matrix=key,symbols=["BBB","CCC"],settings=self.settings)
+
+    def test_poll_single_active_window(self):
+        from threading import Event
+        release = Event()
+        self.app.archive_job = None
+        req = dict(action="qualify",**self.window)
+        def wait_then_emit(*args):
+            self.assertTrue(release.wait(5))
+            return self.qualify(*args)
+        self.build.side_effect=wait_then_emit
+        try:
+            job = matrix.dispatch(self.app,req)
+            self.assertEqual(job["state"],"CHECKING")
+            self.assertEqual(matrix.dispatch(self.app,req),job)
+            with self.assertRaises(ValueError):
+                matrix.dispatch(self.app,dict(req,start_year=2021))
+            with self.assertRaises(ValueError):
+                matrix.dispatch(self.app,dict(action="status",job="unknown"))
+        finally:
+            release.set()
+        self.app.archive_job[2].result(timeout=10)
+        ready = matrix.dispatch(self.app,dict(action="status",job=job["job"]))
+        self.assertEqual(ready["state"],"READY")
+
+    def test_checkpoint_change_and_incomplete_publication(self):
+        key=self.call("qualify",**self.window)["matrix"]
+        self.source.return_value["checkpoint"]={"responses":2}
+        self.assertNotEqual(self.call("qualify",**self.window)["matrix"],key)
+        self.source.return_value["checkpoint"]={"responses":3}
+        self.build.side_effect=ValueError("interrupted")
+        with self.assertRaisesRegex(ValueError,"interrupted"):
+            self.call("qualify",**self.window)
+        self.assertEqual(len(list(self.app.root.rglob("*.index"))),2)
+
+    def test_reject_nonfinite_and_wrong_index(self):
+        for r in ("NaN","-1",".01"):
+            with self.assertRaises(ValueError):
+                matrix._column([dict(date="a",total_index="1",total_return=None),
+                                dict(date="b",total_index="1",total_return=r)],["a","b"])

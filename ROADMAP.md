@@ -24,6 +24,8 @@ Research starts P80.3–P80.5 and P81.1 together. The shared contract is an auth
 
 **After the first broad run.** P81.2–5 add liquidity filters, additional rankings, resumable cross-panel sweeps and independent large-run recovery. P82 gates individual stocks on historical identifiers, point-in-time membership, delistings, proceeds, actions and liquidity. P83 adds composable strategies and multi-strategy portfolios. International scoring requires verified venue calendars, FX and actions. Prospective testing still requires separate owner approval.
 
+**Research branch.** [Archive backtests](ARCHIVE_BACKTESTS.md) joins P80.3–P80.5 and P81.1. Verify pinned replay, cache invalidation, and reference account agreement. Keep the 1,000-fund real-data milestone open until a matching live checkpoint supplies the actual cohort.
+
 **What you can use today.** The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches US ETFs and compares two portfolios across up to 12 funds, with configurable dates, fees, weights and rebalance schedules. It can reopen saved runs. The [study library](DEVELOPMENT_HISTORY.md#p16-through-p53) also covers momentum, volatility, stress, costs, delays and recovery. Those studies use specialized workflows. The studio can freeze a bounded grid on one qualified panel. Extend cross-panel testing only after verifying matched assumptions.
 
 ## Next builds

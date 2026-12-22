@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="quantlab-token" content="__SESSION_TOKEN__">
+<title>Archive backtests · QuantLab</title><link rel="stylesheet" href="/studio.css">
+<style>
+main{padding-bottom:60px}header a{color:white}section{margin-top:16px}p{margin:.6rem 0}
+.fields{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));align-items:end}
+.tools{display:flex;flex-wrap:wrap;gap:9px;align-items:center;margin:12px 0}
+#funds{max-height:390px;overflow:auto;margin:10px 0}
+#funds label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:center;border-top:1px solid var(--line);padding:9px;cursor:pointer;overflow-wrap:anywhere}
+#funds label:has(:checked){background:var(--wash)}
+#funds input{width:20px;min-height:20px;accent-color:var(--a)}
+#funds b{color:var(--ink);font-size:16px}#funds span{font-weight:400}
+button.primary{background:var(--a);color:var(--paper);font-weight:bold;padding-inline:18px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0}
+.stats div{background:var(--wash);padding:10px;border-radius:9px;font-size:13px}
+.stats b{display:block;color:var(--a);font-size:clamp(19px,2.4vw,30px)}
+#status{font-weight:bold;color:var(--a)}#status.error{color:var(--b)}
+#results table{table-layout:auto}#results td,#results th{width:auto;text-align:right;white-space:nowrap;padding:10px}
+#results th:first-child{text-align:left}#results svg{display:block;width:100%;max-width:850px;margin:auto}
+@media(max-width:500px){section{padding:14px}.stats div{padding:7px}}
+</style><script defer src="/archive.js"></script>
+<header><div class="wrap"><strong>QuantLab</strong><a href="/">ETF studio</a></div></header>
+<main class="wrap">
+<div class="heading"><h1>Archive backtests</h1></div>
+<p>Explore US ETFs with a fixed universe. Requiring complete history can introduce survivorship bias. These retrospective results cannot establish future performance.</p>
+<fieldset id="controls"><section>
+<h2>1 · Qualify a date range</h2>
+<div class="fields">
+<label>First year<select id="start_year"></select></label>
+<label>Last year<select id="end_year"></select></label>
+<button class="primary" id="qualify">Check history</button>
+</div><p>Includes the required training period. A fresh archive check can take several minutes. Keep this tab open.</p>
+</section>
+<div id="studio" hidden>
+<section><h2>2 · Choose your universe</h2>
+<div class="stats"><div>Eligible<b id="ready"></b></div><div>Blocked<b id="blocked"></b></div><div>Selected<b id="selected"></b></div></div>
+<div class="fields">
+<label>Search tickers, venues or reasons<input id="search" type="search"></label>
+<label>Show<select id="filter"><option value="">All listings</option><option value="READY">Eligible</option><option value="BLOCKED">Blocked</option><option value="selected">Selected</option></select></label></div>
+<div class="tools"><button id="all">Select all eligible</button><button id="addMatches">Add eligible matches</button><button id="clear">Clear selection</button></div>
+<p id="summary"></p><div id="funds"></div>
+<div class="tools"><button id="prev">Previous</button><button id="next">Next</button></div>
+<details><summary>Matrix identity</summary><p id="matrix"></p></details></section>
+<section><h2>3 · Test an allocation</h2>
+<p>Choose 2–10,000 funds. Rank by trailing total return through the prior close. Buy equal weights at the next close. Zero selects all funds. No equity cap applies. BIL participates like any other fund.</p>
+<div class="fields">
+<label>Top funds (0 for all)<input id="top_n" type="number" min="0" max="10000" value="0" required></label>
+<label>Lookback (sessions)<select id="lookback"><option>252</option><option>126</option><option>63</option></select></label>
+<label>Rebalance<select id="frequency"><option value="quarterly">Quarterly</option><option value="monthly">Monthly</option></select></label>
+<label>Fee per traded dollar (bp)<input type="number" id="fee_bp" min="0" max="100" value="5" required></label>
+</div><div class="tools"><button class="primary" id="run">Run backtest</button></div></section>
+</div><section><h2>Replay a saved run</h2><div class="fields"><label>Saved result ID<textarea id="digest" rows="4" autocomplete="off" spellcheck="false"></textarea></label><button id="replay">Replay result</button></div></section></fieldset>
+<progress id="busy" aria-label="Processing" hidden></progress><p id="status" role="status"></p>
+<section id="results" hidden><h2>Net results</h2><p id="period"></p>
+<div tabindex="0" role="region" aria-label="Performance comparison" style="overflow:auto"><table>
+<thead><tr><th>Account</th><th>Ending USD</th><th>CAGR</th><th>Max loss</th><th>Fees USD</th><th>Turnover</th></tr></thead>
+<tbody id="accounts"></tbody></table></div>
+<p>Reset rebalances all selected funds equally. Hold keeps the initial equal allocation. Turnover includes purchases and sales.</p>
+<div id="plot"></div><p id="receipt"></p></section></main></html>

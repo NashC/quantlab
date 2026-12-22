@@ -1,0 +1,187 @@
+"""Private, content-addressed columns of reconstructed close-to-close returns."""
+from concurrent.futures import Future
+import hashlib
+from threading import Thread
+from uuid import uuid4
+import json
+import os
+from tempfile import NamedTemporaryFile
+
+import numpy as np
+
+from quantlab import explore_inputs, rotation_dates
+from quantlab.codec import digest, json_bytes
+from quantlab.explore_studies import _get, _put, _replace
+from quantlab.explore_variants import _folder, _HASH
+from quantlab.historian import require
+from quantlab.lineage import _provenance
+from quantlab.records import _sync
+
+
+def _identity(source):
+    # Validate current inputs even for cache hits. Never use the database path as identity.
+    if "bundle" in source:
+        data, info = explore_inputs.read_bundle(source["bundle"],source.get("handoff_sha256"))
+        return dict(checkpoint=data["checkpoint"], pin=info["bundle_sha256"])
+    from quantlab.explore_studio import catalog
+    try:
+        checkpoint, _ = catalog(**source)
+    except ValueError as exc:
+        raise ValueError("Archive and quality evidence could not be verified together. "
+                         "Retry after maintenance or open a verified pin.") from exc
+    return dict(checkpoint=checkpoint, pin=None)
+
+
+def _ready(items):
+    codes = [item["code"] for item in items]
+    require(len(set(codes)) == len(codes), "Repeated archive address")
+    return sorted(item["code"] for item in items if item["state"] == "READY")
+
+
+def _column(rows, days):
+    require([r["date"] for r in rows] == days and rows[0]["total_return"] is None,
+            "Calendar or anchor mismatch")
+    values = np.array([r["total_return"] for r in rows[1:]],dtype="<f8")
+    levels = np.array([r["total_index"] for r in rows],dtype="<f8")
+    require(np.isfinite(values).all() and (values > -1).all() and np.isfinite(levels).all()
+            and levels[0] == 1 and (levels > 0).all()
+            and np.allclose(levels[1:]/levels[:-1],1+values,rtol=1e-12,atol=0),
+            "Return column does not reconcile to reconstructed levels")
+    return values.tobytes()
+
+
+def _load(folder, key, selected=None):
+    packet = _get(folder,key)
+    days, codes = packet["days"], packet["symbols"]
+    require(packet["schema"] == 1 and days == rotation_dates.sessions(packet["window"])
+            and codes == _ready(packet["instruments"]), "Invalid archive manifest")
+    blob = packet["blob"]
+    require(_HASH.fullmatch(blob), "Invalid return cache identity")
+    if selected is not None:
+        require(type(selected) is list and 2 <= len(selected) <= 10000 and
+                all(type(s) is str for s in selected) and selected == sorted(set(selected))
+                and set(selected) <= set(codes), "Choose distinct qualified funds in ticker order")
+    positions = {s:i for i,s in enumerate(selected or [])}
+    matrix = np.empty((len(days)-1,len(positions)),dtype=np.float64)
+    path = folder/(blob+".bin")
+    stride = (len(days)-1)*8
+    require(not path.is_symlink() and path.is_file() and not path.stat().st_mode & 0o077
+            and path.stat().st_size == stride*len(codes), "Missing or truncated return cache")
+    checksum = hashlib.sha256()
+    with path.open("rb") as stream:
+        for symbol in codes:
+            raw = stream.read(stride)
+            require(len(raw)==stride, "Short return column")
+            checksum.update(raw)
+            if symbol in positions:
+                matrix[:,positions[symbol]]=np.frombuffer(raw,dtype="<f8")
+        require(not stream.read(1) and checksum.hexdigest()==blob, "Changed return cache")
+    return packet,matrix
+
+
+def prepare(folder, source, window, before):
+    from quantlab.archive_qualification import qualify
+    days = rotation_dates.sessions(window)
+    identity = _identity(source)
+    meta = dict(schema=1,source=identity,window=window,days=days,creator=before)
+    index = folder/(digest(json_bytes(meta))+".index")
+    cached = index.exists()
+    if cached:
+        key = json.loads(explore_inputs._read(index,1024))["matrix"]
+    else:
+        columns = []
+        checksum = hashlib.sha256()
+        with NamedTemporaryFile(dir=folder) as stream:
+            def emit(symbol, rows):
+                require(not columns or symbol > columns[-1], "Unordered or duplicate return column")
+                raw = _column(rows,days)
+                stream.write(raw)
+                checksum.update(raw)
+                columns.append(symbol)
+            result = qualify(source,days,emit)
+            require(json_bytes(identity["checkpoint"]) == json_bytes(result["checkpoint"])
+                    and result["research_authorized"] is False
+                    and identity["pin"] == result.get("bundle_sha256")
+                    and columns == _ready(result["instruments"]), "Source or qualification changed")
+            stream.flush()
+            os.fsync(stream.fileno())
+            dest = folder/(checksum.hexdigest()+".bin")
+            try:
+                os.link(stream.name,dest)
+                _sync(folder)
+            except FileExistsError:
+                pass
+        key = _put(folder,dict(meta,blob=checksum.hexdigest(),symbols=columns,
+                              instruments=result["instruments"],research_authorized=False))
+    packet,_ = _load(folder,key)
+    require(json_bytes({k:packet[k] for k in meta})==json_bytes(meta), "Stale matrix reference")
+    require(_provenance()==before, "Checkout changed during qualification")
+    if not cached:
+        _replace(index,json_bytes(dict(matrix=key)))
+    return dict(state="READY",matrix=key,cached=cached,instruments=packet["instruments"],
+                window=window,research_authorized=False)
+
+
+def browser(studio,request):
+    from quantlab.archive_engine import run
+    before = _provenance()
+    require(before == studio.startup_provenance and not before["dirty"], "Use a clean studio revision")
+    folder = _folder(studio.root/"archive-matrices",create=True)
+    action = request.get("action")
+    if action == "qualify":
+        require(set(request)=={"action","start_year","end_year"}, "Expected a year range")
+        window = dict(start_year=request["start_year"],end_year=request["end_year"])
+        reply = prepare(folder,studio.source,window,before)
+        studio.archive_keys.add(reply["matrix"])
+        return reply
+    runs = _folder(studio.root/"archive-runs",create=True)
+    if action == "replay":
+        require(set(request)=={"action","sha256"}, "Expected a saved comparison ID")
+        plan = _get(runs,request["sha256"])["plan"]
+    else:
+        require(action=="run" and set(request)=={"action","matrix","symbols","settings"}
+                and request["matrix"] in studio.archive_keys, "Qualify the selection in this server first")
+        plan = {k:v for k,v in request.items() if k!="action"}
+    require(type(plan["symbols"]) is list, "Expected a frozen list of symbols")
+    packet,values = _load(folder,plan["matrix"],plan["symbols"])
+    settings = plan["settings"]
+    require(packet["creator"]==before and all(settings[k]==v for k,v in packet["window"].items()),
+            "Use the original revision and dates or qualify again")
+    result = run(packet["days"],plan["symbols"],values,settings)
+    require(_provenance()==before,"Checkout changed during simulation")
+    receipt = dict(schema=1,creator=before,plan=plan,result=result,research_authorized=False)
+    if action == "replay":
+        key = request["sha256"]
+        require(digest(json_bytes(receipt))==key,"Different archived result")
+    else:
+        key = _put(runs,receipt)
+    return dict(result,state="COMPLETE",sha256=key,plan=plan,research_authorized=False)
+
+
+def dispatch(studio, request):
+    """One qualification per server. The HTTP handler serializes poll/start requests."""
+    action = request.get("action")
+    job = studio.archive_job
+    if action == "qualify":
+        require(set(request)=={"action","start_year","end_year"}, "Expected a year range")
+        rotation_dates.years(request)
+        if job and not job[2].done():
+            require(job[1] == request, "Another year range is being checked")
+        else:
+            future = Future()
+            def work():
+                try:
+                    future.set_result(browser(studio,request))
+                except Exception as exc:
+                    future.set_exception(exc)
+            job = (uuid4().hex,request.copy(),future)
+            Thread(target=work,daemon=True).start()
+            studio.archive_job = job
+    elif action == "status":
+        require(set(request)=={"action","job"} and job and request["job"] == job[0],
+                "Check history again in this studio session")
+    else:
+        return browser(studio,request)
+    if job[2].done():
+        return job[2].result()
+    return dict(state="CHECKING",job=job[0])
