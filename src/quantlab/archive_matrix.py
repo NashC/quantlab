@@ -85,7 +85,7 @@ def _column(rows, days):
     return values.tobytes() + volume.tobytes()
 
 
-def _load(folder, key, selected=None, *, with_volume=False):
+def _load(folder, key, selected=None, *, with_volume=False, benchmark=""):
     packet = _get(folder,key)
     days, codes = packet["days"], packet["symbols"]
     require(packet["schema"] in (1,2) and days == rotation_dates.sessions(packet["window"])
@@ -98,6 +98,8 @@ def _load(folder, key, selected=None, *, with_volume=False):
                 and set(selected) <= set(codes), "Choose distinct qualified funds in ticker order")
     positions = {s:i for i,s in enumerate(selected or [])}
     matrix = np.empty((len(days)-1,len(positions)),dtype=np.float64)
+    require(not benchmark or benchmark in codes,"Benchmark must qualify for this window")
+    benchmark_returns = None
     path = folder/(blob+".bin")
     width = len(days)-1
     stride = width*8*packet["schema"]
@@ -110,12 +112,16 @@ def _load(folder, key, selected=None, *, with_volume=False):
             raw = stream.read(stride)
             require(len(raw)==stride, "Short return column")
             checksum.update(raw)
+            if symbol == benchmark:
+                benchmark_returns = np.frombuffer(raw,dtype="<f8",count=width)
             if symbol in positions:
                 column = np.frombuffer(raw,dtype="<f8")
                 matrix[:,positions[symbol]] = column[:width]
                 if volume is not None:
                     volume[:,positions[symbol]] = column[width:]
         require(not stream.read(1) and checksum.hexdigest()==blob, "Changed return cache")
+    if benchmark:
+        return packet,matrix,volume,benchmark_returns
     return (packet,matrix,volume) if with_volume else (packet,matrix)
 
 
@@ -186,13 +192,17 @@ def browser(studio,request):
                 and request["matrix"] in studio.archive_keys, "Qualify the selection in this server first")
         plan = {k:v for k,v in request.items() if k!="action"}
     require(type(plan["symbols"]) is list, "Expected a frozen list of symbols")
-    packet,values,volume = _load(folder,plan["matrix"],plan["symbols"],with_volume=True)
+    from quantlab.archive_engine import validate_settings
     settings = plan["settings"]
+    validate_settings(settings,len(plan["symbols"]))
+    packet,values,volume,*benchmark = _load(folder,plan["matrix"],plan["symbols"],
+                                           with_volume=True,benchmark=settings.get("benchmark",""))
     creator = saved["creator"] if action == "replay" else before
     require(packet["creator"] == creator and creator["dirty"] is False and
             all(settings[k]==v for k,v in packet["window"].items()),
             "Use the original revision and dates or qualify again")
-    result = run(packet["days"],plan["symbols"],values,settings,dollar_volume=volume)
+    result = run(packet["days"],plan["symbols"],values,settings,dollar_volume=volume,
+                 benchmark=benchmark[0] if benchmark else None)
     require(_provenance()==before,"Checkout changed during simulation")
     receipt = dict(schema=1,creator=creator,plan=plan,result=result,research_authorized=False)
     if action == "replay":
@@ -204,9 +214,36 @@ def browser(studio,request):
                 original_commit=creator["commit"], verified_commit=before["commit"])
 
 
+def _universes(studio, request):
+    """Store immutable selection snapshots separately from strategy receipts."""
+    folder = _folder(studio.root/"archive-universes",create=True)
+    if request == {"action":"universes"}:
+        rows = []
+        for path in folder.glob("*.json"):
+            item = _get(folder,path.stem)
+            rows.append(dict(name=item["name"],count=len(item["symbols"]),key=path.stem))
+        return dict(items=sorted(rows,key=lambda r:(r["name"].casefold(),r["key"])))
+    if request["action"]=="open_universe":
+        require(set(request)=={"action","key"}, "Expected a universe ID")
+        return _get(folder,request["key"])
+    require(set(request)=={"action","matrix","name","symbols"} and
+            request["matrix"] in studio.archive_keys, "Qualify a date range first")
+    name, symbols = request["name"], request["symbols"]
+    require(type(name) is str and name==name.strip() and 1<=len(name)<=80 and name.isprintable(),
+            "Choose a printable name up to 80 characters")
+    packet = _get(_folder(studio.root/"archive-matrices"),request["matrix"])
+    require(type(symbols) is list and 2<=len(symbols)<=10000 and
+            all(type(s) is str for s in symbols) and symbols==sorted(set(symbols)) and
+            set(symbols)<=set(packet["symbols"]), "Save only distinct eligible tickers")
+    key = _put(folder,dict(schema="quantlab-etf-universe-v1",name=name,symbols=symbols))
+    return dict(key=key)
+
+
 def dispatch(studio, request):
     """One qualification per server. The HTTP handler serializes poll/start requests."""
     action = request.get("action")
+    if action in ("save_universe","open_universe","universes"):
+        return _universes(studio, request)
     if action in ("freeze","step"):
         from quantlab.archive_batch import browser as batch
         return batch(studio,request)

@@ -1,10 +1,22 @@
 # QuantLab roadmap
 
-**22 December 2026 UTC · Point-in-time US stock research**
+**22 December 2026 UTC · Visual ETF strategies and US stock evidence**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
 ## Current handoff
+
+**P83 · [Visual ETF strategy builder](ARCHIVE_BACKTESTS.md).** Use the existing qualified US ETF archive while stock evidence remains open.
+
+| Track | Deliverable | Check |
+|---|---|---|
+| P83.1 | Search names and venues, filter by curated exposure, save named lists | Reopen only when every ticker remains eligible. |
+| P83.2 | Combine ranking with momentum, moving-average, volatility, drawdown and liquidity screens | Keep future closes out of signals. |
+| P83.3 | Equal weight, inverse volatility or risk parity with caps and cash | Compare modeled risk with a direct covariance calculation. |
+| P83.4 | Execute after one to five sessions, with fees and optional ETF benchmark | Replay frozen inputs and legacy receipts. |
+| P83.5 | Compare wealth, drawdown, annual performance, orders and risk | Verify desktop and mobile layouts on saved runs. |
+
+Before merging P83, independently check the broad strategy ledger and restore the new receipts from encrypted storage. P84 will separate chronological evaluation from exploration and track all variants.
 
 **P82 · US stock backtesting.** Build a historical stock portfolio from information available on each decision date. Keep exits, acquired companies and inactive listings in the record. A complete price panel alone cannot establish an investable universe.
 

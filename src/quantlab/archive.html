@@ -21,10 +21,29 @@ button.primary{background:var(--a);color:var(--paper);font-weight:bold;padding-i
 #results table{table-layout:auto}#results td,#results th{width:auto;text-align:right;white-space:nowrap;padding:10px}
 #results th:first-child{text-align:left}#results svg{display:block;width:100%;max-width:850px;margin:auto}
 @media(max-width:500px){section{padding:14px}.stats div{padding:7px}}
-</style><script defer src="/archive.js"></script>
+details{margin:12px 0}summary{color:var(--a);font-weight:600;cursor:pointer;padding:6px 0}
+button.primary:not(:disabled):hover{background:var(--a);filter:brightness(1.1)}
+#universeJson{font:13px/1.5 ui-monospace,monospace;max-height:12em;field-sizing:fixed}
+#strategy .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px}
+#strategy article{border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+#strategy article h3{font-size:17px;margin:0 0 14px;letter-spacing:-.02em}
+#strategy article label{display:block;margin-top:10px}
+#strategy article .check{display:flex;align-items:center;gap:8px;cursor:pointer}
+#strategy article p{font-size:13px}
+#strategy .pairs{grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr));gap:10px}
+#positive{accent-color:var(--a);min-height:20px;width:20px;margin:0}
+#ruleSummary{font-size:15px;color:var(--ink)}
+#strategy .heading{margin:0 0 15px}#strategy h2{margin:0}
+#preset{color:var(--a);border-color:var(--a)}
+#recipe{border-left:4px solid var(--a);padding:12px 16px}
+#recipe p{margin:0}#recipe #constraint:not(:empty){margin-top:8px}
+#constraint{color:var(--b);font-weight:600}
+#receipt{font-size:13px}
+#funds span{display:block}#funds .symbol{color:var(--a);font-weight:600}
+</style><script defer src="/archive_dashboard.js"></script><script defer src="/archive.js"></script>
 <header><div class="wrap"><strong>QuantLab</strong><a href="/">ETF studio</a></div></header>
 <main class="wrap">
-<div class="heading"><h1>Archive backtests</h1></div>
+<div class="heading"><div><p id="source">US ETFs &nbsp; / &nbsp; Archive backtests</p><h1>Strategy builder</h1></div></div>
 <p>Explore US ETFs with a fixed universe. Requiring complete history can introduce survivorship bias. These retrospective results cannot establish future performance.</p>
 <fieldset id="controls"><section>
 <h2>1 · Qualify a date range</h2>
@@ -48,25 +67,65 @@ button.primary{background:var(--a);color:var(--paper);font-weight:bold;padding-i
 <p>Counts overlap. Each fund counts once per cause. Examples show reported issues. Resolving one issue may reveal others.</p>
 <ul id="causes"></ul></details>
 <div class="fields">
-<label>Search tickers, venues or reasons<input id="search" type="search"></label>
+<label>Search funds or reasons<input id="search" type="search" placeholder="Ticker, name or venue"></label>
+<label>Asset class<select id="asset_class"><option value="">All classes</option></select></label>
 <label>Show<select id="filter"><option value="">All listings</option><option value="READY">Eligible</option><option value="BLOCKED">Blocked</option><option value="selected">Selected</option></select></label></div>
 <div class="tools"><button id="all">Select all eligible</button><button id="common" hidden>Select funds eligible in every period</button><button id="addMatches">Add eligible matches</button><button id="clear">Clear selection</button></div>
-<p id="summary"></p><div id="funds"></div>
+<p>Asset classes cover a curated subset. Unknown funds remain selectable.</p><p id="summary"></p><div id="funds"></div>
 <div class="tools"><button id="prev">Previous</button><button id="next">Next</button></div>
+<details id="portable"><summary>Save or load a universe</summary>
+<p>Save a private snapshot in this studio. Restoring a list checks every ticker against the current period. Each version remains available.</p>
+<div class="fields"><label>Universe name<input id="universeName" maxlength="80" placeholder="Core funds"></label>
+<button id="storeUniverse">Save locally</button></div>
+<div class="fields"><label>Saved universes<select id="savedUniverses"><option value="">Choose a list</option></select></label>
+<button id="listUniverses">Refresh lists</button><button id="openUniverse">Open selection</button></div>
+<p>To move a selection between studios, copy the JSON or paste a private export below.</p>
+<button id="saveUniverse">Prepare JSON</button>
+<label>Universe JSON<textarea id="universeJson" rows="3" maxlength="250000" spellcheck="false" autocomplete="off"></textarea></label>
+<div class="tools"><button id="copyUniverse">Copy JSON</button><button id="loadUniverse">Load universe</button></div>
+<p id="universeStatus" role="status"></p></details>
 <details><summary>Matrix identity</summary><p id="matrix"></p></details></section>
-<section><h2>3 · Test an allocation</h2>
-<p>Choose 2–10,000 funds. Rank through the prior close by cumulative return, lowest daily volatility, or mean daily return divided by volatility. Buy equal weights at the next close. Zero selects all funds that pass the volume threshold and ignores ranking. No equity cap applies. BIL participates like any other fund.</p>
-<div class="fields">
+<section id="strategy">
+<div class="heading"><h2>3 · Build a strategy</h2>
+<div class="tools"><button id="preset">Use top 20 momentum</button><button id="defaults">Reset rules</button></div></div>
+<div class="rules">
+<article><h3>Filter and rank</h3>
 <label>Ranking<select id="ranking"><option value="momentum">Momentum</option><option value="low_volatility">Low volatility</option><option value="risk_adjusted">Risk-adjusted return</option></select></label>
-<label>Minimum daily dollar volume (USD, 63-session average before trade)<input id="min_dollar_volume" type="number" min="0" max="1000000000000" step="1" required value="0"></label>
-<label>Top funds (0 for all)<input id="top_n" type="number" min="0" max="10000" value="0" required></label>
-<label>Lookback (sessions)<select id="lookback"><option>252</option><option>126</option><option>63</option></select></label>
+<div class="pairs">
+<label>Top funds<input id="top_n" type="number" min="0" max="10000" value="0" required></label>
+<label>Lookback<select id="lookback"><option value="252">252 days</option><option value="126">126 days</option><option value="63">63 days</option></select></label></div>
+<p>Zero keeps all passing funds. Otherwise, take up to the top count after filtering.</p>
+<label>Trend filter<select id="sma"><option value="0">Off</option><option value="50">Above 50-day average</option><option value="100">Above 100-day average</option><option value="200">Above 200-day average</option></select></label>
+<label class="check"><input type="checkbox" id="positive">Require positive momentum</label>
+<div class="pairs"><label>Volatility limit (%)<input id="max_volatility" type="number" min="0" max="500" value="0" required></label>
+<label>Drawdown limit (%)<input id="max_drawdown" type="number" min="0" max="100" value="0" required></label></div>
+<p>Zero disables a limit. Volatility is annualized. Drawdown measures the current loss from the lookback high.</p>
+</article>
+<article><h3>Allocate capital</h3>
+<label>Weighting<select id="allocation"><option value="equal">Equal weight</option><option value="inverse_volatility">Inverse volatility</option><option value="risk_parity">Risk parity</option></select></label>
+<div class="pairs"><label>Per fund cap (%)<input id="cap_pct" type="number" min="1" max="100" value="100" required></label>
+<label>Cash reserve (%)<input id="cash_pct" type="number" min="0" max="100" value="0" required></label></div>
+<p>Risk parity shrinks covariance 20% toward a diagonal matrix. Inverse volatility and risk parity need positive individual volatility.</p>
+<p>Caps apply at each rebalance. Any unallocated amount remains in cash. BIL is a fund and competes for selection.</p>
+<label>Minimum daily dollar volume ($)<input id="min_dollar_volume" type="number" min="0" max="1000000000000" step="1" required value="0"></label>
+<p>Use the average over 63 sessions. Zero disables the filter. If all funds fail this filter, the strategy and reset control hold cash.</p>
+</article>
+<article><h3>Schedule trades</h3>
 <label>Rebalance<select id="frequency"><option value="quarterly">Quarterly</option><option value="monthly">Monthly</option></select></label>
+<label>Execution delay<select id="delay"><option value="1">Next close</option><option value="2">2 sessions</option><option value="3">3 sessions</option><option value="4">4 sessions</option><option value="5">5 sessions</option></select></label>
 <label>Fee per traded dollar (bp)<input type="number" id="fee_bp" min="0" max="100" value="5" required></label>
-</div><div class="tools"><button class="primary" id="run">Run backtest</button></div>
-<h2>Compare rankings</h2>
-<p>Run all three rankings over each distinct checked period, including the original range. Choose a positive fund count and a selection eligible throughout. Save the batch ID to resume later.</p>
-<button id="compare">Freeze and compare</button>
+<p>Measure signals at the prior period’s last close. Count trading sessions from that close and charge fees on buys and sells.</p>
+<label>Optional benchmark ETF<input type="text" id="benchmark" maxlength="10" autocomplete="off" placeholder="e.g. SPY" list="benchmarks"></label><datalist id="benchmarks"></datalist>
+<p>Any eligible ticker, including one outside your selection.</p>
+<details><summary>How signals work</summary>
+<p>Momentum ranks cumulative returns. Low volatility favors smaller standard deviations. Risk-adjusted return divides mean daily return by its standard deviation. The trend rule uses a simple moving average of total-return levels. All windows count trading sessions.</p></details>
+</article>
+</div>
+<div class="bounds" id="recipe"><p id="ruleSummary" aria-live="polite"></p><p id="constraint" role="status"></p></div>
+<div class="tools"><button class="primary" id="run">Run backtest</button></div>
+<details open><summary>Compare all three rankings</summary>
+<p>Run all three rankings over each checked period. Use a positive fund count and the same eligible selection throughout. Save the batch ID to resume later.</p>
+<button id="compare">Freeze and compare</button></details>
 </section></div>
 <section><h2>Resume a comparison</h2>
 <div class="fields"><label>Batch ID<textarea id="batch" rows="3" autocomplete="off" spellcheck="false"></textarea></label>
@@ -84,4 +143,4 @@ button.primary{background:var(--a);color:var(--paper);font-weight:bold;padding-i
 <thead><tr><th>Account</th><th>Ending USD</th><th>CAGR</th><th>Max loss</th><th>Fees USD</th><th>Turnover</th></tr></thead>
 <tbody id="accounts"></tbody></table></div>
 <p>Reset rebalances equally among funds passing the volume threshold at each trade. Hold keeps the initial eligible allocation. Turnover includes purchases and sales.</p>
-<div id="plot"></div><p id="receipt"></p></section></main></html>
+<div id="archiveDashboard"></div><details><summary>Result identity and universe</summary><p id="receipt"></p></details></section></main></html>

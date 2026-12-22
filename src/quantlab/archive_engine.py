@@ -15,8 +15,19 @@ _INITIAL = 10000.
 
 def validate_settings(settings, count):
     """Check a frozen strategy independently of the input matrices."""
-    require(type(settings) is dict and _FIELDS <= settings.keys() <= _FIELDS | _OPTIONAL,
-            "Expected exact strategy settings")
+    from quantlab import archive_rules
+    require(type(settings) is dict, "Expected strategy settings")
+    if settings.keys() - (_FIELDS | _OPTIONAL):
+        require(settings.keys() == _FIELDS | _OPTIONAL | archive_rules.FIELDS | {"delay","benchmark"},
+                "Expected complete builder settings")
+        archive_rules.validate(settings)
+        require(type(settings["delay"]) is int and 1 <= settings["delay"] <= 5,
+                "Choose a delay from one to five sessions")
+        ticker = settings["benchmark"]
+        require(type(ticker) is str and (not ticker or ENCODED_SYMBOL.fullmatch(ticker)),
+                "Invalid benchmark ticker")
+    else:
+        require(_FIELDS <= settings.keys(), "Expected exact strategy settings")
     require(type(count) is int and 2 <= count <= 10000, "Invalid ETF count")
     rotation_dates.years(settings)
     require(type(settings["frequency"]) is str and settings["frequency"] in ("monthly", "quarterly"),
@@ -137,7 +148,7 @@ def _simulate(days, symbols, returns, settings, dollar_volume):
                 fills=len(fills), universe_size=funds, retrospective=True, research_authorized=False)
 
 
-def run(days, symbols, returns, settings, *, dollar_volume=None):
+def run(days, symbols, returns, settings, *, dollar_volume=None, benchmark=None):
     """Simple close-to-close total returns. Row zero ends on days[1].
 
     Filter by the prior 63 sessions' mean dollar volume, aligned to returns.
@@ -154,6 +165,9 @@ def run(days, symbols, returns, settings, *, dollar_volume=None):
         dollar_volume = np.asarray(dollar_volume)
     try:
         with np.errstate(over="raise",under="raise",invalid="raise",divide="raise"):
+            if "allocation" in settings:
+                from quantlab.archive_strategy import simulate
+                return simulate(days, symbols, np.asarray(returns), settings, dollar_volume, benchmark)
             return _simulate(days, symbols, np.asarray(returns), settings, dollar_volume)
     except FloatingPointError as exc:
         raise ValueError("Input matrix exceeds numerical range") from exc

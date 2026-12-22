@@ -240,7 +240,8 @@ def server(studio, port=0):
     builder = studio_builder.render(token=token)
     assets["/strategy-builder"] = (builder.encode(), "text/html")
     assets["/archive"] = ((ASSETS / "archive.html").read_text().replace("__SESSION_TOKEN__",token).encode(), "text/html")
-    assets["/archive.js"] = ((ASSETS / "archive.js").read_bytes(), "text/javascript")
+    for script_name in ("archive.js","archive_dashboard.js"):
+        assets["/"+script_name] = ((ASSETS / script_name).read_bytes(), "text/javascript")
     assets["/rotation"] = ((ASSETS / "rotation.html").read_text().replace("__SESSION_TOKEN__", token).encode(), "text/html")
     assets["/rotation.js"] = ((ASSETS / "rotation.js").read_bytes(), "text/javascript")
     assets["/experiments"] = ((ASSETS / "experiment_library.html").read_text().replace("__SESSION_TOKEN__", token).encode(), "text/html")

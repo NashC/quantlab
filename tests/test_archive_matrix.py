@@ -92,6 +92,39 @@ class MatrixTests(TestCase):
         with self.assertRaisesRegex(ValueError,"Changed return"):
             self.call("run",matrix=key,symbols=["BBB","CCC"],settings=self.settings)
 
+    def test_external_benchmark_and_builder_receipt(self):
+        key = self.call("qualify",**self.window)["matrix"]
+        settings = dict(self.settings,benchmark="CCC",delay=2,allocation="equal",cap_pct=25,
+                        cash_pct=10,max_drawdown=0,max_volatility=0,sma=0,positive=False,
+                        ranking="momentum",min_dollar_volume=0)
+        plan = dict(matrix=key,symbols=["AAA","BBB"],settings=settings)
+        result = self.call("run",**plan)
+        self.assertEqual(result["universe_size"],2)
+        self.assertEqual(result["wealth"]["benchmark"][0],10000)
+        self.assertAlmostEqual(result["wealth"]["benchmark"][-1],
+                               10000/1.0005*1.001**(len(result["days"])-2))
+        self.assertEqual(self.call("replay",sha256=result["sha256"]),result)
+        settings["benchmark"]="XXX"
+        with self.assertRaisesRegex(ValueError,"Benchmark"):
+            self.call("run",**plan)
+
+    def test_named_selection_survives_restart_and_rejects_blocked(self):
+        matrix_id = self.call("qualify",**self.window)["matrix"]
+        def call(action, **fields):
+            return matrix.dispatch(self.app,dict(action=action,**fields))
+        req = dict(matrix=matrix_id,name="Core",symbols=["AAA","BBB"])
+        saved = call("save_universe",**req)
+        self.assertEqual(saved,call("save_universe",**req))
+        other = call("save_universe",**dict(req,symbols=["BBB","CCC"]))
+        self.assertNotEqual(saved,other)
+        with self.assertRaises(ValueError):
+            call("save_universe",**dict(req,symbols=["BBB","XXX"]))
+        self.app.archive_keys.clear()
+        self.assertEqual(len(call("universes")["items"]),2)
+        self.assertEqual(call("open_universe",**saved)["symbols"],req["symbols"])
+        with self.assertRaises(ValueError):
+            call("save_universe",**req)
+
     def test_poll_single_active_window(self):
         from threading import Event
         release = Event()
