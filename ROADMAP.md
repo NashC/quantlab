@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**22 December 2026 UTC · Archive access and large-universe backtesting**
+**22 December 2026 UTC · Point-in-time US stock research**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -16,7 +16,9 @@
 | P82.4 | Research + Data | Account for dividends, splits, mergers, delistings and bankruptcy proceeds. | Reconcile shares and cash by hand. Require evidence even for zero recovery. Block unknown settlement. |
 | P82.5 | Research | Trade changing universes with lagged signals and fees. | Reconcile fills, cash, positions, turnover and net wealth against a separate ledger on entry, rename and exit scenarios. |
 
-**Release sequence.** Develop on synthetic examples while the audit runs. Join by stable security ID and trading session. Before releasing historical stock results require dated identities and membership, complete actions and exit evidence, independent numerical checks and encrypted replay. Report blocked scopes. Keep BIL/IEF and prospective observation parked.
+**P82 branch evidence.** The [stock inventory and simulation guide](STOCK_RESEARCH.md) documents a real directory audit and synthetic ledger tests. Among 33,458 delisted common-stock listings, 16,396 have an in-period price observation during 2021–2025 and only 126 pass the full-window preliminary screen. Prioritize dated identity and exit evidence over increasing full-window counts. No historical stock portfolio is qualified.
+
+**Release sequence.** Develop on synthetic examples while collecting dated evidence. Join by stable security ID and trading session. Before releasing historical stock results require dated identities and membership, complete actions and exit evidence, independent numerical checks and encrypted replay. Report blocked scopes. Keep BIL/IEF and prospective observation parked.
 
 **Data in parallel.** Reconcile the installed collector and Mac verifier with source control before redeployment. Continue authorized EODHD acquisition within disk, quota and restore limits. Prioritize inactive US histories, delisting outcomes and dated fundamentals. Check the 15 ETFs missing April 6, 2023 against independent evidence. All had both adjacent sessions and 37,121 US instruments had data that day. Leave gaps intact pending review.
 
