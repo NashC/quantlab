@@ -16,6 +16,11 @@ class StressTests(TestCase):
         with self.assertRaisesRegex(ValueError, "boundary"):
             stress._episode(days, values, "bb", "d")
 
+    def test_imported_equity_defaults_do_not_override_known_assets(self):
+        names = ["SPY","GLD","TLT","BIL","IEF","SHY"]
+        self.assertEqual([stress._shock(s,names,-35,6,5,-10) for s in names],
+                         [-35,5,6,0,6,6])
+
     def test_drift_and_ledger_binding(self):
         spec = dict(schema=1, symbols=["SPY","TLT"], equities=["SPY"], frequency="quarterly",
                     lookback=252, top_n=2, equity_cap_pct=100, fee_bp=0,

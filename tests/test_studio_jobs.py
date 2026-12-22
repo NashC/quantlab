@@ -31,10 +31,11 @@ class Jobs(TestCase):
             self.job.call(self.studio,self.start)
             self.assertTrue(entered.wait(5))
             try:
-                for req in [self.start, dict(action="job-pause",grid="b"*64)]:
+                for req in [self.start, dict(action="job-pause",grid="b"*64,run=self.status()["run"]),
+                            dict(self.start,action="job-pause",run="stale")]:
                     with self.assertRaises(ValueError):
                         self.job.call(self.studio, req)
-                self.job.call(self.studio,dict(self.start, action="job-pause"))
+                self.job.call(self.studio,dict(self.start, action="job-pause",run=self.status()["run"]))
                 self.assertEqual(self.status()["state"],"PAUSING")
             finally:
                 release.set()
@@ -43,7 +44,7 @@ class Jobs(TestCase):
             self.assertEqual(self.status()["reviewed"],1)
             self.job.call(self.studio,self.start)
             self.job.worker.join(5)
-            self.assertEqual(self.status(),dict(grid="a"*64,state="FINISHED",reviewed=2,total=2,failed=1))
+            self.assertEqual(self.status(),dict(run=self.status()["run"],grid="a"*64,state="FINISHED",reviewed=2,total=2,failed=1))
 
     def test_stop_on_bad_receipt_and_hide_paths(self):
         with patch.object(studio_sweep,"browser",side_effect=ValueError("private /path")):

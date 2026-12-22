@@ -29,7 +29,8 @@ async function run(b,width,colorScheme){
    }
    if(v.action.startsWith("job-")){
      if(v.action!=="job-status")assert.equal(v.grid,id);
-     return send({grid:id,total:3,reviewed:1,failed:0,state:v.action==="job-start"?"RUNNING":"PAUSED"});
+     if(v.action==="job-pause")assert.equal(v.run,"current");
+     return send({grid:id,run:"current",total:3,reviewed:1,failed:0,state:v.action==="job-start"?"RUNNING":"PAUSED"});
    }
    if(v.action==="walk"){
      assert.equal(v.grid,id);
@@ -72,7 +73,7 @@ async function run(b,width,colorScheme){
  await p.frameLocator("#stress").locator("h1").waitFor();
  await p.waitForSelector("#points td");
  await p.locator("#frontier svg").scrollIntoViewIfNeeded();
- assert.match(await p.innerText("#frontier p"),/75.00%/);
+ assert.match(await p.innerText("#frontier p"),/75.00%.*150.00%/);
  assert.equal(await p.locator("#frontier tr").nth(2).locator("td").last().innerText(),"-8.00");
  await p.locator("#frontier circle").last().click();
  assert.match(await p.innerText("#frontier p"),/ 0.00%/);

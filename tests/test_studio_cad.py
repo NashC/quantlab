@@ -25,6 +25,15 @@ class TorontoLedgerTests(TestCase):
                     h["receipts"][2]["source_rows"] = 1
                 self.assertEqual(cad.preflight(h)["ledger_status"], "SOURCE_BLOCKED")
 
+    def test_shifted_session_with_same_count(self):
+        from unittest.mock import patch
+        history = cad._fixture()
+        days = cad.pilot.sessions()
+        days[1] = "2025-01-01"
+        with patch.object(cad.pilot, "sessions", return_value=days):
+            with self.assertRaisesRegex(ValueError,"calendar"):
+                cad.preflight(history)
+
     def test_receivables_and_next_session(self):
         run = cad.rehearse({"2024-12-31":10000, "2025-06-30":10000}, 0)
         rows = run["rows"]

@@ -147,7 +147,7 @@ function trial(row, paths) {
     el('status').scrollIntoView();
   };
 }
-let jobGrid, timer, jobTicket=0;
+let jobGrid, jobRun, timer, jobTicket=0;
 async function job(action){
   clearTimeout(timer);
   const ticket=++jobTicket;
@@ -159,10 +159,11 @@ async function job(action){
       req.grid=el('grid').value.trim();
       if(!/^[a-f0-9]{64}$/.test(req.grid))throw Error('Enter the saved sweep ID first.');
     }
-    if(action==='job-pause')req.grid=jobGrid;
+    if(action==='job-pause')Object.assign(req,{grid:jobGrid,run:jobRun});
     const v=await portfolio(req);
     if(ticket!==jobTicket)return;
     jobGrid=v.grid;
+    jobRun=v.run;
     const active=['RUNNING','PAUSING'].includes(v.state);
     bar.hidden=!jobGrid;
     if(jobGrid){
@@ -311,7 +312,7 @@ function frontierView(points,funds){
     });
     const first=points[a.selectedIndex],second=points[b.selectedIndex];
     const shift=funds.reduce((n,s)=>n+Math.abs(first.weights[s]-second.weights[s]),0)/2;
-    note.textContent='Moving from B to A reallocates '+pct(shift)+' of capital before costs.';
+    note.textContent='Moving from B to A reallocates '+pct(shift)+' of capital. Purchases plus sales total '+pct(2*shift)+' before costs.';
     table.replaceChildren();
     function line(tag,values){
       const row=add(table,'tr','');

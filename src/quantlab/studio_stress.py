@@ -47,11 +47,11 @@ def _episode(days, values, start, end):
 def _shock(symbol, equities, equity, bonds, gold, other):
     if symbol == "BIL":
         return 0
-    if symbol in equities:
-        return equity
     if symbol in ("IEF", "TLT", "SHY"):
         return bonds
-    return gold if symbol == "GLD" else other
+    if symbol == "GLD":
+        return gold
+    return equity if symbol in equities else other
 
 
 def analyze(panel, spec, result):
@@ -136,7 +136,7 @@ th:first-child,caption{{text-align:left}}caption{{font-weight:bold}}
 </style><main><h1>Portfolio stress</h1>
 <h2>Hypothetical shocks at {escape(data["as_of"])}</h2>
 <p>Each illustration applies one simultaneous price change to closing holdings after trades.
-Weights include drift. No further trading, fees, or probabilities are assumed.</p>{scenarios}{assumptions}
+BIL stays flat. GLD uses the gold shock and IEF, TLT and SHY use Treasury shocks even if imported as equities. Other funds use the portfolio equity classification or the residual shock. Weights include drift. No further trading, fees, or probabilities are assumed.</p>{scenarios}{assumptions}
 <h2>Historical windows</h2><p>Net close-to-close returns from the saved simulation.
 Losses use peaks within each window. Recovery tracks the first return to that peak after the trough,
 including later closes through {escape(data["as_of"])}. Coverage begins {escape(data["start"])}.</p>

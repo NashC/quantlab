@@ -1,6 +1,7 @@
 """Toronto CAD rehearsal. Only generated prices may reach the ledger."""
 from decimal import Context, Decimal, localcontext
 from fractions import Fraction
+from hashlib import sha256
 
 from quantlab import studio_international as pilot
 from quantlab.historian import require
@@ -10,7 +11,10 @@ def preflight(history):
     """Recheck the Toronto source without granting permission to score it."""
     report = pilot.assess(history)
     days = pilot.sessions()
-    require(len(days) == 252 and days == sorted(set(days))
+    # Pin the rehearsal schedule to detect even equal-count calendar revisions.
+    require(sha256("\n".join(days).encode()).hexdigest() ==
+            "95c551c2bae4547d01aefab9a83624c939094de3dec8be5f0028912b7e50f863"
+            and len(days) == 252 and days == sorted(set(days))
             and days[0] == "2024-12-31" and days[-1] == "2025-12-31",
             "Unexpected XTSE calendar")
     return dict(report, calendar_sessions=days,

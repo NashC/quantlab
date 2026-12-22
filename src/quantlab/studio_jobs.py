@@ -1,5 +1,6 @@
 """One local frozen sweep at a time. Durable progress lives in verified trial receipts."""
 from threading import Lock, Thread
+from uuid import uuid4
 
 from quantlab import studio_sweep
 from quantlab.historian import require
@@ -17,10 +18,11 @@ class SweepJob:
             if action == "job-status":
                 require(set(request) == {"action"}, "Status takes no arguments")
                 return self.status.copy()
-            require(set(request) == {"action", "grid"}, "Expected saved sweep ID")
+            require(set(request) == ({"action", "grid", "run"} if action == "job-pause" else {"action", "grid"}), "Expected saved sweep ID")
             grid = request["grid"]
             if action == "job-pause":
-                require(self.status.get("grid") == grid and self.status["state"] == "RUNNING",
+                require(self.status.get("grid") == grid and self.status["state"] == "RUNNING"
+                        and request["run"] == self.status["run"],
                         "Check the running sweep first")
                 self.status["state"] = "PAUSING"
             else:
@@ -31,7 +33,7 @@ class SweepJob:
                 variants = studio_sweep.expand(frozen["policy"]["spec"], frozen["axes"])
                 require(studio_sweep.json_bytes(variants) == studio_sweep.json_bytes(frozen["variants"]),
                         "Changed grid")
-                self.status = dict(grid=grid, state="RUNNING", total=len(variants), reviewed=0, failed=0)
+                self.status = dict(grid=grid, run=uuid4().hex, state="RUNNING", total=len(variants), reviewed=0, failed=0)
                 self.worker = Thread(target=self._run, args=(studio, grid, len(variants)), daemon=True)
                 self.worker.start()
             return self.status.copy()
