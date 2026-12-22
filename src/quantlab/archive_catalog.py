@@ -1,6 +1,7 @@
 """Build and query a private, checkpoint-bound US product catalog."""
 import argparse
 import ctypes
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -40,7 +41,8 @@ def _directory(db, report):
     return checkpoint, rows
 
 
-def source(database, quality):
+@contextmanager
+def verified_snapshot(database, quality):
     # Clone onto the temporary APFS volume, releasing the writer before verification.
     with TemporaryDirectory(prefix="catalog-") as tmp:
         copy = Path(tmp)/"view.duckdb"
@@ -51,7 +53,12 @@ def source(database, quality):
                     "Use an APFS volume for the archive and temporary clone")
         report = world_quality.read_snapshot(quality)["report"]
         with duckdb.connect(str(copy), read_only=True, config=clean.CONFIG) as db:
-            return _directory(db, report)
+            yield db, _directory(db, report)
+
+
+def source(database, quality):
+    with verified_snapshot(database, quality) as (_, directory):
+        return directory
 
 
 SCHEMA = 1

@@ -13,7 +13,7 @@ from quantlab.explore_variants import _folder
 from quantlab.historian import require
 
 
-def selections(days, symbols, values, volume, spec):
+def selections(days, symbols, values, volume, spec, *, on_fill=None):
     first = days.index(rotation_dates.entry(spec))
     minimum = spec.get("min_dollar_volume", 0)
     picks = Counter()
@@ -31,11 +31,14 @@ def selections(days, symbols, values, volume, spec):
             scores = archive_engine._scores(window if len(eligible)==len(symbols) else window[:,eligible],
                                             spec.get("ranking","momentum"))
             eligible = eligible[np.argsort(-scores.round(12), kind="stable")[:k]]
-        picks.update(symbols[j] for j in eligible)
+        selected = [symbols[j] for j in eligible]
+        picks.update(selected)
+        if on_fill is not None:
+            on_fill(days[i], selected)
     return picks
 
 
-def priority(folder, key, root):
+def priority(folder, key, root, *, on_fill=None):
     meta, rows = archive_catalog._read(folder, key)
     by_code = {r["code"]: r for r in rows}
     require(len(by_code)==len(rows), "Ambiguous catalog symbols")
@@ -63,7 +66,7 @@ def priority(folder, key, root):
             duplicates.append(path.stem)
             continue
         used[identity] = path.stem
-        picks = selections(packet["days"], symbols, values, volume, spec)
+        picks = selections(packet["days"], symbols, values, volume, spec, on_fill=on_fill)
         if spec["top_n"]:
             require(picks.total()==result["fills"]*spec["top_n"], "Selection count mismatch")
         counts.update(picks)
