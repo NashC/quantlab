@@ -34,14 +34,129 @@ for(const id of ['start_year','end_year']){
   el(id).value=id==='start_year'?2021:2025;
   el(id).onchange=reset;
 }
-for(const id of ['ranking','min_dollar_volume','top_n','lookback','frequency','fee_bp','digest'])el(id).oninput=clearResult;
+const defaults={ranking:'momentum',min_dollar_volume:0,top_n:0,lookback:252,sma:0,positive:false,
+  max_volatility:0,max_drawdown:0,allocation:'equal',cash_pct:0,cap_pct:100,
+  frequency:'quarterly',fee_bp:5,delay:1,benchmark:''};
+const preset={...defaults,top_n:20,sma:200,frequency:'monthly',allocation:'inverse_volatility',cap_pct:10,benchmark:'SPY'};
+function rules(){
+  return Object.fromEntries(Object.entries(defaults).map(([id,v])=>[id,
+    typeof v==='boolean'?el(id).checked:typeof v==='number'?+value(id):value(id).trim()]));
+}
+function describe(s){
+  const filters=[];
+  if(s.min_dollar_volume)filters.push('minimum daily volume $'+s.min_dollar_volume.toLocaleString('en-US'));
+  if(s.sma)filters.push('above '+s.sma+'-session SMA');
+  if(s.positive)filters.push('positive momentum');
+  if(s.max_volatility)filters.push('annual volatility ≤ '+s.max_volatility+'%');
+  if(s.max_drawdown)filters.push('drawdown ≤ '+s.max_drawdown+'%');
+  const choice=s.top_n?'Top '+s.top_n+' by '+labelFor(s).toLowerCase():'All passing funds';
+  const method=Array.from(el('allocation').options).find(option=>option.value===(s.allocation||'equal')).textContent;
+  const lag=s.delay||1;
+  return [choice,s.lookback+' sessions',...filters,method,s.cap_pct<100?s.cap_pct+'% cap':'',
+    s.cash_pct?s.cash_pct+'% cash reserve':'',s.frequency,lag===1?'next close':lag+' sessions later',
+    s.fee_bp+' bp',s.benchmark?'vs '+s.benchmark:''].filter(Boolean).join(' · ');
+}
+function blocker(s){
+  if(selected.size<2||selected.size>10000)return 'Choose 2–10,000 eligible funds.';
+  if(s.top_n>selected.size)return 'Top funds exceeds the selection.';
+  if(s.benchmark&&!periods[+value('periodChoice')]?.eligible.has(s.benchmark))return 'Choose an eligible benchmark for this period or leave it blank.';
+  return '';
+}
+function refresh(){
+  const s=rules(),reason=blocker(s);
+  el('ruleSummary').textContent=selected.size.toLocaleString('en-US')+' selected · '+describe(s);
+  const minimum=Math.max(s.cash_pct,100-(s.top_n||selected.size)*s.cap_pct);
+  el('constraint').textContent=reason||(minimum>s.cash_pct?'The cap leaves at least '+minimum+'% in cash.':'');
+  el('run').disabled=el('compare').disabled=Boolean(reason);
+}
+function apply(values){
+  for(const [id,v] of Object.entries(values)){
+    if(typeof v==='boolean')el(id).checked=v;
+    else el(id).value=v;
+  }
+  clearResult();refresh();
+}
+el('preset').onclick=()=>apply(preset);
+el('defaults').onclick=()=>apply(defaults);
+el('digest').oninput=clearResult;
+for(const id of Object.keys(defaults))el(id).oninput=()=>{
+  if(id==='benchmark')el(id).value=value(id).toUpperCase();
+  clearResult();refresh();
+};
+const schema='quantlab-etf-universe-v1';
+function universeNote(text,error=false){
+  el('universeStatus').textContent=text;
+  el('universeStatus').classList.toggle('invalid',error);
+}
+el('saveUniverse').onclick=()=>{
+  const name=value('universeName').trim();
+  if(!name)return universeNote('Give this selection a name.',true);
+  if(selected.size<2||selected.size>10000)return universeNote('Save 2–10,000 eligible funds.',true);
+  el('universeJson').value=JSON.stringify({schema,name,symbols:[...selected].sort()});
+  universeNote('Prepared '+selected.size+' tickers. Copy the JSON to save it privately.');
+};
+el('copyUniverse').onclick=async()=>{
+  const json=value('universeJson');
+  if(!json)return universeNote('Prepare a universe first.',true);
+  try{await navigator.clipboard.writeText(json);universeNote('Copied. Save this JSON in a private file.');}
+  catch{el('universeJson').select();universeNote('Copy the selected text manually.');}
+};
+async function listUniverses(key=''){
+  const {items,unavailable}=await post({action:'universes'});
+  el('savedUniverses').replaceChildren(new Option(items.length?'Choose a list':'No saved lists',''),
+    ...items.map(v=>new Option(v.name+' · '+v.count+' funds · '+v.key.slice(0,8),v.key)));
+  el('savedUniverses').value=key;
+  el('unavailableLists').textContent=unavailable?unavailable+' saved list(s) failed verification. Other lists are available.':'';
+}
+async function universeAction(work){
+  el('controls').disabled=true;
+  try{await work();}
+  catch(error){universeNote(error.message,true);}
+  finally{el('controls').disabled=false;}
+}
+el('listUniverses').onclick=()=>universeAction(()=>listUniverses());
+el('storeUniverse').onclick=()=>universeAction(async()=>{
+  const name=value('universeName').trim();
+  const {key}=await post({action:'save_universe',matrix,name,symbols:[...selected].sort()});
+  await listUniverses(key);
+  universeNote('Saved '+name+' in this studio.');
+});
+el('openUniverse').onclick=()=>universeAction(async()=>{
+  const key=value('savedUniverses');
+  if(!key)throw Error('Refresh lists and choose a saved universe.');
+  const saved=await post({action:'open_universe',key});
+  el('universeJson').value=JSON.stringify(saved);
+  loadUniverse();
+});
+el('loadUniverse').onclick=loadUniverse;
+function loadUniverse(){
+  let saved;
+  try{saved=JSON.parse(value('universeJson'));}
+  catch{return universeNote('Paste valid universe JSON.',true);}
+  if(saved?.schema!==schema||typeof saved.name!=='string'||!saved.name.trim()||saved.name.length>80||
+    !Array.isArray(saved.symbols)||saved.symbols.length<2||saved.symbols.length>10000||
+    saved.symbols.some(code=>typeof code!=='string')||new Set(saved.symbols).size!==saved.symbols.length){
+    return universeNote('Expected a named universe of 2–10,000 unique tickers.',true);
+  }
+  const eligible=periods[+value('periodChoice')].eligible;
+  const missing=saved.symbols.filter(code=>!eligible.has(code));
+  if(missing.length)return universeNote(missing.length+' ineligible or absent ticker(s) in this period. Selection unchanged.',true);
+  el('universeName').value=saved.name;
+  selected.clear();
+  for(const code of saved.symbols)selected.add(code);
+  el('search').value=el('asset_class').value='';
+  el('filter').value='selected';
+  clearResult();page=0;render();
+  universeNote('Loaded '+selected.size+' tickers for '+saved.name+'.');
+};
 function matches(){
   const s=value('search').trim().toUpperCase(),filter=value('filter');
-  return items.filter(x=>(!filter||(filter==='selected'?selected.has(x.code):x.state===filter))&&x.description.includes(s));
+  const asset=value("asset_class");
+  return items.filter(x=>(!asset||x.asset_class===asset)&&(!filter||(filter==='selected'?selected.has(x.code):x.state===filter))&&x.description.includes(s));
 }
 function count(){
   el('selected').textContent=selected.size;
-  el('run').disabled=selected.size<2||selected.size>10000;
+  refresh();
 }
 function render(){
   const rows=matches(),limit=50;
@@ -66,13 +181,14 @@ function render(){
       else count();
     };
     const info=add(label,'span');
-    add(info,'b',x.code);
-    info.append(' · '+x.detail);
+    add(info,'b',x.code).className='symbol';
+    if(x.name)info.append(' · '+x.name);
+    add(info,'span',x.detail);
   }
   list.scrollTop=0;
   count();
 }
-for(const id of ['search','filter'])el(id).oninput=()=>{page=0;render();};
+for(const id of ['search','filter','asset_class'])el(id).oninput=()=>{page=0;render();};
 el('prev').onclick=()=>{page--;render();};
 el('next').onclick=()=>{page++;render();};
 for(const id of ['all','common','addMatches','clear'])el(id).onclick=()=>{
@@ -89,36 +205,21 @@ function results(data){
   const labels={strategy:'Strategy',reset:'Reset',hold:'Hold'};
   el('period').textContent=data.days[0]+' – '+data.days.at(-1)+' · '+data.universe_size+' funds · $10,000 initial value';
   const plan=data.plan;
-  if(plan){
-    const s=plan.settings;
-    el('period').append(' · '+s.frequency+' · '+(s.top_n?labelFor(s)+' · Top '+s.top_n+' over '+s.lookback+' sessions':'All funds')+' · '+s.fee_bp+' bp · Minimum volume $'+(s.min_dollar_volume||0).toLocaleString('en-US'));
-  }
+  const w=data.warning_summary;
+  el('dataWarnings').textContent=w?
+    w.funds+' of '+data.universe_size+' selected ETFs have data warnings.'+
+    (w.benchmark?' The benchmark also has warnings.':'')+
+    ' Complete-history selection can favor survivors.':'';
+  if(plan)el('period').append(' · '+describe(plan.settings));
+  if(data.accounts.benchmark)labels.benchmark=plan.settings.benchmark;
   el('accounts').replaceChildren();
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-  svg.setAttribute('viewBox','0 0 600 220');
-  svg.setAttribute('role','img');
-  svg.setAttribute('aria-label','Wealth in USD at each trading close');
-  const values=Object.values(data.wealth).flat();
-  const low=Math.min(...values),high=Math.max(...values);
-  for(const [i,key] of Object.keys(labels).entries()){
-    const color=['var(--a)','var(--b)','var(--dim)'][i];
+  for(const [key,label] of Object.entries(labels)){
     const row=add(el('accounts'),'tr'),a=data.accounts[key];
-    add(row,'th',labels[key]).style.color=color;
+    add(row,'th',label);
     for(const text of [usd(a.ending_wealth),pct(a.cagr),pct(a.max_drawdown),usd(a.cost),pct(a.turnover)])add(row,'td',text);
-    const line=document.createElementNS(svg.namespaceURI,'polyline');
-    line.setAttribute('points',data.wealth[key].map((v,j)=>[140+454*j/(data.days.length-1),190-160*(v-low)/(high-low||1)]).join(' '));
-    line.setAttribute('fill','none');
-    line.setAttribute('stroke',color);
-    line.setAttribute('stroke-width',3);
-    if(i)line.setAttribute('stroke-dasharray',i===1?'9 6':'2 4');
-    svg.append(line);
   }
-  for(const [price,y] of [[low,196],[high,36]]){
-    const axis=document.createElementNS(svg.namespaceURI,'text');
-    axis.setAttribute('y',y);axis.setAttribute('fill','currentColor');axis.setAttribute('font-size',20);
-    axis.textContent='$'+Math.round(price).toLocaleString('en-US');svg.append(axis);
-  }
-  el('plot').replaceChildren(svg);
+  el('archiveDashboard').replaceChildren();
+  window.archiveDashboard?.(data,el('archiveDashboard'));
   el('receipt').textContent='Result ID · '+data.sha256;
   if(plan)el('receipt').append(' · Matrix '+plan.matrix+' · '+plan.symbols.join(', '));
   if(data.original_commit)el('receipt').append(' · Created '+data.original_commit.slice(0,8)+' · Verified '+data.verified_commit.slice(0,8));
@@ -139,9 +240,13 @@ function choosePeriod(){
   const v=periods[+value('periodChoice')];
   matrix=v.matrix;
   items=v.instruments.map(x=>{
-    const detail=[x.venue,x.state,...x.reasons,...x.warnings].filter(Boolean).join(' · ');
-    return {...x,detail,description:(x.code+' '+detail).toUpperCase()};
+    const asset_class=x.asset_class||'Unknown';
+    const detail=[asset_class,x.venue,x.state,...x.reasons,...x.warnings].filter(Boolean).join(' · ');
+    return {...x,asset_class,detail,description:[x.code,x.name,detail].join(' ').toUpperCase()};
   });
+  el('asset_class').replaceChildren(new Option('All classes',''),...[...new Set(items.map(x=>x.asset_class))].sort().map(asset=>new Option(asset,asset)));
+  el('benchmarks').replaceChildren(...[...v.eligible].sort().map(code=>new Option(code,code)));
+  universeNote('');
   el('matrix').textContent=matrix;
   el('ready').textContent=v.eligible.size;
   el('blocked').textContent=items.length-v.eligible.size;
@@ -186,8 +291,9 @@ function planFor(period,symbols,ranking){
   const {matrix,start_year,end_year,eligible}=period;
   const missing=symbols.filter(code=>!eligible.has(code));
   if(missing.length)throw Error(start_year+'–'+end_year+' excludes '+missing.length+' selected funds including '+missing.slice(0,5).join(', ')+'. Change selection to compare.');
-  return {matrix,symbols,settings:{start_year,end_year,ranking,min_dollar_volume:+value('min_dollar_volume'),
-    top_n:+value('top_n'),frequency:value('frequency'),lookback:+value('lookback'),fee_bp:+value('fee_bp')}};
+  const settings={...rules(),start_year,end_year,ranking};
+  if(settings.benchmark&&!eligible.has(settings.benchmark))throw Error(start_year+'–'+end_year+' excludes the benchmark '+settings.benchmark+'.');
+  return {matrix,symbols,settings};
 }
 el('pause').onclick=()=>{
   paused=true;
@@ -235,8 +341,9 @@ async function send(action){
   const req={action};
   let plans;
   if(action==='run'||action==='compare'){
-    if(!['top_n','fee_bp','min_dollar_volume'].every(id=>el(id).reportValidity()))return;
-    if(+value('top_n')>selected.size)return note('Top funds exceeds the selection.',true);
+    if(!Object.keys(defaults).every(id=>el(id).reportValidity()))return;
+    const reason=blocker(rules());
+    if(reason)return note(reason,true);
     const symbols=Array.from(selected).sort();
     if(action==='compare'){
       if(!+value('top_n'))return note('Choose a positive top fund count to compare rankings.',true);

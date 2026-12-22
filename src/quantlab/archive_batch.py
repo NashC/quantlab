@@ -15,7 +15,7 @@ from quantlab.lineage import _provenance
 def _freeze(studio, folder, plans, creator):
     require(type(plans) is list and 1 <= len(plans) <= 36, "Choose one to 36 trials")
     matrices = _folder(studio.root / "archive-matrices")
-    windows = {}
+    windows, available = {}, {}
     seen = set()
     for plan in plans:
         require(type(plan) is dict and set(plan) == {"matrix", "symbols", "settings"},
@@ -34,7 +34,10 @@ def _freeze(studio, folder, plans, creator):
                     "Use one archive checkpoint and revision")
             require(set(symbols) <= set(packet["symbols"]), "Use only funds qualified in every window")
             windows[key] = packet["window"]
+            available[key] = set(packet["symbols"])
         archive_engine.validate_settings(settings, len(symbols))
+        require(not settings.get("benchmark") or settings["benchmark"] in available[key],
+                "Benchmark must qualify in every window")
         require(all(settings[k] == v for k, v in windows[key].items()), "Dates differ from qualification")
         identity = json_bytes({"ranking": "momentum", "min_dollar_volume": 0, **settings})
         require(identity not in seen, "Duplicate strategy settings and dates")

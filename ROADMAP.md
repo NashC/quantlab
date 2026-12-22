@@ -1,36 +1,55 @@
 # QuantLab roadmap
 
-**22 December 2026 UTC · Archive access and large-universe backtesting**
+**22 December 2026 UTC · Visual ETF strategies and US stock evidence**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
 ## Current handoff
 
-**Goal.** From a browser, choose a fixed universe of 1,000 eligible US ETFs, run a five-year strategy against passive controls and inspect and reproduce its net results without writing code. The target is conditional on real coverage. Report the actual eligible count and every exclusion. Never fill gaps or relax a gate to reach the target.
+**P83 · [Visual ETF strategy builder](ARCHIVE_BACKTESTS.md).** Use the existing qualified US ETF archive while stock evidence remains open.
 
-| Priority | Owner | Immediate work | Evidence |
+| Track | Deliverable | Check |
+|---|---|---|
+| P83.1 | Search names and venues, filter by curated exposure, save named lists | Reopen only when every ticker remains eligible. |
+| P83.2 | Combine ranking with momentum, moving-average, volatility, drawdown and liquidity screens | Keep future closes out of signals. |
+| P83.3 | Equal weight, inverse volatility or risk parity with caps and cash | Compare modeled risk with a direct covariance calculation. |
+| P83.4 | Execute after one to five sessions, with fees and optional ETF benchmark | Replay frozen inputs and legacy receipts. |
+| P83.5 | Compare wealth, drawdown, annual performance, orders and risk | Verify desktop and mobile layouts on saved runs. |
+
+The independent preset check matched 60 fills and 5,020 account values on 1,163 funds. Repeat the check on restored inputs whenever the strategy engine changes. P84 will separate chronological evaluation from exploration and track all variants.
+
+**P82 · US stock backtesting.** Build a historical stock portfolio from information available on each decision date. Keep exits, acquired companies and inactive listings in the record. A complete price panel alone cannot establish an investable universe.
+
+| Parallel track | Owner | Deliverable | Acceptance evidence |
 |---|---|---|---|
-| P80.1 | Data | Repair restore and quota reconciliation. Publish matching database, receipt lineage and quality evidence together. | Two successive restored checkpoints pass. Keep the last verified inputs available during refresh. |
-| P80.2 | Data | Continue acquisition within authorized limits. Resolve the forecast Mac capacity gap before increasing pressure. | Daily completed histories, verified restores and remaining headroom through expiry. |
-| P80.3 | Research | Qualify US ETFs automatically by exact dates, identity, currency, calendar, actions and required warm-up. | Reasons per address and reproducible inclusion lists for 1, 5, 10 and 15 years. |
-| P80.4 | Research | Search eligible and excluded funds and hand a frozen selection to the browser runner. | Search, filter, select all eligible and inspect exclusion reasons on desktop and mobile. |
-| P80.5 | Research | Cache daily total returns privately by checkpoint, dates, symbols and reconstruction version. | Reuse matches fresh reconstruction. Reject corrupt or stale matrices. |
-| P81.1 | Research | Run broad equal weighting and top-N momentum with realistic fees and passive controls. | Match small reference ledgers and time a 1,000-column rehearsal separately from a real run. |
-| P80.6 | Joint | Group review histories by cause, measure recoverable coverage and fix recurring issues first. | Before and after counts, sampled evidence and rollback. No automatic waivers. |
+| P82.1 | Research + Data | Audit US common stocks by active and delisted directory over 1, 5, 10 and 15 years through 2025. | Reconcile denominators, missing responses, calendar gaps and ambiguous identities to a verified checkpoint. Separate observed coverage from eligibility. |
+| P82.2 | Research | Link dated tickers and listing identifiers to stable securities. | Name changes retain holdings. Reused tickers remain distinct. Overlapping or unknown mappings block decisions. |
+| P82.3 | Research | Rebuild membership and liquidity at each decision close. | Later evidence cannot change earlier selections. Missing observations and unknown membership are explicit. |
+| P82.4 | Research + Data | Account for dividends, splits, mergers, delistings and bankruptcy proceeds. | Reconcile shares and cash by hand. Require evidence even for zero recovery. Block unknown settlement. |
+| P82.5 | Research | Trade changing universes with lagged signals and fees. | Reconcile fills, cash, positions, turnover and net wealth against a separate ledger on entry, rename and exit scenarios. |
 
-P80.3–P80.5 and P81.1 are integrated on main. The shared contract is an authenticated source, exact calendar and an ordered set of validated series. Keep BIL/IEF and prospective observation parked.
+**P82 evidence.** The [stock inventory and simulation guide](STOCK_RESEARCH.md) documents a real directory audit and synthetic ledger tests. Among 33,458 delisted common-stock listings, 16,396 have an in-period price observation during 2021–2025 and only 126 pass the full-window preliminary screen. Prioritize dated identity and exit evidence over increasing full-window counts. The synthetic ledger now separates pending claims from spendable cash. Verify the timing of actual payments and the membership evidence described in the guide before a historical pilot. No historical stock portfolio is qualified.
 
-**December 22 baseline.** Of 332,055 addresses, 101,299 had three endpoint responses. Initial screening counted 15,533 screened, 80,811 in review and 4,955 blocked. The 304,038-response projection exceeded the quality checkpoint by 1,400. The provisional US ETF screen found 2,369 / 1,162 / 674 / 400 candidates across 1 / 5 / 10 / 15 years ending 2025. None of those counts certifies executable panels. The acquisition forecast showed a 26.6 GiB Mac shortfall including recovery headroom. Refresh these figures before operational decisions.
+**Release sequence.** Develop on synthetic examples while collecting dated evidence. Join by stable security ID and trading session. Before releasing historical stock results require dated identities and membership, complete actions and exit evidence, independent numerical checks and encrypted replay. Report blocked scopes. Keep BIL/IEF and prospective observation parked.
 
-**After the first broad run.** P81.2–5 add liquidity filters, additional rankings, resumable cross-panel sweeps and independent large-run recovery. P82 gates individual stocks on historical identifiers, point-in-time membership, delistings, proceeds, actions and liquidity. P83 adds composable strategies and multi-strategy portfolios. International scoring requires verified venue calendars, FX and actions. Prospective testing still requires separate owner approval.
+**Data in parallel.** Reconcile the installed collector and Mac verifier with source control before redeployment. Continue authorized EODHD acquisition within disk, quota and restore limits. Prioritize inactive US histories, delisting outcomes and dated fundamentals. Check the 15 ETFs missing April 6, 2023 against independent evidence. All had both adjacent sessions and 37,121 US instruments had data that day. Leave gaps intact pending review.
 
-**Verified on main at 7791f52.** [Archive backtests](ARCHIVE_BACKTESTS.md) qualified 1,163 of 9,045 US ETFs for 2021–2025. The top-20 monthly comparison passed independent checks of all 3,765 account values and encrypted replay. Of the eligible funds, 1,151 carried warnings. Separate the effects of limited action evidence and cash adjustments before interpreting ranks.
+**Baseline on main · 0750594.** [Archive backtests](ARCHIVE_BACKTESTS.md) screened 9,045 ETFs at 304,038 responses. The 1 / 5 / 10 / 15 year counts were 2,357 / 1,163 / 611 / 329. The 329-fund intersection favors survivors. Of 1,163 five-year funds, 1,151 had warnings. Independent calculations matched 81,414 daily balances across 15 comparisons. Encrypted recovery restored 57 files including a deliberately failed liquidity screen.
 
-**Research follow-up.** Check 1, 5, 10 and 15 years, screen on lagged dollar volume, compare momentum with low volatility and return per unit of volatility, and resume frozen trials on an explicitly selected common universe. Before merging, independently reproduce filtered holdings and fees and restore a complete batch including failed trials. Keep single-period counts separate from the survivor-biased intersection.
+### After P82
 
-**P80.6 review.** Two frozen scans agreed on eligibility for all 9,045 listings. Of 7,882 exclusions, 4,862 had insufficient price rows including 1,005 with none and 44 short by one. Another 1,718 lacked a listing ISIN. Of the 1,163 eligible funds, 1,151 carried warnings. Use the [exclusion report](ARCHIVE_BACKTESTS.md#review-a-frozen-scan) to inspect the 44 near misses against session and listing evidence before proposing a correction. No gaps were filled or gates waived. Other horizons and verified recovery on a new checkpoint remain open.
+| Phase | Product outcome | Dependency |
+|---|---|---|
+| P83 | Browser strategy builder with composable signals, filters and allocations | Reproduce existing ETF and stock examples from frozen specifications. Start with ETFs if stock evidence remains blocked. |
+| P84 | Automated walk-forward tests and overfitting controls | Record all attempts, isolate chronological folds and compare net results with matched baselines. |
+| P85 | Fundamental factors | Verify publication times and revision history before scoring. |
+| P86 | Multi-strategy portfolios | Attribute risk, overlap, costs and drawdowns across sleeves. |
+| P87 | International portfolios | Reconcile venue calendars, currencies, local actions and FX timestamps. |
+| P88 | Prospective paper portfolios | Obtain separate owner approval and track realizable fills against locked rules. |
 
-**What you can use today.** The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches US ETFs and compares two portfolios across up to 12 funds, with configurable dates, fees, weights and rebalance schedules. It can reopen saved runs. The [study library](DEVELOPMENT_HISTORY.md#p16-through-p53) also covers momentum, volatility, stress, costs, delays and recovery. Those studies use specialized workflows. The studio can freeze a bounded grid on one qualified panel. Extend cross-panel testing only after verifying matched assumptions.
+**P80.6 review.** Two frozen scans agreed on eligibility for all 9,045 listings. Of 7,882 exclusions, 4,862 had insufficient price rows including 1,005 with none and 44 short by one. Another 1,718 lacked a listing ISIN. Of the 1,163 eligible funds, 1,151 carried warnings. Use the [exclusion report](ARCHIVE_BACKTESTS.md#review-a-frozen-scan) to inspect the 44 near misses against session and listing evidence before proposing a correction. No gaps were filled or gates waived. Repeat the audit when the checkpoint changes.
+
+**What you can use today.** The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches US ETFs and compares two portfolios across up to 12 funds, with configurable dates, fees, weights and rebalance schedules. It can reopen saved runs. The [study library](DEVELOPMENT_HISTORY.md#p16-through-p53) also covers momentum, volatility, stress, costs, delays and recovery. Those studies use specialized workflows. The studio can freeze a bounded grid on one qualified panel. Archive comparisons now support matched periods and frozen resumable trials.
 
 ## Next builds
 

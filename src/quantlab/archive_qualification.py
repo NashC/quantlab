@@ -20,7 +20,7 @@ def _directory(db, days):
     return world_quality.rows(db, """
         WITH funds AS (
             SELECT code, count(*) AS identities, any_value(isin) AS isin,
-                   any_value(currency) AS currency, any_value(venue) AS venue
+                   any_value(currency) AS currency, any_value(venue) AS venue, any_value(name) AS name
             FROM listings WHERE addressable AND market='US'
             GROUP BY code HAVING bool_or(asset_class='ETF')
         ), bars AS (
@@ -51,6 +51,20 @@ def _blocked(item, counts, days):
     return None
 
 
+# Discovery labels only. The directory has no exposure taxonomy, and a fund
+# name alone is insufficient evidence for automatically assigning exposure.
+_EXPOSURES = {
+    "US equity": "SPY QQQ QQQM VTI VOO IVV IWM DIA RSP VUG VTV SCHD XLK XLF XLY XLP XLU XLC XLI XLE XLB XLV",
+    "International equity": "EFA EEM VXUS VEA VWO IEFA IEMG ACWX SCHF",
+    "Global equity": "VT ACWI",
+    "Fixed income": "TLT IEF SHY BND LQD AGG HYG TIP BNDX EMB IAGG VCIT VCSH EDV",
+    "Treasury bills": "BIL SGOV SHV TBIL",
+    "Commodities": "GLD IAU SLV DBC PDBC USO",
+    "Real estate": "VNQ XLRE IYR VNQI",
+}
+_CLASS = {ticker:group for group,names in _EXPOSURES.items() for ticker in names.split()}
+
+
 def _screen(directory, checkpoint, days, load, emit):
     require(len({i["code"] for i in directory}) == len(directory), "Duplicate ETF addresses")
     for item in directory:
@@ -60,6 +74,8 @@ def _screen(directory, checkpoint, days, load, emit):
     for item in sorted(directory,key=lambda i:i["code"]):
         code = item["code"]
         row = dict(code=code,venue=item["venue"] or "",state="BLOCKED",reasons=[],warnings=[])
+        row["name"] = item.get("name") or ""
+        row["asset_class"] = _CLASS.get(code,"Unknown") if item["identities"] == 1 else "Unknown"
         records.append(row)
         reason = _blocked(item,counts,days)
         if reason:

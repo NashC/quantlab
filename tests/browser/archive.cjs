@@ -15,7 +15,7 @@ async function run(b,width,colorScheme){
  await p.route("**/*",async r=>{
    const url=new URL(r.request().url()).pathname;
    if(url!=="/api/archive"){
-     const file={"/archive":"archive.html","/archive.js":"archive.js","/studio.css":"explore_studio.css"}[url];
+     const file={"/archive":"archive.html","/archive.js":"archive.js","/archive_dashboard.js":"archive_dashboard.js","/studio.css":"explore_studio.css"}[url];
      return file?r.fulfill({path:path.resolve(__dirname,"../../src/quantlab/"+file)}):r.abort();
    }
    assert.equal(r.request().headers()["x-quantlab-token"],"__SESSION_TOKEN__");
@@ -41,6 +41,8 @@ async function run(b,width,colorScheme){
    if(v.action==="status"||v.action==="qualify"){
      if(v.action==="status")assert.equal(v.job,"test");
      const instruments=Array.from({length:1000},(_,i)=>({code:"T"+i,state:"READY",venue:"NYSE",reasons:[],warnings:[]}));
+     Object.assign(instruments[0],{code:"SPY",name:"Large cap index",asset_class:"Equity"});
+     Object.assign(instruments[1],{name:"Treasury fund",asset_class:"Bond"});
      if(history===2025)instruments.pop();
      instruments.push({code:"ZZZ",state:"BLOCKED",venue:"",reasons:["Gap <img>"],warnings:[]});
      return r.fulfill({json:{state:"READY",matrix:history===2025?"b".repeat(64):id,instruments,cached:true,
@@ -50,15 +52,28 @@ async function run(b,width,colorScheme){
      assert.equal(v.matrix,id);
      assert.equal(v.symbols.length,1000);
      assert(!v.symbols.includes("ZZZ"));
-     assert.equal(v.settings.top_n,10);
-     assert.equal(v.settings.ranking,"low_volatility");
-     assert.equal(v.settings.min_dollar_volume,500000);
+     const spec=v.settings;
+     if(spec.benchmark){
+       assert.deepEqual(spec,{start_year:2021,end_year:2025,ranking:"momentum",lookback:252,fee_bp:5,
+         frequency:"monthly",top_n:20,allocation:"inverse_volatility",cap_pct:10,cash_pct:0,benchmark:"SPY",
+         min_dollar_volume:0,sma:200,positive:false,max_volatility:0,max_drawdown:0,delay:1});
+     }else{
+       assert.equal(spec.top_n,10);
+       assert.equal(spec.ranking,"low_volatility");
+       assert.equal(spec.min_dollar_volume,500000);
+       assert.equal(spec.positive,true);
+       assert.equal(spec.max_volatility,17);
+       assert.equal(spec.max_drawdown,15);
+       assert.equal(spec.delay,3);
+       assert.equal(spec.allocation,"risk_parity");
+       assert.equal(spec.cash_pct,5);
+     }
      const {action,...details}=v;
      plan=details;
    }else assert.deepEqual(v,{action:"replay",sha256:id});
-   const w=[10000,9500,11000];
+   const w=[10000,9500,11000],bench=plan.settings.benchmark;
    return r.fulfill({json:{state:"COMPLETE",sha256:id,plan,universe_size:1000,
-     days:["2021-01-04","2021-01-05","2021-01-06"],accounts:{strategy:a,reset:a,hold:a},wealth:{strategy:w,reset:w,hold:w}}});
+     warning_summary:{funds:99,benchmark:Boolean(bench)},days:["2021-01-04","2021-01-05","2021-01-06"],accounts:{strategy:a,reset:a,hold:a,...(bench?{benchmark:a}:{})},wealth:{strategy:w,reset:w,hold:w,...(bench?{benchmark:w}:{})}}});
  });
  await p.goto(base+"/archive");
  await p.click("#qualify");
@@ -76,7 +91,40 @@ async function run(b,width,colorScheme){
  assert.ok(await p.isDisabled("#run"));
  await p.click("#clear");
  await p.click("#all");
+ await p.fill("#search","Treasury");
+ await p.selectOption("#asset_class","Bond");
+ assert.match(await p.innerText("#funds"),/Treasury fund/);
+ assert.equal(await p.locator("#funds input").count(),1);
+ await p.click("#portable summary");
+ await p.fill("#universeName","Broad US");
+ await p.click("#saveUniverse");
+ const saved=await p.inputValue("#universeJson");
+ assert.equal(JSON.parse(saved).symbols.length,1000);
+ await p.click("#clear");
+ await p.click("#loadUniverse");
+ assert.equal(await p.innerText("#selected"),"1000");
+ await p.fill("#universeJson",JSON.stringify({...JSON.parse(saved),symbols:["SPY","ZZZ"]}));
+ await p.click("#loadUniverse");
+ assert.match(await p.innerText("#universeStatus"),/ineligible/);
+ assert.equal(await p.innerText("#selected"),"1000");
+ await p.click("#preset");
+ assert.match(await p.innerText("#ruleSummary"),/200-session SMA/);
+ await p.fill("#benchmark","zzz");
+ assert.ok(await p.isDisabled("#run"));
+ await p.fill("#benchmark","spy");
+ await p.click("#run");
+ await p.waitForSelector("#results");
+ assert.match(await p.innerText("#accounts"),/SPY/);
+ assert.match(await p.innerText("#dataWarnings"),/99 of 1000 selected ETFs.*benchmark also/);
+ await audit(p);
+ await p.click("#defaults");
  await p.fill("#top_n","10");
+ await p.check("#positive");
+ await p.fill("#max_volatility","17");
+ await p.fill("#max_drawdown","15");
+ await p.selectOption("#delay","3");
+ await p.selectOption("#allocation","risk_parity");
+ await p.fill("#cash_pct","5");
  await p.selectOption("#ranking","low_volatility");
  await p.fill("#min_dollar_volume","500000");
  await p.click("#run");
