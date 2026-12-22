@@ -5,6 +5,14 @@ from quantlab import instrument_rules as rules
 
 
 class ExposureReviewTests(TestCase):
+    def test_explorer_shows_target_only_on_exact_identity(self):
+        from quantlab.archive_qualification import _classification
+        isin, name, *_ = rules.REVIEW["TWM"]
+        item = dict(code="TWM",isin=isin,name=name,currency="USD",population="active",identities=1)
+        self.assertEqual(_classification(item,"2025-12-31")["issuer_target"],-2)
+        for fields in [dict(identities=2),dict(isin="OTHER"),dict(population="delisted"),dict(name="Other")]:
+            self.assertIsNone(_classification(dict(item,**fields),"2025-12-31")["issuer_target"])
+
     def test_daily_equity_targets(self):
         for ticker, expected in {
                 "UMDD":3, "URTY":3, "TPOR":3, "EURL":3, "CHAU":2, "XPP":2, "SAA":2, "UCC":2,

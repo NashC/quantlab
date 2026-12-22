@@ -263,7 +263,8 @@ function choosePeriod(){
     const cash=Number.isFinite(x.impact_bp)?'Cash impact '+x.impact_bp.toFixed(4)+' bp':'';
     const detail=[x.grade&&'Grade '+x.grade,asset_class,x.confidence&&x.confidence+' confidence',
       x.venue,x.state,...x.reasons,...x.warnings,x.product_type,x.direction&&'Direction '+x.direction,
-      x.leverage&&'Leverage '+x.leverage,x.classification_source,x.classification_review?.replaceAll("_"," "),x.mandate_caveat,
+      x.leverage&&'Leverage '+x.leverage,Number.isFinite(x.issuer_target)&&x.issuer_target+'× issuer target at review',
+      x.classification_source,x.classification_review?.replaceAll("_"," "),x.mandate_caveat,
       ...(x.hygiene||[]),...(x.action_review||[]),cash].filter(Boolean).join(' · ');
     return {...x,asset_class,detail,description:[x.code,x.name,detail].join(' ').toUpperCase()};
   });

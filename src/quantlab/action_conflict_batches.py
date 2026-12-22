@@ -65,11 +65,13 @@ def diagnose(row, eligibility, terms):
 
 
 def summarize(cases):
+    require(len({c["code"] for c in cases}) == len(cases), "Duplicate conflict case")
+    by_event = Counter(kind for c in cases for kind in c["daily_breaches"].values())
     dates = Counter(day for case in cases for day in case["daily_breaches"])
     return dict(checked=len(cases), corrections_approved=0, evidence_required=len(cases),
                 batches=dict(Counter(case["batch"] for case in cases)),
-                daily_breaches=sum(dates.values()), shared_breach_dates=sum(n>1 for n in dates.values()),
-                common_dates=[dict(day=d, affected=n) for d,n in dates.most_common(10) if n>1])
+                daily_breaches=sum(dates.values()), by_event=dict(by_event), shared_breach_dates=sum(n>1 for n in dates.values()),
+                common_dates=[dict(day=d, affected=n) for d,n in sorted(dates.items(),key=lambda item:(-item[1],item[0]))[:10] if n>1])
 
 
 def review(root, matrix, source):
@@ -97,7 +99,7 @@ def review(root, matrix, source):
                 history = json.loads(json_bytes(raw))
                 result, terms = explore_eligibility.assess(history,packet["days"])
                 cases.append(diagnose(row,result,terms))
-    return dict(matrix=matrix, window=packet["window"], research_authorized=False,
+    return dict(schema=2, matrix=matrix, source=packet["source"], window=packet["window"], research_authorized=False,
                 summary=summarize(cases), cases=cases)
 
 

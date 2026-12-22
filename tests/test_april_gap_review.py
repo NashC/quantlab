@@ -37,6 +37,9 @@ class GapTests(TestCase):
             """)
             days = ["2023-04-05", "2023-04-06", "2023-04-10"]
             self.assertEqual(gaps.cohort(db, days, ["AAA","BBB","CCC"]), [("AAA",1,"a",1,3)])
+            db.execute("INSERT INTO receipts VALUES (4,'AAA','US','eod','new')")
+            with self.assertRaisesRegex(ValueError, "Ambiguous"):
+                gaps.cohort(db, days, ["AAA"])
             with self.assertRaisesRegex(ValueError, "holiday"):
                 gaps.cohort(db, days[:2], ["AAA"])
 

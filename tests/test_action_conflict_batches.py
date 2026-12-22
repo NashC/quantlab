@@ -23,7 +23,11 @@ class BatchTests(TestCase):
         self.assertEqual(case["daily_breaches"]["2025-01-09"],"split_date")
         other = classify([100,101])
         self.assertEqual(other["batch"],"no_recorded_action")
+        with self.assertRaisesRegex(ValueError,"Duplicate"):
+            batches.summarize([case,other])
+        other["code"]="BBB"
         summary = batches.summarize([case,other])
+        self.assertEqual(summary["by_event"], {"cash_date":1,"split_date":1,"no_recorded_action":5})
         self.assertEqual(summary["corrections_approved"],0)
         self.assertEqual(summary["common_dates"],[dict(day="2025-01-07",affected=2)])
 

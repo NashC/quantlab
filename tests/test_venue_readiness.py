@@ -38,6 +38,9 @@ class VenueTests(TestCase):
         self.assertEqual(r["US/ETF"]["not_collected"],1)
         self.db.execute("UPDATE prices SET session='2025-01-02'")
         self.assertEqual(self.run_screen()["US/Common Stock"]["calendar_gap"],1)
+        row = next(x for x in venue.screen(self.db,{"XNYS":self.days})["rows"]
+                   if x["asset_class"]=="Common Stock")
+        self.assertEqual((row["missing"],row["duplicate_or_extra"],row["isin"]), (1,1,"ID"))
 
     def test_flags_and_duplicate_identity(self):
         self.db.execute("UPDATE receipts SET intake_state=NULL WHERE id=2")

@@ -62,7 +62,7 @@ def _classification(item, through, *, ambiguous=False):
     result = dict(asset_class="Unknown", confidence="unknown",
                   classification_source="No exposure evidence", product_type="unknown",
                   direction="unknown", leverage="unknown", classification_review="ambiguous_identity",
-                  classification_version=instrument_rules.VERSION, mandate_caveat="")
+                  classification_version=instrument_rules.VERSION, mandate_caveat="", issuer_target=None)
     if ambiguous or item["identities"] != 1:
         result["classification_source"] = "Ambiguous directory identity"
         return result
@@ -76,7 +76,7 @@ def _classification(item, through, *, ambiguous=False):
     result.update(asset_class=data["asset"].replace("_"," ").capitalize(),
                   confidence=asset["confidence"], classification_source=source or "No exposure evidence",
                   product_type=data["product"], direction=data["direction"], leverage=data["leverage"],
-                  classification_review=data["review"])
+                  classification_review=data["review"], issuer_target=data["objective"])
     code = item["code"]
     if code in mandate_history.IDENTITIES and item["isin"] == mandate_history.IDENTITIES[code]:
         notices = sorted({(day, field.replace("_"," "))

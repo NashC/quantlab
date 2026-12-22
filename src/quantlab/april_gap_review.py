@@ -61,16 +61,20 @@ def retry(folder, code, original):
 
 
 def cohort(db, days, codes):
-    require(DAY in days and days.index(DAY) > 0 and
+    require(days == sorted(set(days)) and DAY in days and days.index(DAY) > 0 and
             days[days.index(DAY)-1:days.index(DAY)+2] == ["2023-04-05", DAY, "2023-04-10"],
             "Window lacks the expected holiday boundary")
     # An exact set of sessions handles duplicate rows without masking another hole.
     rows = db.execute("""
-        SELECT r.code, count(distinct r.id), min(r.sha256),
+        WITH all_prices AS (
+            SELECT *, count(*) OVER (PARTITION BY code) AS captures
+            FROM receipts WHERE market='US' AND kind='eod'
+        )
+        SELECT r.code, max(r.captures), min(r.sha256),
                count(*) - count(distinct p.session),
                count(*) FILTER (WHERE p.session IN ('2023-04-05','2023-04-10')
                    AND p.close_price>0 AND p.volume>0)
-        FROM receipts r JOIN prices p USING(id)
+        FROM all_prices r JOIN prices p USING(id)
         WHERE market='US' AND kind='eod' AND r.code IN (SELECT unnest(?))
             AND p.session IN (SELECT unnest(?::DATE[]))
         GROUP BY r.code HAVING count(distinct p.session)=?
@@ -93,6 +97,7 @@ def audit(run, raw):
         require(packet["source"] == dict(checkpoint=cp, pin=None)
                 and set(items) == {r["code"] for r in directory}, "Different archive scope")
         rows = cohort(db, packet["days"], sorted(items))
+    require(len(items) == len(packet["instruments"]), "Repeated listing")
     cases = []
     for code, _, original, duplicates, valid in rows:
         item = items[code]
@@ -100,6 +105,7 @@ def audit(run, raw):
         collision = "Duplicate ISIN in US ETF universe" in item["reasons"]
         cases.append(dict(code=code, positive_reported_volume=code in positive,
                           duplicate_isin=collision, valid_neighbors=valid == 2 and duplicates == 0,
+                          duplicate_sessions=duplicates,
                           retry=retry(RETRIES, code, original), original_sha256=original,
                           next_step="resolve_identity" if collision else "obtain_raw_bar_and_identity"))
     summary = dict(single_gap=len(cases), reported_volume=sum(r["positive_reported_volume"] for r in cases),

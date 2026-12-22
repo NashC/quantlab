@@ -73,6 +73,7 @@ def screen(db, calendars):
     for row in _directory(db):
         market, code, asset, pop, venue, unit, isin, valid, versions, uses, *counts = row
         item = dict(market=market, code=code, asset_class=asset, population=pop,
+                    venue=venue, quote_unit=unit, isin=isin,
                     receipts=counts[:3], review_receipts=counts[3], source_block=counts[4])
         results.append(item)
         calendar = _calendar(row)
@@ -97,7 +98,8 @@ def screen(db, calendars):
         coverage = _prices(db,market,[item["code"] for item in group],days)
         for item in group:
             n, unique, bad = coverage.get(item["code"], (0,0,0))
-            item.update(observations=n, missing=len(days)-unique, invalid_or_extra=bad)
+            item.update(observations=n, missing=len(days)-unique, invalid_or_extra=bad,
+                        duplicate_or_extra=n-unique)
             if unique != len(days):
                 finish(item, "calendar_gap" if n else "no_prices")
             elif n != len(days) or bad:
@@ -127,7 +129,7 @@ def audit(source, window):
             db.begin()
             report = screen(db,calendars)
         require(archive_matrix._identity(view)==identity,"Archive changed during review")
-    report.update(schema=1,source=identity,window=window,calendars=calendars,
+    report.update(schema=2,source=identity,window=window,calendars=calendars,
                   calendar_version=xc.__version__,receipt_order=["eod","div","splits"])
     return report
 
