@@ -15,18 +15,33 @@ def listing(name, code="TEST", **fields):
 
 class RuleTests(TestCase):
     def test_issuer_identity_is_exact(self):
-        for code, (isin, name, asset, multiple, url) in rules.REVIEW.items():
+        for code, (isin, name, asset, multiple, url, product, strategy) in rules.REVIEW.items():
             with self.subTest(code=code):
                 row = listing(name, code, isin=isin)
                 data = rules.classify(row)
                 self.assertEqual(data["objective"], multiple)
                 self.assertEqual(data["asset"], asset)
-                self.assertEqual(data["evidence"]["direction"]["evidence"], url)
+                self.assertTrue(url.startswith("https://"))
+                self.assertEqual(data["product"], product)
+                self.assertEqual(data["strategy"], strategy)
+                for field in ("asset", "product", "strategy"):
+                    self.assertEqual(data["evidence"][field]["evidence"], url)
+                if multiple is None:
+                    self.assertEqual(data["direction"], "inverse" if strategy=="short_futures" else "unknown")
+                    self.assertEqual(data["leverage"], "unknown")
+                else:
+                    self.assertEqual(data["evidence"]["direction"]["evidence"], url)
                 for changed in [dict(isin="OTHER"), dict(population="delisted"),
                                 dict(name=name+" changed"), dict(identities=2), dict(currency="CAD")]:
                     bad = rules.classify(dict(row, **changed))
                     self.assertEqual(bad["review"], "identity_mismatch")
                     self.assertIsNone(bad["objective"])
+
+    def test_reorganization_is_not_issuer_approval(self):
+        row = listing("WisdomTree Continuous Commodity Index Fund", "GCC", isin="US97717Y6831")
+        info = rules.classify(row)
+        self.assertEqual(info["review"], "reorganization_review")
+        self.assertIn("reorganization_review", catalog._reasons(dict(row, **info), ("etn",)))
 
     def test_counterexamples(self):
         for name in ["Ultra Short Duration Bond ETF", "Short-Term Treasury ETF",

@@ -139,8 +139,8 @@ def _reasons(row, filters):
     reasons = []
     if row["identities"] != 1:
         reasons.append("ambiguous_identity")
-    if row["review"] == "identity_mismatch":
-        reasons.append("identity_mismatch")
+    if row["review"] in ("identity_mismatch", "reorganization_review"):
+        reasons.append(row["review"])
     for flag in filters:
         if flag == "reviewed_equity":
             if not (row["review"] == "issuer_review" and row["product"] == "etf" and
