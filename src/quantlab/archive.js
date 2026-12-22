@@ -109,6 +109,7 @@ function results(data){
   el('plot').replaceChildren(svg);
   el('receipt').textContent='Result ID · '+data.sha256;
   if(plan)el('receipt').append(' · Matrix '+plan.matrix+' · '+plan.symbols.join(', '));
+  if(data.original_commit)el('receipt').append(' · Created '+data.original_commit.slice(0,8)+' · Verified '+data.verified_commit.slice(0,8));
   el('digest').value=data.sha256;
   el('results').hidden=false;
 }
@@ -166,7 +167,8 @@ async function send(action){
       el('search').value=el('filter').value='';
       render();
       el('studio').hidden=false;
-      note(v.cached?'Verified cached matrix.':'History check complete.');
+      const flagged=items.filter(x=>x.state==='READY'&&x.warnings.length).length;
+      note((v.cached?'Verified cached matrix.':'History check complete.')+' '+flagged+' eligible funds have warnings. Review before running.');
       el('studio').scrollIntoView();
     }else{
       if(v.state!=='COMPLETE'||!sha(v.sha256)||(action==='replay'&&req.sha256!==v.sha256))throw Error('Invalid result receipt.');

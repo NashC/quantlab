@@ -70,6 +70,9 @@ def _screen(directory, checkpoint, days, load, emit):
             row["reasons"].append(str(exc))
             continue
         report, panel = explore.inspect_panel(dict(checkpoint=checkpoint,histories=[history]),days)
+        require(history["market"]=="US" and history["code"]==code and
+                (history["listing"]["isin"] or "").strip().upper()==item["isin"],
+                "History differs from its directory identity")
         status = report["instruments"]["US:"+code]
         row["warnings"] = list(status["warnings"])
         if status["blockers"]:

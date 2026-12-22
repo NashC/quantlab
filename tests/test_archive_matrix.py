@@ -27,7 +27,7 @@ class MatrixTests(TestCase):
             emit(name,[dict(date=d,total_index=str((1+rate)**i),
                             total_return=str(rate) if i else None) for i,d in enumerate(days)])
         return dict(checkpoint=self.source.return_value["checkpoint"],research_authorized=False,
-                    instruments=[dict(code=n,state="READY" if n!="XXX" else "BLOCKED")
+                    instruments=[dict(code=n,state="READY" if n!="XXX" else "BLOCKED",reasons=[] if n!="XXX" else ["missing"])
                                  for n in ("AAA","BBB","CCC","XXX")])
 
     def call(self,action,**kw):
@@ -89,6 +89,20 @@ class MatrixTests(TestCase):
         self.app.archive_job[2].result(timeout=10)
         ready = matrix.dispatch(self.app,dict(action="status",job=job["job"]))
         self.assertEqual(ready["state"],"READY")
+
+    def test_cross_revision_replay_requires_identical_receipt(self):
+        key=self.call("qualify",**self.window)["matrix"]
+        saved=self.call("run",matrix=key,symbols=["AAA","CCC"],settings=self.settings)
+        self.app.startup_provenance=dict(dirty=False,commit="def")
+        with patch.object(matrix,"_provenance",return_value=self.app.startup_provenance):
+            replay=self.call("replay",sha256=saved["sha256"])
+            self.assertEqual(replay["original_commit"],"abc")
+            self.assertEqual(replay["verified_commit"],"def")
+            with patch("quantlab.archive_engine.run",return_value={}):
+                with self.assertRaisesRegex(ValueError,"Different archived result"):
+                    self.call("replay",sha256=saved["sha256"])
+            with self.assertRaisesRegex(ValueError,"original revision"):
+                self.call("run",matrix=key,symbols=["AAA","CCC"],settings=self.settings)
 
     def test_checkpoint_change_and_incomplete_publication(self):
         key=self.call("qualify",**self.window)["matrix"]

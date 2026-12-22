@@ -15,7 +15,7 @@ def _validate(days, symbols, returns, settings):
     require(type(settings) is dict and settings.keys() == _FIELDS, "Expected exact strategy settings")
     require(isinstance(days,(list,tuple)) and list(days) == rotation_dates.sessions(settings),
             "Require the full session calendar including warm-up")
-    require(isinstance(symbols,(list,tuple)) and 1 <= len(symbols) <= 10000
+    require(isinstance(symbols,(list,tuple)) and 2 <= len(symbols) <= 10000
             and all(type(s) is str and ENCODED_SYMBOL.fullmatch(s) for s in symbols)
             and sorted(set(symbols)) == list(symbols), "Require ordered unique ETF codes")
     require(settings["frequency"] in ("monthly","quarterly"), "Unknown frequency")

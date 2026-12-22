@@ -5,7 +5,10 @@ from threading import Thread
 from uuid import uuid4
 import json
 import os
-from tempfile import NamedTemporaryFile
+from contextlib import contextmanager
+from pathlib import Path
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+import sys
 
 import numpy as np
 
@@ -16,6 +19,29 @@ from quantlab.explore_variants import _folder, _HASH
 from quantlab.historian import require
 from quantlab.lineage import _provenance
 from quantlab.records import _sync
+
+
+@contextmanager
+def _snapshot(source):
+    """Keep long scans off the scheduled Mac writer's file."""
+    if sys.platform != "darwin" or "database" not in source:
+        yield source
+        return
+    import ctypes
+    import duckdb
+    from quantlab import world_clean_dataset as clean
+    db = source["database"]
+    with TemporaryDirectory(prefix="archive-view-",dir=db.parent) as tmp:
+        copy = Path(tmp)/"snapshot.duckdb"
+        quality = Path(tmp)/"quality.json.gz"
+        with duckdb.connect(str(db),read_only=True,config=clean.CONFIG):
+            require(not Path(str(db)+".wal").exists(), "Wait for the archive writer to finish")
+            # No full-copy fallback. Avoid silently consuming the recovery reserve.
+            clone = ctypes.CDLL(None,use_errno=True).clonefile
+            require(clone(os.fsencode(db),os.fsencode(copy),0)==0,
+                    "Cannot clone the archive on this volume. Use a verified pin.")
+            quality.write_bytes(source["quality"].read_bytes())
+        yield dict(database=copy,quality=quality)
 
 
 def _identity(source):
@@ -35,6 +61,9 @@ def _identity(source):
 def _ready(items):
     codes = [item["code"] for item in items]
     require(len(set(codes)) == len(codes), "Repeated archive address")
+    require(all(item["state"] in ("READY","BLOCKED") and
+                (item["state"]=="READY") == (not item.get("reasons")) for item in items),
+            "Conflicting qualification evidence")
     return sorted(item["code"] for item in items if item["state"] == "READY")
 
 
@@ -131,13 +160,15 @@ def browser(studio,request):
     if action == "qualify":
         require(set(request)=={"action","start_year","end_year"}, "Expected a year range")
         window = dict(start_year=request["start_year"],end_year=request["end_year"])
-        reply = prepare(folder,studio.source,window,before)
+        with _snapshot(studio.source) as source:
+            reply = prepare(folder,source,window,before)
         studio.archive_keys.add(reply["matrix"])
         return reply
     runs = _folder(studio.root/"archive-runs",create=True)
     if action == "replay":
         require(set(request)=={"action","sha256"}, "Expected a saved comparison ID")
-        plan = _get(runs,request["sha256"])["plan"]
+        saved = _get(runs,request["sha256"])
+        plan = saved["plan"]
     else:
         require(action=="run" and set(request)=={"action","matrix","symbols","settings"}
                 and request["matrix"] in studio.archive_keys, "Qualify the selection in this server first")
@@ -145,17 +176,20 @@ def browser(studio,request):
     require(type(plan["symbols"]) is list, "Expected a frozen list of symbols")
     packet,values = _load(folder,plan["matrix"],plan["symbols"])
     settings = plan["settings"]
-    require(packet["creator"]==before and all(settings[k]==v for k,v in packet["window"].items()),
+    creator = saved["creator"] if action == "replay" else before
+    require(packet["creator"] == creator and creator["dirty"] is False and
+            all(settings[k]==v for k,v in packet["window"].items()),
             "Use the original revision and dates or qualify again")
     result = run(packet["days"],plan["symbols"],values,settings)
     require(_provenance()==before,"Checkout changed during simulation")
-    receipt = dict(schema=1,creator=before,plan=plan,result=result,research_authorized=False)
+    receipt = dict(schema=1,creator=creator,plan=plan,result=result,research_authorized=False)
     if action == "replay":
         key = request["sha256"]
         require(digest(json_bytes(receipt))==key,"Different archived result")
     else:
         key = _put(runs,receipt)
-    return dict(result,state="COMPLETE",sha256=key,plan=plan,research_authorized=False)
+    return dict(result,state="COMPLETE",sha256=key,plan=plan,research_authorized=False,
+                original_commit=creator["commit"], verified_commit=before["commit"])
 
 
 def dispatch(studio, request):
