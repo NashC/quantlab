@@ -36,6 +36,10 @@ async function run(b,width,colorScheme){
      assert.equal(v.sha256,id);
      return send({sha256:id,html:"<h1>Fees and delays</h1>"});
    }
+   if(["windows","family"].includes(v.action)){
+     assert.equal(v.grid,id);
+     return send({state:"REVIEW",grid:id,report_sha256:id,html:"<h2>"+v.action+"</h2>"});
+   }
    if(v.action==="walk"){
      assert.equal(v.grid,id);
      return send({state:"HISTORICAL",sha256:id,html:"<h1>Annual selections</h1>"});
@@ -49,7 +53,8 @@ async function run(b,width,colorScheme){
    if(v.action==="replay")return send({state:"REPLAY_VERIFIED",portfolio_analysis:true,sha256:id,html:"<p>verified</p>",message:"ok"});
    assert.equal(v.action,"analyze");
    return send({entry:"2017-01-03",symbols:spec.symbols,html:"<h1>Attribution</h1>",stress:"<h1>Stress</h1>",
-    holdings:{as_of:"2025-12-31",weights:{AGG:"0.25",SPY:"0.5",GLD:"0.25",BIL:"0"}},
+    holdings:{as_of:"2025-12-31",weights:{AGG:"0.25",SPY:"0.5",GLD:"0.25",BIL:"0"},
+      shocks_pct:{"Equity crash":{AGG:-10,GLD:5,SPY:-35,BIL:0}}},
     frontier:{points:[{weights:{AGG:1,SPY:0,GLD:0,BIL:0},volatility:.1,expected_return:-.02},
       {weights:{AGG:.25,SPY:.5,GLD:.25,BIL:0},volatility:.2,expected_return:.06}]}});
  });
@@ -90,7 +95,11 @@ async function run(b,width,colorScheme){
  p.on("request",watch);
  assert.match(await p.innerText("#drift"),/2025-12-31/);
  await p.getByLabel("AGG (USD)").fill("75.00");
+ const shock=p.locator("#drift table").last().locator("td");
+ assert.deepEqual(await shock.allTextContents(),["-$7.50","-10.00%","-18.75%","8.75"]);
  await p.getByLabel("Other (USD)").fill("25");
+ assert.match(await p.innerText("#drift"),/Other is uncovered .*25.00%/);
+ assert.deepEqual(await shock.allTextContents(),["-$7.50","—","-18.75%","—"]);
  assert.match(await p.innerText("#drift"),/drift · 75.00%/);
  assert.equal(await p.locator("#drift tr").nth(1).locator("td").last().innerText(),"50.00");
  await audit(p);
@@ -111,6 +120,10 @@ async function run(b,width,colorScheme){
  await p.click("#stopJob");
  await p.getByText(/PAUSED.*1 of 3/).waitFor();
  await p.click("#monitor");
+ for(const action of ["windows","family"]){
+   await p.locator("#"+action).press("Enter");
+   await p.frameLocator("#walk-report").getByText(action,{exact:true}).waitFor();
+ }
  await p.locator("#walk").press("Enter");
  await p.frameLocator("#walk-report").locator("h1").waitFor();
  await audit(p);

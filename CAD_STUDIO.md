@@ -15,3 +15,11 @@ Run `.venv/bin/python -IB -m unittest discover -s tests -p test_studio_cad.py` f
 Each USD mark includes receivables. Currency profit uses opening CAD value times the rate change. Local profit uses the CAD value change times the closing rate, including the interaction between local and currency moves. The opening fee reduces cumulative profit once. There is no terminal sale, conversion of unpaid claims, US trading calendar, vendor FX feed or permission to score a live portfolio.
 
 Run `.venv/bin/python -IB -m unittest discover -s tests -p test_studio_fx.py` to check the rehearsal.
+
+## Toronto and New York close alignment
+
+`quantlab.studio_alignment.rehearse({"2025-07-02": 10000})` freezes the Toronto target at the July 2 joint close. New York closes early on July 3 and stays closed on July 4. The target fills on July 7, the next simultaneous close. Only dates with a common closing instant and a later joint fill can generate signals.
+
+The generated Toronto sleeve and a constant USD 10,000 New York sleeve have 257 valuation dates including the December 31, 2024 anchor and 244 simultaneous closes. Each valuation uses the later closing instant for that date. The output gives both mark ages in seconds. A holiday carries the previous mark, including its original FX rate. An early close leaves a stale mark at the other market’s closing time. Stale marks support display only. Combined values exclude the opening conversion charge, which is included in Toronto funding. No real quotes or cross-border performance are authorized.
+
+Run `.venv/bin/python -IB -m unittest discover -s tests -p test_studio_alignment.py` for the alignment checks.

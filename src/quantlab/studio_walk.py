@@ -12,16 +12,16 @@ from quantlab.historian import require
 TRAIN = 5
 
 
-def _training(account, days, year):
+def _training(account, days, year, train=TRAIN):
     """Include entry charges on inception. Later windows inherit drift at the prior close."""
-    start = bisect_left(days, str(year-TRAIN))
+    start = bisect_left(days, str(year-train))
     stop = bisect_left(days, str(year))
     path = account["wealth"]
     initial = Fraction(path[start-1]) if start else Fraction(10000)
     require(initial > 0, "Invalid training baseline")
     previous = initial
     with localcontext(Context(prec=65)):
-        for y in range(year-TRAIN, year):
+        for y in range(year-train, year):
             end = bisect_left(days, str(y+1), start, stop)
             require(end > start, "Incomplete training period")
             closing = Fraction(path[end-1])
@@ -51,11 +51,16 @@ def _rebase(panel, spec):
 
 def evaluate(panel, cases):
     """Caller verifies the frozen grid, original pin and all receipts before selection."""
+    return _evaluate(panel, cases, TRAIN, TRAIN)
+
+
+def _evaluate(panel, cases, train, offset):
+    require(train in (3,5,7) and train <= offset <= 7, "Invalid training window")
     require(isinstance(cases, list) and 2 <= len(cases) <= 144, "Use a complete grid of 2–144 cases")
     policy = cases[0]["policy"]
     base = rotation_rules.validate(policy["spec"])
     start, end = rotation_dates.years(base)
-    require(end-start >= TRAIN and base["frequency"] == "quarterly",
+    require(end-start >= offset and base["frequency"] == "quarterly",
             "Choose quarterly trials spanning at least six complete years")
     full_days = rotation_dates.sessions(base)
     days = [d for d in full_days if d >= rotation_dates.entry(base)]
@@ -81,22 +86,22 @@ def evaluate(panel, cases):
         specs.append(s)
     require(len(set(map(json_bytes, specs))) == len(cases), "Repeated candidate settings")
     folds, orders = [], {}
-    for y in range(start+TRAIN, end+1):
-        scores = [_training(c["accounts"]["strategy"], days, y) for c in cases]
+    for y in range(start+offset, end+1):
+        scores = [_training(c["accounts"]["strategy"], days, y, train) for c in cases]
         winner = scores.index(max(scores))
         i = bisect_left(days, str(y))
         with localcontext(Context(prec=50)):
             growth = [str(D(v.numerator)/v.denominator-1) for v in scores]
-        folds.append(dict(year=y, training_start=days[bisect_left(days, str(y-TRAIN))],
+        folds.append(dict(year=y, training_start=days[bisect_left(days, str(y-train))],
                           training_end=days[i-1], first_fill=days[i], trial=winner+1,
                           training_returns=growth))
         for d in fills:
             if d.startswith(str(y)):
                 orders[d] = {k:D(v) for k,v in cases[winner]["orders"][d].items()}
 
-    test = dict(base, start_year=start+TRAIN, end_year=end)
+    test = dict(base, start_year=start+offset, end_year=end)
     test_panel = _rebase(panel, test)
-    test_days = days[bisect_left(days, str(start+TRAIN)):]
+    test_days = days[bisect_left(days, str(start+offset)):]
     control = rotation_rules._weights(base, base["symbols"])
     schedules = dict(strategy=orders, monthly=dict.fromkeys(orders, control),
                      benchmark={test_days[0]:control})
@@ -112,7 +117,7 @@ def evaluate(panel, cases):
             rotation_audit.risk(rows, risk)
         accounts[key] = dict(summary=summary, risk=risk)
     return dict(schema=1, retrospective=True, research_authorized=False, unseen=False,
-                training_years=TRAIN, start=test_days[0], through=test_days[-1],
+                training_years=train, start=test_days[0], through=test_days[-1],
                 bundle_sha256=policy["bundle_sha256"], specs=specs, folds=folds,
                 orders_sha256=digest(json_bytes(orders)), accounts=accounts)
 
@@ -150,3 +155,48 @@ Positions carry through year boundaries. Switching costs are included.</p>
 <thead><tr><th>Test year</th><th>Training dates</th><th>Selected trial</th><th>Training growth</th>
 <th>Selected</th><th>Reset</th><th>Hold</th></tr></thead><tbody>{''.join(folds)}</tbody></table></div>
 <p>Training returns use continuously tracked trial accounts. Overlapping windows and earlier exploration limit what this comparison can establish.</p></main></html>"""
+
+
+def windows(panel, cases):
+    """Compare training lengths on identical dates after replay of all grid receipts."""
+    require(isinstance(cases, list) and 2 <= len(cases) <= 144, "Use a complete grid of 2–144 cases")
+    first, last = rotation_dates.years(cases[0]["policy"]["spec"])
+    lengths = (3, 5, 7) if last-first >= 7 else (3, 5)
+    runs = [_evaluate(panel, cases, n, lengths[-1]) for n in lengths]
+    reference = runs[0]
+    for run in runs[1:]:
+        require(all(run[k] == reference[k] for k in ("start", "through", "bundle_sha256"))
+                and all(run["accounts"][k] == reference["accounts"][k]
+                        for k in ("monthly", "benchmark")), "Different matched window controls")
+
+    def performance(label, account):
+        m = account["summary"]
+        return (f'<tr><th>{escape(label)}</th><td>{D(m["cagr"]):.2%}</td>'
+                f'<td>{D(m["max_drawdown"]):.2%}</td><td>${D(m["cost_usd"]):,.2f}</td>'
+                f'<td>${D(m["ending_wealth_usd"]):,.2f}</td></tr>')
+
+    rows = [performance(f"{r['training_years']} years", r["accounts"]["strategy"]) for r in runs]
+    rows.extend([performance("Quarterly reset", reference["accounts"]["monthly"]),
+                 performance("Hold", reference["accounts"]["benchmark"])])
+    headers = "".join(f"<th>{n} years</th>" for n in lengths)
+    folds = []
+    for group in zip(*(r["folds"] for r in runs), strict=True):
+        year = group[0]["year"]
+        require(all(f["year"] == year and f["training_end"] < f["first_fill"] for f in group),
+                "Mismatched annual selections")
+        cells = "".join(f'<td>#{f["trial"]} · {f["training_start"]} – {f["training_end"]}</td>'
+                        for f in group)
+        folds.append(f'<tr><th>{year}</th>{cells}</tr>')
+    limit = "" if 7 in lengths else "<p>Seven-year training requires at least eight full years.</p>"
+    return f"""<section><h2>Matched training windows</h2>
+<p>{reference["start"]} – {reference["through"]} · $10,000 at entry · {reference["specs"][0]["fee_bp"]} bp per dollar traded.
+All accounts start fresh on the same date. Positions carry across years and include switching costs.</p>
+{limit}<div tabindex="0" role="region" aria-label="Matched results"><table>
+<thead><tr><th>Training or control</th><th>CAGR</th><th>Maximum loss</th><th>Fees</th><th>Final value</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table></div>
+<p>Each January selects the highest prior cumulative net growth among {len(cases)} continuously tracked trials.
+Ties follow frozen trial order. Cells show the trial number and its training dates.</p>
+<div tabindex="0" role="region" aria-label="Matched selections"><table>
+<thead><tr><th>Test year</th>{headers}</tr></thead><tbody>{''.join(folds)}</tbody></table></div>
+<p>Retrospective sensitivity only. The windows overlap and reuse examined data.
+Selecting a training length here would require separate unseen validation.</p></section>"""

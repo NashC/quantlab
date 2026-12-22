@@ -48,3 +48,11 @@ See [Toronto CAD rehearsal](CAD_STUDIO.md) for the separate synthetic ledger.
 Replay a single result and choose **Explain single result**, then **Test fees and execution delays**. The fee table replays all three accounts at zero, 5, 10 and 25 basis points plus the saved fee. Net wealth drag includes the compounding effect of fees. A separate table uses the original fee and delays every target by zero, one or three trading sessions. Unfilled initial capital earns zero. Orders beyond the horizon expire. These are retrospective tests with unchanged signals.
 
 Enter current USD market values under **Private holdings comparison**. Use Other for assets outside the panel. Drift is half the sum of absolute weight differences from the final historical portfolio, including cash and non-panel assets. The comparison uses the displayed historical date. The browser clears inputs when the result changes or you leave the page.
+
+## Portfolio evidence
+
+Enter a completed sweep ID. **Review all trial statistics** shows each net daily comparison against the matching reset control. The displayed 95% intervals use Bonferroni adjustment. Holm-adjusted two-sided p-values account for all planned trials, including repeated wealth paths and failures. The adjustment cannot correct for searches across other sweeps. No usable variance means no p-value.
+
+**Compare training windows** uses 3, 5 and 7 years of training on the same test dates. Six or seven full years of quarterly history support only the first two lengths. Every trial must have succeeded. These retrospective comparisons are separate from the original five-year saved evaluation.
+
+The private holdings panel applies the same shocks as the saved portfolio. When Other has a balance, the dollar estimate covers named holdings only. The browser withholds whole-portfolio returns and gaps until every holding is covered.

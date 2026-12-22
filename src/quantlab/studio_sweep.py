@@ -105,17 +105,29 @@ def _step(root, grids, key, index, before, *, read_only=False):
     return response
 
 
-def _walk(root, grids, key, before):
+def _walk(root, grids, key, before, mode="walk"):
     """Use every frozen trial. Never fill missing trials or silently select survivors."""
     grid = _get(grids,key)
     variants = expand(grid["policy"]["spec"], grid["axes"])
     require(json_bytes(variants) == json_bytes(grid["variants"]), "Changed grid")
-    require(all(s["frequency"] == "quarterly" for s in variants)
+    require(mode == "family" or all(s["frequency"] == "quarterly" for s in variants)
             and variants[0]["end_year"] - variants[0]["start_year"] >= 5,
             "Choose a quarterly sweep spanning at least six full years")
     require(all((grids/f"{key}-{i}.json").is_file() for i in range(len(variants))),
             "Finish the entire sweep before evaluating")
     rows = [_step(root,grids,key,i,before,read_only=True) for i in range(len(variants))]
+    def review(section):
+        require(before == _provenance(),"Checkout changed during review")
+        page = """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Sweep review</title>
+<style>:root{color-scheme:light dark;font:16px/1.5 system-ui}section{overflow:auto}
+th,td{padding:.5em;white-space:nowrap;text-align:right;border-bottom:1px solid #8888}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}</style>
+<main>""" + section + "</main></html>"
+        return dict(state="REVIEW",grid=key,html=page,report_sha256=digest(page.encode()))
+    if mode == "family":
+        from quantlab.studio_statistics import render_family
+        return review(render_family(rows))
     require(all(row["state"]=="COMPLETE" for row in rows),"Cannot exclude failed trials")
     from quantlab import studio_walk
     p = grid["policy"]
@@ -123,6 +135,8 @@ def _walk(root, grids, key, before):
     require(checked == p,"Grid source changed")
     ids = [row["sha256"] for row in rows]
     results = [rules.replay(root,identifier)["result"] for identifier in ids]
+    if mode == "windows":
+        return review(studio_walk.windows(panel,results))
     result = studio_walk.evaluate(panel,results)
     html = studio_walk.render(result)
     require(before == _provenance(),"Checkout changed during evaluation")
@@ -162,7 +176,7 @@ td,th{padding:.5rem;text-align:right;white-space:nowrap;border-bottom:1px solid 
         i = next(j for j,r in enumerate(panel["BIL"]) if r["date"] == p["entry"])
         from quantlab import studio_stress
         shocks = studio_stress.analyze(panel, spec, result)
-        holdings = dict(as_of=shocks["as_of"], weights=shocks["accounts"]["strategy"]["weights"])
+        holdings = dict(as_of=shocks["as_of"], shocks_pct=shocks["shocks_pct"], weights=shocks["accounts"]["strategy"]["weights"])
         stress = studio_stress.render(shocks)
         attribution = studio_attribution.analyze(panel, spec, result)
         try:
@@ -173,9 +187,9 @@ td,th{padding:.5rem;text-align:right;white-space:nowrap;border-bottom:1px solid 
         return dict(html=attribution["html"], stress=stress, holdings=holdings, frontier=frontier, entry=p["entry"],
                     lookback=spec["lookback"], symbols=spec["symbols"])
     grids = _folder(root / "studio-grids", create=True)
-    if action == "walk":
+    if action in ("walk","family","windows"):
         require(set(request) == {"action","grid"}, "Expected a saved grid ID")
-        return _walk(root, grids, request["grid"], before)
+        return _walk(root, grids, request["grid"], before, action)
     if action == "step":
         require(set(request) == {"action","grid","index"}, "Expected grid ID and index")
         with (grids / ".lock").open("a+b") as lock:

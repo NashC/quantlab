@@ -190,7 +190,7 @@ el('stopJob').onclick=()=>job('job-pause');
 async function sweep(action){
   if(action==='resume')preview=null;
   clearWalk();
-  el('walk').disabled=true;
+  for(const id of ['walk','windows','family'])el(id).disabled=true;
   const ticket=generation;
   const status=el('progress');
   const paths=new Map();
@@ -251,7 +251,7 @@ async function sweep(action){
     for(const id of ['preview','resume','grid'])el(id).disabled=false;
     el('freeze').disabled=!preview;
     el('pause').disabled=true;
-    el('walk').disabled=false;
+    for(const id of ['walk','windows','family'])el(id).disabled=false;
   }
 }
 for(const id of ['preview','freeze','resume'])el(id).onclick=()=>sweep(id);
@@ -318,6 +318,30 @@ function showDrift(data,symbols){
       add(tr,'th',s);
       for(const value of [pct(amounts[i]/total),pct(weights[i]),(gaps[i]*100).toFixed(2)])add(tr,'td',value);
     });
+    const shocks=Object.entries(data.shocks_pct||{});
+    const covered=funds.slice(0,-1);
+    if(!shocks.length || !shocks.every(([,moves])=>moves &&
+       covered.every(s=>Number.isFinite(moves[s]) && moves[s]>=-100))){
+      add(output,'p','Stress estimates unavailable. A complete set of shocks is required.');
+      return;
+    }
+    add(output,'h3','Hypothetical stress comparison');
+    add(output,'p','Uses the same simultaneous shocks as Portfolio stress. No trades or costs. Gap equals your change minus the historical strategy change.');
+    const other=amounts.at(-1);
+    if(other)add(output,'p','Other is uncovered ('+pct(other/total)+'). USD change covers named funds only. Your total return and gap are unknown.');
+    const stress=add(output,'table','');
+    const header=add(stress,'tr','');
+    for(const text of ['Scenario','Your covered USD change','Yours','Historical','Gap (pp)'])add(header,'th',text);
+    for(const [scenario,moves] of shocks){
+      const delta=covered.reduce((v,s,i)=>v+amounts[i]*moves[s]/100,0);
+      const saved=covered.reduce((v,s,i)=>v+weights[i]*moves[s]/100,0);
+      const line=add(stress,'tr','');
+      add(line,'th',scenario);
+      add(line,'td',other===total?'—':(delta/100).toLocaleString('en-US',{style:'currency',currency:'USD'}));
+      add(line,'td',other?'—':pct(delta/total));
+      add(line,'td',pct(saved));
+      add(line,'td',other?'—':((delta/total-saved)*100).toFixed(2));
+    }
   }
   panel.hidden=false;
   update();
@@ -454,7 +478,7 @@ function clearWalk(){
   el('walk-status').textContent='';
 }
 el('grid').oninput=clearWalk;
-el('walk').onclick=async()=>{
+for(const action of ['walk','windows','family'])el(action).onclick=async()=>{
   clearWalk();
   const grid=el('grid').value.trim();
   const status=el('walk-status');
@@ -462,17 +486,24 @@ el('walk').onclick=async()=>{
     status.textContent='Enter the saved sweep ID first.';
     return;
   }
-  for(const id of ['walk','grid','preview','resume','freeze'])el(id).disabled=true;
+  for(const id of ['walk','windows','family','grid','preview','resume','freeze'])el(id).disabled=true;
   status.textContent='Verifying the frozen sweep and replaying each account…';
   try{
-    const result=await portfolio({action:'walk',grid});
+    const result=await portfolio({action,grid});
+    if(action!=='walk'){
+      if(result.state!=='REVIEW'||result.grid!==grid||!result.html)throw Error('Missing sweep review.');
+      el('walk-report').srcdoc=result.html;
+      el('walk-report').hidden=false;
+      status.textContent='Exploratory review · Report SHA-256 '+result.report_sha256;
+      return;
+    }
     if(result.state!=='HISTORICAL'||!result.html)throw Error('Missing historical report.');
     el('walk-report').srcdoc=result.html;
     el('walk-report').hidden=false;
     status.textContent='Historical evaluation · '+result.sha256;
   }catch(e){status.textContent=e.message;}
   finally{
-    for(const id of ['walk','grid','preview','resume'])el(id).disabled=false;
+    for(const id of ['walk','windows','family','grid','preview','resume'])el(id).disabled=false;
     el('freeze').disabled=!preview;
   }
 };
