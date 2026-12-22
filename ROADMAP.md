@@ -34,9 +34,11 @@
 | Workstream | Finding | Next action |
 |---|---|---|
 | April 6, 2023 | FINRA reported volume for 16 of the 17 symbols. Three archived retries repeated the gap. | Check dated identities and obtain independent daily bars. Keep all 17 blocked. |
-| Adjustment conflicts | All 156 exclusions reproduced. The 246 daily breaches cluster most on June 20, 2023 and June 20, 2025. | Investigate the 28 and 22 affected histories on those dates first. Track mixed conventions, cumulative drift and share basis separately. |
+| Adjustment conflicts | All 156 exclusions reproduced. The 246 daily breaches cluster most on June 20, 2023 and June 20, 2025. | Confirm discount conventions with independent source evidence. The post-closure hypothesis fails on 129 previously matching stocks. |
 | Exposure labels | 27 verified issuer identities cover 116 of 141 previously unlabeled monthly positions. Unknown exposures fall to 281 on reclassification. | Review the remaining 18 held tickers first. Check historical mandate changes before using these labels for selection. |
-| Wider archive | 170,333 stock and ETF listing entries screened, including 108,399 without captures. 598 US stocks reached the action and lifecycle review gate. | Check actions and dated identity before scoring. Establish membership and exit proceeds independently. Extend verified local calendar and quote-unit mappings. |
+| Wider archive | 170,333 stock and ETF listing entries screened, including 108,399 without captures. 598 US stocks reached the action and lifecycle review gate. | 563 reconciled numerically. Verify dated identity, membership and exits on a small pilot including entries and exits before scoring. |
+
+**Release and next decision.** Revision `11653a0` passed full integration and encrypted replay of the four evidence reports and both runs. The [stock and ETF review](STOCK_RESEARCH.md#stock-and-etf-discrepancy-review) leaves every new candidate outside the backtest universe. Prioritize a point-in-time pilot including renamed, acquired and inactive securities. Reconcile disputed price adjustments independently before changing the methodology.
 
 Keep original observations and publish a before-and-after eligibility comparison for each proposed correction. Keep BIL/IEF parked.
 

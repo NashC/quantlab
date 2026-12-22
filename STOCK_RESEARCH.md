@@ -1,5 +1,28 @@
 # US stock research · P82
 
+## Stock and ETF discrepancy review
+
+Use the schema 2 venue and action reports from the [follow-up checks](ARCHIVE_BACKTESTS.md#follow-up-evidence-checks). Retain each original digest separately. The archive checkpoint must match both reports. Supply the venue report, adjustment report and a new private output path.
+
+```sh
+.venv/bin/python -IB -m quantlab.stock_evidence_review "$VENUES" "$VENUE_SHA256" --out "$PRIVATE_OUTPUT"
+.venv/bin/python -IB -m quantlab.shared_adjustment_review "$ADJUSTMENTS" "$ADJUSTMENT_SHA256"
+```
+
+The stock command requires exact US identities, three clean captures and complete price sessions. It compares raw close, cash and split terms against adjusted returns and cumulative wealth. It also checks payable dates after the opening anchor. The ETF command tests the blocked comparison set, including observations outside the disputed dates. Add `--details` to inspect individual ETF cases privately.
+
+### What the 2021–2025 sample supports
+
+With warm-up, 563 of 598 stocks fit at least one existing adjustment convention. Of the 35 that failed, 16 had daily mismatches, eight had mixed or cumulative failures, and 11 had simultaneous distributions and splits with unresolved share basis. Twenty-three stocks need payment review for 27 undated payments and eight payable dates before the ex-date. A further 99 payments have dates beyond the window. Carry documented entitlements forward without assuming spendable cash.
+
+All 598 had positive observations after the test window. This is a retrospective check only. The 13 inactive directory entries need exit timing and proceeds evidence. Of the 563 numerical matches, 539 had no additional payment or exit review flag. All 598 still lack verified dated identity and membership in this screen. The complete-history filter also excludes early exits and late entrants. Never rank the survivors as if they had been known in advance.
+
+### Why the diagnostic cannot replace the existing calculation
+
+The blocked ETF sample had 125 discrepancies on 29 shared dates. The four June clusters accounted for 65, all with cash distributions. For a distribution following a weekday market closure, the diagnostic divides the raw price ratio by one minus cash divided by the current close. Otherwise it uses the previous split-adjusted close as the cash denominator. A weekend alone does not trigger the change. It evaluates one rule over the whole history at the existing daily and cumulative one-basis-point limits.
+
+This hypothesis was developed after inspecting the ETF data. It fit 132 of 155 comparable blocked ETF histories. The remaining share-basis case could not be evaluated. On the separate stock sample, 434 histories fit both the existing checks and the diagnostic, six fit only the diagnostic, 129 fit only the existing checks and 17 fit neither. Eleven ambiguous events and one nonpositive current cash basis were excluded. The comparison shares the same provider and time period. It provides no independent evidence of the provider's method. Keep the current gates and obtain original distribution terms and independent raw and adjusted closes before changing any result.
+
 ## Reproduce the inventory
 
 Run `.venv/bin/python -IB -m quantlab.stock_coverage` from a clean research checkout. The audit checks the local Historian and matching quality receipt lineage before reading prices. On macOS it works from a private clone so the scheduled writer can continue. The report is aggregate only and cannot authorize a backtest.
