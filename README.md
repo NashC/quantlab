@@ -14,6 +14,8 @@ From this checkout with the locked dependencies installed, run
 uv run --offline --locked python -IB -m quantlab explore studio --open-browser
 ```
 
+Choose [Data explorer · archive backtests](ARCHIVE_BACKTESTS.md#data-explorer) to check a window, inspect listing and price issues and build a strategy from eligible matches.
+
 The [local studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches the verified US ETF archive, checks your chosen dates and saves each comparison privately. Set a benchmark and portfolio with independent weights and schedules. Reopen a saved comparison to replay the original inputs. Press Ctrl+C in Terminal to stop the server.
 
 ### Matched comparisons and readiness

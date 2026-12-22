@@ -18,7 +18,16 @@
 
 **Grades apply per instrument, window and purpose.** A requires independent reconciliation and separate formal approval before use. B requires documented strong internal evidence. C supports exploratory runs with disclosed limitations. D is investigation only. F blocks missing or invalid inputs. Never infer A or B from an empty warning list or silently upgrade the existing research authorization.
 
-**Measure progress.** At 304,038 receipts, the 2021–2025 screen admitted 1,163 of 9,045 ETF listings. Of these, 1,116 lacked exposure labels, 1,151 carried warnings, 802 had empty split responses and 804 had some adjustments fitting backward cash discounting. Categories overlap. Recount on the same checkpoint after each revision. Track newly explained exceptions, changed eligibility, outstanding conflicts and recovered snapshots. Review the 44 single-row gaps first, including the 15 on April 6, 2023. Keep unsupported changes quarantined.
+**US ETF pilot verified on revision `4f4fa8f`.** Open the [data explorer](ARCHIVE_BACKTESTS.md#data-explorer) to filter the archive and build a strategy. The seven linked research handoffs and the Data inventory, coverage and lineage fixes are integrated in this branch. The explorer publishes automatically on each new window check. It does not run on a schedule. The separate [study-specific grading policy](RESEARCH_GRADES.md) remains unchanged.
+
+| 2021–2025 with warm-up · 304,038 archive receipts | Observed result |
+|---|---|
+| D1 + D5 | 9,045 listings split into 1,163 exploratory, 826 for investigation and 7,056 missing, insufficient or unsupported. The 32.30 MiB panel and manifest reproduced the P83 universe, return and volume bytes and result. Independent calculations checked 60 fills and 5,020 balances. |
+| D2 | Unknown exposure fell from 1,116 to 308 among eligible listings. There are 230 high-confidence issuer matches and 625 name clues. Seventeen have dated mandate caveats. |
+| D3 | All 52 single-session gaps reconcile to 44 in the existing queue plus four duplicate identifiers, three unsupported venues or currencies and one missing identifier. On April 6, 2023, two duplicate identifiers account for the difference between 17 and 15. |
+| D4 | 1,151 eligible listings have warnings. For 804, individual days require backward discounting. Another 200 require it under the cumulative test. A separate terminal wealth comparison exceeds one basis point in absolute value for 850. Empty split responses affect 802. These groups overlap. |
+
+**Next data work.** Investigate the shared April 6 gap with independent calendar and source evidence. Review the 155 blocked adjustment conflicts and one unresolved action separately. Prioritize issuer evidence for unknown exposures used in saved lists. Keep the originals and require a before-and-after eligibility comparison for any proposed correction. Verify encrypted recovery of the enriched panel and run before expanding coverage. A boundary gap alone cannot establish inception or delisting. Historical membership and stock exits remain open.
 
 ### Existing research platform
 
