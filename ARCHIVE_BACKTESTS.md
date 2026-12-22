@@ -11,3 +11,19 @@ From a clean research checkout, run `.venv/bin/python -IB -m quantlab explore st
 The private cache stores little-endian daily simple returns by column with a content checksum. Source identity, calendar, code and environment bind the manifest. A new qualification verifies the input source even on cache hits. A run uses its frozen matrix. On a snapshot mismatch, use an earlier verified pin or wait for Data to publish matching evidence. Never combine mismatched snapshots.
 
 This is retrospective fixed-universe research. Requiring a complete history can favor survivors and exclude new listings. The engine does not reconstruct historical membership, apply liquidity screens or qualify international securities. A 1,000-fund synthetic run tests capacity only. Count real eligible ETFs separately.
+
+## Review a frozen scan
+
+Open **Why funds were excluded** after checking history. The list ranks reported causes by affected ticker count. A ticker can occur in several groups. The initial directory check stops at the first failed gate. Later checks retain up to five reasons and flag truncated evidence. A single reported cause does not guarantee that a fix would qualify a fund.
+
+For private examples and the exact tickers that gained or lost eligibility, copy the hashes from **Matrix identity** and run this from the research checkout with its Python environment active.
+
+```sh
+PYTHONPATH=src python -B -m quantlab.archive_review "$STUDIO_ROOT/archive-matrices" "$CURRENT" --baseline "$PRIOR"
+```
+
+Omit the baseline to inspect one matrix. The comparison verifies both manifests and return files and requires the same source, window, calendar and listings. It reads existing files only. Reverse the hashes to inspect the opposite transition. Keep the original inputs for replay and the report private. Counts refer to reported reasons, not independently verified root causes.
+
+## Rehearse engine capacity
+
+Run `PYTHONPATH=src python -B scripts/archive_rehearsal.py` for a seeded 1,000-column synthetic 2021–2025 run. It times the engine after input construction and checks passive controls across equal weighting and monthly top-20 momentum. The separate reference test reconciles daily wealth and costs with a share ledger on a small synthetic panel.

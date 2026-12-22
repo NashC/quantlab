@@ -23,7 +23,8 @@ async function run(b,width,colorScheme){
      assert.equal(v.job,"test");
      const instruments=Array.from({length:1000},(_,i)=>({code:"T"+i,state:"READY",venue:"NYSE",reasons:[],warnings:[]}));
      instruments.push({code:"ZZZ",state:"BLOCKED",venue:"",reasons:["Gap <img>"],warnings:[]});
-     return r.fulfill({json:{state:"READY",matrix:id,instruments,cached:true}});
+     return r.fulfill({json:{state:"READY",matrix:id,instruments,cached:true,
+       review:{groups:[{cause:"other",affected:1,sample:[{code:"ZZZ"}]}]}}});
    }
    if(v.action==="run"){
      assert.equal(v.matrix,id);
@@ -41,6 +42,8 @@ async function run(b,width,colorScheme){
  await p.goto(base+"/archive");
  await p.click("#qualify");
  await p.waitForSelector("#studio");
+ await p.click("#exclusions summary");
+ assert.match(await p.innerText("#causes"),/1 · other \(ZZZ\)/);
  await p.click("#next");
  assert.match(await p.innerText("#summary"),/51–100/);
  await p.fill("#search","gap");

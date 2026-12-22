@@ -163,6 +163,14 @@ async function send(action){
       const ready=items.filter(x=>x.state==='READY').length;
       el('ready').textContent=ready;
       el('blocked').textContent=items.length-ready;
+      const groups=v.review.groups;
+      el('exclusions').hidden=!groups.length;
+      el('causes').replaceChildren(...groups.map(group=>{
+        const row=document.createElement('li');
+        const examples=group.sample.map(item=>item.code).join(', ');
+        row.textContent=group.affected+' · '+group.cause+' ('+examples+')';
+        return row;
+      }));
       page=0;
       el('search').value=el('filter').value='';
       render();
