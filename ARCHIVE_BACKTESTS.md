@@ -19,3 +19,19 @@ A positive dollar threshold screens the previous 63 sessions’ mean raw closing
 Choose a positive top count to compare all three rankings. Save the batch ID. Pause between trials or resume by ID after restarting. Completed results replay, failures stay visible and unfinished trials require the original revision. To change a failed plan, freeze a new comparison.
 
 This is retrospective fixed-universe research. Requiring a complete history can favor survivors and exclude new listings. The engine does not reconstruct historical membership or qualify international securities. A 1,000-fund synthetic run tests capacity only. Count real eligible ETFs separately.
+
+## Review a frozen scan
+
+Open **Why funds were excluded** after checking history. The list ranks reported causes by affected ticker count. A ticker can occur in several groups. The initial directory check stops at the first failed gate. Later checks retain up to five reasons and flag truncated evidence. A single reported cause does not guarantee that a fix would qualify a fund.
+
+For private examples and the exact tickers that gained or lost eligibility, copy the hashes from **Matrix identity** and run this from the research checkout with its Python environment active.
+
+```sh
+PYTHONPATH=src python -B -m quantlab.archive_review "$STUDIO_ROOT/archive-matrices" "$CURRENT" --baseline "$PRIOR"
+```
+
+Omit the baseline to inspect one matrix. Append `--include-codes` to list all affected tickers per cause, including every fund short by one price row. The comparison verifies both manifests and return files and requires the same source, window, calendar and listings. It reads existing files only. Reverse the hashes to inspect the opposite transition. Keep the original inputs for replay and the report private. Counts reflect reported reasons. Verify root causes independently.
+
+## Rehearse engine capacity
+
+Run `PYTHONPATH=src python -B scripts/archive_rehearsal.py` for a seeded 1,000-column synthetic 2021–2025 run. It times the engine after input construction and checks passive controls across equal weighting and monthly top-20 momentum. The separate reference test reconciles daily wealth and costs with a share ledger on a small synthetic panel.

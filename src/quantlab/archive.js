@@ -145,6 +145,14 @@ function choosePeriod(){
   el('matrix').textContent=matrix;
   el('ready').textContent=v.eligible.size;
   el('blocked').textContent=items.length-v.eligible.size;
+  const groups=v.review.groups;
+  el('exclusions').hidden=!groups.length;
+  el('causes').replaceChildren(...groups.map(group=>{
+    const row=document.createElement('li');
+    const examples=group.sample.map(item=>item.code).join(', ');
+    row.textContent=group.affected+' · '+group.cause+' ('+examples+')';
+    return row;
+  }));
   page=0;
   el('search').value=el('filter').value='';
   render();

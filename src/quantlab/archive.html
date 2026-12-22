@@ -44,6 +44,9 @@ button.primary{background:var(--a);color:var(--paper);font-weight:bold;padding-i
 <section><h2>2 · Choose your universe</h2>
 <label>Checked period · switching clears the selection<select id="periodChoice"></select></label>
 <div class="stats"><div>Eligible<b id="ready"></b></div><div>Blocked<b id="blocked"></b></div><div>Selected<b id="selected"></b></div></div>
+<details id="exclusions" hidden><summary>Why funds were excluded</summary>
+<p>Counts overlap. Each fund counts once per cause. Examples show reported issues. Resolving one issue may reveal others.</p>
+<ul id="causes"></ul></details>
 <div class="fields">
 <label>Search tickers, venues or reasons<input id="search" type="search"></label>
 <label>Show<select id="filter"><option value="">All listings</option><option value="READY">Eligible</option><option value="BLOCKED">Blocked</option><option value="selected">Selected</option></select></label></div>

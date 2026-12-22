@@ -59,6 +59,8 @@ class MatrixTests(TestCase):
     def test_reuse_subset_and_replay(self):
         original=self.call("qualify",**self.window)
         self.assertFalse(original["cached"])
+        self.assertEqual(original["review"]["eligible"], 3)
+        self.assertEqual(original["review"]["groups"][0]["sample"][0]["code"], "XXX")
         self.assertTrue(self.call("qualify",**self.window)["cached"])
         self.build.assert_called_once()
         key=original["matrix"]

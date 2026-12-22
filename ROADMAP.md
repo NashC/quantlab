@@ -28,6 +28,8 @@ P80.3–P80.5 and P81.1 are integrated on main. The shared contract is an authen
 
 **Research follow-up.** Check 1, 5, 10 and 15 years, screen on lagged dollar volume, compare momentum with low volatility and return per unit of volatility, and resume frozen trials on an explicitly selected common universe. Before merging, independently reproduce filtered holdings and fees and restore a complete batch including failed trials. Keep single-period counts separate from the survivor-biased intersection.
 
+**P80.6 review.** Two frozen scans agreed on eligibility for all 9,045 listings. Of 7,882 exclusions, 4,862 had insufficient price rows including 1,005 with none and 44 short by one. Another 1,718 lacked a listing ISIN. Of the 1,163 eligible funds, 1,151 carried warnings. Use the [exclusion report](ARCHIVE_BACKTESTS.md#review-a-frozen-scan) to inspect the 44 near misses against session and listing evidence before proposing a correction. No gaps were filled or gates waived. Other horizons and verified recovery on a new checkpoint remain open.
+
 **What you can use today.** The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches US ETFs and compares two portfolios across up to 12 funds, with configurable dates, fees, weights and rebalance schedules. It can reopen saved runs. The [study library](DEVELOPMENT_HISTORY.md#p16-through-p53) also covers momentum, volatility, stress, costs, delays and recovery. Those studies use specialized workflows. The studio can freeze a bounded grid on one qualified panel. Extend cross-panel testing only after verifying matched assumptions.
 
 ## Next builds

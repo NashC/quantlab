@@ -121,6 +121,7 @@ def _load(folder, key, selected=None, *, with_volume=False):
 
 def prepare(folder, source, window, before):
     from quantlab.archive_qualification import qualify
+    from quantlab.archive_review import summary
     days = rotation_dates.sessions(window)
     identity = _identity(source)
     meta = dict(schema=2,source=identity,window=window,days=days,creator=before)
@@ -159,7 +160,7 @@ def prepare(folder, source, window, before):
     if not cached:
         _replace(index,json_bytes(dict(matrix=key)))
     return dict(state="READY",matrix=key,cached=cached,instruments=packet["instruments"],
-                window=window,research_authorized=False)
+                window=window,review=summary(packet),research_authorized=False)
 
 
 def browser(studio,request):
