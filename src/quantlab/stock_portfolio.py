@@ -33,7 +33,7 @@ def _fill(marked, prices, cash, target, rate):
     require(balance >= 0 and (not target or balance <= gross * Decimal("1e-38")),
             "Unbalanced close")
     shares = {sid:value / prices[sid] for sid,value in allocation.items()}
-    return shares, balance, orders, fee, traded / gross if gross else Decimal(0)
+    return shares, balance, orders, fee
 
 
 def simulate_fixture(days, decisions, master, membership, bars, actions, *,
@@ -54,14 +54,16 @@ def simulate_fixture(days, decisions, master, membership, bars, actions, *,
     require(type(bars) is list and type(membership) is list, "Expected replayable records")
     with localcontext(Context(prec=80)):
         cash, holdings, retired = Decimal(10000), {}, set()
-        pending, ledger = None, []
+        pending, ledger, claims = None, [], []
         rate = Decimal(fee_bp)/10000
         by_day = {}
         for bar in bars:
             if bar["known"] == bar["session"]:
                 by_day.setdefault(bar["session"],[]).append(bar)
         for day in days:
-            event = stock_actions.apply_actions(holdings,cash,actions[day],day)
+            event = stock_actions.apply_actions(holdings,cash,actions[day],day,receivables=claims)
+            claims = event["receivables"]
+            unpaid = sum((item["amount"] for item in claims),Decimal(0))
             require(not retired.intersection(event["exited"]), "Repeated exit")
             retired.update(event["exited"])
             holdings,cash = event["positions"],event["cash"]
@@ -74,19 +76,24 @@ def simulate_fixture(days, decisions, master, membership, bars, actions, *,
                 sid = mapping.get(bar["ticker"])
                 if sid in needed:
                     require(sid not in prices, "Duplicate execution close")
-                    prices[sid] = stock_universe._positive(bar["close"])
+                    stock_universe._positive(bar.get("volume"))
+                    prices[sid] = stock_universe._positive(bar.get("close"))
             require(prices.keys()==needed, "Missing execution or valuation close")
             marked = {sid:shares*prices[sid] for sid,shares in holdings.items()}
             orders,fee,turnover = {},Decimal(0),Decimal(0)
             if pending is not None:
-                holdings,cash,orders,fee,turnover = _fill(marked,prices,cash,target,rate)
-            wealth = cash + sum(shares*prices[sid] for sid,shares in holdings.items())
+                holdings,cash,orders,fee = _fill(marked,prices,cash,target,rate)
+                # Pending proceeds contribute to NAV but cannot fund purchases.
+                nav = unpaid + event["cash"] + sum(marked.values())
+                turnover = sum(map(abs,orders.values()),Decimal(0))/nav if nav else Decimal(0)
+            wealth = unpaid + cash + sum(shares*prices[sid] for sid,shares in holdings.items())
             signal = None
             if day in decisions:
                 signal = stock_universe.select(master,membership,bars,day,lookback=lookback,
                                                min_dollar_volume=min_dollar_volume)
                 require(not retired.intersection(signal["eligible"]), "Retired member")
             ledger.append(dict(session=day, positions=holdings.copy(), cash=cash, wealth=wealth,
+                               receivables=claims, unpaid=unpaid, payments=event["payments"],
                                actions=event["ledger"], orders=orders, fee=fee, turnover=turnover,
                                signal=signal))
             pending = signal["eligible"] if signal is not None else None

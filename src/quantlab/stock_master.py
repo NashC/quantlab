@@ -20,6 +20,7 @@ Callers must verify sources and supply the trading calendar. A current
 directory alone does not establish a historical mapping. These functions
 neither infer identity from names nor grant research eligibility.
 """
+from bisect import bisect_right
 from datetime import date
 import re
 
@@ -41,9 +42,11 @@ def _ticker(value):
             "Expected a canonical US ticker")
 
 
-def index(records, session, as_of):
-    """Return ticker to security ID at session, using evidence visible by as_of."""
-    require(_date(session) <= _date(as_of), "Cannot resolve a future session")
+def indexes(records, sessions, as_of):
+    """Validate visible evidence once and share unchanged maps across the lookback."""
+    _date(as_of)
+    require(isinstance(sessions,(tuple,list)) and sessions and all(_date(day) <= as_of for day in sessions),
+            "Cannot resolve a future session")
     require(isinstance(records, (list, tuple)), "Expected dated listing records")
     owners = {}
     intervals = {}
@@ -68,23 +71,39 @@ def index(records, session, as_of):
         select = max if end is None else min
         evidence[end] = select(evidence.get(end, row["known_on"]), row["known_on"])
 
-    active = {}
-    securities = set()
+    boundaries = set()
+    spans = []
     for (sid, lid, ticker, start), evidence in intervals.items():
         opened = evidence.pop(None, None)
         require(len(evidence) <= 1, "Conflicting listing end dates")
         if evidence:
             end, closed = next(iter(evidence.items()))
             require(opened is None or opened < closed, "Conflicting open and closed listings")
-            if session >= end:
-                continue
-        if session < start:
-            continue
-        require(ticker not in active, "Ambiguous ticker assignment")
-        require(sid not in securities, "Ambiguous primary security listing")
-        active[ticker] = sid
-        securities.add(sid)
-    return active
+            boundaries.add(end)
+        else:
+            end = None
+        boundaries.add(start)
+        spans.append((sid,ticker,start,end))
+    changes = sorted(boundaries)
+    maps, result = {}, {}
+    for session in sessions:
+        block = bisect_right(changes,session)
+        if block not in maps:
+            active, securities = {}, set()
+            for sid,ticker,start,end in spans:
+                if session < start or (end and session >= end):
+                    continue
+                require(ticker not in active, "Ambiguous ticker assignment")
+                require(sid not in securities, "Ambiguous primary security listing")
+                active[ticker] = sid
+                securities.add(sid)
+            maps[block] = active
+        result[session] = maps[block]
+    return result
+
+
+def index(records, session, as_of):
+    return indexes(records,[session],as_of)[session]
 
 
 def resolve(records, ticker, session, as_of):

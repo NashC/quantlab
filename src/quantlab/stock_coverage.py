@@ -87,6 +87,30 @@ def _window(db, days, codes, entry):
     return dict(first=days[0], entry=entry, last=days[-1], sessions=len(days), populations=result)
 
 
+def _evidence(db):
+    """Distinguish calendar dates from evidence of a dated investable universe."""
+    receipts = dict(db.execute("""
+        SELECT kind, count(*) FROM receipts WHERE market='US' GROUP BY kind
+    """).fetchall())
+    distributions = {}
+    for pop, total, dated, later, earlier in db.execute("""
+        WITH stocks AS (
+            SELECT code, min(population) AS pop FROM listings WHERE market='US'
+            GROUP BY code HAVING count(*)=1 AND bool_and(asset_class='Common Stock' AND addressable)
+        )
+        SELECT pop, count(*), count(try_cast(payable AS DATE)),
+               count(*) FILTER (try_cast(payable AS DATE)>ex_date),
+               count(*) FILTER (try_cast(payable AS DATE)<ex_date)
+        FROM distributions d JOIN receipts r USING(id) JOIN stocks USING(code)
+        WHERE market='US' AND kind='div' GROUP BY pop
+    """).fetchall():
+        distributions[pop] = dict(total=total, deferred=later, missing_or_invalid=total-dated,
+                                  before_ex_date=earlier)
+    return dict(receipt_types=receipts, distributions=distributions,
+                unverified=["dated_primary_identity", "historical_membership",
+                            "terminal_proceeds", "cash_availability"])
+
+
 def audit(source):
     with archive_matrix._snapshot(source) as view:
         report = world_quality.read_snapshot(view["quality"])["report"]
@@ -104,7 +128,7 @@ def audit(source):
                 window = dict(start_year=2026-n,end_year=2025)
                 windows[str(n)] = _window(db,rotation_dates.sessions(window),codes,
                                           rotation_dates.entry(window))
-            return dict(checkpoint=cp,populations=populations,windows=windows,
+            return dict(checkpoint=cp,populations=populations,windows=windows,evidence=_evidence(db),
                         research_authorized=False, state="INVENTORY_ONLY")
 
 

@@ -25,6 +25,16 @@ class StockMasterTests(TestCase):
             with self.assertRaisesRegex(ValueError, "Unknown"):
                 resolve(rows, "OLD", CHANGE, LATER)
 
+    def test_visible_intervals_match_individual_queries(self):
+        from quantlab.stock_master import indexes
+        rows=[record(end=CHANGE), record(start=CHANGE, ticker="NEW",known_on=CHANGE)]
+        dates=[LATER, FIRST, CHANGE]
+        maps=indexes(rows,dates,LATER)
+        self.assertEqual(maps,{day:index(rows,day,LATER) for day in dates})
+        self.assertEqual(maps[FIRST],{"OLD":"S1"})
+        with self.assertRaises(ValueError):
+            indexes(rows,dates,CHANGE)
+
     def test_late_evidence_never_changes_original_decision(self):
         rows = [record(), record(end=CHANGE, known_on=LATER)]
         self.assertEqual(index(rows, CHANGE, CHANGE), {"OLD": "S1"})

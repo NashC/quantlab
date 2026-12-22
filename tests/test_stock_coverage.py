@@ -30,6 +30,18 @@ class CoverageTests(TestCase):
         _,codes=coverage._inventory(self.db)
         return coverage._window(self.db,self.days,codes,self.days[1])["populations"]
 
+    def test_directory_and_cash_evidence_stay_distinct(self):
+        self.db.execute("""
+            INSERT INTO distributions (id,ex_date,payable) VALUES
+              (2,'2025-01-02','2025-01-10'),(2,'2025-01-02','missing'),
+              (2,'2025-01-02','2025-01-01'),(2,'2025-01-02','2025-01-02')
+        """)
+        result = coverage._evidence(self.db)
+        self.assertEqual(result["distributions"]["active"],
+                         dict(total=4,deferred=1,before_ex_date=1,missing_or_invalid=1))
+        self.assertIn("historical_membership",result["unverified"])
+        self.assertIn("terminal_proceeds",result["unverified"])
+
     def test_deduplication_and_missing_response(self):
         populations,codes=coverage._inventory(self.db)
         self.assertEqual(set(codes),{"AAA","BBB"})

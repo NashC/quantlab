@@ -55,8 +55,8 @@ class StockActions(TestCase):
                       action("merger", cash_per_share=0, successor_id=None, ratio=0),
                       action("merger", cash_per_share=2, successor_id="B", ratio=0),
                       *(dict(valid, cash_per_share=v) for v in (None, "NaN", "Infinity", -1, False, 1.2)),
-                      *(dict(valid, **{k:"2025-04-02"}) for k in ("known_on","session","settlement")),
-                      dict(valid, evidence=" "), dict(valid, security_id=""), dict(valid, currency="CAD")]:
+                      *(dict(valid, **{k:"2025-04-02"}) for k in ("known_on","session")),
+                      dict(valid, settlement="2025-03-31"), dict(valid, evidence=" "), dict(valid, security_id=""), dict(valid, currency="CAD")]:
             with self.subTest(event=event), self.assertRaises(ValueError):
                 apply_actions({"A": D(1)}, D(1), [event], DAY)
 

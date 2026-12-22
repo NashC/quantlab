@@ -1,8 +1,8 @@
-"""P82 same-session US stock actions on stable security IDs and unadjusted shares.
+"""P82 dated US stock actions on stable security IDs and unadjusted shares.
 
 The caller supplies a complete action slice and authenticates source references.
 All cash terms are USD per opening share, including on split days. Fractional
-shares are retained. Deferred payments, uncertain exits and ambiguous chains
+shares are retained. Unknown payments, uncertain exits and ambiguous chains
 stop the simulation. No assumption of zero recovery follows from a missing bar.
 """
 from datetime import date
@@ -60,7 +60,7 @@ def _validate(events, session):
         require(sid not in seen, "Duplicate or conflicting actions")
         seen.add(sid)
         if kind != "split":
-            require(_day(event["settlement"]) == session, "Cannot spend unsettled proceeds")
+            require(_day(event["settlement"]) >= session, "Payment precedes entitlement")
             amount = _number(event["cash_per_share"])
             if kind == "dividend":
                 require(amount > 0, "Dividend must be positive")
@@ -79,7 +79,31 @@ def _validate(events, session):
     return sorted(exited)
 
 
-def apply_actions(positions, cash, events, session):
+def _carry(receivables, session):
+    """Release a claim once, on the first observed session on or after its due date."""
+    require(isinstance(receivables, (list,tuple)), "Invalid receivable ledger")
+    due, outstanding, seen = [], [], set()
+    for claim in receivables:
+        require(type(claim) is dict and set(claim)=={"event","opening_shares","amount"},
+                "Invalid receivable")
+        event = claim["event"]
+        require(type(event) is dict and _day(event.get("session")) < session,
+                "Invalid receivable origin")
+        _validate([event],event["session"])
+        require(event["kind"]!="split" and event["settlement"]>event["session"],
+                "Only deferred cash can carry forward")
+        key = (event["session"],event["security_id"],event["kind"])
+        require(key not in seen, "Duplicate receivable")
+        seen.add(key)
+        shares, amount = _number(claim["opening_shares"]), _number(claim["amount"])
+        require(amount>0 and amount==shares*_number(event["cash_per_share"]),
+                "Invalid claim value")
+        bucket = due if event["settlement"] <= session else outstanding
+        bucket.append(dict(event=event.copy(),opening_shares=shares,amount=amount))
+    return due, outstanding
+
+
+def apply_actions(positions, cash, events, session, *, receivables=()):
     """Apply one session atomically, before any new trades at that close.
 
     Provide session, known_on, security_id, evidence and kind on each event.
@@ -93,7 +117,8 @@ def apply_actions(positions, cash, events, session):
     with localcontext(Context(prec=80)):
         opening = {_label(sid): _number(qty) for sid, qty in positions.items()}
         require(all(opening.values()), "Hold only positive stock quantities")
-        balance = _number(cash)
+        paid, outstanding = _carry(receivables,session)
+        balance = _number(cash) + sum((c["amount"] for c in paid),_ZERO)
         exited = _validate(events, session)
         holdings = opening.copy()
         ledger = []
@@ -103,7 +128,10 @@ def apply_actions(positions, cash, events, session):
                 continue
             shares = opening[sid]
             proceeds = shares * _number(event.get("cash_per_share", 0))
-            balance += proceeds
+            deferred = proceeds if proceeds and event["settlement"] > session else _ZERO
+            if deferred:
+                outstanding.append(dict(event=event.copy(),opening_shares=shares,amount=deferred))
+            balance += proceeds - deferred
             issued = shares * _number(event.get("ratio", 0))
             if kind == "split":
                 holdings[sid] = issued
@@ -113,5 +141,6 @@ def apply_actions(positions, cash, events, session):
                     target = event["successor_id"]
                     holdings[target] = holdings.get(target, _ZERO) + issued
             ledger.append(dict(event=event.copy(), opening_shares=shares,
-                               cash_received=proceeds, shares_issued=issued))
-        return dict(positions=holdings, cash=balance, exited=exited, ledger=ledger)
+                               cash_received=proceeds-deferred, cash_deferred=deferred, shares_issued=issued))
+        return dict(positions=holdings, cash=balance, exited=exited, ledger=ledger,
+                    receivables=outstanding, payments=paid)

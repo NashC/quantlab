@@ -40,6 +40,11 @@ class PointInTimeTests(TestCase):
         self.assertFalse(result["research_authorized"])
         self.assertEqual(self.screen(101)["exclusions"]["S1"], "below_liquidity_threshold")
 
+    def test_reject_consumable_inputs(self):
+        for membership,bars in [(iter(self.membership),self.bars),(self.membership,iter(self.bars))]:
+            with self.assertRaisesRegex(ValueError,"replayable"):
+                select(self.master,membership,bars,TUE,lookback=2)
+
     def test_future_changes_do_not_affect_decision(self):
         prior = self.screen()
         self.membership.extend([event("S1", False, FRI, WED), event("S2", False, WED, FRI)])

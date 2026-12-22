@@ -79,7 +79,9 @@ def select(master, membership, bars, decision, *, lookback=63, min_dollar_volume
     require(type(min_dollar_volume) is int and 0 <= min_dollar_volume <= 10**12,
             "Invalid dollar volume threshold")
     days = _window(_day(decision), lookback)
-    mappings = {day: stock_master.index(master, day, decision) for day in days}
+    require(isinstance(membership,(list,tuple)) and isinstance(bars,(list,tuple)),
+            "Require replayable membership and bar records")
+    mappings = stock_master.indexes(master,days,decision)
     active = set(mappings[decision].values())
     require(active, "No active securities at decision")
     members = _members(membership, decision, active)
