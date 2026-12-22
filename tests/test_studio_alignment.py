@@ -19,6 +19,7 @@ class AlignmentTests(TestCase):
                 self.assertGreaterEqual(age,0)
                 self.assertEqual(row[market+"_age_seconds"],age)
         self.assertEqual(rows["2025-07-01"]["xtse_age_seconds"],86400)
+        self.assertEqual(rows["2025-07-01"]["fx_age_seconds"],87300)
         self.assertEqual(float(rows["2025-07-01"]["combined_usd"]),17000)
         self.assertEqual(float(rows["2025-07-02"]["combined_usd"]),17500)
         self.assertEqual(rows["2025-07-02"]["signal_for_fill"],"2025-06-30")
@@ -34,6 +35,11 @@ class AlignmentTests(TestCase):
     def test_reject_missing_or_late_marks(self):
         source = align.studio_fx.rehearse({})
         with patch.object(align.studio_fx,"rehearse",return_value=source):
+            original = source["rows"][1]["observed_utc"]
+            source["rows"][1]["observed_utc"]=source["rows"][0]["observed_utc"]
+            with self.assertRaisesRegex(ValueError,"stale"):
+                align.rehearse({})
+            source["rows"][1]["observed_utc"]=original
             source["rows"][1]["available_utc"]=source["rows"][2]["close_utc"]
             with self.assertRaisesRegex(ValueError,"Late"):
                 align.rehearse({})

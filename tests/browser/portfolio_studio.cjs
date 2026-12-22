@@ -103,6 +103,9 @@ async function run(b,width,colorScheme){
  assert.match(await p.innerText("#drift"),/drift · 75.00%/);
  assert.equal(await p.locator("#drift tr").nth(1).locator("td").last().innerText(),"50.00");
  await audit(p);
+ await p.getByLabel("AGG (USD)").fill("");
+ assert.match(await p.innerText("#drift"),/Shock coverage · 0.00%/);
+ assert.deepEqual(await shock.allTextContents(),["—","—","-18.75%","—"]);
  for(const bad of ["-1","1e3","0.001","1,000"]){
    await p.getByLabel("AGG (USD)").fill(bad);
    assert.equal(await p.locator("#drift table").count(),0);

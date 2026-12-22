@@ -35,6 +35,11 @@ class StatisticsTests(TestCase):
         self.assertAlmostEqual(report["high"],excess.sum()+spread)
         self.assertLess(paired(data,1)["high"],report["high"])
 
+    def test_constant_spread_has_no_significance_test(self):
+        cases = dict(strategy=dict(wealth=[10000*1.001**i for i in range(1,101)]),
+                     monthly=dict(wealth=[10000]*100))
+        self.assertIsNone(paired(cases,1)["raw_p"])
+
     def test_exact_control_and_missing_day(self):
         wealth = ["10001"]*51
         pair = dict(strategy=dict(wealth=wealth),monthly=dict(wealth=wealth.copy()))

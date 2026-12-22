@@ -139,7 +139,7 @@ function trial(row, paths) {
   if(row.statistics){
     if(row.statistics.matches_reset)add(card,'p','Daily net returns match the reset control.');
     const st=row.statistics;
-    add(card,'p','Mean excess vs reset '+pct(st.annual_mean)+' · Adjusted interval '+pct(st.low)+' to '+pct(st.high));
+    add(card,'p','Mean excess vs reset '+pct(st.annual_mean)+(st.raw_p===null?' · No usable variance for an interval':' · Adjusted interval '+pct(st.low)+' to '+pct(st.high)));
   }
   const btn=add(card,'button','Replay this trial');
   btn.onclick=()=>{
@@ -328,6 +328,7 @@ function showDrift(data,symbols){
     add(output,'h3','Hypothetical stress comparison');
     add(output,'p','Uses the same simultaneous shocks as Portfolio stress. No trades or costs. Gap equals your change minus the historical strategy change.');
     const other=amounts.at(-1);
+    add(output,'p','Shock coverage · '+pct((total-other)/total)+' of entered value.');
     if(other)add(output,'p','Other is uncovered ('+pct(other/total)+'). USD change covers named funds only. Your total return and gap are unknown.');
     const stress=add(output,'table','');
     const header=add(stress,'tr','');

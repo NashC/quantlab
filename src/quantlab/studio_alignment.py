@@ -39,6 +39,11 @@ def rehearse(targets_bp, fee_bp=5, conversion_bp=10):
         if day in toronto:
             mark = marks[day]
             t = toronto[day]
+            observed = datetime.fromisoformat(mark["observed_utc"])
+            available = datetime.fromisoformat(mark["available_utc"])
+            require(observed.tzinfo is not None and available.tzinfo is not None
+                    and observed <= available <= t and (t-observed).total_seconds() <= 3600,
+                    "Late or stale Toronto FX input")
             require(mark["close_utc"] == t.isoformat() and
                     datetime.fromisoformat(mark["available_utc"]) <= t, "Late Toronto input")
         if day in ny:
@@ -47,6 +52,7 @@ def rehearse(targets_bp, fee_bp=5, conversion_bp=10):
         with localcontext(Context(prec=50)):
             value = Decimal(mark["mark_usd"]) + Decimal(10000)
         rows.append(dict(day=day, cutoff_utc=cutoff.isoformat(),
+                         fx_age_seconds=int((cutoff-observed).total_seconds()),
                          xtse_utc=t.isoformat(), xnys_utc=n.isoformat(),
                          xtse_age_seconds=int((cutoff-t).total_seconds()),
                          xnys_age_seconds=int((cutoff-n).total_seconds()),

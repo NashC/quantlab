@@ -55,7 +55,7 @@ def evaluate(panel, cases):
 
 
 def _evaluate(panel, cases, train, offset):
-    require(train in (3,5,7) and train <= offset <= 7, "Invalid training window")
+    require(type(train) is int and type(offset) is int and train in (3,5,7) and offset in (5,7) and train <= offset, "Invalid training window")
     require(isinstance(cases, list) and 2 <= len(cases) <= 144, "Use a complete grid of 2–144 cases")
     policy = cases[0]["policy"]
     base = rotation_rules.validate(policy["spec"])

@@ -20,6 +20,10 @@ def grid(start):
 
 
 class WindowTests(TestCase):
+    def test_nonstandard_evaluation_start_rejected(self):
+        with self.assertRaisesRegex(ValueError,"training window"):
+            studio_walk._evaluate({},[],3,4)
+
     def test_matched_selection_and_causality(self):
         panel, cases = grid(2018)
         # Model a verified candidate that doubled in 2019. Only the seven-year

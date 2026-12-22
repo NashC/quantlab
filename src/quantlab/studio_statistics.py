@@ -1,5 +1,5 @@
 """Exploratory paired excess-return intervals for a frozen sweep."""
-from math import erfc, fsum, sqrt, isfinite
+from math import ulp, erfc, fsum, sqrt, isfinite
 from statistics import NormalDist
 
 from quantlab.historian import require
@@ -17,7 +17,11 @@ def paired(accounts, planned):
     n = len(a)
     require(n == len(b) and n > 21, "Expected matching series")
     differences = [x-y for x,y in zip(a,b)]
+    require(all(map(isfinite,differences)), "Nonfinite daily excess")
     mean = fsum(differences)/n
+    # Constant returns can vary by a few ulps after dividing rounded wealth.
+    resolution = 8 * ulp(max(1.,max(map(abs,a)),max(map(abs,b))))
+    variable = max(differences)-min(differences) > resolution
     centered = [x-mean for x in differences]
     # Newey-West with Bartlett weights, fixed one-month (21 session) bandwidth.
     lag = 21
@@ -26,7 +30,7 @@ def paired(accounts, planned):
     require(isfinite(variance) and variance >= -1e-20, "Invalid paired variance")
     margin = 252*sqrt(max(0., variance))*NormalDist().inv_cdf(1-.025/planned)
     # A degenerate variance cannot support a normal approximation.
-    probability = erfc(abs(mean)/sqrt(2*variance)) if variance > 0 else None
+    probability = erfc(abs(mean)/sqrt(2*variance)) if variable and variance > 0 else None
     return dict(raw_p=probability, matches_reset=a==b, annual_mean=252*mean, low=252*mean-margin, high=252*mean+margin,
                 planned=planned, sessions=n, lag=lag)
 
@@ -70,8 +74,9 @@ def render_family(rows):
             parts.append(f'<tr><td>{trial}</td><td colspan="5">Failed · retained in count</td></tr>')
             continue
         s = item["stats"]
+        interval = "—" if s["raw_p"] is None else f'{s["low"]:+.2%} to {s["high"]:+.2%}'
         parts.append(f'<tr><td>{trial}</td><td>{item["first"]}</td>'
-                     f'<td>{s["annual_mean"]:+.2%}</td><td>{s["low"]:+.2%} to {s["high"]:+.2%}</td>'
+                     f'<td>{s["annual_mean"]:+.2%}</td><td>{interval}</td>'
                      f'<td>{probability(s["raw_p"])}</td><td>{probability(item["adjusted"])}</td></tr>')
     return f"""<section><h2>All {len(rows)} planned trials</h2>
 <p>Annualized arithmetic differences in daily net returns versus each trial’s equal reset.
