@@ -27,6 +27,24 @@ The action check rebuilds daily returns for eligible histories from prices, cash
 
 **Reproduce a selection.** The matrix ID covers the policy, code revision, checkpoint, pin when present, dates, listings, grades, diagnostics and binary file digest. A new check on a different revision or source creates a separate version. A saved ticker list requires fresh eligibility. Replaying a saved run checks the original matrix and receipt. Preserve the private manifest, binary file, run and original source evidence together.
 
+## Follow-up evidence checks
+
+Use the run ID from the saved comparison and the matrix ID from **Matrix identity** for the same panel. Keep detailed reports private. The first command reads the public [FINRA daily volume file](https://cdn.finra.org/equity/regsho/daily/CNMSshvol20230406.txt) and checks its pinned hash. The other two use the existing local archive.
+
+```sh
+set -o pipefail
+curl -fsS https://cdn.finra.org/equity/regsho/daily/CNMSshvol20230406.txt |
+  .venv/bin/python -IB -m quantlab.april_gap_review "$RUN_ID"
+.venv/bin/python -IB -m quantlab.action_conflict_batches "$MATRIX_ID"
+.venv/bin/python -IB -m quantlab.venue_readiness --start-year 2021 --end-year 2025
+```
+
+The April check compares the single-session gap with reported volume by ticker, surrounding observations and available archived retries. A matching symbol cannot establish instrument identity or reconstruct an opening or closing price. The action check recalculates the complete reasons for each blocked action case, including dates omitted from the explorer. Pass `--details` to either command to display individual cases.
+
+The venue screen covers directory entries for common stocks and ETFs, including inactive listings. It counts each entry at the first gate that needs attention. It checks the address, three receipts, identity, quote units, exact sessions, daily bars and intake flags. It uses the US window including warm-up and the local session dates within its bounds for verified London, Toronto and Xetra pilot identities. Other markets await explicit mappings. Use `--out` with a new private path to retain the per-listing report.
+
+The venue counts include untouched listings. They differ from the explorer’s ETF results because this preliminary screen holds all intake flags for review and checks identifier reuse across asset types. It never enables a backtest. Reconcile actions, historical eligibility, quote conventions and terminal proceeds before admitting stocks. New issuer labels apply only to fresh checks and cannot change a frozen panel.
+
 ## Comparing periods
 
 Add trailing periods before checking history. Review each period’s eligible and blocked counts. Select funds eligible in every period to replace your selection with the intersection, or choose a common subset manually. Different checkpoints or ineligible selections prevent freezing. Overlapping periods share observations.

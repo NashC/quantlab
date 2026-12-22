@@ -27,7 +27,18 @@
 | D3 | All 52 single-session gaps reconcile to 44 in the existing queue plus four duplicate identifiers, three unsupported venues or currencies and one missing identifier. On April 6, 2023, two duplicate identifiers account for the difference between 17 and 15. |
 | D4 | 1,151 eligible listings have warnings. For 804, individual days require backward discounting. Another 200 require it under the cumulative test. A separate terminal wealth comparison exceeds one basis point in absolute value for 850. Empty split responses affect 802. These groups overlap. |
 
-**Next data work.** Investigate the shared April 6 gap with independent calendar and source evidence. Review the 155 blocked adjustment conflicts and one unresolved action separately. Prioritize issuer evidence for unknown exposures used in saved lists. Keep the originals and require a before-and-after eligibility comparison for any proposed correction. Verify encrypted recovery of the enriched panel and run before expanding coverage. A boundary gap alone cannot establish inception or delisting. Historical membership and stock exits remain open.
+**Verified release.** Revision `ab98b06` passed full integration. The Linux export test passed separately on the Pi. Both vaults passed full checks. The restored encrypted panel, manifest and result reproduced all 60 fills and 5,020 account balances. An independent calculation matched 1,753,804 daily observations and the 850 cash differences above one basis point.
+
+**[Follow-up evidence checks](ARCHIVE_BACKTESTS.md#follow-up-evidence-checks) · same 304,038-response checkpoint**
+
+| Workstream | Finding | Next action |
+|---|---|---|
+| April 6, 2023 | FINRA reported volume for 16 of the 17 symbols. Three archived retries repeated the gap. | Check dated identities and obtain independent daily bars. Keep all 17 blocked. |
+| Adjustment conflicts | All 156 exclusions reproduced. The 246 daily breaches cluster most on June 20, 2023 and June 20, 2025. | Investigate the 28 and 22 affected histories on those dates first. Track mixed conventions, cumulative drift and share basis separately. |
+| Exposure labels | 27 verified issuer identities cover 116 of 141 previously unlabeled monthly positions. Unknown exposures fall to 281 on reclassification. | Review the remaining 18 held tickers first. Check historical mandate changes before using these labels for selection. |
+| Wider archive | 170,333 stock and ETF listing entries screened, including 108,399 without captures. 598 US stocks reached the action and lifecycle review gate. | Check actions and dated identity before scoring. Establish membership and exit proceeds independently. Extend verified local calendar and quote-unit mappings. |
+
+Keep original observations and publish a before-and-after eligibility comparison for each proposed correction. Keep BIL/IEF parked.
 
 ### Existing research platform
 
