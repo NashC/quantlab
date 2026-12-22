@@ -98,6 +98,8 @@ async function run(b,width,colorScheme){
    await p.getByLabel("AGG (USD)").fill(bad);
    assert.equal(await p.locator("#drift table").count(),0);
  }
+ await p.getByLabel("AGG (USD)").fill("0.09");
+ assert.match(await p.innerText("#drift"),/\$25\.09 entered/);
  await p.getByText("Clear holdings").click();
  assert.equal(await p.getByLabel("Other (USD)").inputValue(),"");
  assert.deepEqual(requests,[]);

@@ -5,6 +5,13 @@ from quantlab import rotation_dates, rotation_report, studio_delay as delay
 
 
 class DelayTests(TestCase):
+    def test_invalid_lag_and_off_calendar_orders(self):
+        for lag in (True, -1, 3, 1.5):
+            with self.assertRaises(ValueError):
+                delay._shift(list("abc"), {"a":1},lag)
+        with self.assertRaises(ValueError):
+            delay._shift(list("abc"), {"a":1,"x":2},1)
+
     def test_expired(self):
         self.assertEqual(delay._shift(list("abcd"), {"a":1,"b":2,"d":3},1), {"b":1,"c":2})
 

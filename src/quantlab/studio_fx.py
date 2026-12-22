@@ -1,6 +1,7 @@
 """Translate a generated Toronto sleeve into USD on Toronto closes only."""
 from datetime import date, datetime, timedelta
 from fractions import Fraction
+from re import fullmatch
 
 import exchange_calendars
 
@@ -25,7 +26,10 @@ def _quote(quote, close):
     require(all(isinstance(t, datetime) and t.tzinfo is not None and t.utcoffset() == timedelta(0)
                 for t in (seen, known)), "Expected UTC timestamps")
     require(close-timedelta(hours=1) <= seen <= known <= close, "Stale or unavailable rate")
-    rate = Fraction(quote["usd_per_cad"])
+    raw = quote.get("usd_per_cad")
+    require(isinstance(raw, str) and fullmatch(r"[0-9]{1,8}(?:\.[0-9]{1,18})?", raw),
+            "Expected decimal USD per CAD")
+    rate = Fraction(raw)
     require(rate > 0, "Nonpositive CAD conversion")
     return rate
 

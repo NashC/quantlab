@@ -11,6 +11,8 @@ from quantlab.portfolio import Rebalance, _account_marks, ordered_weights
 
 
 def _shift(days, schedule, lag):
+    require(type(lag) is int and 0 <= lag < len(days) and days == sorted(set(days))
+            and schedule.keys() <= set(days), "Invalid delay schedule")
     shifted = {days[i+lag]:schedule[d] for i,d in enumerate(days[:-lag] if lag else days)
                if d in schedule}
     require(days[lag] in shifted, "Missing initial delay target")

@@ -33,7 +33,8 @@ class TranslationTests(TestCase):
         t = closes[day]
         for fields in [dict(available=t+timedelta(seconds=1)), dict(observed=t-timedelta(hours=2)),
                        dict(available=t-timedelta(minutes=30)), dict(available=t.replace(tzinfo=None)),
-                       dict(usd_per_cad="0")]:
+                       dict(usd_per_cad="0"), dict(usd_per_cad=True), dict(usd_per_cad="1/0"),
+                       dict(usd_per_cad="1e20"),dict(usd_per_cad=0.7)]:
             with self.subTest(fields=fields), self.assertRaises(ValueError):
                 fx._quote(dict(fx._fixture(closes)[day], **fields),t)
         quotes = fx._fixture(closes)

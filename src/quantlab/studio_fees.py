@@ -24,7 +24,11 @@ def analyze(panel, spec, result):
                 m = momentum_report._account("BIL", rows, days)
                 momentum_verify.verify_summary("BIL", {str(fee):{name:rows}}, {str(fee):{name:m}})
                 if fee == base:
-                    require(m == result["accounts"][name]["summary"], "Different saved fee baseline")
+                    saved = result["accounts"][name]
+                    require(m == saved["summary"] and
+                            [r["wealth_usd"] for r in rows] == saved["wealth"] and
+                            [r["drawdown"] for r in rows] == saved["drawdown"],
+                            "Different saved fee baseline")
                 metrics[name] = {k:m[k] for k in ("ending_wealth_usd","cost_usd","cagr","max_drawdown")}
                 metrics[name]["drag"] = str(D((cases[0]["metrics"][name] if cases else m)
                                               ["ending_wealth_usd"])-D(m["ending_wealth_usd"]))

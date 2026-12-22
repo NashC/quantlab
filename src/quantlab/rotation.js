@@ -297,7 +297,9 @@ function showDrift(data,symbols){
       const raw=input.value.trim();
       const valid=!raw || /^\d{1,12}(?:\.\d{1,2})?$/.test(raw);
       input.setAttribute('aria-invalid',String(!valid));
-      return valid?Math.round(Number(raw)*100):NaN;
+      if(!valid)return NaN;
+      const [whole,cents='']=raw.split('.');
+      return Number(whole)*100+Number(cents.padEnd(2,'0'));
     });
     const total=amounts.reduce((a,b)=>a+b,0);
     if(!total){
@@ -306,7 +308,8 @@ function showDrift(data,symbols){
     }
     const gaps=amounts.map((amount,i)=>amount/total-weights[i]);
     note.textContent='Allocation drift · '+pct(gaps.reduce((a,b)=>a+Math.abs(b),0)/2)+
-      ' of total value. The gap is your weight minus the historical weight in percentage points.';
+      ' of total value · '+(total/100).toLocaleString('en-US',{style:'currency',currency:'USD'})+
+      ' entered. The gap is your weight minus the historical weight in percentage points.';
     const table=add(output,'table','');
     const head=add(table,'tr','');
     for(const title of ['Fund','Yours','Historical','Gap (pp)'])add(head,'th',title);

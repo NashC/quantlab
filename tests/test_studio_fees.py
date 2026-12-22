@@ -30,6 +30,12 @@ class FeeTests(TestCase):
                 self.assertAlmostEqual(float(m["cost_usd"]),cost)
                 self.assertAlmostEqual(float(m["drag"]),2*cost)
         self.assertIn("7 (saved)",studio_fees.render(data))
+        history = result["accounts"]["benchmark"]["wealth"]
+        old = history[1]
+        history[1] = "0"
+        with self.assertRaisesRegex(ValueError,"baseline"):
+            studio_fees.analyze(panel,spec,result)
+        history[1] = old
         result["accounts"]["strategy"]["summary"]["cost_usd"]="0"
         with self.assertRaisesRegex(ValueError,"baseline"):
             studio_fees.analyze(panel,spec,result)
