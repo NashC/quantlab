@@ -86,9 +86,9 @@ def _screen(directory, checkpoint, days, load, emit):
                 "Incomplete reconstructed calendar")
         bars = {bar["session"]:bar for bar in history["prices"]}
         with localcontext(Context(prec=80)):
-            for row in panel[code]:
-                bar = bars[row["date"]]
-                row["dollar_volume"] = str(Decimal(str(bar["close_price"])) * Decimal(str(bar["volume"])))
+            for observation in panel[code]:
+                bar = bars[observation["date"]]
+                observation["dollar_volume"] = str(Decimal(str(bar["close_price"])) * Decimal(str(bar["volume"])))
         emit(code,panel[code])
         row["state"] = "READY"
     return dict(checkpoint=checkpoint,instruments=records,research_authorized=False)

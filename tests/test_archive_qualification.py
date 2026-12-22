@@ -30,6 +30,10 @@ class QualificationTests(TestCase):
         self.assertFalse(report["research_authorized"])
         self.assertEqual(list(db),["BIL","QQQ","ZERO"])
         self.assertEqual(len(report["instruments"]),6)
+        from quantlab.archive_matrix import _ready
+        self.assertEqual(_ready(report["instruments"]),list(db))
+        for rows in db.values():
+            self.assertTrue(all(float(obs["dollar_volume"])>0 and "state" not in obs for obs in rows))
         for item in report["instruments"]:
             self.assertEqual(bool(item["reasons"]),item["code"] not in db)
         snapshot = archive.qualify(dict(bundle=self.pin()),self.days,pin.__setitem__)
