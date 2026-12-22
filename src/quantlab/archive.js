@@ -144,7 +144,7 @@ function loadUniverse(){
   el('universeName').value=saved.name;
   selected.clear();
   for(const code of saved.symbols)selected.add(code);
-  el('search').value=el('asset_class').value='';
+  el('grade').value=el('evidence').value=el('search').value=el('asset_class').value='';
   el('filter').value='selected';
   clearResult();page=0;render();
   universeNote('Loaded '+selected.size+' tickers for '+saved.name+'.');
@@ -152,7 +152,13 @@ function loadUniverse(){
 function matches(){
   const s=value('search').trim().toUpperCase(),filter=value('filter');
   const asset=value("asset_class");
-  return items.filter(x=>(!asset||x.asset_class===asset)&&(!filter||(filter==='selected'?selected.has(x.code):x.state===filter))&&x.description.includes(s));
+  const grade=value('grade'),evidence=value('evidence');
+  const checks={
+    hygiene:x=>x.hygiene?.length,actions:x=>x.action_review?.length,
+    material:x=>Math.abs(x.impact_bp)>1,mandate:x=>x.mandate_caveat
+  };
+  return items.filter(x=>(!grade||x.grade===grade)&&
+    (!evidence||(checks[evidence]?checks[evidence](x):evidence===x.confidence))&&(!asset||x.asset_class===asset)&&(!filter||(filter==='selected'?selected.has(x.code):x.state===filter))&&x.description.includes(s));
 }
 function count(){
   el('selected').textContent=selected.size;
@@ -160,6 +166,9 @@ function count(){
 }
 function render(){
   const rows=matches(),limit=50;
+  const eligible=rows.filter(x=>x.state==='READY').length;
+  el('useMatches').disabled=eligible<2;
+  el('useMatches').textContent='Replace selection with '+eligible+' eligible matches and build';
   page=Math.min(page,Math.max(0,Math.ceil(rows.length/limit)-1));
   const first=page*limit,last=Math.min(rows.length,first+limit);
   el('summary').textContent=rows.length?(first+1)+'–'+last+' of '+rows.length+' matches. Filters preserve your selection.':'No matches';
@@ -188,7 +197,15 @@ function render(){
   list.scrollTop=0;
   count();
 }
-for(const id of ['search','filter','asset_class'])el(id).oninput=()=>{page=0;render();};
+for(const id of ['search','filter','asset_class','grade','evidence'])el(id).oninput=()=>{page=0;render();};
+el('useMatches').onclick=()=>{
+  const codes=matches().filter(x=>x.state==='READY').map(x=>x.code);
+  if(codes.length<2)return;
+  selected.clear();
+  for(const code of codes)selected.add(code);
+  clearResult();page=0;render();
+  el('strategy').focus();
+};
 el('prev').onclick=()=>{page--;render();};
 el('next').onclick=()=>{page++;render();};
 for(const id of ['all','common','addMatches','clear'])el(id).onclick=()=>{
@@ -241,7 +258,11 @@ function choosePeriod(){
   matrix=v.matrix;
   items=v.instruments.map(x=>{
     const asset_class=x.asset_class||'Unknown';
-    const detail=[asset_class,x.venue,x.state,...x.reasons,...x.warnings].filter(Boolean).join(' · ');
+    const cash=Number.isFinite(x.impact_bp)?'Cash impact '+x.impact_bp.toFixed(2)+' bp':'';
+    const detail=[x.grade&&'Grade '+x.grade,asset_class,x.confidence&&x.confidence+' confidence',
+      x.venue,x.state,...x.reasons,...x.warnings,x.product_type,x.direction&&'Direction '+x.direction,
+      x.leverage&&'Leverage '+x.leverage,x.classification_source,x.mandate_caveat,
+      ...(x.hygiene||[]),...(x.action_review||[]),cash].filter(Boolean).join(' · ');
     return {...x,asset_class,detail,description:[x.code,x.name,detail].join(' ').toUpperCase()};
   });
   el('asset_class').replaceChildren(new Option('All classes',''),...[...new Set(items.map(x=>x.asset_class))].sort().map(asset=>new Option(asset,asset)));
@@ -250,6 +271,24 @@ function choosePeriod(){
   el('matrix').textContent=matrix;
   el('ready').textContent=v.eligible.size;
   el('blocked').textContent=items.length-v.eligible.size;
+  const report=v.publication;
+  el('publication').hidden=!report;
+  if(report){
+    const {grades:g,hygiene:h,actions:a,confidence:c}=report;
+    el('scope').textContent=[report.policy,'Archive vintage '+(report.vintage||'unknown'),
+      report.responses+' archive receipts',report.first+' to '+report.last+' including warm-up',
+      report.sessions+' sessions',(v.panel_bytes/1048576).toFixed(2)+' MiB panel and manifest'].join(' · ');
+    el('grades').textContent=[(g.C||0)+' exploratory (C)',(g.D||0)+' investigate (D)',
+      (g.F||0)+' missing or unsupported (F)',report.warnings+' eligible with warnings',
+      (c.unknown||0)+' eligible with unknown exposure'].join(' · ');
+    el('coverage').textContent='All '+h.listings+' listings · '+h.flagged+' flagged · '+h.no_rows+
+      ' without rows · '+h.leading_gap+' leading gaps · '+h.trailing_gap+' trailing gaps · '+
+      h.internal_gap+' internal gaps · '+h.single_gap+' single gaps · '+h.duplicate+' duplicates · '+
+      h.invalid_price+' invalid prices · '+h.invalid_volume+' invalid volumes · '+h.stale+' flat runs';
+    el('cashAudit').textContent=a.checked+' eligible listings · '+a.empty_splits+' empty split responses · '+
+      a.empty_dividends+' empty dividend responses · '+a.backward_only+' fit only backward discounting · '+
+      a.gap_over_1bp+' absolute differences over 1 bp. Blocked listings include '+a.contradictions+' conflicts.';
+  }
   const groups=v.review.groups;
   el('exclusions').hidden=!groups.length;
   el('causes').replaceChildren(...groups.map(group=>{
@@ -259,7 +298,7 @@ function choosePeriod(){
     return row;
   }));
   page=0;
-  el('search').value=el('filter').value='';
+  el('grade').value=el('evidence').value=el('search').value=el('filter').value='';
   render();
   el('studio').hidden=false;
   const flagged=items.filter(x=>x.state==='READY'&&x.warnings.length).length;

@@ -7,7 +7,7 @@ import re
 
 import duckdb
 
-from quantlab import explore, explore_inputs, world_clean_dataset as clean
+from quantlab import explore, explore_inputs, instrument_rules, mandate_history, world_clean_dataset as clean
 from quantlab import world_quality, world_trade_dates as dates
 from quantlab.codec import json_bytes
 from quantlab.historian import require
@@ -20,7 +20,8 @@ def _directory(db, days):
     return world_quality.rows(db, """
         WITH funds AS (
             SELECT code, count(*) AS identities, any_value(isin) AS isin,
-                   any_value(currency) AS currency, any_value(venue) AS venue, any_value(name) AS name
+                   any_value(currency) AS currency, any_value(venue) AS venue, any_value(name) AS name,
+                   any_value(population) AS population
             FROM listings WHERE addressable AND market='US'
             GROUP BY code HAVING bool_or(asset_class='ETF')
         ), bars AS (
@@ -51,31 +52,57 @@ def _blocked(item, counts, days):
     return None
 
 
-# Discovery labels only. The directory has no exposure taxonomy, and a fund
-# name alone is insufficient evidence for automatically assigning exposure.
-_EXPOSURES = {
-    "US equity": "SPY QQQ QQQM VTI VOO IVV IWM DIA RSP VUG VTV SCHD XLK XLF XLY XLP XLU XLC XLI XLE XLB XLV",
-    "International equity": "EFA EEM VXUS VEA VWO IEFA IEMG ACWX SCHF",
-    "Global equity": "VT ACWI",
-    "Fixed income": "TLT IEF SHY BND LQD AGG HYG TIP BNDX EMB IAGG VCIT VCSH EDV",
-    "Treasury bills": "BIL SGOV SHV TBIL",
-    "Commodities": "GLD IAU SLV DBC PDBC USO",
-    "Real estate": "VNQ XLRE IYR VNQI",
-}
-_CLASS = {ticker:group for group,names in _EXPOSURES.items() for ticker in names.split()}
+def _classification(item, through, *, ambiguous=False):
+    """Apply the catalog's discovery rules to this exact directory or pin only.
+
+    Confidence describes the exposure field. Static rules cannot establish
+    historical membership. Dated notices are informational and never used in
+    scoring or in the eligibility decision.
+    """
+    result = dict(asset_class="Unknown", confidence="unknown",
+                  classification_source="No exposure evidence", product_type="unknown",
+                  direction="unknown", leverage="unknown", classification_review="ambiguous_identity",
+                  classification_version=instrument_rules.VERSION, mandate_caveat="")
+    if ambiguous or item["identities"] != 1:
+        result["classification_source"] = "Ambiguous directory identity"
+        return result
+    # Older private pins can lack population. An omitted field must never
+    # promote a ticker to a current issuer match.
+    data = instrument_rules.classify(dict({"name":None,"population":None}, **item))
+    asset = data["evidence"]["asset"]
+    source = asset["evidence"]
+    if source and asset["confidence"] == "moderate":
+        source = "Name match · " + source
+    result.update(asset_class=data["asset"].replace("_"," ").capitalize(),
+                  confidence=asset["confidence"], classification_source=source or "No exposure evidence",
+                  product_type=data["product"], direction=data["direction"], leverage=data["leverage"],
+                  classification_review=data["review"])
+    code = item["code"]
+    if code in mandate_history.IDENTITIES and item["isin"] == mandate_history.IDENTITIES[code]:
+        notices = sorted({(day, field.replace("_"," "))
+                          for ticker,pub,day,_,field,*_ in mandate_history.events()
+                          if ticker == code and max(pub, day) <= through})
+        if notices:
+            result["mandate_caveat"] = "Partial history · " + ", ".join(
+                f"{day} {field}" for day,field in notices)
+    return result
 
 
 def _screen(directory, checkpoint, days, load, emit):
     require(len({i["code"] for i in directory}) == len(directory), "Duplicate ETF addresses")
-    for item in directory:
-        item["isin"] = (item["isin"] or "").strip().upper()
-    counts = Counter(item["isin"] for item in directory if item["identities"] == 1)
+    def normalized_isin(item):
+        return (item["isin"] or "").strip().upper()
+
+    counts = Counter(normalized_isin(item) for item in directory if item["identities"] == 1)
     records = []
     for item in sorted(directory,key=lambda i:i["code"]):
         code = item["code"]
         row = dict(code=code,venue=item["venue"] or "",state="BLOCKED",reasons=[],warnings=[])
         row["name"] = item.get("name") or ""
-        row["asset_class"] = _CLASS.get(code,"Unknown") if item["identities"] == 1 else "Unknown"
+        # Preserve exact issuer identity matching before normalization for duplicate checks.
+        isin = normalized_isin(item)
+        row.update(_classification(item, days[-1], ambiguous=bool(isin and counts[isin]>1)))
+        item = dict(item,isin=isin)
         records.append(row)
         reason = _blocked(item,counts,days)
         if reason:

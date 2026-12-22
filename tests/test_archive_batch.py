@@ -9,6 +9,10 @@ from quantlab import archive_batch as batch, archive_matrix, archive_qualificati
 
 class BatchTests(TestCase):
     def setUp(self):
+        self.enterContext(patch("quantlab.archive_hygiene.audit", side_effect=lambda *_: dict(
+            checkpoint=self.source.return_value["checkpoint"], summary={"listings": 3}, findings={})))
+        self.enterContext(patch("quantlab.archive_action_review.audit", return_value=dict(
+            summary={"checked": 3}, findings={}, impact_bp=dict.fromkeys(["AAA","BBB","CCC"], 0.0))))
         root = Path(self.enterContext(TemporaryDirectory()))
         version = dict(dirty=False, commit="abc")
         self.app = SimpleNamespace(root=root, startup_provenance=version, source={}, archive_keys=set())

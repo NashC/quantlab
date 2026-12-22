@@ -126,11 +126,12 @@ def _load(folder, key, selected=None, *, with_volume=False, benchmark=""):
 
 
 def prepare(folder, source, window, before):
+    from quantlab import archive_publication
     from quantlab.archive_qualification import qualify
     from quantlab.archive_review import summary
     days = rotation_dates.sessions(window)
     identity = _identity(source)
-    meta = dict(schema=2,source=identity,window=window,days=days,creator=before)
+    meta = dict(schema=2,source=identity,window=window,days=days,creator=before,policy=archive_publication.POLICY)
     index = folder/(digest(json_bytes(meta))+".index")
     cached = index.exists()
     if cached:
@@ -152,20 +153,29 @@ def prepare(folder, source, window, before):
                     and columns == _ready(result["instruments"]), "Source or qualification changed")
             stream.flush()
             os.fsync(stream.fileno())
+            packet = dict(meta,blob=checksum.hexdigest(),symbols=columns,
+                          instruments=result["instruments"],research_authorized=False)
+            width = len(days)-1
+            values = (np.memmap(stream.name,mode="r",dtype="<f8",shape=(len(columns),2,width))[:,0,:].T
+                      if columns else np.empty((width,0)))
+            archive_publication.enrich(source, packet, values)
+            del values
             dest = folder/(checksum.hexdigest()+".bin")
             try:
                 os.link(stream.name,dest)
                 _sync(folder)
             except FileExistsError:
                 pass
-        key = _put(folder,dict(meta,blob=checksum.hexdigest(),symbols=columns,
-                              instruments=result["instruments"],research_authorized=False))
+        key = _put(folder,packet)
     packet,_ = _load(folder,key)
     require(json_bytes({k:packet[k] for k in meta})==json_bytes(meta), "Stale matrix reference")
     require(_provenance()==before, "Checkout changed during qualification")
     if not cached:
         _replace(index,json_bytes(dict(matrix=key)))
     return dict(state="READY",matrix=key,cached=cached,instruments=packet["instruments"],
+                publication=packet["publication"],
+                panel_bytes=(folder/(key+".json")).stat().st_size +
+                            (folder/(packet["blob"]+".bin")).stat().st_size,
                 window=window,review=summary(packet),research_authorized=False)
 
 

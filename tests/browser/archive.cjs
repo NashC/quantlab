@@ -44,8 +44,13 @@ async function run(b,width,colorScheme){
      Object.assign(instruments[0],{code:"SPY",name:"Large cap index",asset_class:"Equity"});
      Object.assign(instruments[1],{name:"Treasury fund",asset_class:"Bond"});
      if(history===2025)instruments.pop();
-     instruments.push({code:"ZZZ",state:"BLOCKED",venue:"",reasons:["Gap <img>"],warnings:[]});
-     return r.fulfill({json:{state:"READY",matrix:history===2025?"b".repeat(64):id,instruments,cached:true,
+     for(const x of instruments)x.grade="C";
+     for(const x of instruments.slice(0,2))Object.assign(x,{confidence:"high",impact_bp:-1.5});
+     const publication={policy:"us-etf-exploration-v1",responses:100,first:"2020",last:"2025",
+        sessions:1509,grades:{C:instruments.length,D:1},confidence:{unknown:instruments.length-2},
+        warnings:2,hygiene:{listings:instruments.length+1},actions:{checked:instruments.length}};
+     instruments.push({code:"ZZZ",grade:"D",state:"BLOCKED",venue:"",reasons:["Gap <img>"],warnings:[]});
+     return r.fulfill({json:{state:"READY",matrix:history===2025?"b".repeat(64):id,instruments,cached:true,publication,panel_bytes:1048576,
        review:{groups:[{cause:history===2025?"shortfall":"other",affected:1,sample:[{code:"ZZZ"}]}]}}});
    }
    if(v.action==="run"){
@@ -80,6 +85,18 @@ async function run(b,width,colorScheme){
  await p.waitForSelector("#studio");
  await p.click("#exclusions summary");
  assert.match(await p.innerText("#causes"),/1 · other \(ZZZ\)/);
+ assert.match(await p.innerText("#scope"),/1.00 MiB/);
+ await p.selectOption("#grade","D");
+ assert.equal(await p.locator("#funds input").count(),1);
+ assert.ok(await p.isDisabled("#useMatches"));
+ await p.selectOption("#grade","C");
+ await p.selectOption("#evidence","material");
+ assert.equal(await p.locator("#funds input").count(),2);
+ await p.click("#useMatches");
+ assert.equal(await p.innerText("#selected"),"2");
+ await p.click("#clear");
+ await p.selectOption("#grade","");
+ await p.selectOption("#evidence","");
  await p.click("#next");
  assert.match(await p.innerText("#summary"),/51–100/);
  await p.fill("#search","gap");

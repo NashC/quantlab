@@ -11,6 +11,10 @@ from quantlab import archive_matrix as matrix, archive_qualification
 
 class MatrixTests(TestCase):
     def setUp(self):
+        self.enterContext(patch("quantlab.archive_hygiene.audit", side_effect=lambda *_: dict(
+            checkpoint=self.source.return_value["checkpoint"], summary={"listings": 4}, findings={})))
+        self.enterContext(patch("quantlab.archive_action_review.audit", return_value=dict(
+            summary={"checked": 3}, findings={}, impact_bp=dict.fromkeys(["AAA","BBB","CCC"], 0.0))))
         root = Path(self.enterContext(TemporaryDirectory()))
         version = dict(dirty=False,commit="abc")
         self.app = SimpleNamespace(root=root, startup_provenance=version, source={}, archive_keys=set())
@@ -55,6 +59,27 @@ class MatrixTests(TestCase):
                   dict(date="b",total_index="1",total_return="0",dollar_volume=invalid)]
             with self.assertRaisesRegex(ValueError,"dollar volume"):
                 matrix._column(rows,["a","b"])
+
+    def test_bound_publication(self):
+        from quantlab import archive_publication as pub
+        with patch.object(pub.archive_hygiene, "audit", return_value=dict(checkpoint={})):
+            with self.assertRaisesRegex(ValueError, "calendar audit"):
+                self.call("qualify", **self.window)
+        with patch.object(pub.archive_action_review, "audit", return_value=dict(
+                summary={"checked":3}, findings={}, impact_bp={"AAA":0})):
+            with self.assertRaisesRegex(ValueError, "action audit"):
+                self.call("qualify", **self.window)
+        self.assertFalse(list(self.app.root.rglob("*.index")))
+        first = self.call("qualify", **self.window)
+        self.assertEqual(first["publication"]["grades"], {"C":3,"D":1})
+        self.assertFalse(first["publication"]["research_authorized"])
+        self.assertGreater(first["panel_bytes"], 0)
+        self.assertIsNone(first["instruments"][-1]["impact_bp"])
+        self.assertEqual(pub.grade(dict(state="BLOCKED", reasons=["Missing listing ISIN"])), "F")
+        with patch.object(pub, "POLICY", "next"):
+            new = self.call("qualify", **self.window)
+            self.assertNotEqual(new["matrix"], first["matrix"])
+            self.assertEqual(new["publication"]["policy"], "next")
 
     def test_reuse_subset_and_replay(self):
         original=self.call("qualify",**self.window)

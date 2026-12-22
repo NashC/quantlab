@@ -43,7 +43,7 @@ button.primary:not(:disabled):hover{background:var(--a);filter:brightness(1.1)}
 </style><script defer src="/archive_dashboard.js"></script><script defer src="/archive.js"></script>
 <header><div class="wrap"><strong>QuantLab</strong><a href="/">ETF studio</a></div></header>
 <main class="wrap">
-<div class="heading"><div><p id="source">US ETFs &nbsp; / &nbsp; Archive backtests</p><h1>Strategy builder</h1></div></div>
+<div class="heading"><div><p id="source">US ETFs &nbsp; / &nbsp; Archive backtests</p><h1>Data explorer &amp; strategy builder</h1></div></div>
 <p>Explore US ETFs with a fixed universe. Requiring complete history can introduce survivorship bias. These retrospective results cannot establish future performance.</p>
 <fieldset id="controls"><section>
 <h2>1 · Qualify a date range</h2>
@@ -63,15 +63,23 @@ button.primary:not(:disabled):hover{background:var(--a);filter:brightness(1.1)}
 <section><h2>2 · Choose your universe</h2>
 <label>Checked period · switching clears the selection<select id="periodChoice"></select></label>
 <div class="stats"><div>Eligible<b id="ready"></b></div><div>Blocked<b id="blocked"></b></div><div>Selected<b id="selected"></b></div></div>
+<div id="publication" hidden>
+<p id="scope"></p><p id="grades"></p>
+<details><summary>Coverage and cash conventions</summary>
+<p id="coverage"></p><p id="cashAudit"></p>
+<p>Gap counts include original rows and can overlap. Boundary gaps may reflect listing dates. Empty action responses cannot prove an absence of events. Cash impact compares terminal wealth under backward discounting with ex-date reinvestment, including warm-up. One basis point is 0.01%.</p></details></div>
 <details id="exclusions" hidden><summary>Why funds were excluded</summary>
 <p>Counts overlap. Each fund counts once per cause. Examples show reported issues. Resolving one issue may reveal others.</p>
 <ul id="causes"></ul></details>
 <div class="fields">
 <label>Search funds or reasons<input id="search" type="search" placeholder="Ticker, name or venue"></label>
 <label>Asset class<select id="asset_class"><option value="">All classes</option></select></label>
+<label>Grade<select id="grade"><option value="">All grades</option><option value="C">C · Exploratory</option><option value="D">D · Investigate</option><option value="F">F · Missing or unsupported</option></select></label>
+<label>Evidence<select id="evidence"><option value="">Any evidence</option><option value="high">Issuer reviewed</option><option value="moderate">Name clue</option><option value="unknown">Unknown exposure</option><option value="mandate">Mandate caveat</option><option value="hygiene">Price or calendar finding</option><option value="actions">Action review</option><option value="material">Cash difference over 1 bp</option></select></label>
 <label>Show<select id="filter"><option value="">All listings</option><option value="READY">Eligible</option><option value="BLOCKED">Blocked</option><option value="selected">Selected</option></select></label></div>
-<div class="tools"><button id="all">Select all eligible</button><button id="common" hidden>Select funds eligible in every period</button><button id="addMatches">Add eligible matches</button><button id="clear">Clear selection</button></div>
-<p>Asset classes cover a curated subset. Unknown funds remain selectable.</p><p id="summary"></p><div id="funds"></div>
+<div class="tools"><button id="all">Select all eligible across filters</button><button id="common" hidden>Select funds eligible in every period</button><button id="addMatches">Add eligible matches</button><button id="clear">Clear selection</button></div>
+<p>Exposure labels can reflect current names. They do not establish historical membership. Unknown exposures remain selectable if eligible.</p>
+<div class="tools"><button class="primary" id="useMatches">Replace selection with eligible matches and build</button></div><p id="summary"></p><div id="funds"></div>
 <div class="tools"><button id="prev">Previous</button><button id="next">Next</button></div>
 <details id="portable"><summary>Save or load a universe</summary>
 <p>Save a private snapshot in this studio. Restoring a list checks every ticker against the current period. Each version remains available.</p>
@@ -85,7 +93,7 @@ button.primary:not(:disabled):hover{background:var(--a);filter:brightness(1.1)}
 <div class="tools"><button id="copyUniverse">Copy JSON</button><button id="loadUniverse">Load universe</button></div>
 <p id="unavailableLists" role="status"></p><p id="universeStatus" role="status"></p></details>
 <details><summary>Matrix identity</summary><p id="matrix"></p></details></section>
-<section id="strategy">
+<section id="strategy" tabindex="-1">
 <div class="heading"><h2>3 · Build a strategy</h2>
 <div class="tools"><button id="preset">Use top 20 momentum</button><button id="defaults">Reset rules</button></div></div>
 <div class="rules">
