@@ -166,16 +166,21 @@ def trade(marked,cash,weights,rate):
     return positions,reserve,rate*traded,traded/gross
 
 
-def replay(days,codes,data,picks,spec,events, *, ledger=None, max_gap=1):
+def replay(days,codes,data,picks,spec,events, *, ledger=None, max_gap=1, allocations=None, sales=None):
     marked = np.zeros(len(codes))
     cash = archive_engine._INITIAL
     cost = turnover = 0.
     log,exceptions = [],[]
     for (i,(_,selected)),stop in zip(picks.items(),list(picks)[1:]+[len(days)-1]):
         weights = np.zeros(len(codes))
+        if allocations is not None:
+            target = allocations[i]
+            require(set(selected)==set(target) and len(selected)==len(target)
+                    and all(0<v[0]<=1 for v in target.values())
+                    and abs(sum(v[0] for v in target.values())-1)<1e-10,"Invalid targets")
         for j in selected:
             if np.isfinite(data["close"][i,j]):
-                weights[j] = 1/spec["top_n"]
+                weights[j] = 1/spec["top_n"] if allocations is None else target[j][0]
             else:
                 require(marked[j]==0,"Cannot price an existing position")
                 exceptions.append([days[i],codes[j],"unfilled_cash"])
@@ -188,7 +193,20 @@ def replay(days,codes,data,picks,spec,events, *, ledger=None, max_gap=1):
         for j in np.flatnonzero(weights):
             basis = marked[j]
             e = events.get(codes[j])
-            if e and e.first_blocked <= days[stop]:
+            sale = (sales or {}).get(codes[j])
+            if sale and days[i]<sale[1]<days[stop]:
+                require(sale[0]<sale[1] and sale[1] in days,"Unannounced or invalid exit")
+                factor,bridge = growth(data,j,i,days.index(sale[1]),max_gap=max_gap)
+                value = basis*factor
+                exit_fee = value*spec["fee_bp"]/10000
+                cash += value-exit_fee
+                marked[j] = 0
+                cost += exit_fee
+                turnover += value/log[-1][1]
+                exceptions.append([sale[1],codes[j],"announced_sale"])
+                if ledger is not None:
+                    ledger.append((days[i],"fees",-exit_fee))
+            elif e and e.first_blocked <= days[stop]:
                 require(e.usd and e.terms_known and days[i]<e.first_blocked and max(e.terms_known,e.effective)<=days[stop],
                         "Unresolved settlement "+codes[j])
                 last = bisect_left(days,e.first_blocked)-1
