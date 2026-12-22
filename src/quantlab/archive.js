@@ -154,6 +154,8 @@ function matches(){
   const asset=value("asset_class");
   const grade=value('grade'),evidence=value('evidence');
   const checks={
+    identity:x=>['identity_mismatch','ambiguous_identity','reorganization_review'].includes(x.classification_review),
+    exposure:x=>x.direction==='inverse'||x.leverage==='amplified',
     hygiene:x=>x.hygiene?.length,actions:x=>x.action_review?.length,
     material:x=>Math.abs(x.impact_bp)>1,mandate:x=>x.mandate_caveat
   };
@@ -258,10 +260,10 @@ function choosePeriod(){
   matrix=v.matrix;
   items=v.instruments.map(x=>{
     const asset_class=x.asset_class||'Unknown';
-    const cash=Number.isFinite(x.impact_bp)?'Cash impact '+x.impact_bp.toFixed(2)+' bp':'';
+    const cash=Number.isFinite(x.impact_bp)?'Cash impact '+x.impact_bp.toFixed(4)+' bp':'';
     const detail=[x.grade&&'Grade '+x.grade,asset_class,x.confidence&&x.confidence+' confidence',
       x.venue,x.state,...x.reasons,...x.warnings,x.product_type,x.direction&&'Direction '+x.direction,
-      x.leverage&&'Leverage '+x.leverage,x.classification_source,x.mandate_caveat,
+      x.leverage&&'Leverage '+x.leverage,x.classification_source,x.classification_review?.replaceAll("_"," "),x.mandate_caveat,
       ...(x.hygiene||[]),...(x.action_review||[]),cash].filter(Boolean).join(' · ');
     return {...x,asset_class,detail,description:[x.code,x.name,detail].join(' ').toUpperCase()};
   });

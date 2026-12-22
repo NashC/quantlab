@@ -90,6 +90,9 @@ def _load(folder, key, selected=None, *, with_volume=False, benchmark=""):
     days, codes = packet["days"], packet["symbols"]
     require(packet["schema"] in (1,2) and days == rotation_dates.sessions(packet["window"])
             and codes == _ready(packet["instruments"]), "Invalid archive manifest")
+    if "policy" in packet or "publication" in packet:
+        from quantlab.archive_publication import validate
+        validate(packet)
     blob = packet["blob"]
     require(_HASH.fullmatch(blob), "Invalid return cache identity")
     if selected is not None:

@@ -43,6 +43,8 @@ async function run(b,width,colorScheme){
      const instruments=Array.from({length:1000},(_,i)=>({code:"T"+i,state:"READY",venue:"NYSE",reasons:[],warnings:[]}));
      Object.assign(instruments[0],{code:"SPY",name:"Large cap index",asset_class:"Equity"});
      Object.assign(instruments[1],{name:"Treasury fund",asset_class:"Bond"});
+     instruments[0].classification_review="identity_mismatch";
+     instruments[1].direction="inverse";
      if(history===2025)instruments.pop();
      for(const x of instruments)x.grade="C";
      for(const x of instruments.slice(0,2))Object.assign(x,{confidence:"high",impact_bp:-1.5});
@@ -90,6 +92,10 @@ async function run(b,width,colorScheme){
  assert.equal(await p.locator("#funds input").count(),1);
  assert.ok(await p.isDisabled("#useMatches"));
  await p.selectOption("#grade","C");
+ for(const kind of ["identity","exposure"]){
+   await p.selectOption("#evidence",kind);
+   assert.equal(await p.locator("#funds input").count(),1);
+ }
  await p.selectOption("#evidence","material");
  assert.equal(await p.locator("#funds input").count(),2);
  await p.click("#useMatches");

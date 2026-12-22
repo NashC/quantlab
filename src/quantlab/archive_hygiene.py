@@ -144,7 +144,7 @@ def _scan(db, days, codes, histories=None):
             note("stale",f"Check {runs[longest]} unchanged closes from {days[boundaries[longest]]}.")
         if messages:
             findings[code] = messages
-    return dict(findings=findings, summary=dict(totals,listings=len(codes),flagged=len(findings)))
+    return dict(codes=codes, findings=findings, summary=dict(totals,listings=len(codes),flagged=len(findings)))
 
 
 def audit(source,days):
