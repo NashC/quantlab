@@ -96,6 +96,13 @@ class WorldVenueCoverageTests(unittest.TestCase):
         self.assertEqual(actions["unmatched_calendar_unknown"], 1)
         self.assertEqual(actions["unmatched_outside_regular_session"], 0)
 
+    def test_standalone_recheck_rejects_mismatched_current_receipt_history(self):
+        self.save("eod TO NEXT", self.bars())
+        current = self.refresh()
+        fork = dict(current, checkpoint=dict(current["checkpoint"], receipt_lineage_sha256="0"*64))
+        with self.assertRaisesRegex(ValueError, "Current quality report has different receipt history"):
+            world_venue_coverage.build(self.database, previous=self.baseline, current=fork, recheck_tables=True)
+
     def test_ambiguous_listing_does_not_supply_a_venue(self):
         self.save("delisted TO", [self.listing("NEXT", "TSXV", "CAD")])
         self.save("eod TO NEXT", self.bars())

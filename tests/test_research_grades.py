@@ -46,6 +46,15 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(result["funds"]["BIL"]["grade"], "C")
         self.assertIn("retrieval receipts", str(result["blockers"]))
 
+    def test_single_symbol_retains_cross_ticker_identity_blocks(self):
+        report, values, _ = research_dataset.assemble(self.home, self.events, **self.inputs)
+        warning = "Repeated raw close history across SPY, QQQ"
+        report["funds"]["SPY"]["blockers"].append(warning)
+        report.update(status="BLOCKED", blockers=["SPY · " + warning])
+        result = grades._triage(report, values, False)
+        self.assertEqual(result["funds"]["SPY"]["grade"], "D")
+        self.assertEqual(result["funds"]["SPY"]["identity_blockers"], [warning])
+
     def test_missing_receipts_keep_intact_raw_at_c(self):
         snapshot = capture(self.home, "Marilux", [paired(self.home / "other", self.inputs["symbols"])], END)[0]
         result = self.check(snapshot=snapshot)
@@ -73,6 +82,8 @@ class ProposedGradesTests(unittest.TestCase):
         result = self.compare()
         self.assertEqual(result["grade"], "B")
         self.assertEqual(result["strict_status"], "BLOCKED")
+        self.assertEqual([e["message"] for e in result["grade_b_exceptions"]], result["strict_blockers"])
+        self.assertFalse(result["study_authorized"])
         self.assertIn("SPY: raw close gap exceeds policy", result["strict_blockers"])
         self.assertEqual(result["funds"]["SPY"]["bounds"]["drawdown_change_bound_bp"], "0.000000")
         self.assertFalse(result["research_authorized"])
@@ -116,6 +127,19 @@ class BoundsTests(unittest.TestCase):
                            ("drawdown_change_bound_bp", max(losses) - min(losses))):
             self.assertGreaterEqual(Fraction(bounds[key]), 10000 * value)
             self.assertLess(Fraction(bounds[key]), 2000)
+
+    def test_alternate_cash_cannot_net_away_opposite_differences(self):
+        quotes = {0: 100, 1: 100, 2: 100}
+        path = {"IEF": (quotes, quotes, {1: 1, 2: 2}, {})}
+        bounds = grades.hold_bounds(path, {"IEF": 1}, alternate_cash={"IEF": {1: 2, 2: 1}})
+        # Constant ledger choices have identical ending levels. Mixing the
+        # larger payments yields 1.02 squared versus 1.01 squared.
+        exact = (Fraction(102, 101)**2 - 1) * 10000
+        self.assertLessEqual(exact, Fraction(bounds["terminal_relative_bp"]))
+        self.assertLess(Fraction(bounds["terminal_relative_bp"]) - exact, Fraction(1, 10**6))
+        for bad in ({"IEF": {1: 2}}, {"IEF": {1: 0, 2: 2}}, {"SPY": {}}):
+            with self.assertRaises(ValueError):
+                grades.hold_bounds(path, {"IEF": 1}, alternate_cash=bad)
 
     def test_reject_bad_scope_prices_or_terms(self):
         left = {1: 100, 2: 101}

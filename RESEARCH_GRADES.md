@@ -11,6 +11,8 @@
 
 A joint grade covers the requested panel. A missing fund can leave others at C even if they would qualify in separate runs. Rerun with one symbol to evaluate that fund alone. A one-source screen can yield only C or D. Corrupt snapshots or unreadable evidence can fail replay entirely, leaving the grade unavailable.
 
+The schema 2 report separates each fund’s evidence failures and identity conflicts from its raw and reference coverage. A repeated history detected against another symbol in the delivery quarantines the affected fund even in a single-symbol replay. `grade_b_exceptions` lists the metric, signed gap and original message for each sensitivity exception considered by the proposed policy. Other blockers and the original strict result stay visible.
+
 ## Proposed Grade B version 1
 
 The proposal covers ending wealth and maximum drawdown for an unlevered buy-and-hold position with fractional shares and ex-date reinvestment. Use a single fund with no entry fee, or the exact [Treasury comparison](PORTFOLIO_STUDY.md) with both 5 and 15 bp entry fees. The latter requires each constituent and all four specified mixes to pass their bounds. A different multi-fund mandate needs its own specification.

@@ -27,6 +27,8 @@ The read-only report covers the ten core ETFs by default. Use `--symbols` for a 
 
 Files left solely in Downloads are invisible to this inventory. Check for unstaged originals before spending quota. The command coordinates clients using this checkout's workflow and the same `QL_HOME`. It cannot prevent manual website downloads or requests from older software.
 
+**December 14 reuse review.** Run inventory for each study’s actual fund list. The December 13 SPY/IEF/BIL delivery repeated five CSVs already on disk. The four SPY and BIL price CSVs match the earlier two-fund pair byte for byte, and IEF’s raw CSV matches the earlier staged raw file. The adjusted IEF CSV was the only new price content. The prior SPY/BIL pair covers Q2’s window and both of its completion times are unknown. Its ZIP packaging differs from the later pair. Keep both sets of originals and use the [shared inventory](#check-the-shared-inventory) before any export.
+
 ## Recover transfer evidence
 
 Audit one Marilux pair for the intended study dates. Use the original snapshot ID. The command replays the shared archive offline and leaves the snapshot and reservations unchanged.
@@ -46,9 +48,11 @@ The report separates the study window from the capture cutoff. It identifies mat
 | `RECOVERABLE` | Original Chrome records match the archived pair. Review the settings, rights and transfer records, then use the ordinary scan and prepare workflow. Keep the diagnostic snapshot unchanged. |
 | `BLOCKED` | Check the listed alternatives and contemporaneous records. File dates, import time, request starts and quarantine events cannot establish completion. |
 
-Exit 2 returns a complete report with blockers, including a missing reviewed receipt even when the times are recoverable. Exit 1 indicates an error. Never act on an empty or failed report. To check local transfer records explicitly, repeat the audit with both `--downloads "$DOWNLOADS"` and `--chrome-history "$HISTORY_FILE"` and save a separate report. This uses the [same origin and transfer checks](#confirm-the-receipt) as preparation. Both originals must match the archive and finish on one New York day. Check each completion against its earliest observation in the selected snapshot and staged records, including partial deliveries. A partial record can rule out a later timestamp for that file. It cannot date the other file. The same group membership and per-fund coverage checks used by the research builder apply to archived receipts, including older unplanned captures. Browser URLs and profile paths stay out of the report.
+Exit 2 returns a complete report with blockers, including a missing reviewed receipt even when the times are recoverable. Exit 1 indicates an error. Never act on an empty or failed report. To check local transfer records explicitly, repeat the audit with both `--downloads "$DOWNLOADS"` and `--chrome-history "$HISTORY_FILE"` and save a separate report. This uses the [same origin and transfer checks](#confirm-the-receipt) as preparation. Both originals must match the archive and finish on one New York day. Each proposed completion must be no later than the first archived observation of that exact ZIP filename and hash. The check includes other verified snapshots and partial staged deliveries. Each observation bounds only the ZIP it matches. The same group membership and per-fund coverage checks used by the research builder apply to archived receipts, including older unplanned captures. Browser URLs and profile paths stay out of the report.
 
-For the [December 13 three-fund snapshot](P14_OPERATIONS.md), the archive audit matched one staged pair. Neither completion time was present. The original private acquisition notes only recorded macOS events. A new timestamp cannot repair the [missing IEF distribution](P14_ACTIONS.md) or establish [split coverage](SPLIT_HISTORY.md).
+For the [December 13 three-fund snapshot](P14_OPERATIONS.md), the archive audit matched one staged pair to the exact ZIPs. Both completion fields are unset. The original acquisition notes record macOS events.
+
+On December 14, Chrome’s original Default profile still showed both exact filenames as completed. The original browser observations place the completed raw ZIP at or before 19:00:33.482 Eastern and the adjusted ZIP at or before 19:01:11.712 Eastern on December 13. Those observations bound the transfers. Chrome’s Downloads page shows the day and macOS denied access to the History database that could supply the exact `downloads.end_time` values. Leave both completion fields unset until the exact records can be checked.
 
 ## Plan a single pair
 
@@ -79,6 +83,8 @@ For this single group, include `--plan "$PLAN_DIR/plan.json"` on **both** scan a
 ### Replace an unreceipted pair
 
 Use this exception only after exhausting original transfer evidence, checking other delivery options and deciding a fresh **free** capture can help the study. Record those findings in the verification reason. A true `replacement.eligible` describes archive conditions only. Stop if the new pair would leave unresolved blockers that make the download unnecessary.
+
+**December 14 decision.** Reuse the existing Marilux files for both studies. The three-fund pair has no alternative covering Q1. The older two-fund pair is a separate Q2 candidate with identical price CSVs and unknown completion times. No active reservation was found. Reopen a replacement request only when the selected study has a path through the independent split checks and still needs a receipted pair. For Q1, first seek confirmation that a new adjusted export would include IEF’s September 4, 2007 payment. The Marilux cash history checked on December 14 still skipped that date. [Marilux IEF cash history](https://marilux.dev/en/data/IEF/dividends)
 
 ```sh
 # CUTOFF is the latest completed XNYS session. Keep the original study end for qualification.

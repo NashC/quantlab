@@ -33,16 +33,21 @@ def _fraction(value):
     return Fraction(value)
 
 
-def _envelope(path, days, weight):
+def _envelope(path, days, weight, alternate):
     left, right, cash, splits = path
+    if alternate is None:
+        alternate = cash
+    if alternate.keys() != cash.keys():
+        raise ValueError("Cash sensitivity requires identical ex-dates")
     dates = set(days[1:])
     if (list(left) != days or list(right) != days or not cash.keys() <= dates
             or not splits.keys() <= dates):
         raise ValueError("Expected aligned price paths with actions after entry")
     for i, day in enumerate(days):
         low, high = sorted((_fraction(left[day]), _fraction(right[day])))
-        amount, split = _fraction(cash.get(day, 0)), _fraction(splits.get(day, 1))
-        if low <= 0 or amount < 0 or split <= 0:
+        small, large = sorted((_fraction(cash.get(day, 0)), _fraction(alternate.get(day, 0))))
+        split = _fraction(splits.get(day, 1))
+        if low <= 0 or small < 0 or split <= 0 or (small == 0 and large != 0):
             raise ValueError("Expected positive prices and splits and nonnegative cash")
         if i == 0:
             few, many = weight / high, weight / low
@@ -52,17 +57,19 @@ def _envelope(path, days, weight):
         # purchases more shares, so tomorrow's unit extrema use opposite prices.
         few *= split
         many *= split
-        yield few * (low + amount), many * (high + amount)
-        if amount:
-            few *= 1 + amount / high
-            many *= 1 + amount / low
+        yield few * (low + small), many * (high + large)
+        if large:
+            few *= 1 + small / high
+            many *= 1 + large / low
 
 
-def hold_bounds(paths, weights, *, fee_bp=0):
+def hold_bounds(paths, weights, *, fee_bp=0, alternate_cash=None):
     """Bound mark and drawdown differences without disclosing portfolio outcomes.
 
     Each path is (primary, reference, cash, splits), keyed by session. The
     caller verifies the calendar and action evidence before using these bounds.
+    A diagnostic can also vary each payment between two positive amounts at
+    matching ex-dates. Omitted events require their own separate scenario.
     Initial wealth after the fee is normalized to one. Cash before entry
     therefore has relative value 1 + fee. Independent daily extrema can widen
     the bound because one path need not realize both peak and trough extrema.
@@ -75,7 +82,10 @@ def hold_bounds(paths, weights, *, fee_bp=0):
     days = list(paths[next(iter(weights))][0])
     if len(days) < 2 or days != sorted(set(days)):
         raise ValueError("Expected increasing session dates")
-    envelopes = [_envelope(paths[s], days, w) for s, w in weights.items()]
+    alternate_cash = {} if alternate_cash is None else alternate_cash
+    if not alternate_cash.keys() <= weights.keys():
+        raise ValueError("Unexpected alternate cash symbol")
+    envelopes = [_envelope(paths[s], days, w, alternate_cash.get(s)) for s, w in weights.items()]
     peak_lo = peak_hi = 1 + fee / 10000
     min_loss = max_loss = widest = Fraction(0)
     for marks in zip(*envelopes, strict=True):
@@ -94,8 +104,9 @@ def hold_bounds(paths, weights, *, fee_bp=0):
 def _hard_stops(report):
     """Remove only reproduced sensitivity failures. Unknown findings always block."""
     stops = list(report["blockers"])
+    exceptions = []
     if report["policy"]["version"] != 1 or report["policy"]["profile"] != "buy_and_hold":
-        return stops + ["Grade B requires the buy-and-hold version 1 checks"]
+        return stops + ["Grade B requires the buy-and-hold version 1 checks"], exceptions
     for symbol, item in report["sensitivity"].items():
         if item["economic"] is None or item["raw"] is None:
             stops.append(f"{symbol} requires a complete economic comparison")
@@ -109,7 +120,8 @@ def _hard_stops(report):
             message = f"{symbol}: {label} gap exceeds policy"
             if metric and metric["exceeded"] and message in stops:
                 stops.remove(message)
-    return stops
+                exceptions.append(dict(symbol=symbol, metric=label, gap_bp=metric["gap_bp"], message=message))
+    return stops, exceptions
 
 
 def _over_budget(name, bounds):
@@ -132,7 +144,7 @@ def _triage(report, values, treasury):
     strict = report["status"] == "PASS" and not report["blockers"]
     if strict and (primary["blockers"] or reference["blockers"]):
         raise ValueError("Raw and strict checks disagree")
-    stops = [] if strict else _hard_stops(report)
+    stops, exceptions = ([], []) if strict else _hard_stops(report)
     if not strict and not report["blockers"]:
         raise ValueError("A blocked qualification requires recorded reasons")
     if not strict and (primary["blockers"] or reference["blockers"]):
@@ -141,8 +153,13 @@ def _triage(report, values, treasury):
     for symbol in symbols:
         # Primary raw diagnostics may survive a missing reference. A/B require
         # the entire requested scope, including cross-fund identity checks.
-        grade = "A" if strict else exploratory_grade(complete_raw=symbol in left)
+        # Assembly also compares against unselected tickers in the same delivery.
+        # A single-symbol replay must retain those identity failures.
+        evidence = report.get("funds", {}).get(symbol, {}).get("blockers", [])
+        repeated = [b for b in evidence if b.startswith("Repeated ") and " history across " in b]
+        grade = "A" if strict else exploratory_grade(complete_raw=symbol in left, integrity_ok=not repeated)
         funds[symbol] = dict(grade=grade, raw_blockers=primary["blockers"].get(symbol, []),
+                             identity_blockers=repeated, evidence_blockers=evidence,
                              reference_blockers=reference["blockers"].get(symbol, []), bounds=None)
     if not strict and not stops:
         for symbol in symbols:
@@ -165,7 +182,7 @@ def _triage(report, values, treasury):
             for detail in funds.values():
                 detail["grade"] = "B"
     grade = max(detail["grade"] for detail in funds.values())
-    return dict(schema=1, purpose="research_grade_proposal", inputs=inputs, sessions=len(days),
+    return dict(schema=2, purpose="research_grade_proposal", inputs=inputs, sessions=len(days),
                 grade=grade, funds=funds, next_step=_NEXT[grade], blockers=stops,
                 strict_status=report["status"], strict_blockers=report["blockers"],
                 warnings=report["warnings"], sensitivity=report["sensitivity"],
@@ -173,7 +190,8 @@ def _triage(report, values, treasury):
                 grade_b_policy=dict(version=1, status="PROPOSED", limits=dict(_LIMITS),
                                     scope="Buy-and-hold ending wealth and maximum drawdown only",
                                     treasury_protocol_sha256=digest(json_bytes(rules)) if rules else None),
-                mix_bounds=mixes, research_authorized=False, production_authorized=False)
+                grade_b_exceptions=exceptions, mix_bounds=mixes, study_authorized=False,
+                research_authorized=False, production_authorized=False)
 
 
 def assess(home, events, *, snapshot, references, symbols, start, through,

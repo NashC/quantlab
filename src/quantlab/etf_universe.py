@@ -7,6 +7,7 @@ import sys
 from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import date
+from fractions import Fraction
 from pathlib import Path
 
 from quantlab import action_corrections, historian, research_grades, world_database, world_screen
@@ -14,7 +15,7 @@ from quantlab.archive_comparison import action_revisions
 from quantlab.calendar import xnys
 from quantlab.codec import digest, json_bytes
 from quantlab.history import _blob
-from quantlab.history_coverage import ARCHIVE_STARTS, INDUSTRY_STARTS, SECTOR_STARTS, STARTS
+from quantlab.history_coverage import ARCHIVE_STARTS, INDUSTRY_STARTS, SECTOR_STARTS, STARTS, _gaps
 from quantlab.history_sources import _json, _read
 from quantlab.lineage import ROOT
 from quantlab.study_acceptance import _raw_panel
@@ -64,7 +65,25 @@ def _warehouse(home, database, python):
     return inventory, digest(json_bytes(screen))
 
 
-def _world(path):
+def _compare_delivery(symbol, bars, receipt, rows, listings, days):
+    """Compare a later same-provider delivery without ever merging or substituting prices."""
+    unique = (len(listings) == 1 and listings[0]["population"] == "active"
+              and listings[0]["currency"] == "USD" and listings[0]["asset"] == "ETF")
+    findings = world_screen.screen("US", symbol, listings, {"eod": rows})
+    if not unique or any(level == "BLOCK" and kind in ("eod", "address") for level, kind, *_ in findings):
+        return dict(receipt=receipt, status="INVALID", compared=0)
+    start, through = days[0], days[-1]
+    left = {r["date"]: Fraction(r["close"]) for r in bars if start <= r["date"] <= through}
+    right = {r["date"]: Fraction(world_screen._number(r["close"])) for r in rows if start <= r["date"] <= through}
+    common = left.keys() & right.keys()
+    changed = sorted(d for d in common if left[d] != right[d])
+    gaps = sorted(left.keys() ^ right.keys())
+    status = "CONFLICT" if changed else "INCOMPLETE" if gaps or common != set(days) else "MATCH"
+    return dict(receipt=receipt, status=status, compared=len(common), changed=len(changed),
+                differences=changed[:5], unmatched=len(gaps), unmatched_examples=gaps[:5])
+
+
+def _world(path, warehouse=None, days=None):
     """Replay the two US directories and only the selected original endpoints at one fixed prefix."""
     with closing(historian.connection(path)) as db:
         last, = db.execute("SELECT coalesce(max(rowid),0) FROM responses").fetchone()
@@ -84,7 +103,7 @@ def _world(path):
                 continue
             directories[job], rows = result
             for market, population, _, code, _, _, currency, asset, isin, _ in historian.listing_rows(job, rows):
-                if code in WORLD:
+                if code in GROUP:
                     listings[code].append(dict(market=market, code=code, currency=currency,
                                                population=population, asset=asset, isin=isin))
         for symbol, isin in sorted(WORLD.items()):
@@ -109,7 +128,14 @@ def _world(path):
                 archive_status="BLOCK" if gaps or blockers else "REVIEW" if any(
                     level == "REVIEW" for level, *_ in findings) else "SCREENED",
                 archive_blockers=blockers, warnings=warnings))
-    return inventory, dict(last_rowid=last, directories=directories, screen_version=world_screen.SCREEN_VERSION)
+        comparisons = {}
+        if len(directories) == 2:
+            for symbol, (bars, _) in sorted((warehouse or {}).items()):
+                result = read(f"eod US {symbol}")
+                if result is not None:
+                    comparisons[symbol] = _compare_delivery(symbol, bars, *result, listings[symbol], days)
+    return inventory, dict(last_rowid=last, directories=directories, screen_version=world_screen.SCREEN_VERSION,
+                           warehouse_comparisons=comparisons)
 
 
 def _sessions(start, through):
@@ -125,6 +151,7 @@ def _sessions(start, through):
 def _rank(inventory, days):
     start, through = days[0], days[-1]
     panel, funds = {}, {}
+    sessions = [date.fromisoformat(d) for d in days]
     for symbol in sorted(GROUP):
         bars, details = inventory.get(symbol, ([], dict(
             source=None, archive_status="MISSING", archive_blockers=[], warnings=[],
@@ -134,6 +161,8 @@ def _rank(inventory, days):
         missing = [day for day in days if day not in present]
         funds[symbol] = dict(details, group=GROUP[symbol], rows=len(rows), missing_sessions=len(missing),
                              missing_examples=missing[:5], unexpected=sorted(present.difference(days))[:5],
+                             gap_ranges=_gaps(sessions, {date.fromisoformat(d) for d in present}),
+                             duplicate_rows=len(rows)-len(present),
                              bars_sha256=digest(json_bytes(rows)), research_authorized=False)
     checks, complete = _raw_panel(panel, sorted(GROUP), days)
     for symbol, fund in funds.items():
@@ -164,7 +193,13 @@ def assess(home, warehouse, *, start="2019-11-11", through="2026-12-11", world=N
     inventory, screen_hash = _warehouse(home, warehouse, python)
     world_info = None
     if world is not None:
-        additions, world_info = _world(world)
+        additions, world_info = _world(world, inventory, days)
+        for symbol, result in world_info["warehouse_comparisons"].items():
+            details = inventory[symbol][1]
+            if result["status"] == "CONFLICT":
+                details["integrity_gaps"].append("Reconcile raw close changes across EODHD deliveries")
+            elif result["status"] != "MATCH":
+                details["warnings"].append("Check incomplete or invalid worldwide price comparison")
         inventory.update(additions)
     funds = _rank(inventory, days)
     tips = action_corrections.tips(home)
@@ -185,9 +220,19 @@ def assess(home, warehouse, *, start="2019-11-11", through="2026-12-11", world=N
                                              symbols=[symbol], start=start, through=through, profile=profile)
             if report["research_authorized"] is not False or report["grade"] not in ("A", "B", "C", "D"):
                 raise ValueError("Unexpected research grade")
-            fund.update(grade=report["grade"], next_step=report["next_step"],
+            detail = report["funds"][symbol]
+            if detail["grade"] != report["grade"] or (report["grade"] == "B" and not detail["bounds"]):
+                raise ValueError("Inconsistent individual research grade or missing bounds")
+            step = report["next_step"]
+            if detail["identity_blockers"]:
+                step = detail["identity_blockers"][0]
+            elif detail["raw_blockers"]:
+                step = "Recover paired raw prices for " + symbol + " · " + detail["raw_blockers"][0]
+            elif detail["evidence_blockers"]:
+                step = detail["evidence_blockers"][0]
+            fund.update(grade=report["grade"], next_step=step, individual=detail,
                         replay={k: report[k] for k in ("blockers", "strict_blockers", "qualification_sha256",
-                                                       "warnings", "grade_b_policy")})
+                                                       "warnings", "grade_b_policy", "grade_b_exceptions")})
             replayed += 1
             if evidence != digest(_read(events / "evidence.json")):
                 raise ValueError("Issuer evidence changed during grading")
@@ -196,7 +241,7 @@ def assess(home, warehouse, *, start="2019-11-11", through="2026-12-11", world=N
     if tips != action_corrections.tips(home):
         raise ValueError("Action decisions changed during grading")
     counts = Counter(f["grade"] for f in funds.values())
-    return dict(schema=1, purpose="individual_etf_universe", research_authorized=False, study_authorized=False,
+    return dict(schema=2, purpose="individual_etf_universe", research_authorized=False, study_authorized=False,
                 start=start, through=through, calendar="XNYS", sessions=len(days), sessions_sha256=digest(json_bytes(days)),
                 membership_sha256=digest(json_bytes(dict(groups=GROUPS, world_isins=WORLD))),
                 profile=profile, primary=snapshot, warehouse_screen_sha256=screen_hash, world=world_info,

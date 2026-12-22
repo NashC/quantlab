@@ -282,6 +282,24 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "conflict with the archive"):
                 catalog.provenance(self.home, original, ["SPY", "BIL"], FIRST, LAST, **kwargs)
 
+    def test_recovery_also_checks_an_earlier_snapshot_of_the_same_zips(self):
+        f = self.f
+        earlier_time = datetime(2007, 6, 1, 20, 10, tzinfo=UTC)
+        with (patch("quantlab.history.now", return_value=earlier_time),
+              patch("quantlab.history_acquisition.now", return_value=earlier_time)):
+            earlier = self.diagnostic()
+        with patch("quantlab.history.now", return_value=datetime(2007, 6, 1, 20, 20, tzinfo=UTC)):
+            selected = capture(self.home, "Marilux", [f.out / "BIL_SPY"], LAST)[0]
+        self.assertNotEqual(earlier, selected)
+        reviewed = f.reviewed()
+        kwargs = dict(downloads=f.folder, chrome_history=f.base / "History")
+        with patch.object(catalog, "scan", return_value=(reviewed, {})):
+            result = catalog.provenance(self.home, selected, ["SPY", "BIL"], FIRST, LAST, **kwargs)
+            self.assertEqual(result["status"], "RECOVERABLE")
+            reviewed["files"][f.adj.name]["retrieved_at_utc"] = "2007-06-01T20:15:00Z"
+            with self.assertRaisesRegex(ValueError, "conflict with the archive"):
+                catalog.provenance(self.home, selected, ["SPY", "BIL"], FIRST, LAST, **kwargs)
+
     def test_recovery_matches_both_originals_without_exposing_local_records_or_granting_approval(self):
         original = self.diagnostic()
         f, db_file = self.f, self.f.base / "History"

@@ -46,7 +46,10 @@ class UniverseTests(unittest.TestCase):
         raw = u.assess(self.home, Path("example"), **kwargs)
         self.assertEqual(raw["counts"], dict(A=0, B=0, C=2, D=45))
         (self.home / "evidence.json").write_text("{}")
+        detail = dict(grade="B", bounds={"terminal_relative_bp": "0"}, identity_blockers=[],
+                      raw_blockers=[], evidence_blockers=[])
         proposal = dict(grade="B", next_step="Review", research_authorized=False, warnings=[],
+                        funds={"BIL": detail}, grade_b_exceptions=[],
                         blockers=[], strict_blockers=["Gap"], qualification_sha256="test", grade_b_policy={})
         with patch.object(u.research_grades, "assess", return_value=proposal) as fn:
             report = u.assess(self.home, Path("example"), snapshot="pair", events=self.home, **kwargs)
@@ -58,6 +61,17 @@ class UniverseTests(unittest.TestCase):
             proposal["research_authorized"] = True
             with self.assertRaisesRegex(ValueError, "Unexpected research grade"):
                 u.assess(self.home, Path("example"), snapshot="pair", events=self.home, **kwargs)
+
+    def test_world_overlap_comparison_does_not_stitch_and_flags_changes(self):
+        listing = [dict(code="SPY", market="US", population="active", asset="ETF", currency="USD")]
+        rows = [dict(date=d, open=5, high=6, low=4, close=5, adjusted_close=5, volume=1) for d in DAYS]
+        def compare(values, records=rows, identity=listing):
+            return u._compare_delivery("SPY", capture(values)[0], {}, records, identity, DAYS)
+        self.assertEqual(compare(["5.000", 5])["status"], "MATCH")
+        self.assertEqual(compare([5, 6])["differences"], [DAYS[1]])
+        self.assertEqual(compare([5, 5], rows[:1])["status"], "INCOMPLETE")
+        self.assertEqual(compare([5, 5], identity=listing * 2)["status"], "INVALID")
+        self.assertEqual(compare([5, 5], rows*2)["status"], "INVALID")
 
     def test_missing_inputs_or_invalid_scope(self):
         for first, last in (("2024-01-01", DAYS[1]), (DAYS[0], DAYS[0]), (DAYS[1], DAYS[0])):

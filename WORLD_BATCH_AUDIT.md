@@ -90,6 +90,20 @@ uv run --offline --locked python -B -m quantlab.world_trade_dates \
   --read-published "$maintenance/trading-date-preview.json.gz"
 ```
 
+### Repeated price blocks
+
+Six distinct US addresses have the same raw open, high, low, close and volume on 481 dates from January 2, 2015 through December 1, 2017. The stored response bytes reproduce the match for AYTEF, BNE, EEMD_old, EVXX, FDTB and FIXT_old. One row in each copy reports positive volume. EVXX and FDTB both began trading in 2023, after every observation in their delivered histories. Keep both deliveries for evidence and hold their prices for review. [EVXX shareholder report](https://www.sec.gov/Archives/edgar/data/1540305/000139834424005799/fp0086740-3_ncsr.htm) · [FDTB listing notice](https://www.cboe.com/us/equities/notices/new_listings/details/?etf=true&firm_name=Foundations+Investment+Advisors%2C+LLC&first_trade_dt=2023-10-03&ipo=true&symbols=FDCE%2CFDGR%2CFDTB%2CFDVL)
+
+The BNE identity and venue match its December 8, 2020 commencement and pre-open halt on September 27, 2024. The reviewed rule proposes 481 earlier rows and three later rows for exclusion from the NYSE Arca trading input. It retains 956 price rows, including both boundary dates, and leaves both distributions in the archive. The 8,784-receipt baseline now previews **1,780 exclusions across 18 histories**. Only BNE was added in this review. [BNE listing circular](https://nasdaqtrader.com/content/newsalerts/2020/infocircular/BNEcircular.pdf) · [Fund commencement](https://www.sec.gov/Archives/edgar/data/1540305/000139834422013065/fp0077250_ncsrs.htm) · [Liquidation supplement](https://www.sec.gov/Archives/edgar/data/1540305/000089418924005007/bne-liquidationstickerx082.htm)
+
+An exact quarterly OHLCV scan in the US market from 2015 through 2026 flagged **27 addresses in 76 groups** at this checkpoint. The scan requires at least 35 unique dates and 20 distinct closing prices per block, including rows whose volume is zero. It ignores adjusted close and needs matching date sets. The counts omit partial overlaps, shorter blocks and less varied prices. Use each group as a review lead, especially when listings share an issuer, security identity or ticker across time. The scan grants no exclusions or research approval.
+
+```sh
+uv run --locked --offline python -B -m quantlab.world_duplicate_blocks 2015 2026 --market US
+```
+
+Use `--out PATH` in a private directory to retain the matching groups. Run the scan and `world_trade_dates --batch` against the same replay-verified quality snapshot after new receipts land. Compare membership and BNE's retained and proposed counts before applying any derived export.
+
 ## Free VIX futures pilot
 
 Use the November 2026 VIX contract (VXX26) and adjacent December 2026 contract (VXZ26) around their November 17 transition. The Cboe files retain session, last trade, daily settlement, volume and open interest. Use the published contract calendar and specification to interpret the November 18 final settlement for the expiring contract. [Cboe historical files](https://www.cboe.com/markets/us/futures/market-statistics/historical-data/futures/) · [Contract specification](https://www.cboe.com/tradable_products/vix/vix_futures/specifications)

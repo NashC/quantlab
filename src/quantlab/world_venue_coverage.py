@@ -13,8 +13,8 @@ from quantlab import historian as h, world_database as world, world_quality as q
 def build(database, *, previous, current, recheck_tables=False):
     """Compare verified quality reports on one read-only projection transaction.
 
-    Maintenance has just checked the tables. A standalone caller can recheck
-    them when opening a projection after that verification.
+    Maintenance has just checked the tables and generated the current report.
+    A standalone caller rechecks the tables and both receipt fingerprints.
     """
     h.require(all(report.get("projection_verified") is True and report.get("report_version") == quality.VERSION
                   for report in (previous, current)), "Verified quality reports required")
@@ -36,8 +36,12 @@ def build(database, *, previous, current, recheck_tables=False):
                   "Quality report does not match venue coverage projection")
         if recheck_tables:
             h.require(world.table_checks(db) == saved[5], "Projection table checks failed")
-        lineage, _ = quality.receipt_lineage(db, through=first)
-        h.require(lineage == baseline["receipt_lineage_sha256"], "Venue baseline has different receipt history")
+            current_lineage, baseline_lineage = quality.receipt_lineage(db, prior_count=first, through=last)
+            h.require(current_lineage == checkpoint["receipt_lineage_sha256"],
+                      "Current quality report has different receipt history")
+        else:
+            baseline_lineage, _ = quality.receipt_lineage(db, through=first)
+        h.require(baseline_lineage == baseline["receipt_lineage_sha256"], "Venue baseline has different receipt history")
 
         result = dict(report_version=1, baseline=baseline, checkpoint=checkpoint,
                       projection_lag_receipts=current["projection_lag_receipts"], new_receipts=last-first,

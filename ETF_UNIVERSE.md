@@ -42,6 +42,14 @@ The second command is optional. Supply an archived paired Marilux snapshot ID an
 - `grade` and `counts` start at the archive grades. Supplying both optional inputs replaces the grades of eligible core ETFs with **individual** [research grade replays](RESEARCH_GRADES.md) against the specified primary. A primary without a complete path can receive D while its EODHD reference remains C. See `replay` for strict blockers and qualification hashes. The default is buy and hold. Use `--profile periodic` for a recurring rebalance mandate. Archives outside the ten core funds stay at C or D.
 - An A or proposed B for one fund confers no portfolio permission. Recheck the exact joint scope, action terms and profile separately. The [Treasury study](PORTFOLIO_STUDY.md) retains its original requirements.
 
+## Check for later revisions
+
+When a worldwide delivery also covers a warehouse fund, schema 2 compares the two EODHD raw-close paths over the requested dates. `world.warehouse_comparisons` records the second receipt, overlap counts and examples. Conflicting prices quarantine the scope. Incomplete or invalid comparisons issue warnings. No worldwide value fills a warehouse gap. This checks revisions within one provider and cannot prove independent price accuracy.
+
+Use `gap_ranges` and `duplicate_rows` to distinguish missing stretches from repeated sessions. The optional paired replay retains per-fund evidence, identity blockers, sensitivity exceptions and bounds. It prioritizes the specific missing data or evidence in each fund's next step.
+
 ## December 13, 2026 replay
 
 At 8,784 archived worldwide responses, 44 funds had distinct complete raw paths across 1,781 XNYS sessions. HYG, LQD and TIP were pending. The optional original paired snapshot supplied complete paths only for SPY and BIL among the ten core funds. Both remained C. The other eight failed that primary coverage check, taking the combined inventory to **36 C and 11 D**. No A or B was awarded. This replay excludes staged ZIPs awaiting provenance review.
+
+BIL, EFA and EEM had worldwide and warehouse deliveries. All 5,343 overlapping closes matched over the shared 1,781-session window.

@@ -46,7 +46,7 @@ class WindowTests(unittest.TestCase):
                                               state="downloading", updated=self.clock.return_value.isoformat(),
                                               requested=8, histories=3, directories=0, deferred={}, refusals=0,
                                               in_flight=["div US B"])))
-        status = dict(vintage=str(daily.VINTAGE), finished=self.clock.return_value.isoformat(),
+        status = dict(vintage=str(daily.VINTAGE), finished=(self.clock.return_value-timedelta(seconds=5)).isoformat(),
                       verification="acquiring", database=dict(responses=6, verified=True),
                       last_verified=dict(checked=self.clock.return_value.isoformat(),
                                          prefix=dict(responses=5, sha256="test-prefix")))
@@ -68,6 +68,7 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(result["recovery"]["window_imported_receipts"], 3)
         self.assertEqual(result["recovery"]["window_restored_receipts"], 2)
         self.assertEqual(result["recovery"]["pending_restore"], 1)
+        self.assertEqual(result["recovery"]["status_age_seconds"], 5)
         self.assertEqual(result["storage"]["change"], {"state": "baseline_missing"})
 
         status["database"]["verified"] = False
@@ -105,3 +106,11 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(sample["XETRA"]["saved_endpoints"], 0)
         waiting = window.venue_sample_status([], {})
         self.assertTrue(all(v["replayed_endpoints"] is None and v["restored_endpoints"] is None for v in waiting))
+
+    def test_recovery_from_unfinished_report_has_no_status_timestamp(self):
+        in_progress = dict(vintage=str(daily.VINTAGE), verification="acquiring",
+                           database=dict(responses=6, verified=True))
+        result = window.report(self.day, maintenance=in_progress)["recovery"]
+        self.assertIsNone(result["maintenance_finished"])
+        self.assertIsNone(result["status_age_seconds"])
+        self.assertEqual(result["window_replay_verified_receipts"], 3)

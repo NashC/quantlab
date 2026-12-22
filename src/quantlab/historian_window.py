@@ -128,7 +128,7 @@ def recovery(maintenance, archive_count, receipts, clock):
     h.require(maintenance.get("vintage") == str(daily.VINTAGE), "Wrong maintenance vintage")
     database = maintenance.get("database") or {}
     audit = maintenance.get("last_verified") or {}
-    finished = datetime.fromisoformat(maintenance["finished"]) if "finished" in maintenance else clock
+    finished = datetime.fromisoformat(maintenance["finished"]) if "finished" in maintenance else None
     imported = database.get("responses")
     verified = imported if database.get("verified") is True else None
     restored = (audit.get("prefix") or {}).get("responses")
@@ -140,7 +140,8 @@ def recovery(maintenance, archive_count, receipts, clock):
         return sum(row[0] <= prefix for row in receipts) if prefix is not None else None
 
     return dict(state=maintenance.get("verification", "unverified"),
-                maintenance_finished=finished.isoformat(), status_age_seconds=round((clock-finished).total_seconds()),
+                maintenance_finished=finished.isoformat() if finished is not None else None,
+                status_age_seconds=round((clock-finished).total_seconds()) if finished is not None else None,
                 window_imported_receipts=covered(imported), window_replay_verified_receipts=covered(verified),
                 window_restored_receipts=covered(restored), imported_prefix=imported,
                 replay_verified_prefix=verified, restored_prefix=restored,

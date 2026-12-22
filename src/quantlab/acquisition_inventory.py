@@ -244,18 +244,25 @@ def _provenance(home, snapshot, report, downloads=None, chrome_history=None, *, 
     originals = {name: group["files"][name] for name in names}
     matched = []
     observed = dict.fromkeys(names, datetime.fromisoformat(manifest["observed_at_utc"]))
-    staged = {r["id"] for f in report["funds"].values() for r in f["sources"] if r["origin"] == "inventory"}
-    for key in sorted(staged):
-        delivery = _json(_blob(root / "inventories", key))
-        if delivery["through"] != cutoff:
-            continue
-        if originals.items() <= delivery["files"].items():
-            matched.append(key)
-        # A partial staging can disprove a later browser timestamp for that
-        # file. It cannot supply its mate or date the other transfer.
+    copies = {(r["origin"], r["id"]) for f in report["funds"].values() for r in f["sources"]
+              if r["provider"] == "Marilux" and r["id"] != snapshot
+              and (r["origin"] == "inventory" or chrome_history is not None)}
+    for origin, key in sorted(copies):
+        if origin == "inventory":
+            delivery = _json(_blob(root / "inventories", key))
+            if delivery["through"] != cutoff:
+                continue
+            if originals.items() <= delivery["files"].items():
+                matched.append(key)
+            groups_with_files = [delivery["files"]]
+        else:
+            delivery = _json(_blob(root / "snapshots", key))
+            groups_with_files = [source["files"] for source in delivery["sources"]]
+        # Each earlier copy limits the possible completion of its own ZIP.
+        stamp = datetime.fromisoformat(delivery["observed_at_utc"])
         for name, sha in originals.items():
-            if delivery["files"].get(name) == sha:
-                observed[name] = min(observed[name], datetime.fromisoformat(delivery["observed_at_utc"]))
+            if any(files.get(name) == sha for files in groups_with_files):
+                observed[name] = min(observed[name], stamp)
 
     receipt_id = group["files"].get("acquisition.json")
     receipt = _json(_blob(root / "objects", receipt_id)) if receipt_id else None
