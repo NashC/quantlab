@@ -22,16 +22,17 @@ from quantlab.explore_studio import DEFAULT_ROOT
 from quantlab.historian import require
 
 
-def extract(db, days, codes):
+def extract(db, days, codes, *, liquidity=False):
     shape = (len(days),len(codes))
     count = np.zeros(shape,dtype=np.int32)
     close, adj = np.full(shape,np.nan), np.full(shape,np.nan)
+    dollars = np.full(shape,np.nan) if liquidity else None
     valid = np.zeros(shape,bool)
     cursor = db.execute("""
         WITH names AS (SELECT unnest(?) AS code, generate_subscripts(?,1)-1 AS i),
              calendar AS (SELECT unnest(?)::DATE AS session, generate_subscripts(?,1)-1 AS j)
         SELECT i::INTEGER AS i, j::INTEGER AS j, p.close_price::DOUBLE AS raw,
-               p.adjusted_close::DOUBLE AS adjusted,
+               p.adjusted_close::DOUBLE AS adjusted, p.volume::DOUBLE AS shares,
                coalesce(p.low > 0 AND p.low <= p.open_price AND p.low <= p.close_price
                  AND p.high >= p.open_price AND p.high >= p.close_price
                  AND p.adjusted_close > 0 AND p.volume > 0, false) AS ok
@@ -47,6 +48,8 @@ def extract(db, days, codes):
         valid[ix] = chunk.ok
         close[ix] = chunk.raw
         adj[ix] = chunk.adjusted
+        if liquidity:
+            dollars[ix] = chunk.raw * chunk.shares
     valid &= count==1
     close[~valid] = np.nan
     adj[~valid] = np.nan
@@ -79,7 +82,11 @@ def extract(db, days, codes):
         basis = close[j-1,i]/ratio
         gross[j-1,i] = (close[j,i]+cash)/basis if basis>cash else np.nan
         backward[j-1,i] = close[j,i]/(basis-cash) if basis>cash else np.nan
-    return dict(event=event,adj=adj,close=close,ret=gross-1,discount=backward-1,vendor=vendor-1,observed=count>0)
+    result = dict(event=event,adj=adj,close=close,ret=gross-1,discount=backward-1,vendor=vendor-1,observed=count>0)
+    if liquidity:
+        dollars[~valid] = np.nan
+        result["dollars"] = dollars[1:]
+    return result
 
 
 def inputs(root, receipt, database, quality):
@@ -131,7 +138,7 @@ def schedule(days,codes,data,spec,allowed=None,events=None,avoid=False):
     return result
 
 
-def growth(data,j,start,end):
+def growth(data,j,start,end, *, max_gap=1):
     """Permit a missing interior mark only between agreeing, action-free endpoints."""
     returns = data["ret"][start:end,j]
     gaps = np.flatnonzero(~np.isfinite(returns))
@@ -140,7 +147,7 @@ def growth(data,j,start,end):
     a,b = start+int(gaps[0]),start+int(gaps[-1])+1
     raw = data["close"][b,j]/data["close"][a,j]
     adj = data["adj"][b,j]/data["adj"][a,j]
-    require(a+2==b and not data["event"][a:b,j].any() and abs(raw-adj)<=.0001,
+    require(1 < b-a <= max_gap+1 and not data["event"][a:b,j].any() and abs(raw-adj)<=.0001,
             "Unresolved holding interval")
     return float(np.prod(1+returns[:a-start])*raw*np.prod(1+returns[b-start:])),True
 
@@ -159,7 +166,7 @@ def trade(marked,cash,weights,rate):
     return positions,reserve,rate*traded,traded/gross
 
 
-def replay(days,codes,data,picks,spec,events):
+def replay(days,codes,data,picks,spec,events, *, ledger=None, max_gap=1):
     marked = np.zeros(len(codes))
     cash = archive_engine._INITIAL
     cost = turnover = 0.
@@ -176,7 +183,10 @@ def replay(days,codes,data,picks,spec,events):
         cost += fee
         turnover += volume
         log.append([days[i],float(marked.sum()+cash),fee,volume])
+        if ledger is not None:
+            ledger.append((days[i],"fees",-fee))
         for j in np.flatnonzero(weights):
+            basis = marked[j]
             e = events.get(codes[j])
             if e and e.first_blocked <= days[stop]:
                 require(e.usd and e.terms_known and days[i]<e.first_blocked and max(e.terms_known,e.effective)<=days[stop],
@@ -185,12 +195,16 @@ def replay(days,codes,data,picks,spec,events):
                 require(not data["event"][last:bisect_left(days,e.effective),j].any(),
                         "Check for duplicate settlement")
                 factor,bridge = growth(data,j,i,last)
-                cash += marked[j]*factor*float(e.usd)/data["close"][last,j]
+                value = marked[j]*factor*float(e.usd)/data["close"][last,j]
+                cash += value
                 marked[j] = 0
                 exceptions.append([e.effective,codes[j],"redeemed"])
             else:
-                factor,bridge = growth(data,j,i,stop)
+                factor,bridge = growth(data,j,i,stop,max_gap=max_gap)
                 marked[j] *= factor
+                value = marked[j]
+            if ledger is not None:
+                ledger.append((days[i],codes[j],float(value-basis)))
             if bridge:
                 exceptions.append([days[i],codes[j],"interior_gap"])
     end = float(marked.sum()+cash)
