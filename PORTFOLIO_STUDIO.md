@@ -42,3 +42,9 @@ Select **Run in background after freezing** before freezing a preview, or paste 
 Analyze a saved single portfolio to compare two frontier allocations. The chart uses estimates from the training window. The allocation shift shows half the absolute weight differences, before fees and drift. The stress report uses actual closing holdings for illustrative shocks, plus complete historical windows from the replayed ledger. It shows recoveries observed after each trough through the end of the simulation. These scenarios have no assigned probability.
 
 See [Toronto CAD rehearsal](CAD_STUDIO.md) for the separate synthetic ledger.
+
+## Trading sensitivity and private holdings
+
+Replay a single result and choose **Explain single result**, then **Test fees and execution delays**. The fee table replays all three accounts at zero, 5, 10 and 25 basis points plus the saved fee. Net wealth drag includes the compounding effect of fees. A separate table uses the original fee and delays every target by zero, one or three trading sessions. Unfilled initial capital earns zero. Orders beyond the horizon expire. These are retrospective tests with unchanged signals.
+
+Enter current USD market values under **Private holdings comparison**. Use Other for assets outside the panel. Drift is half the sum of absolute weight differences from the final historical portfolio, including cash and non-panel assets. The comparison uses the displayed historical date. The browser clears inputs when the result changes or you leave the page.

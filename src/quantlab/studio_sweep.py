@@ -139,7 +139,7 @@ def browser(studio, request):
     require(before == studio.startup_provenance and not before["dirty"], "Use a clean studio revision")
     root = studio.root
     action = request["action"]
-    if action == "analyze":
+    if action in ("analyze","robustness"):
         require(set(request) == {"action","sha256"}, "Expected result ID")
         from quantlab import studio_frontier, studio_attribution
         result = rules.replay(root, request["sha256"])["result"]
@@ -148,16 +148,29 @@ def browser(studio, request):
         spec = p["spec"]
         checked, _, panel = rules._checked(root/"pins"/p["bundle_sha256"], spec, p["handoff_sha256"])
         require(checked == p, "Changed portfolio inputs")
+        if action == "robustness":
+            from quantlab import studio_fees, studio_delay
+            fees = studio_fees.render(studio_fees.analyze(panel,spec,result))
+            delays = studio_delay.render(studio_delay.analyze(panel,spec,result))
+            require(before == _provenance(), "Checkout changed during analysis")
+            return dict(sha256=request["sha256"], html="""<!doctype html><html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trading sensitivity</title><style>:root{color-scheme:light dark;font:16px/1.5 system-ui}
+section{overflow:auto}table{width:100%;font-variant-numeric:tabular-nums}
+td,th{padding:.5rem;text-align:right;white-space:nowrap;border-bottom:1px solid #8888}
+</style><main><h1>Trading sensitivity</h1>""" + fees + delays + "</main></html>")
         i = next(j for j,r in enumerate(panel["BIL"]) if r["date"] == p["entry"])
         from quantlab import studio_stress
-        stress = studio_stress.render(studio_stress.analyze(panel, spec, result))
+        shocks = studio_stress.analyze(panel, spec, result)
+        holdings = dict(as_of=shocks["as_of"], weights=shocks["accounts"]["strategy"]["weights"])
+        stress = studio_stress.render(shocks)
         attribution = studio_attribution.analyze(panel, spec, result)
         try:
             frontier = studio_frontier.analyze(panel, spec, i)
         except (ArithmeticError, ValueError):
             frontier = dict(points=[], unavailable=True)
         require(before == _provenance(), "Checkout changed during analysis")
-        return dict(html=attribution["html"], stress=stress, frontier=frontier, entry=p["entry"],
+        return dict(html=attribution["html"], stress=stress, holdings=holdings, frontier=frontier, entry=p["entry"],
                     lookback=spec["lookback"], symbols=spec["symbols"])
     grids = _folder(root / "studio-grids", create=True)
     if action == "walk":

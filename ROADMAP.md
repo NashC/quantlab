@@ -1,6 +1,6 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · Portfolio evaluation on main · Portfolio lab in development**
+**21 December 2026 UTC · Portfolio lab on main · Trading sensitivity and private holdings in development**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
@@ -21,11 +21,11 @@
 
 ## Next builds
 
-**Release baseline.** Main at `def011c` passed full integration. Encrypted recovery reproduced the three overlay reports and the walk-forward report. All ten annual selections matched the independent ledger. The studio supports 2011–2025 rotation, fixed sensitivity grids, three weighting methods and library replay. Top-three and all-six comparisons passed independent calculations and encrypted recovery. Removing selection improved growth and drawdowns across all three methods in this sample. Equal quarterly weights returned 6.65% annualized with a 24.05% maximum loss. Inverse volatility and risk parity reduced losses to 22.15% and 22.50% but grew at 5.42% and 5.48%. These overlapping histories are exploratory. Keep BIL/IEF parked.
+**Release baseline.** Main at `5d38b4e` passed full integration. All 11 frontier portfolios matched independent constrained solutions. Restored trial receipts reproduced the frontier and stress reports. Encrypted recovery reproduced the three overlay reports and the walk-forward report. All ten annual selections matched the independent ledger. The studio supports 2011–2025 rotation, fixed sensitivity grids, three weighting methods and library replay. Top-three and all-six comparisons passed independent calculations and encrypted recovery. Removing selection improved growth and drawdowns across all three methods in this sample. Equal quarterly weights returned 6.65% annualized with a 24.05% maximum loss. Inverse volatility and risk parity reduced losses to 22.15% and 22.50% but grew at 5.42% and 5.48%. These overlapping histories are exploratory. Keep BIL/IEF parked.
 
 ### Product delivery order
 
-The current branch adds [background sweeps, interactive frontier comparisons and stress analysis](PORTFOLIO_STUDIO.md) plus a [synthetic CAD ledger](CAD_STUDIO.md). Verify restart from receipts and stress estimates on pinned portfolios before release. Keep XIU unscored until independent listing, calendar and split checks clear. Data owns acquisition. Research uses retained snapshots offline. Share source identity, versioned settings, dates and receipts. Preserve replay of earlier studies.
+The current branch extends [saved portfolios](PORTFOLIO_STUDIO.md) with execution delays, fee sensitivity and private manual holdings comparisons. [CAD translation](CAD_STUDIO.md) uses generated exchange rates. Before release, independently verify the cost and currency calculations, replay the historical inputs from encrypted storage and confirm no manual holdings leave the browser. Keep XIU unscored until independent listing, calendar, FX and split evidence clears. Data owns acquisition. Research uses retained snapshots offline. Share source identity, versioned settings, dates and receipts. Preserve replay of earlier studies.
 
 | Phase | Owner | Outcome and release test |
 |---|---|---|
@@ -41,7 +41,7 @@ The current branch adds [background sweeps, interactive frontier comparisons and
 
 **Integrated studio.** [Portfolio studio guide](PORTFOLIO_STUDIO.md) covers the first P67–P71 implementation. The six-case rehearsal on `1b5d1da` paused after one trial, resumed after reload and matched all six original result payloads. Recovery from encrypted snapshot `baf14ed4` reproduced the grid, progress records, all six trials and reports. P67–P71 passed full integration and encrypted replay on `debac67`.
 
-**Release update.** `de711ad` passed full integration, independent calculations and encrypted replay. The next branch adds the risk–return dashboard, equal-weight overlay study, quarterly five-year walk-forward simulation and [Toronto source qualification](INTERNATIONAL_PILOT.md). Historical folds are exploratory. Preserve a genuinely unseen period before prospective decisions. Larger sweeps retain the full planned denominator for statistical adjustment. Use [global coverage](GLOBAL_STUDIO.md) to prioritize listing identity, FX and venue calendar work. Continue to block non-US scoring until those checks and event reconciliation pass.
+**Release update.** `de711ad` passed full integration, independent calculations and encrypted replay. Main also includes the risk–return dashboard, equal-weight overlay study, quarterly five-year walk-forward simulation and [Toronto source qualification](INTERNATIONAL_PILOT.md). Historical folds are exploratory. Preserve a genuinely unseen period before prospective decisions. Larger sweeps retain the full planned denominator for statistical adjustment. Use [global coverage](GLOBAL_STUDIO.md) to prioritize listing identity, FX and venue calendar work. Continue to block non-US scoring until those checks and event reconciliation pass.
 
 **Acceptance study.** Select AGG, EEM, EFA, GLD, SPY and TLT. Reserve BIL for residuals, cap EEM, EFA and SPY together at 70%, use 252 completed sessions, quarterly fills and 5 bp per traded dollar. Compare all six with the top three for 2011–2025. Reproduce earlier controls, reconcile attribution, retain blocked attempts, test mobile and desktop and restore saved results from encrypted storage before release.
 

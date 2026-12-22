@@ -7,3 +7,11 @@
 The generated raw price falls by the cash distribution on each ex-date. Opening shares earn a receivable before that close's trade. Until verified settlement dates are available, claims stay in portfolio value and outside spendable cash. The flat economic path should lose precisely the trading fees. The adjusted price serves only as an input check. No currency conversion, interest, tax, settlement model or live portfolio is included.
 
 Run `.venv/bin/python -IB -m unittest discover -s tests -p test_studio_cad.py` from the repository root.
+
+## Synthetic USD translation
+
+`quantlab.studio_fx.rehearse({"2025-06-30": 10000}, fee_bp=5, conversion_bp=10)` funds the CAD 10,000 sleeve on December 31, 2024. At the generated USD 0.70 per CAD rate, funding costs USD 7,007 including a single USD 7 conversion charge. The synthetic rate changes to 0.75 on the first Toronto close after Canada Day. The engine requires a quote observed within the preceding hour and available by that Toronto close, including early closes. Missing sessions block translation.
+
+Each USD mark includes receivables. Currency profit uses opening CAD value times the rate change. Local profit uses the CAD value change times the closing rate, including the interaction between local and currency moves. The opening fee reduces cumulative profit once. There is no terminal sale, conversion of unpaid claims, US trading calendar, vendor FX feed or permission to score a live portfolio.
+
+Run `.venv/bin/python -IB -m unittest discover -s tests -p test_studio_fx.py` to check the rehearsal.

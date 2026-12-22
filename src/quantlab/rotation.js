@@ -20,6 +20,7 @@ if (location.hash.startsWith('#funds=')) {
   }
 }
 function reset() {
+  clearDrift();
   version++;
   el('analysis').hidden=true;
   el('analyze').disabled=true;
@@ -256,6 +257,68 @@ async function sweep(action){
 for(const id of ['preview','freeze','resume'])el(id).onclick=()=>sweep(id);
 el('axes').oninput=invalidate;
 el('pause').onclick=()=>{paused=true;};
+function clearDrift(){
+  el('drift').replaceChildren();
+  el('drift').hidden=true;
+}
+window.addEventListener('pagehide',clearDrift);
+function showDrift(data,symbols){
+  clearDrift();
+  if(!data)return;
+  const panel=el('drift'),funds=[...symbols,'BIL'];
+  const weights=funds.map(s=>Number(data.weights[s]));
+  if(!weights.every((w,i)=>typeof data.weights[funds[i]]==='string' && data.weights[funds[i]].trim() && w>=0 && w<=1) ||
+     Math.abs(weights.reduce((a,b)=>a+b,0)-1)>1e-9)return;
+  add(panel,'h2','Private holdings comparison');
+  add(panel,'p','Compare market values in USD with the historical strategy at the close on '+data.as_of+
+    '. Include cash and funds outside this portfolio under Other. Blank means zero. Entries stay in this tab and are never submitted or saved.');
+  const fields=add(panel,'div','');
+  fields.className='amounts';
+  funds.push('Other');
+  weights.push(0);
+  const inputs=funds.map(s=>{
+    const field=add(add(fields,'label',s+' (USD)'),'input','');
+    field.inputMode='decimal';
+    field.autocomplete='off';
+    field.spellcheck=false;
+    field.oninput=update;
+    return field;
+  });
+  const clear=add(add(panel,'div',''),'button','Clear holdings');
+  clear.parentElement.className='actions';
+  clear.onclick=()=>{for(const input of inputs)input.value=''; update();};
+  const note=add(panel,'p','');
+  note.setAttribute('role','status');
+  const output=add(panel,'div','');
+  output.style.overflow='auto';
+  function update(){
+    output.replaceChildren();
+    const amounts=inputs.map(input=>{
+      const raw=input.value.trim();
+      const valid=!raw || /^\d{1,12}(?:\.\d{1,2})?$/.test(raw);
+      input.setAttribute('aria-invalid',String(!valid));
+      return valid?Math.round(Number(raw)*100):NaN;
+    });
+    const total=amounts.reduce((a,b)=>a+b,0);
+    if(!total){
+      note.textContent=Number.isNaN(total)?'Enter nonnegative USD amounts with up to 12 digits and two decimal places. Omit commas.':'Enter a positive amount to compare holdings.';
+      return;
+    }
+    const gaps=amounts.map((amount,i)=>amount/total-weights[i]);
+    note.textContent='Allocation drift · '+pct(gaps.reduce((a,b)=>a+Math.abs(b),0)/2)+
+      ' of total value. The gap is your weight minus the historical weight in percentage points.';
+    const table=add(output,'table','');
+    const head=add(table,'tr','');
+    for(const title of ['Fund','Yours','Historical','Gap (pp)'])add(head,'th',title);
+    funds.forEach((s,i)=>{
+      const tr=add(table,'tr','');
+      add(tr,'th',s);
+      for(const value of [pct(amounts[i]/total),pct(weights[i]),(gaps[i]*100).toFixed(2)])add(tr,'td',value);
+    });
+  }
+  panel.hidden=false;
+  update();
+}
 function frontierView(points,funds){
   const box=add(el('points'),'article','');
   box.id='frontier';
@@ -326,8 +389,28 @@ function frontierView(points,funds){
   }
   update();
 }
+el('robust').onclick=async()=>{
+  const ticket=version, sha256=el('digest').value;
+  const report=el('robustReport'), status=el('robustStatus');
+  el('robust').disabled=true;
+  report.hidden=true;
+  status.textContent='Replaying fees and delays for all three accounts…';
+  try{
+    const v=await portfolio({action:'robustness',sha256});
+    if(ticket!==version)return;
+    if(v.sha256!==sha256 || !v.html)throw Error('Unexpected result.');
+    report.srcdoc=v.html;
+    report.hidden=false;
+    status.textContent='Verified against the saved ledger.';
+  }catch(e){if(ticket===version)status.textContent=e.message;}
+  finally{if(ticket===version)el('robust').disabled=false;}
+};
 el('analyze').onclick=async()=>{
+  el('robust').disabled=false;
+  el('robustReport').hidden=true;
+  el('robustStatus').textContent='';
   const ticket=version;
+  clearDrift();
   el('analyze').disabled=true;
   el('analysis').hidden=true;
   el('status').textContent='Replaying the saved ledger…';
@@ -338,6 +421,7 @@ el('analyze').onclick=async()=>{
     el('stress').srcdoc=v.stress||'';
     el('attribution').srcdoc=v.html;
     el('analysis').hidden=false;
+    showDrift(v.holdings,v.symbols);
     const f=v.frontier;
     el('points').replaceChildren();
     el('training').textContent=f.points.length?

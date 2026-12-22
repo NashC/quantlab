@@ -32,6 +32,10 @@ async function run(b,width,colorScheme){
      if(v.action==="job-pause")assert.equal(v.run,"current");
      return send({grid:id,run:"current",total:3,reviewed:1,failed:0,state:v.action==="job-start"?"RUNNING":"PAUSED"});
    }
+   if(v.action==="robustness"){
+     assert.equal(v.sha256,id);
+     return send({sha256:id,html:"<h1>Fees and delays</h1>"});
+   }
    if(v.action==="walk"){
      assert.equal(v.grid,id);
      return send({state:"HISTORICAL",sha256:id,html:"<h1>Annual selections</h1>"});
@@ -45,6 +49,7 @@ async function run(b,width,colorScheme){
    if(v.action==="replay")return send({state:"REPLAY_VERIFIED",portfolio_analysis:true,sha256:id,html:"<p>verified</p>",message:"ok"});
    assert.equal(v.action,"analyze");
    return send({entry:"2017-01-03",symbols:spec.symbols,html:"<h1>Attribution</h1>",stress:"<h1>Stress</h1>",
+    holdings:{as_of:"2025-12-31",weights:{AGG:"0.25",SPY:"0.5",GLD:"0.25",BIL:"0"}},
     frontier:{points:[{weights:{AGG:1,SPY:0,GLD:0,BIL:0},volatility:.1,expected_return:-.02},
       {weights:{AGG:.25,SPY:.5,GLD:.25,BIL:0},volatility:.2,expected_return:.06}]}});
  });
@@ -80,6 +85,25 @@ async function run(b,width,colorScheme){
  await p.locator("#frontier select").last().selectOption("0");
  assert.equal(await p.locator("#frontier tr").nth(2).locator("td").last().innerText(),"8.00");
  await audit(p);
+ const requests=[];
+ const watch=req=>requests.push(req.url());
+ p.on("request",watch);
+ assert.match(await p.innerText("#drift"),/2025-12-31/);
+ await p.getByLabel("AGG (USD)").fill("75.00");
+ await p.getByLabel("Other (USD)").fill("25");
+ assert.match(await p.innerText("#drift"),/drift · 75.00%/);
+ assert.equal(await p.locator("#drift tr").nth(1).locator("td").last().innerText(),"50.00");
+ await audit(p);
+ for(const bad of ["-1","1e3","0.001","1,000"]){
+   await p.getByLabel("AGG (USD)").fill(bad);
+   assert.equal(await p.locator("#drift table").count(),0);
+ }
+ await p.getByText("Clear holdings").click();
+ assert.equal(await p.getByLabel("Other (USD)").inputValue(),"");
+ assert.deepEqual(requests,[]);
+ p.off("request",watch);
+ await p.click("#robust");
+ await p.frameLocator("#robustReport").locator("h1").waitFor();
  await p.click("#background");
  await p.waitForSelector("#stopJob:enabled");
  await p.click("#stopJob");
@@ -90,6 +114,8 @@ async function run(b,width,colorScheme){
  await audit(p);
  await p.fill("#grid","bad");
  assert.ok(await p.isHidden("#walk-report"));
+ await p.fill("#digest","invalid");
+ assert.equal(await p.locator("#drift input").count(),0);
  assert.deepEqual(errors,[]);
  await p.close();
  console.log("Passed portfolio studio",width,colorScheme);
