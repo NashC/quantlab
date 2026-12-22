@@ -54,7 +54,7 @@
   }
   function scopeKey(row) {
     if (!row.scope) return row;
-    return JSON.stringify([row.scope,row.start,row.through,row.fee_bp,row.cap_pct,[...row.symbols].sort()]);
+    return JSON.stringify([row.scope,row.frequency,row.start,row.through,row.fee_bp,row.cap_pct,[...row.symbols].sort()]);
   }
   const plot = el("plot");
   let active, group=[];
@@ -137,7 +137,7 @@
     selector.replaceChildren();
     sets.forEach((list,i)=>{
       const r=list[0];
-      selector.add(new Option((i+1)+" · "+list.length+" cases · "+r.start.slice(0,4)+"–"+r.through.slice(0,4)+" · "+r.symbols.join(", ")+" · "+r.fee_bp+" bp · "+r.scope.slice(0,8),i));
+      selector.add(new Option((i+1)+" · "+list.length+" cases · "+r.start.slice(0,4)+"–"+r.through.slice(0,4)+" · "+r.symbols.join(", ")+" · "+r.fee_bp+" bp · "+r.frequency+" · "+r.cap_pct+"% cap · "+r.scope.slice(0,8),i));
     });
     function chooseGroup(i){
       group=sets[i];
@@ -168,7 +168,7 @@
     const hint = el("hint");
     if (!b) hint.textContent = "Select one more case to compare. Selection persists across filters.";
     else if (scopeKey(a)!==scopeKey(b)) {
-      hint.textContent = "Different inputs, caps, classifications, dates, fees or universes. Differences are withheld.";
+      hint.textContent = "Different inputs, caps, classifications, dates, schedules, fees or universes. Differences are withheld.";
     } else {
       const delta = field => (100*(Number(a[field])-Number(b[field]))).toFixed(2);
       hint.textContent = "First minus second in percentage points · CAGR "+delta("cagr")+

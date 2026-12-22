@@ -45,6 +45,13 @@ class WalkTests(TestCase):
         self.assertLess(D(account["years"]["2025"]),0)
         self.assertIn("Previously examined",studio_walk.render(result))
 
+    def test_offsetting_errors_cannot_hide_in_combined_growth(self):
+        days = [f"{y}-12-31" for y in range(2019,2024)]
+        years = dict.fromkeys((day[:4] for day in days), "0")
+        years.update({"2020":"1", "2021":"-0.5"})
+        with self.assertRaisesRegex(ValueError, "training"):
+            studio_walk._training(dict(wealth=["10000"]*5, summary=dict(years=years)), days, 2024)
+
     def test_selection_is_causal_and_ties_use_frozen_order(self):
         cases = deepcopy(self.cases)
         cases[1]["accounts"]["strategy"] = deepcopy(cases[0]["accounts"]["strategy"])

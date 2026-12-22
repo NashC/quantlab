@@ -3,7 +3,6 @@ from bisect import bisect_left
 from decimal import Context, Decimal as D, localcontext
 from fractions import Fraction
 from html import escape
-from math import prod
 
 from quantlab import momentum_report, momentum_verify, rotation_account, rotation_audit
 from quantlab import rotation_dates, rotation_report, rotation_rules
@@ -19,12 +18,20 @@ def _training(account, days, year):
     stop = bisect_left(days, str(year))
     path = account["wealth"]
     initial = Fraction(path[start-1]) if start else Fraction(10000)
-    multiple = Fraction(path[stop-1])/initial
+    require(initial > 0, "Invalid training baseline")
+    previous = initial
     with localcontext(Context(prec=65)):
-        chain = prod(1+D(account["summary"]["years"][str(y)]) for y in range(year-TRAIN, year))
-        require(multiple > 0 and abs(chain-D(multiple.numerator)/multiple.denominator)
-                < max(1, chain)*D("1e-35"), "Inconsistent training returns")
-    return multiple
+        for y in range(year-TRAIN, year):
+            end = bisect_left(days, str(y+1), start, stop)
+            require(end > start, "Incomplete training period")
+            closing = Fraction(path[end-1])
+            gain = closing / previous
+            annual = 1 + D(account["summary"]["years"][str(y)])
+            require(closing > 0 and annual.is_finite() and
+                    abs(annual-D(gain.numerator)/gain.denominator) < max(1,annual)*D("1e-35"),
+                    "Inconsistent training returns")
+            previous, start = closing, end
+    return previous / initial
 
 
 def _rebase(panel, spec):

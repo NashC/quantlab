@@ -59,6 +59,10 @@ class DefenseTests(TestCase):
         self.assertEqual(self.check(),trimmed)
         with self.assertRaisesRegex(ValueError,"mismatch"):
             defense.audit(self.weights,self.weights,self.spec,self.factors(),1,64)
+        trimmed["AAA"] += D("1e-24")
+        trimmed["BIL"] -= D("1e-24")
+        with self.assertRaisesRegex(ValueError,"mismatch"):
+            defense.audit(trimmed,self.weights,self.spec,self.factors(),1,64)
         self.spec["target_pct"]=50
         self.assertEqual(self.check(),self.weights)
 

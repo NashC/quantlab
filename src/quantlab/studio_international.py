@@ -114,6 +114,7 @@ def assess(history):
     report["local_checks"] = "BLOCKED" if reasons else "XTSE_SOURCE_CHECKS_PASSED"
     cash_match = (not reasons and cash.keys() == CASH.keys()
                   and all(Fraction(cash[d]) == Fraction(v) for d,v in CASH.items()))
+    report["price_and_cash_checks"] = "PASSED" if cash_match else "BLOCKED"
     report["issuer_cash"] = dict(source=ISSUER_URL, verified=cash_match, expected_cad=CASH.copy())
     report["studio_qualification"] = "BLOCKED"
     report["studio_blockers"] = ["The existing execution engine requires XNYS sessions and USD quotes"]

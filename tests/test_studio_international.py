@@ -53,8 +53,10 @@ class TorontoTests(TestCase):
         for row in self.history["prices"]:
             price-=Decimal(cash.get(row["session"],"0"))
             row["close_price"]=str(price)
+        self.assertEqual(self.check()["price_and_cash_checks"],"PASSED")
         self.assertTrue(self.check()["issuer_cash"]["verified"])
         self.history["distributions"][0]["original_amount"]="0.27499"
+        self.assertEqual(self.check()["price_and_cash_checks"],"BLOCKED")
         self.assertFalse(self.check()["issuer_cash"]["verified"])
 
     def test_compounding_drift_fails(self):

@@ -98,5 +98,5 @@ def audit(actual, base, spec, factors, start, stop):
                 continue
             expected = base[s]*fraction
             require((fraction != 1 or actual[s] == base[s])
-                    and actual[s] <= base[s] and abs(actual[s]-expected) <= D("1e-24")
+                    and actual[s] <= base[s] and -D("1e-24") <= actual[s]-expected <= D("1e-35")
                     and (fraction != 0 or not actual[s]), "Independent defense mismatch")
