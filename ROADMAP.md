@@ -1,29 +1,38 @@
 # QuantLab roadmap
 
-**21 December 2026 UTC · Portfolio evidence on main · Saved portfolio comparisons in development**
+**22 December 2026 UTC · Archive access and large-universe backtesting**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
 ## Current handoff
 
-**Goal.** Make the paid archive useful for answering a recurring question. How much growth did a portfolio give up for smaller drawdowns, after costs, and how consistently did that trade hold? An unfavorable or inconclusive result is a useful answer.
+**Goal.** From a browser, choose a fixed universe of 1,000 eligible US ETFs, run a five-year strategy against passive controls and inspect and reproduce its net results without writing code. The target is conditional on real coverage. Report the actual eligible count and every exclusion. Never fill gaps or relax a gate to reach the target.
 
-| Priority | Owner | Do now | Evidence to move on |
+| Priority | Owner | Immediate work | Evidence |
 |---|---|---|---|
-| 1 · Protect the acquisition window | Data | Reconcile the resumed groups and forecast storage in parallel. Protect scheduled jobs. | Account for every reservation and held request. Show two consecutive reconciled windows adding restored histories and a storage plan through the earlier of policy cutoff or access expiry. |
-| 2 · Open the archive | Joint | Check restored panels for usable history and explain exclusions. | Measure eligible panels, restored histories and time to first saved comparison. |
-| 3 · Self-service research | Research | Check background replay, frontier comparisons and stress reports together. | Run the six-fund acceptance study below. |
-| Conditional · P58 | Owner + Research | Keep paper observation on hold. | Require independent evidence, an unseen period, dated instructions and explicit approval. |
+| P80.1 | Data | Repair restore and quota reconciliation. Publish matching database, receipt lineage and quality evidence together. | Two successive restored checkpoints pass. Keep the last verified inputs available during refresh. |
+| P80.2 | Data | Continue acquisition within authorized limits. Resolve the forecast Mac capacity gap before increasing pressure. | Daily completed histories, verified restores and remaining headroom through expiry. |
+| P80.3 | Research | Qualify US ETFs automatically by exact dates, identity, currency, calendar, actions and required warm-up. | Reasons per address and reproducible inclusion lists for 1, 5, 10 and 15 years. |
+| P80.4 | Research | Search eligible and excluded funds and hand a frozen selection to the browser runner. | Search, filter, select all eligible and inspect exclusion reasons on desktop and mobile. |
+| P80.5 | Research | Cache daily total returns privately by checkpoint, dates, symbols and reconstruction version. | Reuse matches fresh reconstruction. Reject corrupt or stale matrices. |
+| P81.1 | Research | Run broad equal weighting and top-N momentum with realistic fees and passive controls. | Match small reference ledgers and time a 1,000-column rehearsal separately from a real run. |
+| P80.6 | Joint | Group review histories by cause, measure recoverable coverage and fix recurring issues first. | Before and after counts, sampled evidence and rollback. No automatic waivers. |
 
-**Current constraint.** The December 20 window narrowly cleared the daily pace required at that close. The two-day mean fell short. The Mac may run out of safe working room before the queue finishes. Check the [storage forecast](#data-agent) before raising throughput. If capacity is insufficient, complete the highest-priority histories first. Keep Research running offline on pinned inputs during interruptions.
+Research starts P80.3–P80.5 and P81.1 together. The shared contract is an authenticated source, exact calendar and an ordered set of validated series. Keep BIL/IEF and prospective observation parked.
+
+**December 22 baseline.** Of 332,055 addresses, 101,299 had three endpoint responses. Initial screening counted 15,533 screened, 80,811 in review and 4,955 blocked. The 304,038-response projection exceeded the quality checkpoint by 1,400. The provisional US ETF screen found 2,369 / 1,162 / 674 / 400 candidates across 1 / 5 / 10 / 15 years ending 2025. None of those counts certifies executable panels. The acquisition forecast showed a 26.6 GiB Mac shortfall including recovery headroom. Refresh these figures before operational decisions.
+
+**After the first broad run.** P81.2–5 add liquidity filters, additional rankings, resumable cross-panel sweeps and independent large-run recovery. P82 gates individual stocks on historical identifiers, point-in-time membership, delistings, proceeds, actions and liquidity. P83 adds composable strategies and multi-strategy portfolios. International scoring requires verified venue calendars, FX and actions. Prospective testing still requires separate owner approval.
 
 **What you can use today.** The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches US ETFs and compares two portfolios across up to 12 funds, with configurable dates, fees, weights and rebalance schedules. It can reopen saved runs. The [study library](DEVELOPMENT_HISTORY.md#p16-through-p53) also covers momentum, volatility, stress, costs, delays and recovery. Those studies use specialized workflows. The studio can freeze a bounded grid on one qualified panel. Extend cross-panel testing only after verifying matched assumptions.
 
 ## Next builds
 
+Follow the [current handoff](#current-handoff) first. The delivery history below records the earlier product and operational decisions.
+
 **Release baseline.** Main at `329df34` passed full integration. Independent checks matched 24 historical selections, the statistical corrections, private stress estimates and 257 calendar marks. Encrypted recovery reproduced the matched reviews. All 63 fee and fill-delay rows matched independent calculations. The restored reports matched the originals. Synthetic currency marks and private holdings drift passed independent checks. All 11 frontier portfolios matched independent constrained solutions. Restored trial receipts reproduced the frontier and stress reports. Encrypted recovery reproduced the three overlay reports and the walk-forward report. All ten annual selections matched the independent ledger. The studio supports 2011–2025 rotation, fixed sensitivity grids, three weighting methods and library replay. Top-three and all-six comparisons passed independent calculations and encrypted recovery. Removing selection improved growth and drawdowns across all three methods in this sample. Equal quarterly weights returned 6.65% annualized with a 24.05% maximum loss. Inverse volatility and risk parity reduced losses to 22.15% and 22.50% but grew at 5.42% and 5.48%. These overlapping histories are exploratory. Keep BIL/IEF parked.
 
-### Product delivery order
+### Earlier portfolio delivery plan
 
 The comparison branch adds [custom benchmarks, rolling comparisons, combined costs and delays, and historical coverage by start year](PORTFOLIO_STUDIO.md). Before release, verify net resets against an independent ledger, reconcile month-end comparisons, reproduce the combined trading scenarios and check every eligible year against the pinned history. Keep XIU unscored until independent listing, calendar, FX and split evidence clears. Data owns acquisition. Research uses retained snapshots offline. Share source identity, versioned settings, dates and receipts. Preserve replay of earlier studies.
 
@@ -65,7 +74,7 @@ Protect acquisition first. Measure progress by recoverable histories and reprodu
 | P66 · Personal portfolios | Owner + Research | Compare actual holdings with saved baselines in a private, read-only workflow. Track allocation drift and risk against agreed objectives. |
 | P58 · Conditional observation | Owner + Research | Reuse the rehearsal only when the evidence and approval checks below pass. The QQQ result depends on 2022. Keep the simple control. |
 
-### Parallel research delivery
+### Earlier parallel research delivery
 
 | Stream | First deliverable | Acceptance check |
 |---|---|---|
@@ -90,7 +99,7 @@ Protect acquisition first. Measure progress by recoverable histories and reprodu
 
 **Build once, use twice.** Keep [P17 configurations](src/quantlab/explore_variants.py), [P18 readiness](src/quantlab/explore_readiness.py), the [accounting engine](RESEARCH_ENGINE.md) and existing independent audits. A P53 run took about 623 seconds and its replay 621 seconds including earlier studies. Measure input validation, simulation, rendering and replay separately before optimizing. New runs should depend only on the frozen inputs and controls they use. Keep original research receipts and their full replay paths intact.
 
-## Next milestones
+## Earlier milestones
 
 ### P54 · A reusable batch in the existing studio
 
@@ -133,7 +142,7 @@ The 2011–2025 history has already been seen. Chronological tests on it are dia
 
 **Decision for 21 December UTC.** Prioritize complete, recoverable histories before paid access ends. The last day delivered 44,389 responses against a required pace of 44,103 per day. The two-day average was 32,994.5. Measure lost hours and storage headroom before increasing concurrency or adding providers. See the [scorecard](#scorecard) for the denominators.
 
-### Next four workstreams
+### Prior Data workstreams
 
 | Timing | Work | Evidence needed to finish |
 |---|---|---|
