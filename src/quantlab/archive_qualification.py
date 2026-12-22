@@ -1,6 +1,7 @@
 """Score-free, single-checkpoint US ETF qualification for broad exploratory panels."""
 from collections import Counter
 from datetime import date
+from decimal import Context, Decimal, localcontext
 import json
 import re
 
@@ -83,6 +84,11 @@ def _screen(directory, checkpoint, days, load, emit):
         require(report["state"] == "READY" and report["common_sessions"] == days
                 and panel.keys() == {code} and [r["date"] for r in panel[code]] == days,
                 "Incomplete reconstructed calendar")
+        bars = {bar["session"]:bar for bar in history["prices"]}
+        with localcontext(Context(prec=80)):
+            for row in panel[code]:
+                bar = bars[row["date"]]
+                row["dollar_volume"] = str(Decimal(str(bar["close_price"])) * Decimal(str(bar["volume"])))
         emit(code,panel[code])
         row["state"] = "READY"
     return dict(checkpoint=checkpoint,instruments=records,research_authorized=False)

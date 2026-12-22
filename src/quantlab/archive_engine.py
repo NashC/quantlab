@@ -8,20 +8,41 @@ from quantlab.historian import ENCODED_SYMBOL, require
 
 
 _FIELDS = {"start_year","end_year","top_n","frequency","lookback","fee_bp"}
+_OPTIONAL = {"ranking", "min_dollar_volume"}
+_LIQUIDITY_WINDOW = 63
 _INITIAL = 10000.
 
 
-def _validate(days, symbols, returns, settings):
-    require(type(settings) is dict and settings.keys() == _FIELDS, "Expected exact strategy settings")
-    require(isinstance(days,(list,tuple)) and list(days) == rotation_dates.sessions(settings),
-            "Require the full session calendar including warm-up")
+def validate_settings(settings, count):
+    """Check a frozen strategy independently of the input matrices."""
+    require(type(settings) is dict and _FIELDS <= settings.keys() <= _FIELDS | _OPTIONAL,
+            "Expected exact strategy settings")
+    require(type(count) is int and 2 <= count <= 10000, "Invalid ETF count")
+    rotation_dates.years(settings)
+    require(type(settings["frequency"]) is str and settings["frequency"] in ("monthly", "quarterly"),
+            "Unknown frequency")
+    ranking = settings.get("ranking", "momentum")
+    require(type(ranking) is str and ranking in ("momentum", "low_volatility", "risk_adjusted"),
+            "Unknown ranking")
+    for field, valid in (("lookback", (63, 126, 252)), ("fee_bp", range(101)),
+                         ("top_n", range(count + 1)), ("min_dollar_volume", range(10**12 + 1))):
+        value = settings.get(field, 0)
+        require(type(value) is int and value in valid, f"Invalid {field}")
+
+
+def _validate(days, symbols, returns, settings, dollar_volume):
     require(isinstance(symbols,(list,tuple)) and 2 <= len(symbols) <= 10000
             and all(type(s) is str and ENCODED_SYMBOL.fullmatch(s) for s in symbols)
             and sorted(set(symbols)) == list(symbols), "Require ordered unique ETF codes")
-    require(settings["frequency"] in ("monthly","quarterly"), "Unknown frequency")
-    for field, valid in (("lookback",(63,126,252)), ("fee_bp",range(101)),
-                         ("top_n",range(len(symbols)+1))):
-        require(type(settings[field]) is int and settings[field] in valid, f"Invalid {field}")
+    validate_settings(settings, len(symbols))
+    require(isinstance(days,(list,tuple)) and list(days) == rotation_dates.sessions(settings),
+            "Require the full session calendar including warm-up")
+    if dollar_volume is not None or settings.get("min_dollar_volume", 0):
+        require(isinstance(dollar_volume, np.ndarray) and not np.ma.isMaskedArray(dollar_volume)
+                and dollar_volume.dtype.kind in "iuf"
+                and dollar_volume.shape == (len(days)-1, len(symbols))
+                and np.isfinite(dollar_volume).all() and dollar_volume.min() >= 0,
+                "Expected aligned finite nonnegative dollar volume")
     require(isinstance(returns,np.ndarray) and not np.ma.isMaskedArray(returns)
             and returns.dtype == np.float64 and returns.shape == (len(days)-1,len(symbols))
             and np.isfinite(returns).all() and returns.min() > -1,
@@ -46,25 +67,47 @@ def _trade(marked, weights, rate, initial):
     return allocation, rate*traded, traded/gross
 
 
-def _simulate(days, symbols, returns, settings):
+def _scores(window, ranking):
+    if ranking == "momentum":
+        return np.log1p(window).sum(axis=0)
+    volatility = window.std(axis=0, ddof=1)
+    # Floating means can differ by one ulp from a repeated nonzero value.
+    volatility[np.ptp(window, axis=0) == 0] = 0
+    if ranking == "low_volatility":
+        return -volatility
+    require((volatility > 0).all(), "Risk-adjusted ranking requires positive volatility")
+    return window.mean(axis=0) / volatility
+
+
+def _simulate(days, symbols, returns, settings, dollar_volume):
     entry = days.index(rotation_dates.entry(settings))
     width = settings["lookback"]
-    k = settings["top_n"] or len(symbols)
+    k = settings["top_n"]
+    minimum = settings.get("min_dollar_volume", 0)
+    ranking = settings.get("ranking", "momentum")
     rate = settings["fee_bp"]/10000
     fills = [i for i in range(entry,len(days)) if days[i][:7] != days[i-1][:7]
              and (settings["frequency"] == "monthly" or days[i][5:7] in ("01","04","07","10"))]
     funds = len(symbols)
+    eligible = np.arange(funds)
     equal = np.full(funds,1/funds)
     labels = ("strategy","reset","hold")
     holdings = np.zeros((3,funds))
     costs, turnover = np.zeros(3), np.zeros(3)
     paths = np.empty((3,len(days)-entry))
     for i, stop in zip(fills, fills[1:]+[len(days)], strict=True):
+        # Row i-1 earns through fill close i and cannot inform either filter.
+        if minimum:
+            recent = dollar_volume[i-1-_LIQUIDITY_WINDOW:i-1]
+            eligible = np.flatnonzero(recent.mean(axis=0, dtype=np.float64) >= minimum)
+            require(len(eligible) >= max(2, k), f"Too few liquid ETFs at {days[i]}")
+            equal = np.zeros(funds)
+            equal[eligible] = 1 / len(eligible)
         target = equal
-        if k < funds:
-            # Row i-1 earns through fill close i and cannot inform this selection.
-            scores = np.log1p(returns[i-1-width:i-1]).sum(axis=0)
-            picked = np.argsort(-scores.round(12),kind="stable")[:k]
+        if 0 < k < len(eligible):
+            window = returns[i-1-width:i-1]
+            scores = _scores(window if len(eligible) == funds else window[:, eligible], ranking)
+            picked = eligible[np.argsort(-scores.round(12), kind="stable")[:k]]
             target = np.zeros(funds)
             target[picked] = 1/k
         for j, weights in enumerate((target,equal,equal)):
@@ -94,17 +137,23 @@ def _simulate(days, symbols, returns, settings):
                 fills=len(fills), universe_size=funds, retrospective=True, research_authorized=False)
 
 
-def run(days, symbols, returns, settings):
+def run(days, symbols, returns, settings, *, dollar_volume=None):
     """Simple close-to-close total returns. Row zero ends on days[1].
 
-    Rank summed log growth through the prior close, rounded to 12 places with
-    ties in ticker order. All accounts start in cash, pay on both trade legs
+    Filter by the prior 63 sessions' mean dollar volume, aligned to returns.
+    Rank through the prior close by summed log growth, lowest daily sample
+    volatility, or daily mean simple return divided by sample volatility.
+    Round scores to 12 places with ties in ticker order. Reset weights cover
+    liquid funds each fill. Buy and hold keeps the initial liquid basket.
+    All accounts start in cash, pay on both trade legs
     including entry, and end marked without liquidation. Turnover is cumulative
     absolute traded dollars divided by pre-trade wealth at each fill.
     """
-    _validate(days,symbols,returns,settings)
+    _validate(days, symbols, returns, settings, dollar_volume)
+    if dollar_volume is not None:
+        dollar_volume = np.asarray(dollar_volume)
     try:
         with np.errstate(over="raise",under="raise",invalid="raise",divide="raise"):
-            return _simulate(days,symbols,np.asarray(returns),settings)
+            return _simulate(days, symbols, np.asarray(returns), settings, dollar_volume)
     except FloatingPointError as exc:
-        raise ValueError("Return matrix exceeds numerical range") from exc
+        raise ValueError("Input matrix exceeds numerical range") from exc

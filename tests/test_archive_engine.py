@@ -79,3 +79,83 @@ class ArchiveEngineTests(TestCase):
             self.matrix[0,0]=v
             with self.assertRaises(ValueError):
                 engine.run(self.days,self.names,self.matrix,self.settings)
+
+    def test_legacy_defaults(self):
+        matrix = np.random.default_rng(1).normal(0, .01, self.matrix.shape)
+        old = engine.run(self.days, self.names, matrix, self.settings)
+        explicit = dict(self.settings, ranking="momentum", min_dollar_volume=0)
+        self.assertEqual(old, engine.run(self.days, self.names, matrix, explicit,
+                                         dollar_volume=np.zeros_like(matrix)))
+
+    def test_prior_close_rankings(self):
+        # A has the largest gain, B the lowest volatility, C the highest
+        # daily mean per unit risk. Entry-close shocks must not affect picks.
+        self.matrix[::2] = [.06, .001, .012]
+        self.matrix[1::2] = [-.02, -.001, .008]
+        self.matrix[self.first-1] = [0, 2, -0.9]
+        self.matrix[self.first] = [.1, .2, .3]
+        for ranking, expected in (("momentum", 11000), ("low_volatility", 12000),
+                                  ("risk_adjusted", 13000)):
+            settings = dict(self.settings, ranking=ranking, fee_bp=0)
+            result = engine.run(self.days, self.names, self.matrix, settings)
+            self.assertAlmostEqual(result["wealth"]["strategy"][1], expected)
+
+    def test_filtered_ties(self):
+        volume = np.ones_like(self.matrix)
+        volume[:, 0] = 0
+        self.matrix[::2, 1:] = .01
+        self.matrix[self.first, 1:] = [.1, .2]
+        for ranking in ("momentum", "low_volatility", "risk_adjusted"):
+            settings = dict(self.settings, min_dollar_volume=1, ranking=ranking, fee_bp=0)
+            result = engine.run(self.days, self.names, self.matrix, settings, dollar_volume=volume)
+            self.assertAlmostEqual(result["wealth"]["strategy"][1], 11000)
+
+    def test_dynamic_liquidity_and_initial_hold(self):
+        i = self.first
+        feb = next(j for j, d in enumerate(self.days) if d.startswith("2021-02"))
+        # A fails by one dollar in the oldest session. Its entry spike
+        # affects only later fills. C drops out at the February reset.
+        volume = np.full(self.matrix.shape, 100)
+        volume[i-65, 1] = 0
+        volume[i-64, 0] = 99
+        volume[i-1, 0] = 1000
+        volume[feb-2, 2] = 99
+        self.matrix[i-2, 0] = .8
+        self.matrix[i] = [.7, .2, 0]
+        self.matrix[feb] = [.2, 0, .5]
+        settings = dict(self.settings, min_dollar_volume=100, fee_bp=0, lookback=252)
+        paths = engine.run(self.days, self.names, self.matrix, settings, dollar_volume=volume)["wealth"]
+        self.assertAlmostEqual(paths["strategy"][1], 12000)
+        self.assertAlmostEqual(paths["reset"][1], 11000)
+        self.assertAlmostEqual(paths["hold"][1], 11000)
+        self.assertAlmostEqual(paths["reset"][feb-i+1], 12100)
+        self.assertAlmostEqual(paths["hold"][feb-i+1], 13500)
+        result = engine.run(self.days, self.names, self.matrix, dict(settings, top_n=0),
+                            dollar_volume=volume)
+        self.assertEqual(result["wealth"]["strategy"], paths["reset"])
+
+    def test_reject_inadequate_liquidity_and_undefined_scores(self):
+        for k in (0, 1, 3):
+            settings = dict(self.settings, min_dollar_volume=1, top_n=k)
+            volume = np.ones_like(self.matrix)
+            volume[self.first-1, :1 if k == 3 else 2] = 0
+            with self.assertRaisesRegex(ValueError, "Too few liquid ETFs at 2021-02"):
+                engine.run(self.days, self.names, self.matrix, settings, dollar_volume=volume)
+        self.matrix.fill(.001)
+        with self.assertRaisesRegex(ValueError, "positive volatility"):
+            engine.run(self.days, self.names, self.matrix, dict(self.settings, ranking="risk_adjusted"))
+
+    def test_invalid_ranking_and_volume(self):
+        for ranking in (None, 3, "unknown", []):
+            with self.assertRaises(ValueError):
+                engine.validate_settings(dict(self.settings, ranking=ranking), 3)
+        for minimum in (True, 0.0, -1, 10**12+1):
+            with self.assertRaises(ValueError):
+                engine.validate_settings(dict(self.settings, min_dollar_volume=minimum), 3)
+        settings = dict(self.settings, min_dollar_volume=10**12)
+        engine.validate_settings(settings, 3)
+        for volume in (None, self.matrix[:-1], self.matrix.T, np.ma.array(self.matrix),
+                       self.matrix.astype(bool), self.matrix - 1, np.full_like(self.matrix, np.inf),
+                       np.full_like(self.matrix, np.nan)):
+            with self.assertRaisesRegex(ValueError, "dollar volume"):
+                engine.run(self.days, self.names, self.matrix, settings, dollar_volume=volume)

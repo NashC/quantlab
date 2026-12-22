@@ -203,7 +203,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(403, "Reload the local studio before continuing")
         if self.path not in ("/api/archive", "/api/portfolio", "/api/experiments", "/api/strategy", "/api/catalog", "/api/run", "/api/open", "/api/coverage", "/api/eligibility", "/api/batch-preview", "/api/batch-run", "/api/batch-open"):
             return self.error(404, "Not found")
-        limit = 256*1024 if self.path == "/api/archive" else MAX_REQUEST
+        limit = 6*1024*1024 if self.path == "/api/archive" else MAX_REQUEST
         lengths = self.headers.get_all("Content-Length", [])
         if (self.headers.get_content_type() != "application/json" or "Transfer-Encoding" in self.headers
                 or len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit()

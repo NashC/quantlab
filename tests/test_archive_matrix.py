@@ -24,7 +24,7 @@ class MatrixTests(TestCase):
     def qualify(self, source, days, emit):
         for name in ("AAA","BBB","CCC"):
             rate = .001 if name=="CCC" else 0.
-            emit(name,[dict(date=d,total_index=str((1+rate)**i),
+            emit(name,[dict(date=d,dollar_volume=ord(name[0])*1000+i,total_index=str((1+rate)**i),
                             total_return=str(rate) if i else None) for i,d in enumerate(days)])
         return dict(checkpoint=self.source.return_value["checkpoint"],research_authorized=False,
                     instruments=[dict(code=n,state="READY" if n!="XXX" else "BLOCKED",reasons=[] if n!="XXX" else ["missing"])
@@ -32,6 +32,29 @@ class MatrixTests(TestCase):
 
     def call(self,action,**kw):
         return matrix.browser(self.app,dict(action=action,**kw))
+
+    def test_aligned_volume_and_legacy_columns(self):
+        import hashlib
+        folder=self.app.root/"archive-matrices"
+        key=self.call("qualify",**self.window)["matrix"]
+        codes=["AAA","BBB","CCC"]
+        packet, values, volume=matrix._load(folder,key,codes,with_volume=True)
+        np.testing.assert_array_equal(volume[0],[65001,66001,67001])
+        np.testing.assert_array_equal(volume[-1],volume[0]+len(values)-1)
+        raw=values.astype("<f8").tobytes(order="F")
+        blob=hashlib.sha256(raw).hexdigest()
+        path=folder/(blob+".bin")
+        path.write_bytes(raw)
+        path.chmod(0o600)
+        legacy=matrix._put(folder,dict(packet,schema=1,blob=blob))
+        _, old, missing=matrix._load(folder,legacy,codes,with_volume=True)
+        np.testing.assert_array_equal(values,old)
+        self.assertIsNone(missing)
+        for invalid in (0,None,"nan","inf"):
+            rows=[dict(date="a",total_index="1",total_return=None),
+                  dict(date="b",total_index="1",total_return="0",dollar_volume=invalid)]
+            with self.assertRaisesRegex(ValueError,"dollar volume"):
+                matrix._column(rows,["a","b"])
 
     def test_reuse_subset_and_replay(self):
         original=self.call("qualify",**self.window)

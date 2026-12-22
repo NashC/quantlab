@@ -4,7 +4,11 @@ const value=id=>el(id).value;
 const add=(parent,tag,text='')=>{const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;};
 const sha=x=>/^[0-9a-f]{64}$/.test(x);
 const selected=new Set();
-let page=0,items=[],matrix;
+let page=0,items=[],matrix,periods=[],paused=false;
+const windows=[...document.querySelectorAll('#windows input')];
+const rankings=Array.from(el('ranking').options,x=>x.value);
+const labelFor=s=>el('ranking').querySelector('option[value="'+(s.ranking||'momentum')+'"]').textContent;
+for(const box of windows)box.onchange=reset;
 function note(message,error=false){
   el('status').textContent=message;
   el('status').classList.toggle('error',error);
@@ -15,6 +19,11 @@ function clearResult(){
 }
 function reset(){
   matrix=null;
+  periods=[];
+  for(const box of windows){
+    box.disabled=+value('end_year')-Number(box.value)+1<2011;
+    if(box.disabled)box.checked=false;
+  }
   selected.clear();
   el('studio').hidden=true;
   items=[];
@@ -25,7 +34,7 @@ for(const id of ['start_year','end_year']){
   el(id).value=id==='start_year'?2021:2025;
   el(id).onchange=reset;
 }
-for(const id of ['top_n','lookback','frequency','fee_bp','digest'])el(id).oninput=clearResult;
+for(const id of ['ranking','min_dollar_volume','top_n','lookback','frequency','fee_bp','digest'])el(id).oninput=clearResult;
 function matches(){
   const s=value('search').trim().toUpperCase(),filter=value('filter');
   return items.filter(x=>(!filter||(filter==='selected'?selected.has(x.code):x.state===filter))&&x.description.includes(s));
@@ -66,8 +75,11 @@ function render(){
 for(const id of ['search','filter'])el(id).oninput=()=>{page=0;render();};
 el('prev').onclick=()=>{page--;render();};
 el('next').onclick=()=>{page++;render();};
-for(const id of ['all','addMatches','clear'])el(id).onclick=()=>{
-  if(id==='clear')selected.clear();
+for(const id of ['all','common','addMatches','clear'])el(id).onclick=()=>{
+  if(id==='common'){
+    selected.clear();
+    for(const code of periods[0].eligible)if(periods.every(p=>p.eligible.has(code)))selected.add(code);
+  }else if(id==='clear')selected.clear();
   else for(const x of id==='all'?items:matches())if(x.state==='READY')selected.add(x.code);
   clearResult();page=0;render();
 };
@@ -79,7 +91,7 @@ function results(data){
   const plan=data.plan;
   if(plan){
     const s=plan.settings;
-    el('period').append(' · '+s.frequency+' · '+(s.top_n?'Top '+s.top_n+' over '+s.lookback+' sessions':'All funds')+' · '+s.fee_bp+' bp');
+    el('period').append(' · '+s.frequency+' · '+(s.top_n?labelFor(s)+' · Top '+s.top_n+' over '+s.lookback+' sessions':'All funds')+' · '+s.fee_bp+' bp · Minimum volume $'+(s.min_dollar_volume||0).toLocaleString('en-US'));
   }
   el('accounts').replaceChildren();
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -113,70 +125,140 @@ function results(data){
   el('digest').value=data.sha256;
   el('results').hidden=false;
 }
+async function post(body){
+  const response=await fetch('/api/archive',{method:'POST',redirect:'error',headers:{
+    'Content-Type':'application/json','X-QuantLab-Token':document.querySelector('[name=quantlab-token]').content
+  },body:JSON.stringify(body)});
+  const result=await response.json();
+  if(!response.ok||(result.error&&!(body.action==='step'&&result.state==='FAILED')))throw Error(result.error||'Archive unavailable');
+  return result;
+}
+function choosePeriod(){
+  clearResult();
+  selected.clear();
+  const v=periods[+value('periodChoice')];
+  matrix=v.matrix;
+  items=v.instruments.map(x=>{
+    const detail=[x.venue,x.state,...x.reasons,...x.warnings].filter(Boolean).join(' · ');
+    return {...x,detail,description:(x.code+' '+detail).toUpperCase()};
+  });
+  el('matrix').textContent=matrix;
+  el('ready').textContent=v.eligible.size;
+  el('blocked').textContent=items.length-v.eligible.size;
+  page=0;
+  el('search').value=el('filter').value='';
+  render();
+  el('studio').hidden=false;
+  const flagged=items.filter(x=>x.state==='READY'&&x.warnings.length).length;
+  note((v.cached?'Verified cached matrix.':'History check complete.')+' '+flagged+' eligible funds have warnings. Review before running.');
+}
+el('periodChoice').onchange=choosePeriod;
+async function qualify(update){
+  const end_year=+value('end_year');
+  const starts=new Set([+value('start_year'),...windows.filter(x=>x.checked).map(x=>end_year-Number(x.value)+1)]);
+  if(+value('start_year')>end_year)throw Error('Choose a valid year range.');
+  el('periodChoice').replaceChildren();
+  for(const start_year of starts){
+    update('Checking '+start_year+'–'+end_year+' · '+(periods.length+1)+' of '+starts.size);
+    let v=await post({action:'qualify',start_year,end_year});
+    while(v.state==='CHECKING'){
+      await new Promise(resolve=>setTimeout(resolve,1500));
+      v=await post({action:'status',job:v.job});
+    }
+    if(v.state!=='READY'||!sha(v.matrix))throw Error('No usable matrix for '+start_year+'–'+end_year+'.');
+    const eligible=new Set(v.instruments.filter(x=>x.state==='READY').map(x=>x.code));
+    el('periodChoice').add(new Option(start_year+'–'+end_year+' · '+eligible.size+' eligible · '+(v.instruments.length-eligible.size)+' blocked',periods.length));
+    periods.push({...v,start_year,end_year,eligible});
+  }
+  el("common").hidden=periods.length<2;
+  choosePeriod();
+  el('studio').scrollIntoView();
+}
+function planFor(period,symbols,ranking){
+  const {matrix,start_year,end_year,eligible}=period;
+  const missing=symbols.filter(code=>!eligible.has(code));
+  if(missing.length)throw Error(start_year+'–'+end_year+' excludes '+missing.length+' selected funds including '+missing.slice(0,5).join(', ')+'. Change selection to compare.');
+  return {matrix,symbols,settings:{start_year,end_year,ranking,min_dollar_volume:+value('min_dollar_volume'),
+    top_n:+value('top_n'),frequency:value('frequency'),lookback:+value('lookback'),fee_bp:+value('fee_bp')}};
+}
+el('pause').onclick=()=>{
+  paused=true;
+  el('pause').disabled=true;
+};
+async function compare(plans,update){
+  let batch=value('batch').trim(),total;
+  if(plans){
+    const frozen=await post({action:'freeze',plans});
+    if(frozen.total!==plans.length||!sha(frozen.batch))throw Error('Invalid frozen comparison.');
+    batch=frozen.batch;
+    total=frozen.total;
+    el('batch').value=batch;
+  }
+  if(!sha(batch))throw Error('Enter a 64-character batch ID.');
+  el('batchRows').replaceChildren();
+  el('batchReceipt').textContent='Batch ID · '+batch;
+  el('comparison').hidden=false;
+  el('pause').hidden=false;
+  el('pause').disabled=false;
+  paused=false;
+  let failures=0;
+  for(let index=0;total===undefined||index<total;index++){
+    if(paused)return note('Paused after '+index+' of '+total+'. Resume with the batch ID.');
+    update('Checking run '+(index+1)+(total?' of '+total:''));
+    const v=await post({action:'step',batch,index});
+    total??=v.total;
+    if(!Number.isInteger(total)||total<1||total>36||v.batch!==batch||v.index!==index||v.total!==total||!['FAILED','COMPLETE'].includes(v.state))throw Error('Invalid batch receipt.');
+    const s=v.settings;
+    const row=add(el('batchRows'),'li',s.start_year+'–'+s.end_year+' · '+labelFor(s)+' · ');
+    if(v.state==='FAILED'){
+      failures++;
+      row.append('Failed · '+(v.error||'Unavailable'));
+    }else{
+      if(!sha(v.sha256))throw Error('Invalid batch result ID.');
+      const a=v.accounts.strategy;
+      row.append('$'+usd(a.ending_wealth)+' · CAGR '+pct(a.cagr)+' · Max loss '+pct(a.max_drawdown)+' · Result ID '+v.sha256);
+    }
+  }
+  note(total+' runs checked · '+failures+' failed.',failures>0);
+}
 async function send(action){
   clearResult();
   if(action==='qualify')reset();
-  const years={start_year:+value('start_year'),end_year:+value('end_year')};
   const req={action};
-  if(action==='qualify'){
-    if(years.start_year>years.end_year)return note('Choose a valid year range.',true);
-    Object.assign(req,years);
-  }else if(action==='run'){
-    if(!el('top_n').reportValidity()||!el('fee_bp').reportValidity())return;
+  let plans;
+  if(action==='run'||action==='compare'){
+    if(!['top_n','fee_bp','min_dollar_volume'].every(id=>el(id).reportValidity()))return;
     if(+value('top_n')>selected.size)return note('Top funds exceeds the selection.',true);
-    req.matrix=matrix;
-    req.symbols=Array.from(selected).sort();
-    req.settings={...years,top_n:+value('top_n'),frequency:value('frequency'),lookback:+value('lookback'),fee_bp:+value('fee_bp')};
-  }else{
+    const symbols=Array.from(selected).sort();
+    if(action==='compare'){
+      if(!+value('top_n'))return note('Choose a positive top fund count to compare rankings.',true);
+      try{plans=periods.flatMap(p=>rankings.map(r=>planFor(p,symbols,r)));}
+      catch(e){return note(e.message,true);}
+    }else Object.assign(req,planFor(periods[+value('periodChoice')],symbols,value('ranking')));
+  }else if(action==='replay'){
     req.sha256=value('digest').trim();
     if(!sha(req.sha256))return note('Enter a 64-character result ID.',true);
   }
   el('controls').disabled=true;
   el('busy').hidden=false;
   const start=Date.now();
-  const progress=()=>note(({qualify:'Checking histories',run:'Running strategy',replay:'Replaying result'})[action]+' · '+Math.floor((Date.now()-start)/1000)+' s elapsed');
+  let message=({qualify:'Checking histories',run:'Running strategy',replay:'Replaying result',compare:'Freezing comparison',resume:'Resuming comparison'})[action];
+  const progress=()=>note(message+' · '+Math.floor((Date.now()-start)/1000)+' s elapsed');
+  const update=text=>{message=text;progress();};
   progress();
   const timer=setInterval(progress,1000);
   el('status').scrollIntoView({block:'nearest'});
   try{
-    async function post(body){
-      const response=await fetch('/api/archive',{method:'POST',redirect:'error',headers:{
-        'Content-Type':'application/json','X-QuantLab-Token':document.querySelector('[name=quantlab-token]').content
-      },body:JSON.stringify(body)});
-      const result=await response.json();
-      if(!response.ok||result.error)throw Error(result.error||'Archive unavailable');
-      return result;
-    }
-    let v=await post(req);
-    while(action==='qualify' && v.state==='CHECKING'){
-      await new Promise(resolve=>setTimeout(resolve,1500));
-      v=await post({action:'status',job:v.job});
-    }
-    if(action==='qualify'){
-      if(v.state!=='READY'||!sha(v.matrix))throw Error('No usable matrix.');
-      matrix=v.matrix;
-      items=v.instruments.map(x=>{
-        const detail=[x.venue,x.state,...x.reasons,...x.warnings].filter(Boolean).join(' · ');
-        return {...x,detail,description:(x.code+' '+detail).toUpperCase()};
-      });
-      el('matrix').textContent=matrix;
-      const ready=items.filter(x=>x.state==='READY').length;
-      el('ready').textContent=ready;
-      el('blocked').textContent=items.length-ready;
-      page=0;
-      el('search').value=el('filter').value='';
-      render();
-      el('studio').hidden=false;
-      const flagged=items.filter(x=>x.state==='READY'&&x.warnings.length).length;
-      note((v.cached?'Verified cached matrix.':'History check complete.')+' '+flagged+' eligible funds have warnings. Review before running.');
-      el('studio').scrollIntoView();
-    }else{
+    if(action==='qualify')await qualify(update);
+    else if(action==='compare'||action==='resume')await compare(plans,update);
+    else{
+      const v=await post(req);
       if(v.state!=='COMPLETE'||!sha(v.sha256)||(action==='replay'&&req.sha256!==v.sha256))throw Error('Invalid result receipt.');
       results(v);
       note(action==='run'?'Backtest complete.':'Replay verified.');
       el('results').scrollIntoView();
     }
   }catch(e){note(e.message,true);el('status').scrollIntoView({block:'nearest'});}
-  finally{clearInterval(timer);el('busy').hidden=true;el('controls').disabled=false;}
+  finally{el('pause').hidden=true;clearInterval(timer);el('busy').hidden=true;el('controls').disabled=false;}
 }
-for(const action of ['qualify','run','replay'])el(action).onclick=()=>send(action);
+for(const action of ['qualify','run','replay','compare','resume'])el(action).onclick=()=>send(action);

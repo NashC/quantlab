@@ -18,13 +18,15 @@
 | P81.1 | Research | Run broad equal weighting and top-N momentum with realistic fees and passive controls. | Match small reference ledgers and time a 1,000-column rehearsal separately from a real run. |
 | P80.6 | Joint | Group review histories by cause, measure recoverable coverage and fix recurring issues first. | Before and after counts, sampled evidence and rollback. No automatic waivers. |
 
-Research starts P80.3–P80.5 and P81.1 together. The shared contract is an authenticated source, exact calendar and an ordered set of validated series. Keep BIL/IEF and prospective observation parked.
+P80.3–P80.5 and P81.1 are integrated on main. The shared contract is an authenticated source, exact calendar and an ordered set of validated series. Keep BIL/IEF and prospective observation parked.
 
 **December 22 baseline.** Of 332,055 addresses, 101,299 had three endpoint responses. Initial screening counted 15,533 screened, 80,811 in review and 4,955 blocked. The 304,038-response projection exceeded the quality checkpoint by 1,400. The provisional US ETF screen found 2,369 / 1,162 / 674 / 400 candidates across 1 / 5 / 10 / 15 years ending 2025. None of those counts certifies executable panels. The acquisition forecast showed a 26.6 GiB Mac shortfall including recovery headroom. Refresh these figures before operational decisions.
 
 **After the first broad run.** P81.2–5 add liquidity filters, additional rankings, resumable cross-panel sweeps and independent large-run recovery. P82 gates individual stocks on historical identifiers, point-in-time membership, delistings, proceeds, actions and liquidity. P83 adds composable strategies and multi-strategy portfolios. International scoring requires verified venue calendars, FX and actions. Prospective testing still requires separate owner approval.
 
-**Research branch.** [Archive backtests](ARCHIVE_BACKTESTS.md) joins P80.3–P80.5 and P81.1. Verify pinned replay, cache invalidation, and reference account agreement. Keep the 1,000-fund real-data milestone open until a matching live checkpoint supplies the actual cohort.
+**Verified on main at 7791f52.** [Archive backtests](ARCHIVE_BACKTESTS.md) qualified 1,163 of 9,045 US ETFs for 2021–2025. The top-20 monthly comparison passed independent checks of all 3,765 account values and encrypted replay. Of the eligible funds, 1,151 carried warnings. Separate the effects of limited action evidence and cash adjustments before interpreting ranks.
+
+**Research follow-up.** Check 1, 5, 10 and 15 years, screen on lagged dollar volume, compare momentum with low volatility and return per unit of volatility, and resume frozen trials on an explicitly selected common universe. Before merging, independently reproduce filtered holdings and fees and restore a complete batch including failed trials. Keep single-period counts separate from the survivor-biased intersection.
 
 **What you can use today.** The [interactive studio](P15_WORKSPACE.md#interactive-etf-backtesting) searches US ETFs and compares two portfolios across up to 12 funds, with configurable dates, fees, weights and rebalance schedules. It can reopen saved runs. The [study library](DEVELOPMENT_HISTORY.md#p16-through-p53) also covers momentum, volatility, stress, costs, delays and recovery. Those studies use specialized workflows. The studio can freeze a bounded grid on one qualified panel. Extend cross-panel testing only after verifying matched assumptions.
 

@@ -80,13 +80,15 @@ def _column(rows, days):
             and levels[0] == 1 and (levels > 0).all()
             and np.allclose(levels[1:]/levels[:-1],1+values,rtol=1e-12,atol=0),
             "Return column does not reconcile to reconstructed levels")
-    return values.tobytes()
+    volume = np.array([r.get("dollar_volume") for r in rows[1:]],dtype="<f8")
+    require(np.isfinite(volume).all() and (volume > 0).all(), "Invalid dollar volume")
+    return values.tobytes() + volume.tobytes()
 
 
-def _load(folder, key, selected=None):
+def _load(folder, key, selected=None, *, with_volume=False):
     packet = _get(folder,key)
     days, codes = packet["days"], packet["symbols"]
-    require(packet["schema"] == 1 and days == rotation_dates.sessions(packet["window"])
+    require(packet["schema"] in (1,2) and days == rotation_dates.sessions(packet["window"])
             and codes == _ready(packet["instruments"]), "Invalid archive manifest")
     blob = packet["blob"]
     require(_HASH.fullmatch(blob), "Invalid return cache identity")
@@ -97,7 +99,9 @@ def _load(folder, key, selected=None):
     positions = {s:i for i,s in enumerate(selected or [])}
     matrix = np.empty((len(days)-1,len(positions)),dtype=np.float64)
     path = folder/(blob+".bin")
-    stride = (len(days)-1)*8
+    width = len(days)-1
+    stride = width*8*packet["schema"]
+    volume = np.empty_like(matrix) if with_volume and packet["schema"] == 2 else None
     require(not path.is_symlink() and path.is_file() and not path.stat().st_mode & 0o077
             and path.stat().st_size == stride*len(codes), "Missing or truncated return cache")
     checksum = hashlib.sha256()
@@ -107,16 +111,19 @@ def _load(folder, key, selected=None):
             require(len(raw)==stride, "Short return column")
             checksum.update(raw)
             if symbol in positions:
-                matrix[:,positions[symbol]]=np.frombuffer(raw,dtype="<f8")
+                column = np.frombuffer(raw,dtype="<f8")
+                matrix[:,positions[symbol]] = column[:width]
+                if volume is not None:
+                    volume[:,positions[symbol]] = column[width:]
         require(not stream.read(1) and checksum.hexdigest()==blob, "Changed return cache")
-    return packet,matrix
+    return (packet,matrix,volume) if with_volume else (packet,matrix)
 
 
 def prepare(folder, source, window, before):
     from quantlab.archive_qualification import qualify
     days = rotation_dates.sessions(window)
     identity = _identity(source)
-    meta = dict(schema=1,source=identity,window=window,days=days,creator=before)
+    meta = dict(schema=2,source=identity,window=window,days=days,creator=before)
     index = folder/(digest(json_bytes(meta))+".index")
     cached = index.exists()
     if cached:
@@ -178,13 +185,13 @@ def browser(studio,request):
                 and request["matrix"] in studio.archive_keys, "Qualify the selection in this server first")
         plan = {k:v for k,v in request.items() if k!="action"}
     require(type(plan["symbols"]) is list, "Expected a frozen list of symbols")
-    packet,values = _load(folder,plan["matrix"],plan["symbols"])
+    packet,values,volume = _load(folder,plan["matrix"],plan["symbols"],with_volume=True)
     settings = plan["settings"]
     creator = saved["creator"] if action == "replay" else before
     require(packet["creator"] == creator and creator["dirty"] is False and
             all(settings[k]==v for k,v in packet["window"].items()),
             "Use the original revision and dates or qualify again")
-    result = run(packet["days"],plan["symbols"],values,settings)
+    result = run(packet["days"],plan["symbols"],values,settings,dollar_volume=volume)
     require(_provenance()==before,"Checkout changed during simulation")
     receipt = dict(schema=1,creator=creator,plan=plan,result=result,research_authorized=False)
     if action == "replay":
@@ -199,6 +206,9 @@ def browser(studio,request):
 def dispatch(studio, request):
     """One qualification per server. The HTTP handler serializes poll/start requests."""
     action = request.get("action")
+    if action in ("freeze","step"):
+        from quantlab.archive_batch import browser as batch
+        return batch(studio,request)
     job = studio.archive_job
     if action == "qualify":
         require(set(request)=={"action","start_year","end_year"}, "Expected a year range")
