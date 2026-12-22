@@ -40,7 +40,11 @@ def _snapshot(source):
             clone = ctypes.CDLL(None,use_errno=True).clonefile
             require(clone(os.fsencode(db),os.fsencode(copy),0)==0,
                     "Cannot clone the archive on this volume. Use a verified pin.")
-            quality.write_bytes(source["quality"].read_bytes())
+            original = source["quality"]
+            require(not original.is_symlink() and original.is_file()
+                    and not original.stat().st_mode & 0o077, "Use a private quality snapshot")
+            with os.fdopen(os.open(quality,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600),"wb") as out:
+                out.write(original.read_bytes())
         yield dict(database=copy,quality=quality)
 
 

@@ -17,6 +17,13 @@ class QualificationTests(TestCase):
         return explore_inputs.pin(self.fx.database,self.fx.quality,self.fx.root/"pins",
                                   addresses=["US:BIL","US:QQQ","US:ZERO"])
 
+    def test_private_snapshot_survives_default_umask(self):
+        from quantlab.archive_matrix import _snapshot
+        with _snapshot(self.source) as source:
+            self.assertEqual(source["quality"].stat().st_mode & 0o077,0)
+            result = archive.qualify(source,self.days,lambda *_:None)
+            self.assertEqual(len(result["instruments"]),6)
+
     def test_scoped_archive_matches_private_pin(self):
         db, pin = {}, {}
         report = archive.qualify(self.source,self.days,db.__setitem__)
