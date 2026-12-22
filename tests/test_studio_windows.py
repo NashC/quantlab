@@ -20,6 +20,14 @@ def grid(start):
 
 
 class WindowTests(TestCase):
+    def test_near_ties_keep_grid_order_and_preserve_old_receipts(self):
+        from fractions import Fraction
+        scores = [Fraction(1),Fraction(1)+Fraction(1,10**15)]
+        self.assertEqual(studio_walk._winner(scores),0)
+        self.assertEqual(studio_walk._winner(scores,legacy=True),1)
+        scores.append(Fraction(1)+Fraction(1,10**9))
+        self.assertEqual(studio_walk._winner(scores),2)
+
     def test_nonstandard_evaluation_start_rejected(self):
         with self.assertRaisesRegex(ValueError,"training window"):
             studio_walk._evaluate({},[],3,4)

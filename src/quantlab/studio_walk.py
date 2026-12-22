@@ -51,10 +51,17 @@ def _rebase(panel, spec):
 
 def evaluate(panel, cases):
     """Caller verifies the frozen grid, original pin and all receipts before selection."""
-    return _evaluate(panel, cases, TRAIN, TRAIN)
+    return _evaluate(panel, cases, TRAIN, TRAIN, legacy=True)
 
 
-def _evaluate(panel, cases, train, offset):
+def _winner(scores, *, legacy=False):
+    # Preserve the original five-year receipt. Ignore numerical noise in matched reviews.
+    best = max(scores)
+    tolerance = 0 if legacy else max(1, best) * Fraction(1, 10**12)
+    return next(i for i,score in enumerate(scores) if best-score <= tolerance)
+
+
+def _evaluate(panel, cases, train, offset, *, legacy=False):
     require(type(train) is int and type(offset) is int and train in (3,5,7) and offset in (5,7) and train <= offset, "Invalid training window")
     require(isinstance(cases, list) and 2 <= len(cases) <= 144, "Use a complete grid of 2–144 cases")
     policy = cases[0]["policy"]
@@ -88,7 +95,7 @@ def _evaluate(panel, cases, train, offset):
     folds, orders = [], {}
     for y in range(start+offset, end+1):
         scores = [_training(c["accounts"]["strategy"], days, y, train) for c in cases]
-        winner = scores.index(max(scores))
+        winner = _winner(scores,legacy=legacy)
         i = bisect_left(days, str(y))
         with localcontext(Context(prec=50)):
             growth = [str(D(v.numerator)/v.denominator-1) for v in scores]
@@ -195,7 +202,7 @@ All accounts start fresh on the same date. Positions carry across years and incl
 <thead><tr><th>Training or control</th><th>CAGR</th><th>Maximum loss</th><th>Fees</th><th>Final value</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table></div>
 <p>Each January selects the highest prior cumulative net growth among {len(cases)} continuously tracked trials.
-Ties follow frozen trial order. Cells show the trial number and its training dates.</p>
+Differences within 10⁻¹² times the larger of one and the best growth multiple are ties. Frozen trial order breaks ties. Cells show the trial number and its training dates.</p>
 <div tabindex="0" role="region" aria-label="Matched selections"><table>
 <thead><tr><th>Test year</th>{headers}</tr></thead><tbody>{''.join(folds)}</tbody></table></div>
 <p>Retrospective sensitivity only. The windows overlap and reuse examined data.
