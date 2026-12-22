@@ -73,7 +73,7 @@ async function run(b,width,colorScheme){
    }else assert.deepEqual(v,{action:"replay",sha256:id});
    const w=[10000,9500,11000],bench=plan.settings.benchmark;
    return r.fulfill({json:{state:"COMPLETE",sha256:id,plan,universe_size:1000,
-     days:["2021-01-04","2021-01-05","2021-01-06"],accounts:{strategy:a,reset:a,hold:a,...(bench?{benchmark:a}:{})},wealth:{strategy:w,reset:w,hold:w,...(bench?{benchmark:w}:{})}}});
+     warning_summary:{funds:99,benchmark:Boolean(bench)},days:["2021-01-04","2021-01-05","2021-01-06"],accounts:{strategy:a,reset:a,hold:a,...(bench?{benchmark:a}:{})},wealth:{strategy:w,reset:w,hold:w,...(bench?{benchmark:w}:{})}}});
  });
  await p.goto(base+"/archive");
  await p.click("#qualify");
@@ -115,6 +115,7 @@ async function run(b,width,colorScheme){
  await p.click("#run");
  await p.waitForSelector("#results");
  assert.match(await p.innerText("#accounts"),/SPY/);
+ assert.match(await p.innerText("#dataWarnings"),/99 of 1000 selected ETFs.*benchmark also/);
  await audit(p);
  await p.click("#defaults");
  await p.fill("#top_n","10");

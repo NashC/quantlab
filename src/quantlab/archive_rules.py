@@ -30,7 +30,7 @@ def _returns(data, rows):
     return np.asarray(data)
 
 
-def select(returns, volume, settings):
+def select(returns, volume, settings, *, counts=None):
     """Use 252 completed returns ending at the signal close. Columns are in ticker order.
 
     The passive control follows liquidity only. Trend compares the last total-return
@@ -53,6 +53,8 @@ def select(returns, volume, settings):
                 and volume.shape == returns.shape and volume.dtype.kind in "iuf"
                 and np.isfinite(volume).all() and (volume >= 0).all(), "Missing dollar volume")
         eligible = np.flatnonzero(volume[-63:].mean(axis=0, dtype=np.float64) >= minimum)
+    if counts is not None:
+        counts.update(liquid=len(eligible), passing=0)
     if not len(eligible):
         return eligible, eligible.copy()
 
@@ -74,6 +76,8 @@ def select(returns, volume, settings):
         average = np.logaddexp.reduce(levels, axis=0, initial=0.) - np.log(sma)
         passed &= (levels[-1] - average).round(12) > 0
     picked = eligible[passed]
+    if counts is not None:
+        counts["passing"] = len(picked)
     if 0 < top < len(picked):
         scores = _scores(window[:, passed], ranking)
         require(np.isfinite(scores).all(), "Invalid ranking score")

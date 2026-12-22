@@ -60,6 +60,19 @@ class BuilderTests(TestCase):
         self.assertEqual(set(result["wealth"]["strategy"]),{10000})
         self.assertLess(result["accounts"]["reset"]["ending_wealth"],10000)
 
+    def test_filter_counts_and_reserve(self):
+        self.returns[:]=0.
+        self.returns[self.entry-2]=[.03,-.04,.01]
+        volumes=np.full_like(self.returns,500.)
+        volumes[:self.entry-1,2]=1.
+        for cash in (0,100):
+            spec=dict(self.spec,min_dollar_volume=10,positive=True,sma=200,cash_pct=cash)
+            result=archive_engine.run(self.days,self.names,self.returns,spec,dollar_volume=volumes)
+            first=result["rebalances"][0]
+            self.assertEqual(first["counts"],dict(liquid=2,passing=1,selected=1,invested=int(cash==0)))
+            self.assertAlmostEqual(first["cash"],cash/100)
+            self.assertEqual(result["rebalances"][1]["counts"]["liquid"],3)
+
     def test_invalid_plan(self):
         for invalid in (dict(delay=True),dict(delay=0),dict(delay=6),dict(benchmark="SPY"),
                         dict(benchmark=42),dict(cap_pct=0),dict(positive=1),dict(extra=1)):

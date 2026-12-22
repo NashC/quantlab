@@ -204,28 +204,54 @@ def browser(studio,request):
     result = run(packet["days"],plan["symbols"],values,settings,dollar_volume=volume,
                  benchmark=benchmark[0] if benchmark else None)
     require(_provenance()==before,"Checkout changed during simulation")
-    receipt = dict(schema=1,creator=creator,plan=plan,result=result,research_authorized=False)
+    schema = saved["schema"] if action=="replay" else 2
+    require(schema in (1,2), "Unknown archive receipt version")
+    # Version 1 did not retain the screening counts. Compare its exact original bytes.
+    if schema==1:
+        for row in result.get("rebalances",[]):
+            row.pop("counts",None)
+    receipt = dict(schema=schema,creator=creator,plan=plan,result=result,research_authorized=False)
     if action == "replay":
         key = request["sha256"]
         require(digest(json_bytes(receipt))==key,"Different archived result")
     else:
         key = _put(runs,receipt)
+    flagged = {r["code"] for r in packet["instruments"] if r.get("warnings")}
+    warning_summary = dict(funds=len(flagged.intersection(plan["symbols"])),
+                           benchmark=settings.get("benchmark") in flagged)
     return dict(result,state="COMPLETE",sha256=key,plan=plan,research_authorized=False,
+                warning_summary=warning_summary,
                 original_commit=creator["commit"], verified_commit=before["commit"])
+
+
+def _read_universe(folder, key):
+    require(type(key) is str,"Expected a universe ID")
+    item = _get(folder,key)
+    require(type(item) is dict and item.get("schema")=="quantlab-etf-universe-v1"
+            and type(item.get("name")) is str and 1<=len(item["name"])<=80
+            and item["name"].isprintable() and item["name"].strip()==item["name"]
+            and type(item.get("symbols")) is list and 2<=len(item["symbols"])<=10000
+            and all(type(s) is str for s in item["symbols"])
+            and item["symbols"]==sorted(set(item["symbols"])), "Invalid saved universe")
+    return item
 
 
 def _universes(studio, request):
     """Store immutable selection snapshots separately from strategy receipts."""
     folder = _folder(studio.root/"archive-universes",create=True)
     if request == {"action":"universes"}:
-        rows = []
+        rows, unavailable = [], 0
         for path in folder.glob("*.json"):
-            item = _get(folder,path.stem)
+            try:
+                item = _read_universe(folder,path.stem)
+            except (ValueError, OSError, RecursionError):
+                unavailable += 1
+                continue
             rows.append(dict(name=item["name"],count=len(item["symbols"]),key=path.stem))
-        return dict(items=sorted(rows,key=lambda r:(r["name"].casefold(),r["key"])))
+        return dict(items=sorted(rows,key=lambda r:(r["name"].casefold(),r["key"])), unavailable=unavailable)
     if request["action"]=="open_universe":
         require(set(request)=={"action","key"}, "Expected a universe ID")
-        return _get(folder,request["key"])
+        return _read_universe(folder,request["key"])
     require(set(request)=={"action","matrix","name","symbols"} and
             request["matrix"] in studio.archive_keys, "Qualify a date range first")
     name, symbols = request["name"], request["symbols"]

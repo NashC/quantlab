@@ -16,7 +16,7 @@
 | P83.4 | Execute after one to five sessions, with fees and optional ETF benchmark | Replay frozen inputs and legacy receipts. |
 | P83.5 | Compare wealth, drawdown, annual performance, orders and risk | Verify desktop and mobile layouts on saved runs. |
 
-Before merging P83, independently check the broad strategy ledger and restore the new receipts from encrypted storage. P84 will separate chronological evaluation from exploration and track all variants.
+The independent preset check matched 60 fills and 5,020 account values on 1,163 funds. Repeat the check on restored inputs whenever the strategy engine changes. P84 will separate chronological evaluation from exploration and track all variants.
 
 **P82 · US stock backtesting.** Build a historical stock portfolio from information available on each decision date. Keep exits, acquired companies and inactive listings in the record. A complete price panel alone cannot establish an investable universe.
 

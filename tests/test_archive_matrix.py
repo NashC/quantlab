@@ -104,6 +104,18 @@ class MatrixTests(TestCase):
         self.assertAlmostEqual(result["wealth"]["benchmark"][-1],
                                10000/1.0005*1.001**(len(result["days"])-2))
         self.assertEqual(self.call("replay",sha256=result["sha256"]),result)
+        self.assertEqual(result["rebalances"][0]["counts"],
+                         dict(liquid=2,passing=2,selected=1,invested=1))
+        folder=self.app.root/"archive-runs"
+        legacy=matrix._get(folder,result["sha256"])
+        self.assertEqual(legacy["schema"],2)
+        legacy["schema"]=1
+        for fill in legacy["result"]["rebalances"]:
+            fill.pop("counts")
+        old_key=matrix._put(folder,legacy)
+        replay=self.call("replay",sha256=old_key)
+        self.assertNotIn("counts",replay["rebalances"][0])
+        self.assertEqual(replay["accounts"],result["accounts"])
         settings["benchmark"]="XXX"
         with self.assertRaisesRegex(ValueError,"Benchmark"):
             self.call("run",**plan)
@@ -121,6 +133,12 @@ class MatrixTests(TestCase):
             call("save_universe",**dict(req,symbols=["BBB","XXX"]))
         self.app.archive_keys.clear()
         self.assertEqual(len(call("universes")["items"]),2)
+        (self.app.root/"archive-universes"/(other["key"]+".json")).write_bytes(b"broken")
+        remaining=call("universes")
+        self.assertEqual(remaining["unavailable"],1)
+        self.assertEqual([v["key"] for v in remaining["items"]],[saved["key"]])
+        with self.assertRaises(ValueError):
+            call("open_universe",**other)
         self.assertEqual(call("open_universe",**saved)["symbols"],req["symbols"])
         with self.assertRaises(ValueError):
             call("save_universe",**req)

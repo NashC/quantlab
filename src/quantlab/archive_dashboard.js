@@ -218,6 +218,9 @@
       const current=events[date.selectedIndex];
       summary.textContent="Decision "+current.decision+" · Cash "+percent.format(current.cash)+
         " · Fee "+dollars.format(current.fee)+" · Turnover "+percent.format(current.turnover);
+      const c=current.counts;
+      if(c)summary.textContent+=" · "+c.liquid+" liquid · "+c.passing+" passed filters · "+
+        c.selected+" selected · "+c.invested+" invested";
       const term=search.value.trim().toUpperCase();
       matches=current.positions.filter(p=>p.symbol.toUpperCase().includes(term));
       const score=p=>order.value==="trade"?Math.abs(p.trade):p[order.value]??-Infinity;
@@ -244,6 +247,18 @@
       });
       return {label:labels[key],wealth,drawdowns};
     });
+    const strategy=series[0];
+    const low=strategy.drawdowns.reduce((a,x,i)=>x<strategy.drawdowns[a]?i:a,0);
+    if(strategy.drawdowns[low]<0){
+      let high=-1,peak=initial;
+      for(let i=0;i<=low;i++){
+        if(strategy.wealth[i]>=peak){high=i;peak=strategy.wealth[i];}
+      }
+      const recovery=strategy.wealth.findIndex((v,i)=>i>low&&v>=peak);
+      add(root,"p","Deepest strategy drawdown · "+percent.format(-strategy.drawdowns[low])+
+        " from "+(high<0?"initial capital":data.days[high])+" to "+data.days[low]+
+        (recovery<0?" · Unrecovered at period end":" · Recovered "+data.days[recovery]));
+    }
     performance(data,root,series);
     annual(data.days,root,series);
     ledger(data,root);

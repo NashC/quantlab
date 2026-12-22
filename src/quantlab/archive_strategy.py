@@ -58,13 +58,19 @@ def simulate(days, symbols, returns, spec, volume, benchmark):
         # or the execution close is allowed to influence either screen.
         history = returns[signal-252:signal]
         recent = None if volume is None else volume[signal-252:signal]
-        eligible, picked = archive_rules.select(history,recent,spec)
+        counts = {}
+        eligible, picked = archive_rules.select(history,recent,spec,counts=counts)
         target, equal = np.zeros(n), np.zeros(n)
         if len(eligible):
             equal[eligible] = 1/len(eligible)
         risk = np.zeros(n)
         if len(picked):
             target[picked], risk[picked] = archive_rules.allocate(history[-spec["lookback"]:,picked],spec)
+        require(np.isfinite(target).all() and (target>=0).all()
+                and target.max() <= spec["cap_pct"]/100 + 1e-12
+                and target.sum() <= 1-spec["cash_pct"]/100 + 1e-12,
+                "Portfolio exceeds the requested investment limits")
+        counts.update(selected=len(picked), invested=int(np.count_nonzero(target)))
         for j, weights in enumerate((target,equal,equal)):
             if j==2 and step:
                 continue
@@ -75,7 +81,7 @@ def simulate(days, symbols, returns, spec, volume, benchmark):
                 positions = [dict(symbol=symbols[k], weight=float(weights[k]), trade=float(orders[k]),
                                   risk=float(risk[k]) if np.isfinite(risk[k]) else None)
                              for k in np.flatnonzero((weights>0)|(orders!=0))]
-                details.append(dict(decision=days[signal],fill=days[fill],fee=fee,turnover=traded,
+                details.append(dict(decision=days[signal],fill=days[fill],fee=fee,turnover=traded,counts=counts,
                                     cash=float(cash[j]/(cash[j]+assets[j].sum())), positions=positions))
         paths[:3,fill-first] = assets.sum(axis=1)+cash
         end = schedule[step+1][1] if step+1<len(schedule) else len(days)-1

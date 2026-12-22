@@ -102,10 +102,11 @@ el('copyUniverse').onclick=async()=>{
   catch{el('universeJson').select();universeNote('Copy the selected text manually.');}
 };
 async function listUniverses(key=''){
-  const {items}=await post({action:'universes'});
+  const {items,unavailable}=await post({action:'universes'});
   el('savedUniverses').replaceChildren(new Option(items.length?'Choose a list':'No saved lists',''),
     ...items.map(v=>new Option(v.name+' · '+v.count+' funds · '+v.key.slice(0,8),v.key)));
   el('savedUniverses').value=key;
+  el('unavailableLists').textContent=unavailable?unavailable+' saved list(s) failed verification. Other lists are available.':'';
 }
 async function universeAction(work){
   el('controls').disabled=true;
@@ -204,6 +205,11 @@ function results(data){
   const labels={strategy:'Strategy',reset:'Reset',hold:'Hold'};
   el('period').textContent=data.days[0]+' – '+data.days.at(-1)+' · '+data.universe_size+' funds · $10,000 initial value';
   const plan=data.plan;
+  const w=data.warning_summary;
+  el('dataWarnings').textContent=w?
+    w.funds+' of '+data.universe_size+' selected ETFs have data warnings.'+
+    (w.benchmark?' The benchmark also has warnings.':'')+
+    ' Complete-history selection can favor survivors.':'';
   if(plan)el('period').append(' · '+describe(plan.settings));
   if(data.accounts.benchmark)labels.benchmark=plan.settings.benchmark;
   el('accounts').replaceChildren();

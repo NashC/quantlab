@@ -4,7 +4,7 @@ const assert=require("node:assert/strict");
 const {audit}=require("./run.cjs");
 const path=require("node:path");
 
-const fill={decision:"2024-12-30",fill:"2024-12-31",cash:0.25,fee:3.14,turnover:.7,
+const fill={counts:{liquid:12,passing:5,selected:2,invested:2},decision:"2024-12-30",fill:"2024-12-31",cash:0.25,fee:3.14,turnover:.7,
   positions:[{symbol:"BBB",weight:.25,trade:2500,risk:-.1},
              {symbol:"AAA",weight:.5,trade:5000,risk:1.1}]};
 const data={
@@ -41,6 +41,7 @@ async function run(browser,width,colorScheme){
   const annual=dashboard.getByRole("table",{name:"Annual net returns"});
   const trades=dashboard.getByRole("table",{name:"Rebalance details"});
   assert.equal(await dashboard.locator("svg polyline").count(),4);
+  assert.match(await dashboard.innerText(),/10.00% from 2025-01-02 to 2025-01-03 · Unrecovered/);
   assert.deepEqual(await annual.locator("tbody tr").nth(0).locator("td").allTextContents(),
     ["-1.00%","0.00%","0.00%","-2.50%"]);
   assert.deepEqual(await annual.locator("tbody tr").nth(1).locator("td").allTextContents(),
@@ -60,6 +61,7 @@ async function run(browser,width,colorScheme){
   await dashboard.getByRole("searchbox").fill("");
   await dashboard.getByLabel("Execution close").selectOption("0");
   await dashboard.getByLabel("Sort by").selectOption("risk");
+  assert.match(await dashboard.innerText(),/12 liquid · 5 passed filters · 2 selected · 2 invested/);
   assert.deepEqual(await trades.locator("tbody th").allTextContents(),["AAA","BBB"]);
   assert.deepEqual(await trades.locator("td").allTextContents(),
     ["50.00%","+$5,000.00","110.00%","25.00%","+$2,500.00","-10.00%"]);

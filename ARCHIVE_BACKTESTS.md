@@ -36,3 +36,9 @@ Omit the baseline to inspect one matrix. Append `--include-codes` to list all af
 ## Rehearse engine capacity
 
 Run `PYTHONPATH=src python -B scripts/archive_rehearsal.py` for a seeded 1,000-column synthetic 2021–2025 run. It times the engine after input construction and checks passive controls across equal weighting and monthly top-20 momentum. The separate reference test reconciles daily wealth and costs with a share ledger on a small synthetic panel.
+
+## Verify the preset independently
+
+Run `.venv/bin/python -IB scripts/verify_archive_preset.py "$STUDIO_ROOT" "$RESULT_ID"` for an unchanged top-20 preset. The default studio root is `$HOME/.quantlab/history/exploration-p17`. This check verifies stored file identities and reads the return columns directly. It rebuilds screening, weights, trades, risk contributions and the four daily paths with price products, dense covariance and a bisection fee calculation. It checks execution on the supplied archive. It cannot independently validate the provider’s historical prices.
+
+New receipts retain counts for liquidity, combined signal filters, ranking and invested positions at each displayed execution. Results also show how many selected funds have warnings, and identify the peak, trough and first recovery of the worst drawdown. Older receipts retain their original format. If a saved universe fails its checksum the list browser reports it separately and leaves other versions available.

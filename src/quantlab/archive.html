@@ -83,7 +83,7 @@ button.primary:not(:disabled):hover{background:var(--a);filter:brightness(1.1)}
 <button id="saveUniverse">Prepare JSON</button>
 <label>Universe JSON<textarea id="universeJson" rows="3" maxlength="250000" spellcheck="false" autocomplete="off"></textarea></label>
 <div class="tools"><button id="copyUniverse">Copy JSON</button><button id="loadUniverse">Load universe</button></div>
-<p id="universeStatus" role="status"></p></details>
+<p id="unavailableLists" role="status"></p><p id="universeStatus" role="status"></p></details>
 <details><summary>Matrix identity</summary><p id="matrix"></p></details></section>
 <section id="strategy">
 <div class="heading"><h2>3 · Build a strategy</h2>
@@ -138,7 +138,7 @@ button.primary:not(:disabled):hover{background:var(--a);filter:brightness(1.1)}
 <button id="pause">Pause after current run</button>
 <ol id="batchRows"></ol>
 </section>
-<section id="results" hidden><h2>Net results</h2><p id="period"></p>
+<section id="results" hidden><h2>Net results</h2><p id="period"></p><p id="dataWarnings"></p>
 <div tabindex="0" role="region" aria-label="Performance comparison" style="overflow:auto"><table>
 <thead><tr><th>Account</th><th>Ending USD</th><th>CAGR</th><th>Max loss</th><th>Fees USD</th><th>Turnover</th></tr></thead>
 <tbody id="accounts"></tbody></table></div>
