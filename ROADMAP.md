@@ -1,10 +1,26 @@
 # QuantLab roadmap
 
-**22 December 2026 UTC · Visual ETF strategies and US stock evidence**
+**22 December 2026 UTC · Data readiness for repeatable research**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
 ## Current handoff
+
+**D1–D5 · Data quality and organization.** Make the archive searchable from acquisition through backtest. Start with US ETFs. Keep the original Historian receipts immutable and DuckDB rebuildable. Record corrections as reviewed, reversible rules. Publish private research panels and retain results with their exact inputs. P84 can proceed independently on qualified inputs. Earlier P16.D identifiers below describe the collector and existing evidence handoff.
+
+| Track | Lead | Parallel work | Acceptance check |
+|---|---|---|---|
+| D1 | Research | Data Explorer with search, coverage, freshness, storage and exceptions | Reconcile totals to one checkpoint and hand selected eligible ETFs to the strategy builder. |
+| D2 | Joint | Integrate the existing classification and historical identity work | Show exposure source and uncertainty. Keep unknowns and ticker reuse visible. |
+| D3 | Data | Group missing, duplicate, invalid and stale observations by cause | Separate ordinary inception and exits from unexplained gaps. Retain original rows and measure affected histories. |
+| D4 | Data + Research | Reconcile splits, distributions and total returns | Separate conventions, missing evidence and contradictions. Quantify impact before approving corrections. |
+| D5 | Research | Generate versioned eligibility manifests for exact windows and use cases | Bind report, rules, matrix, code and source. Reject stale, mismatched or tampered versions. Replay published selections. |
+
+**Grades apply per instrument, window and purpose.** A requires independent reconciliation and separate formal approval before use. B requires documented strong internal evidence. C supports exploratory runs with disclosed limitations. D is investigation only. F blocks missing or invalid inputs. Never infer A or B from an empty warning list or silently upgrade the existing research authorization.
+
+**Measure progress.** At 304,038 receipts, the 2021–2025 screen admitted 1,163 of 9,045 ETF listings. Of these, 1,116 lacked exposure labels, 1,151 carried warnings, 802 had empty split responses and 804 had some adjustments fitting backward cash discounting. Categories overlap. Recount on the same checkpoint after each revision. Track newly explained exceptions, changed eligibility, outstanding conflicts and recovered snapshots. Review the 44 single-row gaps first, including the 15 on April 6, 2023. Keep unsupported changes quarantined.
+
+### Existing research platform
 
 **P83 · [Visual ETF strategy builder](ARCHIVE_BACKTESTS.md).** Use the existing qualified US ETF archive while stock evidence remains open.
 
