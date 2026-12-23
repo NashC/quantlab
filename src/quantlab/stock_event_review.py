@@ -92,9 +92,10 @@ def mark(key, child_close):
 def spin(db, key):
     parent,day = key
     child = SPINS[key][0]
-    rows = db.execute("""SELECT close_price FROM prices JOIN receipts USING(id)
-        WHERE code=? AND session=? AND volume>0""",[child,day]).fetchall()
-    require(len(rows)==1,"Missing or duplicate child price")
+    rows = db.execute("""SELECT close_price,volume>0 AND low>0 AND
+        close_price BETWEEN low AND high AND open_price BETWEEN low AND high
+        FROM prices JOIN receipts USING(id) WHERE code=? AND session=?""",[child,day]).fetchall()
+    require(len(rows)==1 and rows[0][1], "Missing, duplicate or invalid child price")
     row = mark(key,rows[0][0])
     event = db.execute("""SELECT terms,original_amount,currency FROM
            (SELECT code,ex_date,terms FROM splits JOIN receipts USING(id))

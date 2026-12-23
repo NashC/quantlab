@@ -7,6 +7,13 @@ from quantlab.stock_notices import NOTICES
 
 
 class MembershipEventsTests(TestCase):
+    def test_conflicting_sources(self):
+        from unittest.mock import patch
+        event = membership_events("2023-01-04")["events"][0]
+        with patch("quantlab.stock_membership_events._changes",return_value=[event,dict(event,added=False)]):
+            with self.assertRaisesRegex(ValueError,"Conflicting"):
+                membership_events("2023-01-04")
+
     def test_calendar_and_source_inventory(self):
         days = xnys(date(2023, 1, 1), date(2025, 12, 31))
         rows = membership_events("2025-12-31")["events"]

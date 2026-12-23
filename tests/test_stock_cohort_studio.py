@@ -71,6 +71,11 @@ class StockStudioTests(unittest.TestCase):
         self.enterContext(patch.object(service,"_provenance",return_value=app.startup_provenance))
         rows = [example()] + [dict(effective=k,state="BLOCKED",symbols=[],reasons=["Gap"])
                               for k in list(stock_notices.NOTICES)[1:]]
+        notice = stock_notices.NOTICES[rows[0]["effective"]]
+        self.enterContext(patch.dict(notice,added=["A","B"]))
+        rows[0].update(source=notice["source"],announced=notice["announced"],
+                       receipt_lineage=service.pilot_projection.LINEAGE,research_authorized=False,
+                       evidence=dict(A={},B={},SPY={}))
         self.enterContext(patch.object(service,"inventory",return_value=rows))
         def call(**kwargs):
             return app.call("/api/stock-cohorts",kwargs)
@@ -90,6 +95,10 @@ class StockStudioTests(unittest.TestCase):
         key = call(**args)["receipt"]
         self.assertNotEqual(alt["receipt"],key)
         self.assertEqual(call(**args)["receipt"],key)
+        saved = service.explore_studies._get(app.root/"stock-cohorts",key)
+        saved["evidence"]["evidence"].pop("SPY")
+        with self.assertRaisesRegex(ValueError,"dated evidence"):
+            service.verify_packet(saved)
         (app.root/"stock-cohorts"/(key+".json")).write_bytes(b"{}")
         with self.assertRaises(ValueError):
             call(**args)

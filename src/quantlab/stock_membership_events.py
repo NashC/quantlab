@@ -124,6 +124,8 @@ def membership_events(as_of: str, *, symbol: str | None = None) -> dict:
                      if row["announced"] < as_of and row["effective"] <= as_of
                      and (symbol is None or row["symbol"] == symbol)),
                     key=lambda r: (r["effective"], r["symbol"]))
+    if len({(r["symbol"],r["effective"]) for r in events}) != len(events):
+        raise ValueError("Conflicting changes on one effective date")
     return dict(as_of=as_of, symbol=symbol, events=events, complete=False,
                 gaps=dict(opening_roster="unknown", off_cycle_completeness="unknown",
                           unverified_quarters=[day for day, row in NOTICES.items()

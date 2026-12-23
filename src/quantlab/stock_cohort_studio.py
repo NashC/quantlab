@@ -113,6 +113,14 @@ def verify_packet(saved):
             and saved["lineage"] == pilot_projection.LINEAGE
             and request["action"] == "run" and request["effective"] == evidence["effective"]
             and request["effective"] in SESSIONS, "Mismatched study receipt")
+    from quantlab.stock_notices import NOTICES
+    notice = NOTICES[request["effective"]]
+    require(notice["verified"] is True and evidence["symbols"] == notice["added"]
+            and evidence.get("source") == notice["source"] and evidence.get("announced") == notice["announced"]
+            and evidence.get("receipt_lineage") == saved["lineage"]
+            and evidence.get("research_authorized") is False
+            and set(evidence.get("evidence", {})) == {*notice["added"], "SPY"},
+            "Saved cohort does not match the dated evidence")
     replay = calculate(evidence, request["holding"], request["cost"], request.get("strategy"))
     require(json_bytes(replay) == json_bytes(saved["result"]), "Saved calculation failed replay")
     return replay

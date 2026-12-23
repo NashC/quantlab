@@ -35,11 +35,11 @@ def _outside_volume_flags(db, code, days, flags):
     count = flags["zero_volume"]
     if type(count) is not int or count <= 0:
         return False
-    actual, outside = db.execute("""SELECT count(*),count(*) FILTER (
+    actual, unique, outside = db.execute("""SELECT count(*),count(distinct session),count(*) FILTER (
         WHERE session < ? OR session > ?) FROM prices JOIN receipts USING(id)
         WHERE market='US' AND code=? AND kind='eod' AND volume=0""",
         [days[0],days[-1],code]).fetchone()
-    return actual == outside == count
+    return actual == unique == outside == count
 
 
 def _validated_prices(db, codes, days):

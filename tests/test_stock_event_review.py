@@ -28,6 +28,15 @@ class EventTests(TestCase):
             with self.assertRaises(ValueError):
                 review.aliases(db,"CRH","OTHER")
 
+    def test_duplicate_child_cannot_be_hidden_by_zero_volume(self):
+        with duckdb.connect() as db:
+            db.execute("""CREATE TABLE receipts AS SELECT 1 id,'SEG' code;
+                CREATE TABLE prices AS SELECT 1 id,date '2024-08-01' AS session,
+                10 open_price, 8 low, 11 high, 10 close_price, 1 volume;
+                INSERT INTO prices SELECT * REPLACE (0 AS volume) FROM prices""")
+            with self.assertRaisesRegex(ValueError,"child price"):
+                review.spin(db,("HHH","2024-08-01"))
+
     def test_child_valuation_not_parent_split(self):
         first=review.mark(("FNF","2022-12-01"),D(100))
         second=review.mark(("FNF","2025-12-17"),D(100))

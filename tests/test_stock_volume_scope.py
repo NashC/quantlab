@@ -17,6 +17,9 @@ class VolumeWindowTests(unittest.TestCase):
             def check(flags):
                 return _outside_volume_flags(db,"X",days,flags)
             self.assertTrue(check({"zero_volume":2}))
+            db.execute("INSERT INTO prices SELECT * FROM prices WHERE session='1999-01-04'")
+            self.assertFalse(check({"zero_volume":3}))
+            db.execute("DELETE FROM prices WHERE rowid=3")
             for bad in ({"zero_volume":True},{"zero_volume":1},{"zero_volume":2,"other":1},{}):
                 self.assertFalse(check(bad))
             for day in days+["2023-01-04"]:
