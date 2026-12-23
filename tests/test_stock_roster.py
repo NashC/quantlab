@@ -29,6 +29,7 @@ class StockRosterTests(TestCase):
         self.assertEqual(report["filed"], "2023-02-28")
         self.assertEqual(report["coverage"], dict(positions=2, shares=1002, value_usd=4550))
         self.assertEqual(report["gaps"]["unresolved_security_ids"], 2)
+        self.assertEqual(report["source_html_sha256"],sha256(_TABLE.encode()).hexdigest())
         self.assertFalse(report["membership_verified"])
         self.assertEqual(report["gaps"]["index_roster"], "unknown")
         self.assertEqual(report["holdings"][0]["name"], "A & B Class A (a)")

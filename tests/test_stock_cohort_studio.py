@@ -73,9 +73,14 @@ class StockStudioTests(unittest.TestCase):
                               for k in list(stock_notices.NOTICES)[1:]]
         notice = stock_notices.NOTICES[rows[0]["effective"]]
         self.enterContext(patch.dict(notice,added=["A","B"]))
+        from quantlab.stock_cohort_runner import IDENTITIES
+        self.enterContext(patch.dict(IDENTITIES,{s:(rows[0]["effective"],s,"NYSE",s,"Common","2022-01-01")
+                                               for s in ["A","B"]}))
+        identities={s:dict(ticker=s,venue=IDENTITIES[s][2],isin=IDENTITIES[s][3],
+                           share_class=IDENTITIES[s][4],known_by=IDENTITIES[s][5]) for s in ["A","B","SPY"]}
         rows[0].update(source=notice["source"],announced=notice["announced"],
                        receipt_lineage=service.pilot_projection.LINEAGE,research_authorized=False,
-                       evidence=dict(A={},B={},SPY={}))
+                       evidence=identities)
         self.enterContext(patch.object(service,"inventory",return_value=rows))
         def call(**kwargs):
             return app.call("/api/stock-cohorts",kwargs)
@@ -96,6 +101,9 @@ class StockStudioTests(unittest.TestCase):
         self.assertNotEqual(alt["receipt"],key)
         self.assertEqual(call(**args)["receipt"],key)
         saved = service.explore_studies._get(app.root/"stock-cohorts",key)
+        saved["evidence"]["evidence"]["A"]["isin"]="other"
+        with self.assertRaisesRegex(ValueError,"identity changed"):
+            service.verify_packet(saved)
         saved["evidence"]["evidence"].pop("SPY")
         with self.assertRaisesRegex(ValueError,"dated evidence"):
             service.verify_packet(saved)

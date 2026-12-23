@@ -51,6 +51,13 @@ class RebalancingTests(unittest.TestCase):
         self.assertEqual(next(f["trades"]["EME"] for f in paid["fills"]
                               if f["execution"]=="2025-10-30"),25)
 
+    def test_flat_resets_and_missing_dividend(self):
+        r=simulate(self.days,{"X":self.prices["B"]},{"X":1},5,5,events=[])
+        self.assertEqual(r["reset_fees"],0)
+        days=sessions_for(date(2025,10,13),date(2025,10,31))
+        with self.assertRaisesRegex(ValueError,"Incomplete dividend"):
+            simulate(days,{"EME":[10]*len(days)},{"EME":1},5,0,events=[])
+
     def test_studio_and_comparison(self):
         row = dict(state="COMPLETE",effective=self.days[0],days=self.days[:22],symbols=["A","B"],
                    prices={k:v[:22] for k,v in self.prices.items()}|{"SPY":[10]*22})

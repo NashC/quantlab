@@ -73,7 +73,8 @@ def import_spy_exhibit(html: str, *, as_of: str) -> dict:
     digest = sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
     if digest != _DIGEST:
         raise ValueError("Incomplete or different SPY December 2022 common stock schedule")
-    return dict(as_of=as_of, source=SOURCE, filing=FILING, report_date=REPORT_DATE,
+    return dict(source_html_sha256=sha256(html.encode("utf-8")).hexdigest(),
+                as_of=as_of, source=SOURCE, filing=FILING, report_date=REPORT_DATE,
                 filed=FILED, available=AVAILABLE, schedule_sha256=digest,
                 holdings=[dict(name=name, shares=s, usd=v) for name, s, v in parser.rows],
                 coverage=dict(positions=len(rows), shares=sum(s for _, s, _ in rows),

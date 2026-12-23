@@ -13,6 +13,9 @@ def _trade(marked, cash, weights, rate):
     total = sum(weights.values())
     def orders(capital):
         return {s:capital*w/total-marked[s] for s,w in weights.items()}
+    # Avoid bisection dust and artificial turnover on an unchanged portfolio.
+    if all(abs(x) <= gross*Decimal("1e-50") for x in orders(gross).values()):
+        return {s:v for s,v in marked.items() if v},cash,dict.fromkeys(weights,ZERO),ZERO
     lo, hi = ZERO, gross
     if rate:
         for _ in range(180):
@@ -48,6 +51,11 @@ def simulate(days, prices, weights, interval, cost, *, events):
             "Invalid close history")
     require(isinstance(events,list) and all(e["symbol"] in weights and e["ex_date"] in days for e in events),
             "Unexpected dividend")
+    from quantlab.stock_cash_events import TERMS, _event
+    expected = {(s,d) for s,d in TERMS if s in weights and d in days}
+    require(len(expected)==len(events) and {(e["symbol"],e["ex_date"]) for e in events}==expected
+            and all(e==_event(e["symbol"],e["ex_date"],e["source"]) for e in events),
+            "Incomplete dividend ledger")
     with localcontext() as ctx:
         ctx.prec = 80
         rate = Decimal(cost)/10000

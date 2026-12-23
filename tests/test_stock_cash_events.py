@@ -58,6 +58,7 @@ class CashTests(TestCase):
 
     def test_mismatched_missing_and_ambiguous_evidence(self):
         for sql in [
+            "UPDATE distributions SET ordinal=4",
             "UPDATE distributions SET payable=NULL",
             "UPDATE distributions SET declared='2025-10-16'",
             "UPDATE distributions SET currency='CAD'",

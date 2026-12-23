@@ -146,6 +146,19 @@ def verify_packet(saved):
             and evidence.get("research_authorized") is False
             and set(evidence.get("evidence", {})) == {*notice["added"], "SPY"},
             "Saved cohort does not match the dated evidence")
+    from quantlab.stock_cohort_runner import IDENTITIES
+    from quantlab.dated_additions import EVIDENCE, EFFECTIVE
+    for symbol,identity in evidence["evidence"].items():
+        if symbol in EVIDENCE and request["effective"] == EFFECTIVE:
+            _,venue,isin,share,*_ = EVIDENCE[symbol]
+            require(identity.get("eligible") is True and identity.get("effective")==EFFECTIVE,
+                    "Ineligible pilot identity")
+        else:
+            day,_,venue,isin,share,known,*_ = IDENTITIES[symbol]
+            require((symbol=="SPY" or day==request["effective"]) and identity.get("known_by")==known
+                    and known < notice["announced"], "Wrong identity date")
+        require(tuple(identity.get(k) for k in ("ticker","venue","isin","share_class"))==
+                (symbol,venue,isin,share),"Saved identity changed")
     replay = calculate(evidence, request["holding"], request["cost"], request.get("strategy"))
     require(json_bytes(replay) == json_bytes(saved["result"]), "Saved calculation failed replay")
     return replay

@@ -60,9 +60,9 @@ def extract(db, codes, days):
                     and ((count>0 and state=="STORED" and json.loads(issues)=={})
                          or (count==0 and state=="REVIEW" and json.loads(issues)=={"empty":1})),
                     "Unreviewed action delivery")
-            totals = db.execute(f"""SELECT count(*), count(distinct ordinal), count(ex_date)
+            totals = db.execute(f"""SELECT count(*), count(distinct ordinal), count(ex_date), min(ordinal), max(ordinal)
                 FROM {table} WHERE id=?""",[rid]).fetchone()
-            require(totals==(count,count,count) and not db.execute(
+            require(totals==(count,count,count,0 if count else None,count-1 if count else None) and not db.execute(
                 "SELECT 1 FROM rejects WHERE id=? LIMIT 1",[rid]).fetchone(), "Incomplete action history")
             if kind=="splits":
                 require(not db.execute("""SELECT 1 FROM splits WHERE id=?
