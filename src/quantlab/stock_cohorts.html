@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="quantlab-token" content="__SESSION_TOKEN__">
+<title>Stock cohorts · QuantLab</title>
+<script defer src="/stock_cohorts.js"></script>
+<style>
+:root{color-scheme:light dark;--accent:#006757;--line:#c7d4d3;--panel:#f1f6f5}
+@media(prefers-color-scheme:dark){:root{--accent:#79e1c6;--line:#425652;--panel:#172925}}
+body{margin:auto;max-width:66rem;padding:4vw;font:1rem/1.5 system-ui;overflow-wrap:anywhere}
+h1,h2{line-height:1.18}a,strong{color:var(--accent)}
+section,fieldset{border:1px solid var(--line);padding:1rem;border-radius:.75rem;margin:1rem 0;min-width:0}
+fieldset{display:flex;flex-wrap:wrap;gap:1rem;align-items:end;background:var(--panel)}
+input,button,select{display:block;max-width:100%;font:inherit;padding:.55rem;border:1px solid var(--line);border-radius:.4rem}
+input{width:6rem}button{color:Canvas;background:var(--accent);cursor:pointer}button:disabled{opacity:.55}
+article{display:grid;grid-template-columns:8rem 8rem 1fr;gap:.5rem;padding:.8rem 0;border-top:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;border-bottom:1px solid var(--line);padding:.5rem 0}th:first-child{text-align:left}
+@media(max-width:600px){article{grid-template-columns:1fr 1fr}article span{grid-column:1/-1}table{font-size:.86rem}section{padding:.65rem}}
+</style></head>
+<body><main>
+<a href="/">← Strategy Studio</a>
+<h1>Scheduled S&amp;P 500 additions</h1>
+<p>2023–2025 · Quarterly changes only · Exploratory</p>
+<p>Compare all additions on a reviewed date with SPY. Missing evidence blocks the entire basket. This sample cannot establish historical membership or eliminate survivorship bias. June 24, 2024 was previously examined.</p>
+<button id="load">Check local archive</button>
+<p role="status" id="status"></p>
+<form hidden><fieldset>
+<label>Effective close<select id="date"></select></label>
+<label>Trading intervals<input type="number" required min="1" max="20" value="20" id="holding"></label>
+<label>Cost per side (bp)<input type="number" required min="0" max="100" value="5" id="cost"></label>
+<button id="run">Run and save</button>
+</fieldset>
+<p>Invest $10,000 at the next close with equal fractional weights. Sell at the final close. Both accounts pay the same rates. The fixed comparison uses 20 intervals and 5 bp per side. Other settings test sensitivity.</p>
+</form>
+<section hidden id="result"><h2 id="title"></h2><p id="timing"></p>
+<table><thead><tr><th>Metric</th><th>Additions</th><th>SPY</th></tr></thead><tbody></tbody></table>
+<p id="spread"></p><small id="receipt"></small></section>
+<section hidden id="calendar"><h2>Quarterly evidence</h2><div id="rows"></div></section>
+</main></body></html>

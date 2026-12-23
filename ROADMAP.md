@@ -6,6 +6,8 @@
 
 ## Current handoff
 
+**Stock research follow-up.** The [scheduled additions protocol](STOCK_COHORT_PROTOCOL.md) fixes 12 quarters before inspecting further returns. [Studio results and blockers](STOCK_RESEARCH.md#quarterly-stock-cohorts) cover three executable baskets including one prior pilot. Next, collect dated share-class evidence for the seven blocked baskets, localize FICO intake flags, confirm the missing June 2025 notice and resolve noncash event valuations independently. Keep the full denominator and original receipts. No continuous membership or strategy approval is implied.
+
 **D1–D5 · Data quality and organization.** Make the archive searchable from acquisition through backtest. Start with US ETFs. Keep the original Historian receipts immutable and DuckDB rebuildable. Record corrections as reviewed, reversible rules. Publish private research panels and retain results with their exact inputs. P84 can proceed independently on qualified inputs. Earlier P16.D identifiers below describe the collector and existing evidence handoff.
 
 | Track | Lead | Parallel work | Acceptance check |

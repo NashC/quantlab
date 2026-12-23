@@ -25,12 +25,17 @@ def inputs(db, evidence, days):
             and v["known_on"]<=ENTRY and k==v["ticker"] for k,v in evidence.items()),
             "Unverified addition or incomplete event cohort")
     require(days==calendar() and len(days)==22,"Unexpected holding window")
+    return _validated_prices(db, CODES, days)
+
+
+def _validated_prices(db, codes, days):
+    """Apply the same archive, action and path checks to a preverified cohort."""
     listing = db.execute("""SELECT code,isin,asset_class,currency FROM listings
             WHERE market='US' AND (code='SPY' OR upper(trim(isin))='US78462F1030')""").fetchall()
     require(listing==[("SPY","US78462F1030","ETF","USD")],"Different benchmark")
     require(not db.execute("SELECT 1 FROM rejects LIMIT 1").fetchone(),"Unassigned source rows")
     histories, warnings = {}, {}
-    for code in CODES:
+    for code in codes:
         captures = db.execute("""SELECT kind,source_rows,intake_state,issues,sha256
             FROM receipts WHERE market='US' AND code=? ORDER BY kind""",[code]).fetchall()
         require([r[0] for r in captures]==["div","eod","splits"],"Incomplete delivery")
@@ -38,7 +43,7 @@ def inputs(db, evidence, days):
         for kind,n,state,flags,_ in captures:
             if state=="REVIEW":
                 require((kind in ("div","splits") and n==0 and json.loads(flags)=={"empty":1}) or
-                        (kind=="eod" and json.loads(flags)=={"zero_volume":1}),"Unreviewed intake")
+                        (kind=="eod" and json.loads(flags)=={"zero_volume":1}),f"Unreviewed intake for {code} ({kind})")
                 warnings[code].append([kind,json.loads(flags)])
             else:
                 require(state=="STORED" and n>0 and not json.loads(flags),"Invalid source status")
@@ -66,7 +71,7 @@ def inputs(db, evidence, days):
     return histories,warnings
 
 
-def account(prices, codes, days):
+def account(prices, codes, days, *, fee=FEE):
     require(codes and len(set(codes))==len(codes) and len(days)>=3 and
             all(k in prices and len(prices[k])==len(days) and
                 all(x.is_finite() and x>0 for x in prices[k]) for k in codes),
@@ -75,13 +80,13 @@ def account(prices, codes, days):
         ctx.prec = 80
         cash = Decimal(10000)
         initial = {k:prices[k][1] for k in codes}
-        shares, cash, _, buy_fee = stock_portfolio._fill({},initial,cash,list(codes),FEE)
+        shares, cash, _, buy_fee = stock_portfolio._fill({},initial,cash,list(codes),fee)
         marks = [Decimal(10000)]
         for i in range(1,len(days)):
             marks.append(cash + sum(shares[k]*prices[k][i] for k in codes))
         final = {k:prices[k][-1] for k in codes}
         marked = {k:shares[k]*final[k] for k in codes}
-        _, proceeds, _, sell_fee = stock_portfolio._fill(marked,final,cash,[],FEE)
+        _, proceeds, _, sell_fee = stock_portfolio._fill(marked,final,cash,[],fee)
         marks[-1] = proceeds
         peak, drawdown = marks[0], Decimal(0)
         for mark in marks:

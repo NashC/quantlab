@@ -1,5 +1,19 @@
 # US stock research · P82
 
+## Quarterly stock cohorts
+
+In the local Studio, choose **Stock cohorts** and **Check local archive** with the default archive and a clean checkout. Select a runnable date and **Run and save**. Every saved packet in the private Studio stock-cohorts directory includes source hashes, the full price window, assumptions and both accounts. The server reads it back and recalculates it. This local check does not establish encrypted recovery.
+
+The [protocol](STOCK_COHORT_PROTOCOL.md) fixes 12 independent comparisons. The [notice inventory](src/quantlab/stock_notices.py) records 27 additions and 27 removals in 11 dated releases. The [runner](src/quantlab/stock_cohort_runner.py) requires complete identity coverage. Seven quarters need further identity checks, March 2023 needs FICO intake review, and June 2025 lacks verified notice coverage. No missing quarter is scored as cash.
+
+| Effective date | Basket | Net return | SPY | Worst basket drawdown |
+|---|---|---:|---:|---:|
+| 2023-06-20 | PANW | +1.21% | +3.86% | −9.79% |
+| 2023-09-18 | BX, ABNB | −10.03% | −1.61% | −11.22% |
+| 2024-06-24 (prior) | CRWD, GDDY, KKR | −8.12% | −0.76% | −10.64% |
+
+The sample is incomplete and selected by evidence availability. No pooled estimate is reported. A separate [action review](src/quantlab/stock_action_resolution.py) documents six gross terms across 16 same-day collisions and checks CADE, MOGO and MGIC continuity. None of these observations authorizes a price splice or payout correction.
+
 ## Dated additions pilot
 
 The [June 7, 2024 S&P notice](https://www.spglobal.com/spdji/en/documents/indexnews/announcements/20240607-1472747/1472747_finaljuneshuffle546.pdf) names KKR, CrowdStrike and GoDaddy as additions effective before the June 24 open. [Entry evidence](src/quantlab/dated_additions.py) links each share class to pre-announcement filings and uses June 10 as the first conservative decision close. The complete announcement cohort determines inclusion. Later directory status and end-of-period survival do not select the stocks. Missing evidence stops the entire comparison.
