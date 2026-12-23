@@ -191,3 +191,43 @@ These five settings were explored after observing the initial losses.
 
 Compare against a control with the same investment fraction before attributing
 any reduction in drawdown to improved diversification.
+
+### Cash-matched ETF research
+
+Run `.venv/bin/python -IB -m quantlab.etf_matched` in the research checkout
+with the frozen 1,163- and 611-fund matrices in the private Studio library.
+The JSON contains each fill, target weights, settings, matrix IDs and results.
+The 611-fund sample uses checkpoint 371,383. The 1,163-fund sample uses
+353,383. Respectively 600 and 1,151 funds carry warnings. Different data
+vintages and full-window eligibility complicate comparisons across samples.
+
+Use monthly top-20 momentum over 252 sessions, equal sizing, next-close fills
+and 5 bp per side. Cash earns zero. Match each strategy's intended investment
+fraction at each fill with both original momentum and SPY. Between fills the
+portfolios drift independently. The matching controls pay their own trade costs.
+The single limit caps flagged holdings at 10%. Combined limits also cap each
+asset class at 40% and positive pair correlations at 0.90. Replacement scans
+down the ranking for compliant 5% positions. Diversification alternates broad
+asset classes before the same scan, with unknowns last in each round. Broad
+classes cannot resolve overlapping underlying holdings.
+
+Each cell shows CAGR / maximum drawdown in percent. All runs are retrospective.
+
+| Portfolio | 1,163 ETFs 2021–25 | 611 ETFs 2021–25 | 611 ETFs 2016–25 |
+|---|---:|---:|---:|
+| SPY | 14.68 / 24.50 | 14.68 / 24.50 | 14.89 / 33.70 |
+| Original momentum | 16.78 / 48.89 | 21.62 / 39.31 | 5.21 / 61.34 |
+| Single limit | 14.56 / 25.97 | 18.58 / 23.41 | 9.60 / 34.32 |
+| Momentum matched to single limit | 12.38 / 35.03 | 17.06 / 28.97 | 6.74 / 41.88 |
+| SPY matched to single limit | 5.24 / 19.56 | 7.95 / 20.68 | 8.05 / 24.77 |
+| Combined limits | 5.51 / 15.33 | 7.41 / 10.47 | 3.80 / 25.66 |
+| Momentum matched to combined limits | 7.91 / 15.04 | 9.61 / 8.57 | 4.14 / 28.13 |
+| SPY matched to combined limits | 5.37 / 4.87 | 6.02 / 5.91 | 5.33 / 13.74 |
+| Replacement | 11.57 / 25.18 | 12.24 / 22.20 | 8.39 / 38.63 |
+| Round-robin diversification | 7.84 / 22.81 | 5.94 / 18.84 | 2.99 / 26.40 |
+
+Both replacement methods filled all slots. The 10% screen was selected after
+observing earlier results. Overlapping samples, eligibility based on complete
+histories and retrospective product classifications preclude an independent
+validation claim. Next verify exposure labels at signal dates before freezing
+a prospective test.
