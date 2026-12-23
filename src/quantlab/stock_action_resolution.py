@@ -5,6 +5,8 @@ Amounts for ordinary splits are per original share. Mixed payouts require holder
 elections or actual allocation, and spin-offs require separate security valuations.
 """
 from collections import Counter
+from datetime import date
+from quantlab.calendar import xnys
 from decimal import Decimal as D, localcontext
 import json
 
@@ -84,20 +86,29 @@ def collisions(db, expected):
     rows = db.execute("""
         WITH bars AS (
             SELECT code,session,close_price,
-                   lag(close_price) over(partition by code order by session) prior_close
+                   lag(close_price) over(partition by code order by session) prior_close,
+                   lag(session) over(partition by code order by session) prior_session,
+                   count(*) over(partition by code,session) copies
             FROM prices JOIN receipts USING(id) WHERE close_price>0
         ), dividends AS (
             SELECT code,ex_date,original_amount,currency FROM distributions JOIN receipts USING(id)
         ), changes AS (
             SELECT code,ex_date,terms FROM splits JOIN receipts USING(id)
         )
-        SELECT code,cast(ex_date as varchar),terms,original_amount,currency,prior_close,close_price
+        SELECT code,cast(ex_date as varchar),terms,original_amount,currency,prior_close,close_price,prior_session,copies
         FROM changes JOIN dividends USING(code,ex_date)
         JOIN bars USING(code) WHERE session=ex_date AND ex_date BETWEEN '2020-01-01' AND '2025-12-31'
         ORDER BY code,ex_date
     """).fetchall()
     require(Counter(r[:2] for r in rows)==Counter(expected),"Collision dates changed")
-    return [diagnose(*r) for r in rows]
+    cal = xnys(date(2020,1,1),date(2025,12,31))
+    for row in rows:
+        require(row[-1] == 1 and cal.is_session(row[1]) and
+                cal.previous_session(row[1]).date() == row[-2], "Missing prior session for collision")
+        require(db.execute("""SELECT count(*) FROM prices JOIN receipts USING(id)
+                               WHERE code=? AND session=?""",[row[0],row[-2]]).fetchone()==(1,),
+                "Ambiguous prior close")
+    return [diagnose(*r[:-2]) for r in rows]
 
 
 def overlap(db, old, new, start, end):
@@ -105,10 +116,10 @@ def overlap(db, old, new, start, end):
         WITH b AS (SELECT code,session,close_price,volume FROM prices JOIN receipts USING(id)
                    WHERE session BETWEEN ? AND ? AND close_price>0)
         SELECT count(*),count(*) filter(where a.close_price=b.close_price),
-               count(*) filter(where a.volume=b.volume)
+               count(*) filter(where a.volume=b.volume),count(distinct a.session)
         FROM b a JOIN b USING(session) WHERE a.code=? AND b.code=?
     """,[start,end,old,new]).fetchone()
-    require(counts[0]>0,"Missing overlap")
+    require(counts[0]>0 and counts[0]==counts[3],"Missing or duplicated overlap")
     return dict(addresses=[old,new],start=start,end=end,common_sessions=counts[0],
                 equal_closes=counts[1],equal_volumes=counts[2])
 

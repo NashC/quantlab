@@ -20,14 +20,14 @@ class CohortTests(TestCase):
         self.assertEqual(len(rows), 12)
         self.assertEqual([r["effective"] for r in rows], sorted(set(runner.SESSIONS)))
         self.assertTrue(all(r["state"] == "BLOCKED" and r["reasons"] for r in rows))
-        notice = dict(added=[], announced="2025-06-02", verified=False, source="test")
+        notice = dict(added=[], announced="2025-06-02", verified=False, removed=[], source="https://press.spglobal.com/2025-06-02-test")
         self.assertEqual(runner._screen("2025-06-23", notice)["state"], "BLOCKED")
         notice["verified"] = True
         self.assertEqual(runner._screen("2025-06-23", notice)["state"], "EMPTY")
 
     def test_incomplete_duplicate_unknown_and_late(self):
         day = "2023-09-18"
-        for change in (dict(added=["BX"]), dict(added=["ABNB", "BX", "BX"]),
+        for change in (dict(removed=["ABNB","NWL"]), dict(removed=[]), dict(source="test"), dict(added=["BX"]), dict(added=["ABNB", "BX", "BX"]),
                        dict(added=["ABNB", "BX", "OTHER"]), dict(announced=day)):
             with self.subTest(change=change):
                 row = runner._screen(day, dict(NOTICES[day], **change))

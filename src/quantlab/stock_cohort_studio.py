@@ -1,5 +1,8 @@
 """Local scheduled-addition comparisons on the reviewed receipt prefix."""
+from datetime import date, timedelta
 from decimal import Decimal
+from quantlab.stock_cohort_runner import SESSIONS
+from quantlab.explore import sessions_for
 
 from quantlab import additions_pilot, explore_studies, explore_variants, pilot_projection, world_trade_dates
 from quantlab.codec import json_bytes
@@ -18,6 +21,8 @@ def calculate(row, holding, cost):
             "Use 1–20 trading intervals and 0–100 whole basis points")
     symbols = row["symbols"]
     days = row["days"][:holding+2]
+    first = date.fromisoformat(row["effective"])
+    require(row["days"] == sessions_for(first, first+timedelta(days=45))[:22], "Invalid exchange calendar")
     require(len(days) == holding+2 and days[0] == row["effective"] and days == sorted(set(days))
             and all(len(v) == 22 for v in row["prices"].values())
             and "SPY" not in symbols and set(row["prices"]) == {*symbols, "SPY"}, "Incomplete cohort")
@@ -41,7 +46,7 @@ def dispatch(studio, request):
         require(len(request) == 1, "No inventory options")
         studio.stock_rows = {}
         rows = inventory()
-        require(len(rows) == len({r["effective"] for r in rows}) == 12 and _provenance() == revision,
+        require(tuple(r["effective"] for r in rows) == SESSIONS and _provenance() == revision,
                 "Incomplete calendar or changed checkout")
         studio.stock_rows = {row["effective"]:row for row in rows}
         return dict(rows=[{k:r[k] for k in ("effective","symbols","state","reasons")} for r in rows])
@@ -55,6 +60,16 @@ def dispatch(studio, request):
     require(_provenance() == revision, "Checkout changed during calculation")
     key = explore_studies._put(folder, packet)
     saved = explore_studies._get(folder, key)
-    replay = calculate(saved["evidence"], saved["request"]["holding"], saved["request"]["cost"])
+    replay = verify_packet(saved)
+    return dict(receipt=key, result=replay)
+
+
+def verify_packet(saved):
+    request, evidence = saved["request"], saved["evidence"]
+    require(saved["schema"] == 1 and saved["research_authorized"] is False
+            and saved["lineage"] == pilot_projection.LINEAGE
+            and request["action"] == "run" and request["effective"] == evidence["effective"]
+            and request["effective"] in SESSIONS, "Mismatched study receipt")
+    replay = calculate(evidence, request["holding"], request["cost"])
     require(json_bytes(replay) == json_bytes(saved["result"]), "Saved calculation failed replay")
-    return dict(receipt=key, result=result)
+    return replay

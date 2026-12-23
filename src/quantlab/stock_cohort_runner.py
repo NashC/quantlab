@@ -81,6 +81,12 @@ def _screen(effective, notice):
         require(notice.get("verified") is True and row["source"] and row["announced"] and
                 date.fromisoformat(row["announced"]) < date.fromisoformat(effective),
                 "No verified advance notice")
+        removed = notice.get("removed")
+        require(isinstance(removed,list) and len(removed)==len(symbols)
+                and len(set(removed + symbols)) == 2*len(symbols)
+                and row["source"].startswith("https://press.spglobal.com/"+row["announced"]+"-"),
+                "Incomplete or inconsistent rebalance notice")
+        row["removed"] = removed
         expected = {k for k, data in IDENTITIES.items() if data[0] == effective}
         if row["prior_pilot"]:
             expected = set(dated_additions.EVIDENCE)

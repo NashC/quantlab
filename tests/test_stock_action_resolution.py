@@ -49,6 +49,12 @@ class ResolutionTests(TestCase):
             link = a.overlap(db,"FSK","OTHER","2020-06-15","2020-06-16")
             self.assertEqual(link["equal_closes"],1)
             self.assertEqual(link["equal_volumes"],0)
+            db.execute("UPDATE prices SET session='2020-06-12' WHERE session='2020-06-15'")
+            with self.assertRaisesRegex(ValueError,"prior session"):
+                a.collisions(db,dates)
+            db.execute("INSERT INTO prices SELECT * FROM prices WHERE id=2")
+            with self.assertRaisesRegex(ValueError,"duplicated overlap"):
+                a.overlap(db,"FSK","OTHER","2020-06-15","2020-06-16")
             db.execute("INSERT INTO splits SELECT * FROM splits")
             with self.assertRaisesRegex(ValueError,"Collision dates"):
                 a.collisions(db,dates)

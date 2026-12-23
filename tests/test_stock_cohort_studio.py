@@ -1,4 +1,5 @@
 from decimal import Decimal
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -9,7 +10,7 @@ from quantlab import explore_studio, stock_cohort_studio as service, stock_notic
 
 def example():
     return dict(effective="2023-03-20", state="COMPLETE", symbols=["A","B"], reasons=[],
-                days=["2023-03-20","2023-03-21","2023-03-22","2023-03-23"] + [f"2023-04-{i:02}" for i in range(1,19)],
+                days=service.sessions_for(date(2023,3,20),date(2023,5,1))[:22],
                 prices={"A":["3","10","12"]+["15"]*19, "B":["1","20","12"]+["18"]*19, "SPY":["4","10","10"]+["11"]*19})
 
 
@@ -30,6 +31,10 @@ class StockStudioTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 service.calculate(example(),holding,cost)
         self.assertFalse(service.calculate(example(),20,5)["sensitivity"])
+        altered = example()
+        altered["days"][-1] = "2023-06-20"
+        with self.assertRaises(ValueError):
+            service.calculate(altered,1,5)
         for change in (dict(state="BLOCKED"),dict(symbols=["A"]),dict(symbols=["A","SPY"])):
             with self.assertRaises(ValueError):
                 service.calculate(example() | change,1,5)
@@ -46,6 +51,10 @@ class StockStudioTests(unittest.TestCase):
         args = dict(action="run",holding=1,cost=5,effective=rows[0]["effective"])
         with self.assertRaises(ValueError):
             call(**args)
+        rows.reverse()
+        with self.assertRaises(ValueError):
+            call(action="inventory")
+        rows.reverse()
         self.assertNotIn("prices",call(action="inventory")["rows"][0])
         for extra in ({"prices":{}},{"effective":rows[1]["effective"]}):
             with self.assertRaises(ValueError):
