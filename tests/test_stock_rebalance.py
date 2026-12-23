@@ -58,6 +58,15 @@ class RebalancingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"Incomplete dividend"):
             simulate(days,{"EME":[10]*len(days)},{"EME":1},5,0,events=[])
 
+    def test_reordered_receipt_has_identical_decimal_totals(self):
+        from quantlab.codec import json_bytes
+        days=self.days[:22]
+        paths={k:[10+(i*n)%13 for i in range(22)] for k,n in zip("CBA",(7,3,2))}
+        weights={"C":29,"B":40,"A":31}
+        result=simulate(days,paths,weights,5,5,events=[])
+        other=simulate(days,dict(sorted(paths.items())),dict(sorted(weights.items())),5,5,events=[])
+        self.assertEqual(json_bytes(result),json_bytes(other))
+
     def test_studio_and_comparison(self):
         row = dict(state="COMPLETE",effective=self.days[0],days=self.days[:22],symbols=["A","B"],
                    prices={k:v[:22] for k,v in self.prices.items()}|{"SPY":[10]*22})

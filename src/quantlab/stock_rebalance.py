@@ -46,7 +46,9 @@ def simulate(days, prices, weights, interval, cost, *, events):
             "Missing session")
     require(weights and set(prices)==set(weights) and all(type(w) is int and w>=0 for w in weights.values())
             and sum(weights.values())>0, "Invalid portfolio")
-    paths = {s:[Decimal(str(x)) for x in path] for s,path in prices.items()}
+    # JSON receipts sort keys. Sum and trade in this same order before saving.
+    weights = dict(sorted(weights.items()))
+    paths = {s:[Decimal(str(x)) for x in prices[s]] for s in weights}
     require(all(len(p)==len(days) and all(v.is_finite() and v>0 for v in p) for p in paths.values()),
             "Invalid close history")
     require(isinstance(events,list) and all(e["symbol"] in weights and e["ex_date"] in days for e in events),
