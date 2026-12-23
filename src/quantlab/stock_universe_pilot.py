@@ -52,8 +52,17 @@ def build(db, days):
     members = list(evidence)
     jobs = {"active US", "delisted US"} | {
         f"{kind} US {code}" for kind in ("eod", "div", "splits") for code in members}
-    receipts = dict(db.execute("""SELECT job,sha256 FROM receipts
-        WHERE job IN (SELECT unnest(?::VARCHAR[]))""", [sorted(jobs)]).fetchall())
+    deliveries = db.execute("""SELECT job,sha256 FROM receipts
+        WHERE job IN (SELECT unnest(?::VARCHAR[]))""", [sorted(jobs)]).fetchall()
+    require(len(deliveries) == len(jobs), "Ambiguous pilot receipts")
+    receipts = dict(deliveries)
+    inconsistent = db.execute("""SELECT code FROM receipts LEFT JOIN prices USING(id)
+        WHERE market='US' AND kind='eod' AND code IN (SELECT unnest(?::VARCHAR[]))
+        GROUP BY code,source_rows,issues
+        HAVING count(session)<>source_rows OR count(prices.id)<>source_rows
+        OR count(*) FILTER (volume=0)<>coalesce(try_cast(json_extract(issues,'$.zero_volume') AS BIGINT),0)
+        LIMIT 1""", [members]).fetchone()
+    require(not inconsistent, "Incomplete or inconsistent full price delivery")
     require(receipts.keys() == jobs and all(re.fullmatch("[0-9a-f]{64}", h or "")
                                              for h in receipts.values()), "Incomplete pilot receipts")
     prices = {code: [] for code in members}

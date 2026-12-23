@@ -6,6 +6,11 @@ from quantlab import stock_historical_exits as exits
 
 
 class HistoricalExitsTests(TestCase):
+    def test_conflicting_classifications_fail_closed(self):
+        with patch.object(exits,"_listing_notices",return_value={next(iter(exits._EXITS)): {}}):
+            with self.assertRaisesRegex(ValueError,"Conflicting"):
+                exits.report("2025-12-31")
+
     def test_full_inventory_retains_gaps(self):
         result = exits.report("2025-12-31")
         self.assertEqual(result["summary"], dict(entries=50, removals=50, filings=12, listing_only_removals=3,

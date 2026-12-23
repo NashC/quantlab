@@ -58,6 +58,7 @@ class BrowserStudyTests(unittest.TestCase):
             self.assertNotIn("accounts",result)
             empty=self.call(action="preview",settings=settings|dict(minimum=101))
             self.assertEqual(empty["decisions"],empty["shortfalls"])
+            self.assertEqual(empty["shortfall_dates"],days[4:501:5])
             (folder/(key+".json")).write_text("{}")
             with self.assertRaisesRegex(ValueError,"checksum"):
                 self.call(action="preview",settings=settings)

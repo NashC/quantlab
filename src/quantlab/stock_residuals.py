@@ -76,8 +76,12 @@ def _one(code, bars, actions, flags, calendar):
     worst = None
     start = 0
     ordinary = 0
+    # A weekend or holiday action separates the two adjacent sessions too.
+    # Do not infer that it was paid or executed on the following session.
+    from bisect import bisect_left
+    breaks = {bisect_left(calendar, day) for day in actions}
     for i,day in enumerate(calendar):
-        if day in actions:
+        if i in breaks:
             if ordinary:
                 spells[_fit(prices[start:i])] += ordinary
             start,ordinary = i,0
@@ -86,6 +90,8 @@ def _one(code, bars, actions, flags, calendar):
         require(i>0,"Residual lacks prior session")
         bp,invalid = flags[day]
         label = _explain(prices[i-1],prices[i],actions.get(day,[]),bp,invalid)
+        if i in breaks and day not in actions:
+            label = "off_calendar_action_gap"
         counts[label] += 1
         if label.startswith("ordinary_"):
             ordinary += 1
@@ -138,7 +144,7 @@ def investigate(db):
     return dict(totals=dict(listings=len(results),unexplained=sum(expected.values()),
                             ordinary=sum(spells.values()),waived=0),
                 classifications=dict(totals),ordinary_by_spell_fit=dict(spells),
-                largest_contributors=results[:10],
+                largest_contributors=results[:10], by_listing=results,
                 focus={r["code"]:r for r in results if r["code"] in FOCUS},
                 rounding_assumption="Half a four-place price unit on grid-aligned marks only. "
                     "Spell counts weight flagged intervals, not spells. Compatibility is not proof.",

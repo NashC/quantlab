@@ -175,6 +175,8 @@ def report(as_of: str, *, symbol: str | None = None) -> dict:
         available = _available(calendar, filed)
         if available <= as_of:
             terms[key] = _terms(code, record, available)
+    if terms.keys() & listings.keys():
+        raise ValueError("Conflicting merger and listing-only evidence")
     entries, removals = [], []
     for row in history["events"]:
         if row["added"]:

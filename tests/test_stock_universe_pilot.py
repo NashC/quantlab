@@ -62,6 +62,12 @@ class PilotTests(TestCase):
         self.db.execute("UPDATE stock_bars SET close_price=1 WHERE code=?", [result["members"][0]])
         self.assertEqual(list(pilot._sample(self.db)[0]), result["members"])
 
+    def test_complete_materialized_bars_cannot_mask_source_loss(self):
+        code = next(iter(pilot._sample(self.db)[0]))
+        self.db.execute("DELETE FROM prices WHERE id IN (SELECT id FROM receipts WHERE code=?)", [code])
+        with self.assertRaisesRegex(ValueError, "full price delivery"):
+            pilot.build(self.db, self.days)
+
     def test_incomplete_sample_never_backfills(self):
         code = next(iter(pilot._sample(self.db)[0]))
         self.db.execute("DELETE FROM stock_bars WHERE code=? AND session=?", [code, self.days[-1]])

@@ -51,6 +51,7 @@ def preview(root, settings):
     return dict(packet=PACKET, counts=data["counts"], decisions=len(decisions),
                 first=days[decisions[0]], last=days[decisions[-1]], fewest=min(passing),
                 most=max(passing), shortfalls=sum(n < top for n in passing),
+                shortfall_dates=[days[i] for i,n in zip(decisions,passing) if n < top],
                 last_pass=sorted(final), research_authorized=False)
 
 

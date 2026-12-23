@@ -82,6 +82,7 @@ preview.onclick=async()=>{
     const data=await requestStudy({action:"preview",settings});
     if(capacity.textContent==="")return;
     capacity.textContent=`${data.fewest}–${data.most} of 100 stocks passed across ${data.decisions} decisions from ${data.first} to ${data.last}. ${data.shortfalls} dates had fewer than ${settings.top} stocks. The archive labels ${data.counts.selected_delisted} of the 100 as delisted.`;
+    if(data.shortfalls)capacity.textContent+=" First shortfall on "+data.shortfall_dates[0]+".";
     $("#symbols").textContent=data.last_pass.join(", ")||"None";
     roster.hidden=false;
   }catch(e){if(capacity.textContent)capacity.textContent=e.message;}

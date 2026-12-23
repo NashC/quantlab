@@ -24,6 +24,14 @@ class ResidualTests(TestCase):
         json.dumps(report,allow_nan=False)
         return report
 
+    def test_non_session_action_interrupts_constant_factor(self):
+        dates=["2024-01-05","2024-01-08","2024-01-09"]
+        bars=list(zip(dates,[10]*3,[10,12,12]))
+        row=residuals._one("ABC",bars,{"2024-01-06":[("cash",1)]},
+                           {dates[1]:(2000,False)},dates)
+        self.assertEqual(row["classifications"],{"off_calendar_action_gap":1})
+        self.assertEqual(row["ordinary_by_spell_fit"],{})
+
     def test_empty_and_mismatched_summary(self):
         self.assertEqual(self.run_report()["totals"]["unexplained"],0)
         self.db.execute("UPDATE stock_action_review SET unexplained=1")
