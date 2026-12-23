@@ -27,6 +27,8 @@ const {chromium}=require("playwright"), assert=require("node:assert/strict");
   const ranks=await p.innerText("#rankings");
   assert.match(ranks,/16.78%/);
   assert.match(ranks,/71.05%/);
+  assert.match(await p.innerText("#cashNote"),/71.05%/);
+  assert.ok(await p.locator("#months tr").count()>0);
   assert.equal(await p.locator("#rankings tr").count(),3);
   assert.equal(await p.locator("#concentration tr").count(),60);
   assert.equal(await p.locator("#evidence tr").count(),1163);

@@ -107,6 +107,11 @@ $("whole").onclick=()=>{
  funds();stale();
 };
 $("clear").onclick=()=>{chosen.clear();funds();stale();};
+// Preserve all valid thresholds when opening a saved comparison.
+for(let n=99;n>=50;n--){
+ if(![...$("correlation").options].some(o=>o.value===String(n)))
+  $("correlation").add(new Option((n/100).toFixed(2),String(n)),100-n);
+}
 function syncLimits(){
  const disabled=value("ranking")==="none";
  $("compare").disabled=disabled;
@@ -164,13 +169,16 @@ function analysis(plan,comparison){
  for(const k of ["asset_cap","flagged_cap","correlation"])$(k).value=plan.risk?.[k]??(k==="correlation"?0:100);
  syncLimits();
  $("analysis").hidden=!comparison;
- for(const k of ["rankings","concentration","losses","evidence"])$(k).replaceChildren();
+ for(const k of ["rankings","concentration","losses","months","evidence"])$(k).replaceChildren();
  if(!comparison)return;
  const names={momentum:"Momentum",low_volatility:"Low volatility",risk_adjusted:"Mean / volatility"};
  for(const r of comparison.rankings){
   row("rankings",[names[r.ranking],pct(r.original.cagr),pct(-r.original.max_drawdown),
       pct(r.limited.cagr),pct(-r.limited.max_drawdown),pct(r.mean_cash)]);
  }
+ const selected=comparison.rankings.find(r=>r.ranking===plan.settings.ranking);
+ text("cashNote",names[selected.ranking]+" held "+pct(selected.mean_cash)+" cash on average at fills. "+
+  "Cash earns zero. Lower exposure can reduce both returns and drawdowns.");
  const corr=x=>x==null?"—":x.toFixed(3);
  const signals=comparison.concentration;
  const high=signals.filter(x=>x.max_correlation>.95).length;
@@ -185,6 +193,10 @@ function analysis(plan,comparison){
  text("episode",!loss?"Complete holdings are unavailable for this large run.":!loss.trough?"No drawdown.":
   loss.peak+" to "+loss.trough+" · "+money(loss.net)+" net including "+money(loss.fees)+
   " fees · "+(loss.recovered?"Recovered "+loss.recovered:"Unrecovered at end"));
+ if(loss)for(const [month,total] of Object.entries(loss.months).sort()){
+  const worst=Object.entries(loss.monthly_funds[month]).filter(([,v])=>v<0).sort((a,b)=>a[1]-b[1])[0];
+  row("months",[month,money(total),worst?.[0]??"—",worst?money(worst[1]):"—"]);
+ }
  if(loss)for(const x of loss.funds)row("losses",[x.symbol,money(x.gross),money(x.fees),money(x.net),x.points.toFixed(2)+" pp"]);
  for(const symbol of plan.symbols){
   const x=comparison.classification[symbol];
@@ -224,6 +236,7 @@ async function library(){
  for(const item of items){
   if(item.error){add($("library"),"p","A saved receipt needs review.");continue;}
   const b=add($("library"),"button",item.name);
+  b.disabled=busy;
   add(b,"small",item.start+" – "+item.end+" · "+item.count+" funds · "+item.id.slice(0,10));
   b.onclick=()=>task("Replaying saved inputs…",async()=>{
    const response=await request({action:"replay",id:item.id});display(response);

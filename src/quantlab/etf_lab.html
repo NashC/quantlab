@@ -31,7 +31,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 #gap{font-size:21px;letter-spacing:-.02em;font-weight:650;color:#143b43}#empty{padding:28px;background:#143b43;color:white}#empty p{color:#d3e3e5}
 @media(max-width:850px){.layout{display:flex;flex-direction:column;gap:0}section{padding:14px}#chart{height:230px}header{font-size:13px}input,select{padding:8px 4px}}
 #compare{width:auto;margin-right:7px}#analysis{border-top:1px solid #d6dede;padding-top:14px}
-#analysis details{margin:12px 0}#analysis summary{font-weight:600;cursor:pointer}
+.callout{padding:12px;background:#edf7f6;border-left:4px solid #168274;color:#12313a}#analysis details{margin:12px 0}#analysis summary{font-weight:600;cursor:pointer}
 #analysis .scroll{max-height:360px}#limits{padding:12px;background:#edf7f6;margin-bottom:10px;border-radius:10px}
 </style></head><body>
 <header><strong>QuantLab</strong><a href="/archive">Data explorer ↗</a><a href="/">Studio</a></header>
@@ -83,12 +83,14 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <h2>Rankings on the same dates</h2>
 <p>Each row uses your sizing, costs and schedule. Original uses only the per-fund cap. Limited adds the selected diversification controls.</p>
 <div class="scroll"><table><thead><tr><th>Ranking</th><th>Original CAGR</th><th>Original drawdown</th><th>Limited CAGR</th><th>Limited drawdown</th><th>Mean cash at fills</th></tr></thead><tbody id="rankings"></tbody></table></div>
-<p id="riskNote"></p>
+<p id="cashNote" class="callout"></p><p id="riskNote"></p>
 <details><summary>Concentration by signal</summary>
 <p>Correlations are signed over 63 sessions. Effective holdings measure weight concentration excluding cash. Flagged means leveraged or inverse, including name signals.</p>
 <div class="scroll"><table><thead><tr><th>Signal</th><th>Largest class</th><th>Weight</th><th>Flagged</th><th>Unreviewed</th><th>Effective holdings</th><th>Mean corr.</th><th>Max corr.</th></tr></thead><tbody id="concentration"></tbody></table></div></details>
 <details><summary>Largest drawdown by fund</summary><p id="episode"></p>
 <div class="scroll"><table><thead><tr><th>Fund</th><th>Gross</th><th>Fees</th><th>Net</th><th>Peak contribution</th></tr></thead><tbody id="losses"></tbody></table></div></details>
+<details><summary>Drawdown by month</summary><p>Only sessions after the peak through the trough are included. Contributions are net of trading fees.</p>
+<div class="scroll"><table><thead><tr><th>Month</th><th>Net change</th><th>Largest loss</th><th>Contribution</th></tr></thead><tbody id="months"></tbody></table></div></details>
 <details><summary>Classification evidence</summary><p>Historical labels can include later information. Name signals are estimates. Unrecognized products may escape the leveraged or inverse limit.</p>
 <div class="scroll"><table><thead><tr><th>ETF</th><th>Asset</th><th>Exposure</th><th>Source</th></tr></thead><tbody id="evidence"></tbody></table></div></details></div><details><summary>Rebalance history</summary><p id="stride"></p>
 <div class="scroll"><table><thead><tr><th>Signal</th><th>Fill</th><th>Holdings</th><th>Cash</th><th>Cost</th></tr></thead><tbody id="trades"></tbody></table></div></details>
