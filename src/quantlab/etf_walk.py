@@ -41,6 +41,7 @@ def evaluate(days, paths):
     for day in calendar:
         by_year.setdefault(int(day[:4]), []).append(day)
     positions = {day:i for i,day in enumerate(days)}
+    require(positions.keys() <= set(calendar), "Unexpected non-trading day")
     complete = {}
     for year, sessions in by_year.items():
         start = positions.get(sessions[0])

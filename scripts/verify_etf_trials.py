@@ -1,0 +1,132 @@
+"""Independent arithmetic for the two frozen 200-session combined-filter trials.
+
+Reuse the qualified matrix and reviewed label inputs. Build positions from
+price levels, compute Pearson correlations directly and solve fees by bisection.
+"""
+from datetime import date
+from itertools import zip_longest
+
+import numpy as np
+
+from quantlab import archive_matrix, etf_lab, etf_exposures, explore_studio
+from quantlab.historian import require
+
+
+def targets(r, tags, i):
+    past = r[i-253:i-1]
+    levels = np.cumprod(1+past,axis=0)
+    ranked = np.argsort(-levels[-1],kind="stable")
+    passed = (levels[-1]>levels[-201]) & (levels[-1]>levels[-200:].mean(axis=0))
+    top = ranked[:20]
+    good = [j for j in ranked if passed[j]]
+    groups = {}
+    for j in good:
+        groups.setdefault(tags[j]["asset"],[]).append(j)
+    if "Unknown" in groups:
+        groups["Unknown"] = groups.pop("Unknown")
+    mixed = [j for row in zip_longest(*groups.values()) for j in row if j is not None]
+
+    def pick(order, trim=False):
+        accepted = []
+        for j in order:
+            if not trim:
+                if sum(tags[k]["asset"]==tags[j]["asset"] for k in accepted)>=8:
+                    continue
+                if tags[j]["flagged"] and sum(tags[k]["flagged"] for k in accepted)>=2:
+                    continue
+            x = past[-63:,j]
+            if not np.ptp(x) or any(np.corrcoef(x,past[-63:,k])[0,1]>.90 for k in accepted):
+                continue
+            accepted.append(j)
+            if len(accepted)==20:
+                break
+        weights = dict.fromkeys(accepted,.05)
+        if trim:
+            for members,cap in [([j for j in accepted if tags[j]["flagged"]],.1)]+[
+                    ([j for j in accepted if tags[j]["asset"]==key],.4) for key in groups]:
+                total = sum(weights[j] for j in members)
+                if total>cap:
+                    for j in members:
+                        weights[j] *= cap/total
+        return weights
+
+    focus = [j for j in top if passed[j]]
+    return dict(original=dict.fromkeys(top,.05), screened=dict.fromkeys(focus,.05),
+                limited=pick(focus,True),replacement=pick(good),diversified=pick(mixed))
+
+
+def ledger(r, start, orders):
+    assets = {}
+    cash = 10000.
+    path = []
+    costs = 0.
+    for i in range(start,len(r)+1):
+        assets = {j:v*(1+r[i-1,j]) for j,v in assets.items()}
+        if i in orders:
+            weights = orders[i]
+            gross = cash+sum(assets.values())
+            lo,hi = 0.,gross
+            for _ in range(55):
+                x = (lo+hi)/2
+                fee = .0005*sum(abs(x*weights.get(j,0)-assets.get(j,0)) for j in assets.keys()|weights.keys())
+                if x+fee > gross:
+                    hi=x
+                else:
+                    lo=x
+            assets = {j:x*w for j,w in weights.items()}
+            costs += fee
+            cash = gross-fee-sum(assets.values())
+        path.append(cash+sum(assets.values()))
+    return np.array(path),costs
+
+
+def verify(key):
+    folder = explore_studio.DEFAULT_ROOT/"archive-matrices"
+    names = archive_matrix._get(folder,key)["symbols"]
+    p,r = archive_matrix._load(folder,key,names)
+    meta = {x["code"]:x for x in p["instruments"]}
+    tags = [etf_exposures.classify(meta[n]) for n in names]
+    spec = dict(p["window"],ranking="momentum",allocation="equal",top_n=20,lookback=252,
+                frequency="monthly",delay=1,fee_bp=5,benchmark="SPY",min_dollar_volume=0,
+                cash_pct=0,cap_pct=100,positive=False,max_volatility=0,max_drawdown=0,sma=0)
+    days = p["days"]
+    first = next(i for i,d in enumerate(days) if int(d[:4])==spec["start_year"])
+    plan = dict(matrix=key,name="Independent check",symbols=names,start=days[first],end=days[-1],
+                settings=spec,trial=dict(rule="both",period=200,limits=dict(asset_cap=40,flagged_cap=10,correlation=90)))
+    result = etf_lab._run(folder,plan,p["creator"],frozen=True)[0]["result"]
+    trial = result["trial"]
+    orders = {i:targets(r,tags,i) for i in range(first,len(days)) if days[i][:7]!=days[i-1][:7]}
+    paths = {}
+    def check(positions, account):
+        path,cost = ledger(r,first,positions)
+        years = (date.fromisoformat(days[-1])-date.fromisoformat(days[first])).days/365.25
+        metrics = [path[-1],cost,(path[-1]/10000)**(1/years)-1,
+                   max(1-path/np.maximum.accumulate(np.r_[10000.,path])[1:])]
+        np.testing.assert_allclose(metrics,[account[k] for k in ("ending_wealth","cost","cagr","max_drawdown")],
+                                   atol=1e-7,rtol=0)
+        return path
+    spy = names.index("SPY")
+    paths["benchmark"] = check({first:{spy:1.}},result["accounts"]["benchmark"])
+    paths["original"] = check({i:o["original"] for i,o in orders.items()},trial["original"])
+    for key,row in trial["rows"].items():
+        paths[key] = check({i:o[key] for i,o in orders.items()},row["account"])
+        check({i:{spy:sum(o[key].values())} for i,o in orders.items()},row["market"])
+        check({i:dict.fromkeys(o["original"],sum(o[key].values())/20) for i,o in orders.items()},row["matched"])
+    np.testing.assert_allclose(paths["screened"],result["wealth"]["strategy"],rtol=0,atol=1e-7)
+    ends = {int(d[:4]):i for i,d in enumerate(days[first:])}
+    folds = trial["walk"]["folds"]
+    require(len(folds)==len(ends)-2,"Incomplete folds")
+    for y,fold in zip(sorted(ends)[2:],folds,strict=True):
+        scores = {k:v[ends[y-1]]/(v[ends[y-3]] if y-3 in ends else 10000)-1
+                  for k,v in paths.items() if k!="benchmark"}
+        best = max(sorted(scores),key=scores.get)
+        require(fold["winner"]==best and fold["year"]==y,"Selection mismatch")
+        actual = [paths[k][ends[y]]/paths[k][ends[y-1]]-1 for k in (best,"benchmark")]
+        np.testing.assert_allclose([scores[best],*actual],[fold[k] for k in
+                                 ("training_return","test_return","benchmark_return")],rtol=0,atol=1e-9)
+    print(len(names),"funds",len(orders),"decisions",len(folds),"folds verified")
+
+
+if __name__ == "__main__":
+    for matrix in (etf_lab.FROZEN,etf_lab.TEN_YEAR):
+        verify(matrix)

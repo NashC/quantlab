@@ -58,3 +58,9 @@ class AnnualWalkTests(TestCase):
         self.paths["A"][77] = float("nan")
         with self.assertRaises(ValueError):
             evaluate(self.days,self.paths)
+
+    def test_non_session_cannot_shift_calendar_boundaries(self):
+        dates = list(self.days)
+        dates[0] = "2021-01-01"
+        with self.assertRaises(ValueError):
+            evaluate(dates,self.paths)

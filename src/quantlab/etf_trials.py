@@ -25,16 +25,21 @@ def run(plan, packet, returns, spy, simulate):
     paths = dict(benchmark=base["wealth"]["benchmark"], original=base["wealth"]["strategy"])
     rows = {}
     evidence = []
+    screens = {}
     fills = {day:i for i,day in enumerate(base["days"])}
     for mode in ("screened","limited","replacement","diversified"):
         schedule = []
         counts = []
 
         def adjust(history, target, picked, decision, fill):
-            passed = etf_signals.eligible(history,trial["rule"],trial["period"])
-            scores = archive_engine._scores(history[-spec["lookback"]:],"momentum")
-            order = np.argsort(-scores.round(12),kind="stable")
-            order = order[passed[order]]
+            if decision not in screens:
+                passed = etf_signals.eligible(history,trial["rule"],trial["period"])
+                scores = archive_engine._scores(history[-spec["lookback"]:],"momentum")
+                order = np.argsort(-scores.round(12),kind="stable")
+                require(np.array_equal(np.sort(order[:spec["top_n"]]),np.sort(picked)),
+                        "Trial ranking differs from the original strategy")
+                screens[decision] = passed, order[passed[order]]
+            passed, order = screens[decision]
             labels = [tags[i] for i in order]
             out = np.zeros_like(target)
             if mode == "screened":

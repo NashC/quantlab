@@ -24,6 +24,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   const summary=await p.innerText("#trialRows");
   assert.match(summary,/7.66%/);
   assert.equal(await p.locator("#walkRows tr").count(),8);
+  assert.match(await p.innerText("#walkNote"),/2 of 8 test years beat SPY/);
   assert.equal(await p.locator("#datedRows tr").count(),107);
   await p.setViewportSize({width:390,height:844});
   await p.reload();

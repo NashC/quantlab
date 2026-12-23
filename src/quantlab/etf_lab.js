@@ -140,6 +140,7 @@ for(let n=99;n>=50;n--){
 function syncLimits(){
  const trial=value("rule")!=="off";
  $("trialSettings").hidden=!trial;
+ $("periodN").disabled=!trial||value("rule")==="none";
  for(const k of ["ranking","allocation","delay","benchmark","cap_pct"])$(k).disabled=trial;
  if(trial)$("compare").checked=false;
  const disabled=value("ranking")==="none"||trial;
@@ -248,16 +249,19 @@ function showTrial(data){
  for(const k of ["trialRows","walkRows","datedRows"])$(k).replaceChildren();
  if(!data)return;
  const names={original:"Original",screened:"Screened",limited:"With limits",replacement:"Replacement",diversified:"Diversified"};
- text("trialNote","Original momentum grew "+pct(data.original.cagr)+" annually with a "+pct(data.original.max_drawdown)+" drawdown. The chart shows screened momentum before limits.");
+ text("trialNote","Original momentum had a CAGR of "+pct(data.original.cagr)+" and a "+pct(data.original.max_drawdown)+" drawdown. The chart shows screened momentum before limits.");
  for(const [key,v] of Object.entries(data.rows))row("trialRows",[names[key],pct(v.account.cagr),pct(-v.account.max_drawdown),
   pct(v.mean_cash),v.mean_held.toFixed(1),pct(v.matched.cagr),pct(-v.matched.max_drawdown),pct(v.market.cagr),pct(-v.market.max_drawdown)]);
- text("walkNote",data.walk.folds.length?data.walk.limitations.join(" "):"Choose at least three complete calendar years.");
+ const better=data.walk.folds.filter(f=>f.test_return>f.benchmark_return).length;
+ text("walkNote",data.walk.folds.length?better+" of "+data.walk.folds.length+
+  " test years beat SPY. "+data.walk.limitations.join(" "):"Choose at least three complete calendar years.");
  for(const f of data.walk.folds)row("walkRows",[f.year,names[f.winner],pct(f.training_return),pct(f.test_return),pct(f.benchmark_return)]);
+ const unique=new Set();
  let held=0, documented=0;
  for(const d of data.evidence){
   held+=d.held;
   for(const [symbol,v] of Object.entries(d.documented)){
-   documented++;
+   documented++;unique.add(symbol);
    row("datedRows",[d.signal,symbol,v.exposure,v.effective,v.available]);
    const cell=$("datedRows").lastElementChild.insertCell();
    if(v.source?.startsWith("https://")){
@@ -265,7 +269,7 @@ function showTrial(data){
    }
   }
  }
- text("datedNote",documented+" of "+held+" screened holdings across signals have dated evidence. Remaining holdings are unverified. The evidence check does not change selection.");
+ text("datedNote",documented+" of "+held+" holdings across signals have dated evidence covering "+unique.size+" distinct funds. Each disclosure is the last recorded observation. Continuity and all other holdings remain unverified. Evidence does not change selection.");
 }
 function display({plan,result,id,catalog,can_run}){
  const s=plan.settings;
