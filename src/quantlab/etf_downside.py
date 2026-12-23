@@ -53,7 +53,7 @@ def metrics(days, marks):
                 drawdown=float(draw[trough]), trough=days[trough] if draw[trough] else None)
 
 
-def compare(root):
+def replay(root):
     saved = archive_matrix._get(archive_matrix._folder(root/"etf-experiments"), RECEIPT)
     plan = saved["plan"]
     names, spec = plan["symbols"], plan["settings"]
@@ -66,6 +66,12 @@ def compare(root):
                                      window=(plan["start"], plan["end"]))
     require(json_bytes(base) == json_bytes(saved["result"]) and base["detail_stride"] == 1,
             "Original experiment did not replay completely")
+    return plan, packet, returns, base
+
+
+def compare(root):
+    plan, packet, returns, base = replay(root)
+    names, spec, days = plan["symbols"], plan["settings"], packet["days"]
     index = {s:i for i,s in enumerate(names)}
     schedules = {key:[] for key in ("strategy", "reset", "benchmark")}
     for row in base["rebalances"]:

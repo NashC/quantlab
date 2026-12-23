@@ -118,3 +118,36 @@ match scaled momentum closely on volatility while delivering higher growth
 and a smaller drawdown. This retrospective comparison was chosen after seeing
 the initial drawdown. Next check which holdings contributed to the loss before
 changing the ranking rule. Preserve the fixed sample and its survivorship caveat.
+
+### Momentum loss attribution
+
+Run `.venv/bin/python -IB -m quantlab.etf_loss` with the same saved experiment
+and cache as the downside comparison. The JSON includes contributions by fund,
+month and review group. The ledger earns returns on opening holdings before
+executing signed trades at the close. It charges each fund 5 bp on absolute
+orders and verifies daily account values. Contributions divide net dollars
+by peak wealth. Months include only sessions after the peak through the trough.
+
+The account fell from $14,891.61 on June 7, 2022 to $7,610.41 on October 26,
+2023 over 349 trading intervals. The $7,281.21 decline comprised $7,221.43 of
+market losses and $59.77 in fees. It recovered on June 26, 2025. Across 94
+funds the five largest net losses were BOIL, FNGD, UCO, YANG and SQQQ, together
+31.84% of the net decline. June 2022 lost $3,224.80 led by BOIL, ERX and UNG.
+November 2022 lost $2,043.39 led by YANG, FXP and EDZ.
+
+The following retrospective screens rerank the remaining funds each month
+with unchanged settings and SPY benchmark. Only explicit issuer-reviewed
+classifications trigger exclusions. Inverse includes leveraged inverse funds.
+Unknown and unreviewed exposures remain eligible. These labels were available
+at review time and may contain information unavailable at the original signal.
+
+| Excluded | Funds left | CAGR | Worst drawdown |
+|---|---:|---:|---:|
+| None | 1,163 | 16.78% | 48.89% |
+| Leveraged long | 1,124 | 12.51% | 45.60% |
+| Inverse | 1,141 | 19.58% | 46.81% |
+| Both | 1,102 | 15.68% | 42.13% |
+
+These are full-period drawdowns with replacement holdings. They cannot isolate
+causality. Next measure concentration across related exposures at each signal,
+starting with the two worst months and preserving unclassified holdings.
