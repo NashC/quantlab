@@ -25,9 +25,9 @@ def inputs(db, evidence, days):
             and v["known_on"]<=ENTRY and k==v["ticker"] for k,v in evidence.items()),
             "Unverified addition or incomplete event cohort")
     require(days==calendar() and len(days)==22,"Unexpected holding window")
-    listing = db.execute("""SELECT isin,asset_class,currency FROM listings
-            WHERE market='US' AND code='SPY'""").fetchall()
-    require(listing==[("US78462F1030","ETF","USD")],"Different benchmark")
+    listing = db.execute("""SELECT code,isin,asset_class,currency FROM listings
+            WHERE market='US' AND (code='SPY' OR upper(trim(isin))='US78462F1030')""").fetchall()
+    require(listing==[("SPY","US78462F1030","ETF","USD")],"Different benchmark")
     require(not db.execute("SELECT 1 FROM rejects LIMIT 1").fetchone(),"Unassigned source rows")
     histories, warnings = {}, {}
     for code in CODES:
@@ -46,6 +46,11 @@ def inputs(db, evidence, days):
             require(not db.execute(f"""SELECT 1 FROM {table} JOIN receipts USING(id)
                 WHERE market='US' AND code=? AND (ex_date IS NULL OR ex_date BETWEEN ? AND ?)""",
                 [code,days[0],days[-1]]).fetchone(),"Corporate action requires an event ledger")
+        for kind,n,*_ in captures:
+            table = {"div":"distributions","splits":"splits","eod":"prices"}[kind]
+            count = db.execute(f"""SELECT count(*) FROM {table} JOIN receipts USING(id)
+                WHERE market='US' AND code=? AND kind=?""",[code,kind]).fetchone()[0]
+            require(n==count, "Missing or extra delivery rows")
         rows = db.execute("""SELECT session::VARCHAR,close_price,adjusted_close,
                  low>0 AND open_price BETWEEN low AND high AND close_price BETWEEN low AND high
                  AND adjusted_close>0 AND volume>0
@@ -62,6 +67,10 @@ def inputs(db, evidence, days):
 
 
 def account(prices, codes, days):
+    require(codes and len(set(codes))==len(codes) and len(days)>=3 and
+            all(k in prices and len(prices[k])==len(days) and
+                all(x.is_finite() and x>0 for x in prices[k]) for k in codes),
+            "Invalid prices or duplicate holdings")
     with localcontext() as ctx:
         ctx.prec = 80
         cash = Decimal(10000)

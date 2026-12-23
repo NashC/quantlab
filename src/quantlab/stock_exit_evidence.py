@@ -78,7 +78,11 @@ def classify(code, row):
         notes.append("Last positive bar differs from the exchange last trading date.")
     if last > date.fromisoformat(effective) or (code=="MOGO" and last.isoformat()==effective):
         notes.append("Legacy address contains observations after the change. Check vendor aliasing.")
+    in_window = [event[k] for k in ("name_change",) if k in event and event[k]<="2025-12-31"]
+    if "predecessor" in event and event["predecessor"]["effective"]<="2025-12-31":
+        in_window.append(event["predecessor"]["effective"])
     return dict(code=code,isin=isin,venue=venue,last_positive=last.isoformat(),
+                in_window_identity_events=in_window,
                 exchange_last_trade=LAST_TRADE.get(code),event=event,notes=notes,
                 known_on=None,settlement=None,bookable=False)
 
@@ -96,6 +100,7 @@ def review(path=REPORT):
     return dict(schema=1,stock_sha256=SHA,window=report["window"],rows=rows,
         summary=dict(addresses=len(rows),types=Counter(r["event"]["kind"] for r in rows),
                      after_window=sum(r["event"]["effective"]>"2025-12-31" for r in rows),
+                     in_window_identity_reviews=sum(bool(r["in_window_identity_events"]) for r in rows),
                      verified_settlements=0),research_authorized=False,eligible_for_backtest=False)
 
 

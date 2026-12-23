@@ -31,6 +31,11 @@ class CashTests(TestCase):
         with self.assertRaisesRegex(ValueError,"Ambiguous"):
             self.compare()
 
+    def test_invalid_adjusted_price(self):
+        self.bars[1]["adjusted_close"]="0"
+        with self.assertRaisesRegex(ValueError,"adjusted prices"):
+            self.compare()
+
     def test_reproduce_original_gap(self):
         self.bars[0]["adjusted_close"]="95"
         self.bars[1]["adjusted_close"]="90"

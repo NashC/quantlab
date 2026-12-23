@@ -1,7 +1,7 @@
 """Check disputed June SPDR distributions at issuer precision without replacing data."""
 import argparse
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, localcontext
 import json
 from pathlib import Path
@@ -33,6 +33,8 @@ def compare(code, day, listing, rows, bars, cash, payable):
     p, q = Decimal(prior["close"]), Decimal(current["close"])
     require(current["date"]==day and prior["date"]<day and
             0<cash<min(p,q) and 0<original<min(p,q), "Invalid price or cash basis")
+    require(all(Decimal(r["adjusted_close"])>0 for r in bars) and payable>=day,
+            "Invalid adjusted prices or issuer payment date")
     with localcontext() as ctx:
         ctx.prec = 48
         observed = Decimal(current["adjusted_close"])/Decimal(prior["adjusted_close"])
@@ -70,7 +72,14 @@ def review(folder, workbook):
         row = selected[job]
         return historian.original(row[-1],row[2])
     directory = read("active US")+read("delisted US")
-    previous = {"2022-06-21":"2022-06-17", "2023-06-20":"2023-06-16"}
+    previous = {}
+    for day in days:
+        end = datetime.fromisoformat(day).date()
+        start = end - timedelta(days=14)
+        from quantlab.calendar import xnys
+        sessions = xnys(start,end).sessions_in_range(start,end)
+        require(sessions[-1].date()==end and len(sessions)>=2, "Invalid distribution session")
+        previous[day] = sessions[-2].date().isoformat()
     results = []
     for code,day in cohort:
         if code not in CUSIP:

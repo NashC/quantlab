@@ -34,6 +34,8 @@ class PilotTests(TestCase):
         final=10000*Fraction(2000,2001)*Fraction(1999,2000)
         self.assertAlmostEqual(float(report["ending_cash"]),float(final))
         self.assertEqual(len(report["marks"]),22)
+        with self.assertRaisesRegex(ValueError,"duplicate"):
+            p.account(prices,["X","X"],days)
         prices["X"][0]=Decimal(10)
         self.assertEqual(p.account(prices,["X","Y"],days),report)
 
@@ -47,7 +49,9 @@ class PilotTests(TestCase):
             for i,k in enumerate(p.CODES):
                 for j,kind in enumerate(["eod","splits","div"]):
                     db.execute("""INSERT INTO receipts(id,market,code,kind,source_rows,intake_state,issues)
-                          VALUES (?,'US',?,?,?,'STORED','{}')""",[3*i+j,k,kind,len(days)])
+                          VALUES (?,'US',?,?,?,?,?)""",[3*i+j,k,kind,
+                           len(days) if j==0 else 0,"STORED" if j==0 else "REVIEW",
+                           "{}" if j==0 else '{"empty":1}'])
                 db.execute("""INSERT INTO prices(id,session,open_price,low,high,close_price,adjusted_close,volume)
                     SELECT ?,unnest(?::DATE[]),5,4,6,5,5,10""",[3*i,days])
             self.assertEqual(len(p.inputs(db,data,days)[0]),4)
@@ -57,6 +61,10 @@ class PilotTests(TestCase):
             with self.assertRaisesRegex(ValueError,"ledger"):
                 p.inputs(db,data,days)
             db.execute("DELETE FROM splits")
+            db.execute("UPDATE receipts SET source_rows=1 WHERE id=2")
+            with self.assertRaisesRegex(ValueError,"intake"):
+                p.inputs(db,data,days)
+            db.execute("UPDATE receipts SET source_rows=0 WHERE id=2")
             db.execute("DELETE FROM prices WHERE id=0")
             with self.assertRaisesRegex(ValueError,"Missing"):
                 p.inputs(db,data,days)

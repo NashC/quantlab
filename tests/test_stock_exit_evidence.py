@@ -20,6 +20,8 @@ class ExitTests(TestCase):
         self.assertEqual(cade["successor_units"],"2.475")
         mogo=exits.classify("MOGO",item("MOGO"))
         self.assertEqual(mogo["event"]["successor"],"ORIO")
+        self.assertEqual(mogo["in_window_identity_events"],["2025-12-29"])
+        self.assertEqual(exits.classify("CADE",item("CADE"))["in_window_identity_events"],["2021-10-29"])
         self.assertIsNone(mogo["event"]["cash_usd"])
         self.assertTrue(any("aliasing" in s for s in mogo["notes"]))
         mgic=exits.classify("MGIC",item("MGIC","2026-02-17"))
