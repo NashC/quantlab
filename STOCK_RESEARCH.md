@@ -22,6 +22,13 @@ The first 100 by the [fixed hash rule](src/quantlab/stock_universe_pilot.py) amo
 
 Run `stock_residuals.investigate(db)` immediately after `stock_archive_actions.classify(db)` in the pinned transaction. Of 4,474 flagged intervals, 46 involved cash, 12 occurred on split dates, one followed a non-session action and one was at the numerical threshold. Among 4,414 remaining intervals, 3,052 were compatible with four-decimal rounding under one adjustment factor across the surrounding action-free period. The other 1,362 failed that test. Prioritize JTAI (331 such failures) and confirm provider precision before interpreting FNGR, VYNE or MOB. All flags remain open.
 
+### Dated evidence follow-up
+
+- Run `python -IB -m quantlab.stock_opening_roster 2025-12-31` to compare the pre-2024 cutoff with the later notices. The opening evidence includes 15 additions and 15 deletions. Through 2025, 48 of 50 deletions have no earlier observed addition. The missing starting population has unknown size.
+- Run `python -IB -m quantlab.stock_removal_identity` on the pinned Pi archive. Among 50 removals, 47 have a unique directory lead, two share identifiers (SIVB and FRC) and one fails the listing screen (ANSS). Both adjacent sessions show a positive close and volume for 36. These are retrospective observations only.
+- Run `python -IB -m quantlab.stock_exit_delivery 2025-12-31` for dated issuer evidence. Six acquirer disclosures corroborate aggregate consideration and two establish issuance dates. No broker credit date is documented. Leave holdings unresolved.
+- Run `stock_break_review.investigate(db)` in the same transaction as the residual review. The 1,362 intervals span 19 periods in 16 listings. JTAI, FULC and DFDV account for 820. Local tests identify 55 possible isolated marks affecting 110 intervals and 32 possible sustained shifts. These diagnostics never alter prices. JTAI's two-split hypothesis disagrees with all 503 marks and includes a later notice solely for retrospective review.
+
 ## Two-year stock screening
 
 Open **Multi-year stocks** in `python -IB -m quantlab explore studio` to run the fixed basket, inspect the three matched wealth paths and trade dates, change settings and save a private receipt. Paste its hash into **Replay saved run** on the same clean revision. The browser and CLI share the same calculations, receipt format and verification checks. The broader inventory above remains separate.
