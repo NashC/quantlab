@@ -37,6 +37,17 @@ class LaptopComparison(unittest.TestCase):
         self.assertNotEqual(key,other)
         self.assertFalse(p["research_authorized"])
 
+    def test_panel_extraction_uses_original_precision(self):
+        from decimal import getcontext,localcontext
+        def source():
+            self.assertEqual(getcontext().prec,28)
+            return self.data
+        self.load.side_effect=source
+        with localcontext() as ctx:
+            ctx.prec=80
+            lc.run(self.folder,self.settings)
+            self.assertEqual(ctx.prec,80)
+
     def test_modified_panel_or_result_is_blocked(self):
         key,p=lc.run(self.folder,self.settings)
         p["accounts"]["ranked"]["ending_nav"]=D(0)

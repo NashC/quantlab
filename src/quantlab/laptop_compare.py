@@ -1,6 +1,6 @@
 """Offline matched EODHD comparison. Reuse only the reviewed eight-symbol input."""
 import argparse
-from decimal import Decimal, localcontext
+from decimal import Context, Decimal, localcontext
 from html import escape
 from time import perf_counter
 
@@ -17,7 +17,10 @@ LABELS = {"matched_equal": "Equal weight", "ranked": "Momentum", "matched_spy": 
 def _inputs(folder, rebuild):
     path = folder / (PANEL + ".json")
     if rebuild or not path.exists():
-        data = engine.panel()
+        # Match the existing panel's Decimal serialization, including trailing zeros.
+        # The account engine independently sets 80-digit arithmetic.
+        with localcontext(Context(prec=28)):
+            data = engine.panel()
         require(digest(json_bytes(data)) == PANEL, "Archive differs from reviewed EODHD data")
         store._put(folder, data)
     data = store._get(folder, PANEL)
