@@ -48,6 +48,21 @@ class LaptopComparison(unittest.TestCase):
             lc.run(self.folder,self.settings)
             self.assertEqual(ctx.prec,80)
 
+    def test_replay_missing_panel_never_rescans(self):
+        key,_=lc.run(self.folder,self.settings)
+        (self.folder/(lc.PANEL+".json")).unlink()
+        with self.assertRaisesRegex(ValueError,"Restore"):
+            lc.run(self.folder,replay=key)
+        self.load.assert_called_once()
+
+    def test_bad_ledger_is_not_saved(self):
+        result=lc.engine.compare(self.data,**self.settings)
+        for field in ("drawdown","fees","ending_cash","net_return"):
+            with patch.dict(result["ranked"],{field:D(123)}), patch.object(
+                    lc.engine,"compare",return_value=result), self.assertRaisesRegex(ValueError,"ledger"):
+                lc.run(self.folder,self.settings)
+        self.assertEqual(len(list(self.folder.glob("*.json"))),1)
+
     def test_modified_panel_or_result_is_blocked(self):
         key,p=lc.run(self.folder,self.settings)
         p["accounts"]["ranked"]["ending_nav"]=D(0)

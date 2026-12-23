@@ -38,8 +38,11 @@ def run(folder, settings=None, *, replay=None, rebuild=False):
         require(saved["revision"] == revision and saved["panel"] == PANEL,
                 "Use the recorded revision and input panel")
         settings = saved["settings"]
+        require(not rebuild and (folder / (PANEL + ".json")).is_file(),
+                "Restore the pinned inputs before replay")
     data = _inputs(folder, rebuild)
-    result = engine.compare(data, **settings)
+    with localcontext(Context(prec=80)):
+        result = engine.compare(data, **settings)
     accounts = {k:result[k] for k in LABELS}
     base = accounts["matched_equal"]
     dates = data["days"]
@@ -48,6 +51,20 @@ def run(folder, settings=None, *, replay=None, rebuild=False):
         require(len(a["marks"]) == len(dates) and a["marks"][0] == Decimal(10000)
                 and a["first_decision"] == dates[0] and a["first_purchase_session"] == dates[1]
                 and a["last_session"] == dates[-1], "Unmatched comparison")
+        with localcontext(Context(prec=80)):
+            marks = a["marks"]
+            peak = marks[0]
+            drawdown = Decimal(0)
+            for mark in marks:
+                peak = max(peak, mark)
+                drawdown = min(drawdown, mark / peak - 1)
+            claims = sum(c["amount"] for c in a["receivables"])
+            require(marks[-1] == a["ending_nav"] == a["ending_cash"] + claims
+                    and a["net_return"] == marks[-1] / marks[0] - 1
+                    and a["drawdown"] == drawdown
+                    and a["fees"] == sum(f["fee"] for f in a["fills"])
+                    and a["fills"][-1]["execution"] == dates[-1]
+                    and not a["fills"][-1]["target"], "Inconsistent comparison ledger")
     require(_provenance() == revision, "Code changed during comparison")
     packet = dict(schema=1, revision=revision, panel=PANEL, settings=result["settings"],
                   dates=dates, accounts=accounts, research_authorized=False)
@@ -98,6 +115,7 @@ def render(key, packet):
                     f'<td>{row["net_return"]:+.2%}</td><td>{row["drawdown"]:.2%}</td>'
                     f'<td>${row["fees"]:,.2f}</td><td>${pending:,.2f}</td></tr>')
     return f"""<!doctype html><html lang="en"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Equal weight vs momentum · QuantLab</title>
 <style>
@@ -115,9 +133,10 @@ footer{{overflow-wrap:anywhere;font-size:.85rem}}span{{display:flex;justify-cont
 <b>{escape(summary(packet))}</b>{_chart(a)}<span>{dates[0]}<i>{dates[-1]}</i></span>
 <div><table><thead><tr><th>Portfolio</th><th>Final value</th><th>Net return</th><th>Drawdown</th>
 <th>Fees</th><th>Unpaid</th></tr></thead><tbody>{"".join(rows)}</tbody></table></div>
-<p>The solid line holds {escape(", ".join(symbols))} at equal weights after each reset.
+<p>Basket · {escape(", ".join(symbols))}</p>
+<p>The solid line represents the whole basket at equal weights after each reset.
 The dashed line holds up to {settings["top"]} leaders by {settings["lookback"]}-session total return
-with average daily trading value of at least ${settings["minimum"]:,}. Both reset every {settings["interval"]}
+with average daily trading value of at least ${settings["minimum"]:,}. With no qualifying stocks, momentum holds cash. Both reset every {settings["interval"]}
 sessions at the next close. The dotted line holds SPY. All pay {settings["fee_bp"]} bp per side,
 including liquidation. Final value includes earned dividends awaiting payment.</p>
 <p>Retrospective sample of 2023 index additions. Results depend on the selected names and period.</p>
