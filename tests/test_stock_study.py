@@ -28,6 +28,7 @@ class BrowserStudyTests(unittest.TestCase):
         self.assertFalse(r["research_authorized"])
         self.assertEqual(set(r["accounts"]),{"matched_equal","matched_spy","ranked"})
         self.assertNotIn("inputs",r)
+        self.assertEqual(set(r["pending"].values()),{Decimal(0)})
         self.assertEqual(self.call(action="replay",receipt=r["receipt"]),r)
         self.data["dollars"]["FICO"][0]=Decimal(99)
         with self.assertRaisesRegex(ValueError,"Different inputs"):

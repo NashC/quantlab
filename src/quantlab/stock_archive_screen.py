@@ -48,6 +48,10 @@ def _prepare(db, days):
             FROM listings WHERE market='US'
         ), deliveries AS (
             SELECT code, count(*) FILTER (kind='eod') AS eod,
+                   bool_and((job='eod US '||code AND regexp_full_match(sha256,'[a-f0-9]{64}')
+                       AND source_rows>=? AND ((intake_state='STORED' AND try(json(issues))='{}')
+                       OR (intake_state='REVIEW' AND regexp_full_match(try(json(issues))::VARCHAR,
+                       '[{]"zero_volume":[1-9][0-9]*[}]')))) IS TRUE) FILTER(kind='eod') AS price_ok,
                    count(*) FILTER (kind='div') AS divs,
                    count(*) FILTER (kind='splits') AS splits
             FROM receipts WHERE market='US' GROUP BY code
@@ -56,9 +60,9 @@ def _prepare(db, days):
             WHERE market='US' AND kind IN ('eod','div','splits')
         )
         SELECT population, code, addressable, names, isin, uses, currency, venue,
-               coalesce(eod,0) eod, coalesce(divs,0) divs, coalesce(splits,0) splits, bad_source
+               coalesce(eod,0) eod, coalesce(divs,0) divs, coalesce(splits,0) splits, bad_source, price_ok
         FROM listings_us LEFT JOIN deliveries USING(code) LEFT JOIN rejected USING(code)
-        WHERE asset_class='Common Stock'""")
+        WHERE asset_class='Common Stock'""",[len(days)])
     # Use a compact bitmap like stock_coverage._window. Keep full OHLCV checks
     # and count unexpected sessions separately from duplicated expected dates.
     db.execute("""CREATE TEMP VIEW stock_window AS
@@ -83,7 +87,7 @@ def _prepare(db, days):
                       first_exclusion=Counter(), all_exclusions=Counter())
               for p in ("active", "delisted")}
     scope = []
-    for pop, code, valid, names, isin, uses, currency, venue, eod, div, splits, rejects, n, on, unique, bad in rows:
+    for pop, code, valid, names, isin, uses, currency, venue, eod, div, splits, rejects, price_ok, n, on, unique, bad in rows:
         require(pop in counts, "Invalid US directory population")
         bucket = counts[pop]
         bucket["listings"] += 1
@@ -109,6 +113,8 @@ def _prepare(db, days):
                     reasons.append("invalid_bar")
                 if eod == 1 and n == unique == len(days) and not bad:
                     bucket["complete_prices"] += 1
+            if eod==1 and n and unique==len(days) and not price_ok:
+                reasons.append("unreviewed_price_receipt")
             if rejects:
                 reasons.append("rejected_source_rows")
             if not (isin or "").strip():

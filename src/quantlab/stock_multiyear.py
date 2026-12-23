@@ -174,6 +174,8 @@ def dispatch(studio, request):
     fields=("first_decision","first_purchase_session","last_session","ending_nav","ending_cash",
             "net_return","drawdown","fees","marks")
     return dict(receipt=result["receipt"],settings=result["settings"],research_authorized=False,
+                pending={k:sum((c["amount"] for c in result[k]["receivables"]),ZERO)
+                         for k in ("ranked","matched_equal","matched_spy")},
                 accounts={name:{f:result[name][f] for f in fields}
                           for name in ("ranked","matched_equal","matched_spy")},
                 changes=[{k:fill[k] for k in ("decision","execution","target","fee")}

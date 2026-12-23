@@ -21,6 +21,15 @@ class HistoricalExitsTests(TestCase):
             self.assertFalse(row["bookable"])
         self.assertFalse(any(row["bookable"] for row in result["removals"]))
 
+    def test_non_session_disclosure_waits_for_next_open(self):
+        from unittest.mock import patch
+        key=("ATVI","2023-10-18")
+        event=exits._EXITS[key]._replace(accepted="2023-10-14 14:00:00")
+        with patch.dict(exits._EXITS,{key:event}):
+            self.assertFalse(exits.report("2023-10-15",symbol="ATVI")["exit_evidence"])
+            self.assertEqual(exits.report("2023-10-16",symbol="ATVI")["exit_evidence"][0]["available"],
+                             "2023-10-16")
+
     def test_merger_can_precede_removal_without_revealing_it(self):
         self.assertNotIn("95.00", json.dumps(exits.report("2023-10-15", symbol="ATVI")))
         early = exits.report("2023-10-16", symbol="ATVI")

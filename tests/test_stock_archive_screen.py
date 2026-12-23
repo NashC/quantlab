@@ -31,6 +31,12 @@ class ScreenTests(TestCase):
             SELECT id,unnest(?::DATE[]),10,11,9,10,10,100 FROM receipts WHERE kind='eod'""",[self.days])
         db.execute("UPDATE receipts SET source_rows=503,intake_state='STORED',issues='{}' WHERE kind='eod'")
 
+    def test_unreviewed_prices_do_not_reach_action_stage(self):
+        self.db.execute("UPDATE receipts SET issues='broken' WHERE kind='eod' AND code='A'")
+        result=screen._prepare(self.db,self.days)
+        self.assertEqual(result["active"]["first_exclusion"]["unreviewed_price_receipt"],1)
+        self.assertEqual(self.db.execute("SELECT * FROM stock_scope").fetchall(),[("B",)])
+
     def test_integrated_actions_and_populations(self):
         populations = screen._prepare(self.db, self.days)
         self.assertEqual(populations["active"]["first_exclusion"], {"shared_isin":1})

@@ -7,7 +7,7 @@ The SEC acceptance timestamps are Eastern. A filing is available here only
 from the next XNYS session, regardless of its intraday arrival time.
 """
 import argparse
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import json
 from typing import NamedTuple
 
@@ -115,7 +115,9 @@ def report(as_of: str, *, symbol: str | None = None) -> dict:
         filed = datetime.fromisoformat(record.accepted).date()
         if filed.isoformat() >= as_of:
             continue
-        available = calendar.next_session(filed).date().isoformat()
+        if record.closed > filed.isoformat():
+            raise ValueError("Merger filing predates completion")
+        available = calendar.date_to_session(filed+timedelta(days=1),direction="next").date().isoformat()
         if available <= as_of:
             terms[key] = _terms(code, record, available)
     entries, removals = [], []

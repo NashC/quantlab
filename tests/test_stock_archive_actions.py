@@ -22,6 +22,11 @@ class ArchiveActionsTests(TestCase):
         cursor=self.db.execute("SELECT * FROM stock_action_review")
         return {r[0]:dict(zip([d[0] for d in cursor.description],r)) for r in cursor.fetchall()}
 
+    def test_duplicate_observations_cannot_inflate_events(self):
+        self.db.execute("INSERT INTO stock_bars SELECT * FROM stock_bars LIMIT 1")
+        with self.assertRaisesRegex(ValueError,"Duplicate stock close"):
+            self.rows()
+
     def test_clean_cash_split_and_jump(self):
         self.db.execute("""UPDATE receipts SET source_rows=1,intake_state='STORED',issues='{}' WHERE id IN (1,4);
             INSERT INTO distributions VALUES (1,0,'2024-01-03','USD',1,1,'2023-12-22','2024-01-04','2024-01-30','Quarterly');

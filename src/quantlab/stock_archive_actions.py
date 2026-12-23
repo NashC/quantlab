@@ -18,7 +18,7 @@ WHERE market='US' AND kind IN ('div','splits');
 
 CREATE OR REPLACE TEMP TABLE sa_raw AS
 SELECT r.id,r.code,r.kind,ordinal,ex_date,original_amount::DOUBLE AS cash, NULL::DOUBLE AS ratio,
-       (currency='USD' AND original_amount>0 AND
+       (currency='USD' AND original_amount>0 AND isfinite(original_amount::DOUBLE) AND
         declared=try_cast(declared AS DATE)::VARCHAR AND try_cast(declared AS DATE)<=ex_date AND
         recorded=try_cast(recorded AS DATE)::VARCHAR AND try_cast(recorded AS DATE)>=ex_date AND
         payable=try_cast(payable AS DATE)::VARCHAR AND
@@ -28,7 +28,7 @@ UNION ALL
 SELECT r.id,r.code,r.kind,ordinal,ex_date,NULL::DOUBLE,n/d,
        (regexp_full_match(terms,'[0-9]+([.][0-9]+)?/[0-9]+([.][0-9]+)?')
         AND n>0 AND d>0 AND n<>d AND isfinite(n) AND isfinite(d)
-        AND n/d>0 AND isfinite(n/d)) IS TRUE
+        AND n/d>0 AND isfinite(n/d) AND n/d<>1) IS TRUE
 FROM (SELECT *,try_cast(split_part(terms,'/',1) AS DOUBLE) n,
                try_cast(split_part(terms,'/',2) AS DOUBLE) d FROM splits)
 JOIN sa_receipts r USING(id) WHERE r.kind='splits';
@@ -135,6 +135,8 @@ DROP TABLE sa_intake;
 def classify(db, *, batch_size=512):
     """Keep summary and dated exceptions on db. The caller owns the connection."""
     require(type(batch_size) is int and 1<=batch_size<=512,"Invalid action batch size")
+    require(not db.execute("""SELECT 1 FROM stock_bars GROUP BY code,session
+            HAVING count(*)>1 LIMIT 1""").fetchone(),"Duplicate stock close")
     codes=[row[0] for row in db.execute("SELECT code FROM stock_scope ORDER BY code").fetchall()]
     require(all(codes) and len(set(codes))==len(codes),"Ambiguous stock action scope")
     db.execute("CREATE OR REPLACE TEMP TABLE sa_calendar AS SELECT unnest(?)::DATE AS session",

@@ -49,6 +49,7 @@ function display(data){
     ["Return","net_return",pct],["Drawdown","drawdown",pct],["Fees","fees",usd]]){
     row("#metrics",title,accounts.map(a=>format(a[k])));
   }
+  if(data.pending)row("#metrics","Awaiting payment",["ranked","matched_equal","matched_spy"].map(k=>usd(data.pending[k])));
   $("#trades").replaceChildren();
   data.changes.forEach((f,i)=>row("#trades",f.decision,[f.execution,
     i===data.changes.length-1?"Liquidate":f.target.join(", ")||"Cash",usd(f.fee)]));
