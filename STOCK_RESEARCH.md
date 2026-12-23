@@ -1,5 +1,32 @@
 # US stock research · P82
 
+## Two-year stock screening
+
+The [study rules](STOCK_LONG_PROTOCOL.md) fix seven scheduled additions from 2023. Use a clean checkout and the local receipt archive. Save privately and reproduce the exact inputs and outputs on the same Git revision.
+
+```sh
+.venv/bin/python -IB -m quantlab.stock_multiyear --save
+.venv/bin/python -IB -m quantlab.stock_multiyear --replay RECEIPT
+```
+
+Replace RECEIPT with the returned hash. To explore a different setting use `--lookback` for trailing return intervals, `--top` for the number of holdings, `--minimum` for minimum average daily close times volume in dollars, `--interval` for sessions between resets and `--fee-bp` for one-way costs. Changing settings creates a sensitivity check. Selection uses observations through the decision close only. The next close determines fill prices. A liquidity screen can leave fewer holdings or keep cash when none qualify.
+
+Compare `ranked` only with `matched_equal` and `matched_spy`. The two `full_` accounts start earlier. SPY is held without interim resets and dividends accumulate in cash after payment. The filing checks establish identity at specific dates. Continuity between filings and an exhaustive historical index roster remain unverified. Later filings serve only as retrospective evidence. No trading authority is implied.
+
+### First exploratory comparison
+
+The fixed panel has 503 sessions from December 29, 2023 through December 31, 2025. It includes 24 dividend events and a single split. Returns are cumulative after 5 bp per dollar traded. Every account starts at $10,000. Values below include unpaid claims at the final close.
+
+| Comparison | Account | Ending value | Net return | Worst drawdown | Fees |
+|---|---|---:|---:|---:|---:|
+| Full period | Seven equal weights | $13,179.80 | +31.80% | −24.52% | $21.16 |
+| Full period | SPY | $14,716.54 | +47.17% | −18.51% | $12.21 |
+| After 63 intervals | Three momentum leaders | $9,743.71 | −2.56% | −29.71% | $74.35 |
+| After 63 intervals | Seven equal weights | $11,763.73 | +17.64% | −24.52% | $18.65 |
+| After 63 intervals | SPY | $13,360.99 | +33.61% | −18.56% | $11.56 |
+
+A separate fixed-point fee calculation using the same normalized inputs reproduced the selections and all 2,326 daily values within a cent. The result describes one previously explored group of entrants. It does not establish a population effect. The [action audit](src/quantlab/stock_long_actions.py) documents the issuer precision used for SPY, two BX declaration discrepancies and the ex-date availability assumption for JBL. The [identity audit](src/quantlab/stock_long_identity.py) records filing checkpoints and gaps. The final SPY dividend is still receivable on December 31.
+
 ## Quarterly stock cohorts
 
 In the local Studio, choose **Stock cohorts** and **Check local archive** with the default archive and a clean checkout. Select a runnable date and **Run and save**. Every saved packet in the private Studio stock-cohorts directory includes source hashes, the full price window, assumptions and both accounts. The server reads it back and recalculates it. This local check does not establish encrypted recovery.

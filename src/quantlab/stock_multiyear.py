@@ -1,0 +1,170 @@
+"""Two-year historical event basket. No continuous index membership inference."""
+import argparse
+from datetime import date
+from decimal import Decimal, localcontext
+import json
+
+from quantlab import additions_pilot, explore, pilot_projection, stock_actions, stock_portfolio
+from quantlab.codec import json_bytes
+from quantlab.historian import require
+
+NAMES = ("ABNB","BLDR","BX","FICO","JBL","PANW","UBER")
+CODES = (*NAMES,"SPY")
+ZERO = Decimal(0)
+
+
+def panel():
+    from quantlab import stock_long_actions, stock_long_identity, stock_notices
+    days = explore.sessions_for(date(2023,12,29),date(2025,12,31))
+    notices = [r for d,r in stock_notices.NOTICES.items() if d.startswith("2023-")]
+    require(len(notices)==4 and all(r["verified"] for r in notices)
+            and sorted(c for r in notices for c in r["added"])==list(NAMES),"Changed basket")
+    with pilot_projection.open_panel(CODES) as db:
+        require(not db.execute("SELECT 1 FROM rejects LIMIT 1").fetchone(),"Unassigned rows")
+        identities = stock_long_identity.verify(db,CODES,days)
+        require(set(identities)==set(CODES),"Incomplete identity coverage")
+        events = stock_long_actions.extract(db,CODES,days)
+        receipts = dict(db.execute("SELECT job,sha256 FROM receipts ORDER BY job").fetchall())
+        prices, adjusted, dollars = {}, {}, {}
+        for code in CODES:
+            captures = db.execute("""SELECT source_rows,intake_state,issues FROM receipts
+                WHERE job=?""",["eod US "+code]).fetchall()
+            require(len(captures)==1,"Missing price delivery")
+            n,state,flags = captures[0]
+            require((state=="STORED" and json.loads(flags)=={}) or
+                    (state=="REVIEW" and additions_pilot._outside_volume_flags(db,code,days,json.loads(flags))),
+                    "Unreviewed intake for "+code)
+            rows=db.execute("""WITH source AS (SELECT *,count(*) OVER () n FROM prices JOIN receipts USING(id)
+                WHERE job=?) SELECT session::VARCHAR,close_price,adjusted_close,volume,n,
+                low>0 AND open_price BETWEEN low AND high AND close_price BETWEEN low AND high
+                AND adjusted_close>0 AND volume>0 FROM source
+                WHERE session BETWEEN ? AND ? ORDER BY session""",
+                ["eod US "+code,days[0],days[-1]]).fetchall()
+            require([r[0] for r in rows]==days and all(r[4]==n and r[5] for r in rows),
+                    "Incomplete history for "+code)
+            prices[code]=[r[1] for r in rows]
+            adjusted[code]=[r[2] for r in rows]
+            dollars[code]=[r[1]*r[3] for r in rows]
+    return dict(days=days,prices=prices,adjusted=adjusted,dollars=dollars,events=events,
+                action_review=stock_long_actions.DIFFERENCES,policy_sources=stock_long_actions.POLICY,
+                identities=identities,receipts=receipts,lineage=pilot_projection.LINEAGE)
+
+
+def histories(data):
+    paths = {s:[Decimal(1)] for s in data["prices"]}
+    by_day = {day:[] for day in data["days"]}
+    for e in data["events"]:
+        require(e["kind"] in ("dividend","split") and e["security_id"] in paths
+                and e["session"] in by_day,"Unsupported action")
+        by_day[e["session"]].append(e)
+    for i,day in enumerate(data["days"]):
+        stock_actions.apply_actions({},ZERO,by_day[day],day)
+        if not i:
+            continue
+        for s,p in data["prices"].items():
+            ratio,cash = Decimal(1),ZERO
+            for e in by_day[day]:
+                if e["security_id"]==s:
+                    if e["kind"]=="split":
+                        ratio=Decimal(e["ratio"])
+                    else:
+                        cash=Decimal(e["cash_per_share"])
+            adj=data["adjusted"][s]
+            require(p[i-1]>cash and abs(p[i]*ratio/(p[i-1]-cash)-adj[i]/adj[i-1])<=Decimal(".0001"),
+                    f"Unexplained adjusted path for {s} on {day}")
+            paths[s].append(paths[s][-1]*(p[i]*ratio+cash)/p[i-1])
+    return paths,by_day
+
+
+def account(data,by_day,first,schedule,fee_bp):
+    """Apply actions to opening shares, then execute the previous close's orders."""
+    days=data["days"]
+    holdings,cash,claims = {},Decimal(10000),[]
+    marks, fills = [cash],[]
+    peak,dd=cash,ZERO
+    for i in range(first+1,len(days)):
+        day=days[i]
+        update=stock_actions.apply_actions(holdings,cash,by_day[day],day,receivables=claims)
+        holdings,cash,claims=update["positions"],update["cash"],update["receivables"]
+        price={s:p[i] for s,p in data["prices"].items()}
+        marked={s:q*price[s] for s,q in holdings.items()}
+        target=[] if i==len(days)-1 else schedule.get(i-1)
+        if target is not None:
+            holdings,cash,orders,fee=stock_portfolio._fill(marked,price,cash,target,Decimal(fee_bp)/10000)
+            fills.append(dict(decision=days[i-1],execution=day,target=target,orders=orders,fee=fee))
+        mark=cash+sum(q*price[s] for s,q in holdings.items())+sum(c["amount"] for c in claims)
+        marks.append(mark)
+        peak=max(peak,mark)
+        dd=min(dd,mark/peak-1)
+    return dict(first_decision=days[first],first_purchase_session=days[first+1],last_session=days[-1],
+                marks=marks,fills=fills,ending_nav=marks[-1],ending_cash=cash,receivables=claims,
+                net_return=marks[-1]/marks[0]-1,drawdown=dd,fees=sum(f["fee"] for f in fills))
+
+
+def compare(data, *, lookback=63, top=3, interval=21, fee_bp=5, minimum=0):
+    from quantlab.stock_selection import select
+    days=data["days"]
+    require(all(type(x) is int for x in (lookback,top,interval,fee_bp,minimum))
+            and 0<lookback<len(days)-2 and 1<=top<=len(NAMES) and interval>0
+            and 0<=fee_bp<=100 and minimum>=0,"Invalid settings")
+    require(days==explore.sessions_for(date.fromisoformat(days[0]),date.fromisoformat(days[-1])),
+            "Missing trading session")
+    for field in ("prices","adjusted","dollars"):
+        require(set(data[field])==set(CODES) and all(len(path)==len(days) and
+                all(x.is_finite() and x>0 for x in path) for path in data[field].values()),
+                "Incomplete panel")
+    with localcontext() as ctx:
+        ctx.prec=80
+        paths,events=histories(data)
+        def run(first,rank):
+            schedule={}
+            for i in range(first,len(days)-2,interval):
+                schedule[i]=(select({s:paths[s][:i+1] for s in NAMES},
+                                   {s:data["dollars"][s][:i+1] for s in NAMES},
+                                   lookback=lookback,top=top,min_dollar_volume=minimum)
+                             if rank else list(NAMES))
+            return account(data,events,first,schedule,fee_bp)
+        return dict(research_authorized=False,settings=dict(lookback=lookback,top=top,interval=interval,
+                    fee_bp=fee_bp,minimum=minimum),full_equal=run(0,False),
+                    full_spy=account(data,events,0,{0:["SPY"]},fee_bp),
+                    ranked=run(lookback,True),matched_equal=run(lookback,False),
+                    matched_spy=account(data,events,lookback,{lookback:["SPY"]},fee_bp))
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    for name,default in dict(lookback=63,top=3,interval=21,fee_bp=5,minimum=0).items():
+        parser.add_argument("--"+name.replace("_","-"),type=int,default=default)
+    parser.add_argument("--save",action="store_true")
+    parser.add_argument("--replay",metavar="RECEIPT")
+    args=vars(parser.parse_args())
+    save=args.pop("save")
+    replay=args.pop("replay")
+    require(not (save and replay),"Choose either save or replay")
+    from quantlab import explore_studies, explore_variants, explore_studio
+    from quantlab.lineage import _provenance
+    if save or replay:
+        revision=_provenance()
+        require(not revision["dirty"],"Use a clean research revision")
+        root=explore_studio.prepare_root(explore_studio.DEFAULT_ROOT)
+        folder=explore_variants._folder(root/"stock-multiyear",create=save)
+    if replay:
+        import sys
+        require(len(sys.argv)==3 and sys.argv[1]=="--replay","Replay uses only the saved settings")
+        saved=explore_studies._get(folder,replay)
+        require(saved["revision"]==revision,"Use the saved revision")
+        args=saved["settings"]
+    data=panel()
+    result=compare(data,**args)
+    if save or replay:
+        require(_provenance()==revision,"Checkout changed during simulation")
+        packet=dict(schema=1,revision=revision,inputs=data,settings=args,result=result)
+        key=replay or explore_studies._put(folder,packet)
+        require(json_bytes(explore_studies._get(folder,key))==json_bytes(packet),"Different inputs or results")
+        result=dict(result,receipt=key)
+    print(json_bytes({k:({f:v[f] for f in ("first_decision","first_purchase_session","last_session","ending_nav","ending_cash","net_return","drawdown","fees")}
+                         if isinstance(v,dict) and "marks" in v else v) for k,v in result.items()}).decode())
+
+
+if __name__=="__main__":
+    main()

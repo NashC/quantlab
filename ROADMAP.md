@@ -6,7 +6,9 @@
 
 ## Current handoff
 
-**Stock research follow-up.** The [scheduled additions protocol](STOCK_COHORT_PROTOCOL.md) fixes 12 quarterly dates. The [stock Studio](STOCK_RESEARCH.md#quarterly-stock-cohorts) now supports nine exploratory baskets including one prior pilot. Keep March and December 2025 blocked until the EXE and CRH aliases have dated evidence. June 2025 needs a verified notice. Next, validate original filing markup and map historical holdings to dated security identities. Expand dividend coverage beyond four reviewed events before using longer windows. Treat off-cycle events and fund holdings separately from index membership.
+**Stock research follow-up.** The [stock Studio](STOCK_RESEARCH.md#quarterly-stock-cohorts) supports nine exploratory baskets. Its 30 results replayed from encrypted snapshot `6907f0e934a9` at `afa47a0`. Keep March and December 2025 blocked on EXE and CRH identities, and June 2025 on missing notice evidence.
+
+The [multi-year comparison](STOCK_RESEARCH.md#two-year-stock-screening) covers seven 2023 additions and SPY across 503 sessions in the command-line research tool. The next priority is broader historical coverage. Confirm a dated opening roster, map holdings to security identities and verify additions, removals and delisting proceeds through the end date. Keep funds and index constituents distinct. Extend the action review and validate coverage on a second independently chosen group before comparing more strategy variants.
 
 **D1–D5 · Data quality and organization.** Make the archive searchable from acquisition through backtest. Start with US ETFs. Keep the original Historian receipts immutable and DuckDB rebuildable. Record corrections as reviewed, reversible rules. Publish private research panels and retain results with their exact inputs. P84 can proceed independently on qualified inputs. Earlier P16.D identifiers below describe the collector and existing evidence handoff.
 
