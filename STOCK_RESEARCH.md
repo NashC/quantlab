@@ -181,3 +181,16 @@ The US archive has one active directory, one inactive directory and 99,290 recei
 **Pilot evidence.** [EODHD historical constituents](https://eodhd.com/financial-apis-blog/reworked-sp-500-historical-constituents) provide candidate membership intervals. Check plan access, boundary conventions, re-entry and announcement times against dated notices. The [delisted directory](https://eodhd.com/financial-apis/delisted-stock-companies-data-2) identifies inactive tickers. Link security changes using verified issue-level records. [CRSP’s data guide](https://www.crsp.org/wp-content/uploads/2023/08/CRSP10-User-Guide.pdf) distinguishes delisting values and payment dates. Values can represent quotes, so verify their nature before booking cash.
 
 **Independent ledger.** The exact-fraction test in [test_stock_settlement.py](tests/test_stock_settlement.py) uses algebraic purchase and sale amounts, independently of the engine’s iterative fee calculation. It covers five fee rates, an unpaid dividend after sale, a later delisting, non-session dates, and an outstanding final claim.
+
+### Laptop comparison
+
+Double-click **Compare Stocks.command** in this checkout with the project virtual environment installed. For text output and a private standalone HTML report without opening a browser, use:
+
+```sh
+.venv/bin/python -IB -m quantlab.laptop_compare
+.venv/bin/python -IB -m quantlab.laptop_compare --replay RECEIPT
+```
+
+The first run checks the local EODHD archive and pins the exact eight-symbol panel. Subsequent runs check that panel's SHA-256 and rerun the engine without the large archive or network. Use `--rebuild` to recheck the original source. A changed panel requires review. Use the same clean revision and environment for replay.
+
+The default compares equal weighting of all seven stocks with three trailing 63-session total-return leaders. Both reset every 21 sessions at 5 bp per side. SPY is a buy-and-hold reference on identical dates. Use the custom comparison options above to change the experiment. Raw data, receipts and reports stay under `~/.quantlab/history/exploration-p17/laptop-comparisons`. The report shows cumulative net returns and maximum peak-to-trough drawdowns. This sample was previously explored.
