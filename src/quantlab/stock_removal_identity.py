@@ -6,6 +6,19 @@ from quantlab.calendar import xnys
 from quantlab.historian import require
 
 
+def _valid_isin(value):
+    """ISO 6166 syntax and check digit only. Never evidence of identity."""
+    import re
+    if not re.fullmatch("[A-Z]{2}[A-Z0-9]{9}[0-9]", value or ""):
+        return False
+    digits = "".join(str(int(c, 36)) for c in value)
+    total = 0
+    for i, digit in enumerate(reversed(digits)):
+        n = int(digit) * (1 + i % 2)
+        total += n if n < 10 else n - 9
+    return total % 10 == 0
+
+
 def _audit(db, removals):
     calendar = xnys(date(2022,12,1), date(2025,12,31))
     codes = sorted({e["symbol"] for e in removals})
@@ -42,8 +55,10 @@ def _audit(db, removals):
                 status = "unsupported_listing"
             elif not (row["isin"] or "").strip():
                 status = "missing_isin"
-            elif row["uses"]!=1:
+            elif row["uses"] != 1:
                 status = "shared_isin"
+            elif not _valid_isin(row["isin"]):
+                status = "invalid_isin"
             else:
                 status = "unique_directory_lead"
         rows.append(dict(symbol=code, effective=day, notice=event["source"],

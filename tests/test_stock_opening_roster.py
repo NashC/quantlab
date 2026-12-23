@@ -46,6 +46,14 @@ class OpeningRosterTests(TestCase):
             self.assertEqual(current["confirmed_additions"], [dict(event, available="2024-01-02")])
             self.assertEqual(current["opening"]["confirmed_additions"], [])
 
+    def test_retroactive_entry_cannot_cover_earlier_exit(self):
+        entry=dict(symbol="A",announced="2024-01-05",effective="2024-01-02",added=True,
+                   source="https://press.spglobal.com/2024-01-05-A",kind="off_cycle")
+        removal=dict(entry,added=False,effective="2024-01-04",announced="2024-01-03",
+                     source="https://press.spglobal.com/2024-01-03-A")
+        with patch("quantlab.stock_membership_events._changes",return_value=[entry,removal]):
+            self.assertEqual(report("2024-01-09")["removals_without_observed_addition"],["A"])
+
     def test_invalid_dates_and_conflicting_changes(self):
         for day in ("2024-02-30", "20240101", "2026-01-01", None):
             with self.assertRaises(ValueError):

@@ -66,7 +66,7 @@ def _segment(code,days,prices,flags):
     patterns = Counter()
     suspects = set()
     changes = []
-    worst = max(flags,key=flags.get)
+    worst = min(flags,key=lambda i: (-flags[i],i))
     for i in flags:
         label, suspect = _pattern(bounds,i)
         patterns[label] += 1
@@ -185,7 +185,7 @@ def investigate(db):
                 by_listing=dict(sorted(counts.items(),key=lambda pair:(-pair[1],pair[0]))),
                 first_flag=min((s["first_flag"] for s in segments),default=None),
                 last_flag=max((s["last_flag"] for s in segments),default=None),
-                priority_examples=segments[:10],
+                period_details=segments, priority_examples=segments[:10],
                 jtai=dict(segments=[s for s in segments if s["code"]=="JTAI"],split_check=anchor),
                 assumption="Four-decimal rounding where grid-aligned. Five observations per side "
                            "for a sustained change, two per side for an isolated candidate. "

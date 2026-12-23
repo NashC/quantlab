@@ -16,7 +16,7 @@ OPENING_CLOSE = "2023-12-29"
 def _cutoff(day, calendar):
     history = membership_events(day)
     additions, removals, unlinked = [], [], []
-    observed_additions = set()
+    observed_additions = {}
     releases = set()
     quarterly = set()
     for event in history["events"]:
@@ -35,13 +35,13 @@ def _cutoff(day, calendar):
             quarterly.add(row["source"])
         if row["added"]:
             additions.append(row)
-            observed_additions.add(row["symbol"])
+            observed_additions[row["symbol"]] = max(row["effective"], available)
         else:
             removals.append(row)
             # A previous ticker match does not establish stable security identity.
-            if row["symbol"] not in observed_additions:
+            if observed_additions.get(row["symbol"], "9999-12-31") >= row["effective"]:
                 unlinked.append(row["symbol"])
-            observed_additions.discard(row["symbol"])
+            observed_additions.pop(row["symbol"], None)
 
     return dict(as_of=day, confirmed_additions=additions, confirmed_removals=removals,
                 removals_without_observed_addition=unlinked,

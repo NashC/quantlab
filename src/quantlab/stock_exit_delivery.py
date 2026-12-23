@@ -74,6 +74,11 @@ def _audit(terms, as_of, calendar):
             or (row.shares is None) != (terms["successor_units"] is None)
             or (row.cash_usd is None) != (terms["cash_usd"] is None)):
         raise ValueError("Inconsistent acquirer consideration")
+    if any(n is not None and (type(n) is not int or n <= 0) for n in (row.shares, row.cash_usd)):
+        raise ValueError("Invalid aggregate consideration")
+    if row.issuance_on is not None and (row.shares is None or
+            date.fromisoformat(row.issuance_on).isoformat() != row.issuance_on):
+        raise ValueError("Invalid share issuance")
     cik, accession, _ = row.path.split("/")
     base = "https://www.sec.gov/Archives/edgar/data/"
     index = f"{accession[:10]}-{accession[10:12]}-{accession[12:]}-index.htm"

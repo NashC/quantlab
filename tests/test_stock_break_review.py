@@ -29,6 +29,10 @@ class BreakReviewTests(TestCase):
         json.dumps(result,allow_nan=False)
         return result
 
+    def test_worst_ties_are_chronological(self):
+        part=breaks._segment("X",["a","b","c"],[(F(1),F(a)) for a in (1,2,1)],{2:5,1:5})
+        self.assertEqual(part["worst_session"],"b")
+
     def test_isolated_and_persistent(self):
         self.db.execute("""UPDATE stock_bars SET adjusted_close=11 WHERE
             (code='AAA' AND session='2024-02-09') OR (code='BBB' AND session>='2025-03-14')""")

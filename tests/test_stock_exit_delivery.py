@@ -62,6 +62,13 @@ class DeliveryTests(TestCase):
         self.assertIsNone(audit["issuer_cash_payment_on"])
         self.assertEqual(late["entitlement"]["cash_usd"], "199.91")
 
+    def test_cash_only_disclosure_cannot_establish_share_delivery(self):
+        key = ("JNPR","2025-07-02")
+        original=delivery._DISCLOSURES[key]
+        for altered in (original._replace(issuance_on=key[1]), original._replace(cash_usd=-1)):
+            with patch.dict(delivery._DISCLOSURES,{key:altered}), self.assertRaises(ValueError):
+                delivery.report("2025-12-31",symbol="JNPR")
+
     def test_unknown_and_contingent_remain_visible(self):
         result = delivery.report("2023-06-20", symbol="DISH")
         self.assertEqual(result["rows"], [])
