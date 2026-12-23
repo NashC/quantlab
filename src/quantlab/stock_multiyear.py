@@ -101,7 +101,22 @@ def account(data,by_day,first,schedule,fee_bp):
                 net_return=marks[-1]/marks[0]-1,drawdown=dd,fees=sum(f["fee"] for f in fills))
 
 
-def compare(data, *, lookback=63, top=3, interval=21, fee_bp=5, minimum=0):
+def _window(days, scope, top, lookback):
+    if scope is None:
+        return NAMES, 0, len(days)
+    require(type(scope) is dict and set(scope)=={"symbols","start","end"}, "Invalid stock scope")
+    symbols = scope["symbols"]
+    require(type(symbols) is list and 1 <= len(symbols) <= len(NAMES)
+            and symbols == [s for s in NAMES if s in symbols],
+            "Select distinct reviewed stocks in panel order")
+    require(top <= len(symbols), "Reduce maximum stocks to the selected basket size")
+    require(scope["start"] in days and scope["end"] in days, "Use trading dates within the reviewed panel")
+    start, stop = days.index(scope["start"]), days.index(scope["end"])+1
+    require(stop-start >= lookback+3, "Allow the lookback plus three sessions for decision, entry and exit")
+    return tuple(symbols), start, stop
+
+
+def compare(data, *, lookback=63, top=3, interval=21, fee_bp=5, minimum=0, scope=None):
     from quantlab.stock_selection import select
     days=data["days"]
     require(all(type(x) is int for x in (lookback,top,interval,fee_bp,minimum))
@@ -113,19 +128,29 @@ def compare(data, *, lookback=63, top=3, interval=21, fee_bp=5, minimum=0):
         require(set(data[field])==set(CODES) and all(len(path)==len(days) and
                 all(x.is_finite() and x>0 for x in path) for path in data[field].values()),
                 "Incomplete panel")
+    names, start, stop = _window(days, scope, top, lookback)
     with localcontext() as ctx:
         ctx.prec=80
+        # Validate the entire original panel before restricting research choices.
         paths,events=histories(data)
+        if scope is not None:
+            days=days[start:stop]
+            data=dict(data,days=days, **{field:{s:v[start:stop] for s,v in data[field].items()}
+                                         for field in ("prices","adjusted","dollars")})
+            # Rebase at the chosen close. Starting with no positions means no
+            # dividend claims or splits from before the window are inherited.
+            paths,events=histories(dict(data,events=[e for e in data["events"]
+                                                      if days[0]<e["session"]<=days[-1]]))
         def run(first,rank):
             schedule={}
             for i in range(first,len(days)-2,interval):
-                schedule[i]=(select({s:paths[s][:i+1] for s in NAMES},
-                                   {s:data["dollars"][s][:i+1] for s in NAMES},
+                schedule[i]=(select({s:paths[s][:i+1] for s in names},
+                                   {s:data["dollars"][s][:i+1] for s in names},
                                    lookback=lookback,top=top,min_dollar_volume=minimum)
-                             if rank else list(NAMES))
+                             if rank else list(names))
             return account(data,events,first,schedule,fee_bp)
         return dict(research_authorized=False,settings=dict(lookback=lookback,top=top,interval=interval,
-                    fee_bp=fee_bp,minimum=minimum),full_equal=run(0,False),
+                    fee_bp=fee_bp,minimum=minimum,**({"scope":scope} if scope else {})),full_equal=run(0,False),
                     full_spy=account(data,events,0,{0:["SPY"]},fee_bp),
                     ranked=run(lookback,True),matched_equal=run(lookback,False),
                     matched_spy=account(data,events,lookback,{lookback:["SPY"]},fee_bp))
@@ -160,15 +185,20 @@ def dispatch(studio, request):
             and studio.startup_provenance is not None,"Use the default local archive")
     if request.get("action") in ("run", "preview"):
         settings=request.get("settings")
+        keys = {"lookback","top","interval","fee_bp","minimum"}
         require(set(request)=={"action","settings"} and type(settings) is dict
-                and set(settings)=={"lookback","top","interval","fee_bp","minimum"}
-                and all(type(v) is int for v in settings.values())
+                and (set(settings)==keys or (request["action"]=="run" and set(settings)==keys|{"scope"}
+                                              and type(settings["scope"]) is dict))
+                and all(type(settings[k]) is int for k in keys)
                 and 1<=settings["lookback"]<=500 and 1<=settings["top"]<=len(NAMES)
                 and 1<=settings["interval"]<=503 and 0<=settings["fee_bp"]<=100
                 and 0<=settings["minimum"]<=10**12,"Invalid screen settings")
         if request["action"]=="preview":
             from quantlab.stock_sample_preview import preview
             return preview(studio.root, settings)
+        if "scope" in settings:
+            from quantlab.stock_archive_screen import sessions
+            _window(sessions(),settings["scope"],settings["top"],settings["lookback"])
         result=recorded(studio.root,settings,startup=studio.startup_provenance)
     else:
         require(set(request)=={"action","receipt"} and request["action"]=="replay"

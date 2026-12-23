@@ -20,6 +20,9 @@ async function run(b,width,colorScheme){
    if(req.postDataJSON().action==="preview")return route.fulfill({json:{
      first:"2024-04-02",last:"2025-12-19",decisions:21,fewest:2,most:90,shortfalls:0,
      counts:{selected_delisted:4},last_pass:["AA","BB"]}});
+   if(req.postDataJSON().settings?.scope)return route.fulfill({json:{
+     settings:req.postDataJSON().settings,receipt,changes:[],
+     accounts:{ranked:account,matched_equal:account,matched_spy:account}}});
    if(requests.length===3)return route.fulfill({status:400,json:{error:"Changed source"}});
    return route.fulfill({json:{settings,receipt,accounts:{ranked:account,matched_equal:account,matched_spy:account},
       changes:[{decision:"2024-04-02",execution:"2024-04-03",target:["ABNB","PANW"],fee:5}]}});
@@ -50,6 +53,15 @@ async function run(b,width,colorScheme){
  await p.fill("[name=minimum]","500");
  assert.ok(await p.isHidden("#roster"));
  assert.equal(await p.innerText("#capacity"),"");
+ await p.uncheck(".choices input[value=BX]");
+ await p.fill("#start","2024-01-02");
+ await p.click("#study button");
+ await p.waitForSelector("#results");
+ assert.deepEqual(requests.at(-1).settings.scope,{symbols:["ABNB","BLDR","FICO","JBL","PANW","UBER"],
+   start:"2024-01-02",end:"2025-12-31"});
+ await p.click("#open button");
+ await p.waitForFunction(()=>document.querySelector("#start").value==="2023-12-29");
+ assert.ok(await p.isChecked(".choices input[value=BX]"));
  assert.deepEqual(errors,[]);
  await p.close();
 }

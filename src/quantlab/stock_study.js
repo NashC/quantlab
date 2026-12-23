@@ -41,7 +41,13 @@ function row(table,title,values){
 function display(data){
   const accounts=["ranked","matched_equal","matched_spy"].map(k=>data.accounts[k]);
   const first=accounts[0];
-  for(const [k,v] of Object.entries(data.settings)) study.elements.namedItem(k).value=v;
+  const {scope,...settings}=data.settings;
+  for(const [k,v] of Object.entries(settings)) study.elements.namedItem(k).value=v;
+  for(const box of document.querySelectorAll(".choices input"))box.checked=!scope||scope.symbols.includes(box.value);
+  for(const id of ["start","end"]){
+    const input=$("#"+id);
+    input.value=scope?scope[id]:input.defaultValue;
+  }
   key.value=data.receipt;
   $("#dates").textContent="First trade date "+first.first_purchase_session+" · End "+first.last_session;
   $("#metrics").replaceChildren();
@@ -107,6 +113,16 @@ key.oninput=()=>{results.hidden=true;statusLine.textContent="Replay to verify th
 study.onsubmit=e=>{
   e.preventDefault();
   const settings=settingsForStudy();
+  const boxes=[...document.querySelectorAll(".choices input")];
+  const symbols=boxes.filter(b=>b.checked).map(b=>b.value);
+  const start=$("#start"),end=$("#end");
+  if(!symbols.length||settings.top>symbols.length){
+    statusLine.textContent="Choose at least as many stocks as the maximum, or lower the maximum.";
+    return;
+  }
+  if(symbols.length!==boxes.length||start.value!==start.defaultValue||end.value!==end.defaultValue){
+    settings.scope={symbols,start:start.value,end:end.value};
+  }
   perform({action:"run",settings});
 };
 $("#open").onsubmit=e=>{e.preventDefault();perform({action:"replay",receipt:key.value});};

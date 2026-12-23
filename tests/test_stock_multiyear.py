@@ -26,6 +26,34 @@ class LongStudyTests(unittest.TestCase):
             self.assertEqual(r[key]["fills"][0]["execution"],first["execution"])
             self.assertEqual(len(r[key]["marks"]),len(data["days"])-3)
 
+    def test_all_127_baskets_exclude_unselected_and_match_dates(self):
+        from itertools import combinations
+        days=self.data["days"]
+        for n in range(1,8):
+            for names in combinations(m.NAMES,n):
+                scope=dict(symbols=list(names),start=days[2],end=days[10])
+                result=m.compare(self.data,scope=scope,lookback=4,top=1,fee_bp=0)
+                self.assertEqual(result["ranked"]["fills"][0]["target"],[names[0]])
+                self.assertEqual(result["matched_equal"]["fills"][0]["target"],list(names))
+                for name in ("ranked","matched_equal","matched_spy"):
+                    self.assertEqual(result[name]["first_purchase_session"],days[7])
+                    self.assertEqual(result[name]["last_session"],days[10])
+                    self.assertEqual(len(result[name]["marks"]),5)
+                    for mark in result[name]["marks"]:
+                        self.assertLess(abs(mark-D(10000)),D("1e-60"))
+
+    def test_custom_window_preserves_unpaid_claim_and_excludes_prior_rights(self):
+        days=self.data["days"]
+        event=dict(security_id="ABNB",known_on=days[0],evidence="fixture",kind="dividend",
+                   cash_per_share="1",settlement=days[12])
+        self.data["events"]=[dict(event,session=days[2]),dict(event,session=days[8])]
+        self.data["prices"]["ABNB"]=[D(100-(i>=2)-(i>=8)) for i in range(len(days))]
+        scope=dict(symbols=["ABNB"],start=days[2],end=days[9])
+        r=m.compare(self.data,scope=scope,lookback=3,top=1,fee_bp=0)["ranked"]
+        self.assertEqual(len(r["receivables"]),1)
+        self.assertAlmostEqual(r["ending_nav"],D(10000))
+        self.assertAlmostEqual(r["ending_cash"],D(980000)/99)
+
     def test_split_and_receivable(self):
         data=self.data
         days=data["days"]

@@ -31,7 +31,9 @@ Run `stock_residuals.investigate(db)` immediately after `stock_archive_actions.c
 
 ## Two-year stock screening
 
-Open **Multi-year stocks** in `python -IB -m quantlab explore studio` to run the fixed basket, inspect the three matched wealth paths and trade dates, change settings and save a private receipt. Paste its hash into **Replay saved run** on the same clean revision. The browser and CLI share the same calculations, receipt format and verification checks. The broader inventory above remains separate.
+Open **Multi-year stocks** in `python -IB -m quantlab explore studio` to run the original basket or an exploratory subset, inspect the three matched wealth paths and trade dates, change settings and save a private receipt. Paste its hash into **Replay saved run** on the same clean revision. The browser and CLI share the same calculations, receipt format and verification checks. The broader inventory above remains separate.
+
+**Custom comparisons.** In Studio select any nonempty subset of the seven, set the maximum holdings no higher than the number selected and use exchange sessions for both dates. The first close starts the lookback. Allow at least the lookback plus three sessions, including entry and liquidation. All three displayed portfolios use the same dates. Equal weight holds only the chosen names and SPY remains the benchmark. Existing claims outside the window are excluded. Results selected after inspecting performance are exploratory. The separate liquidity preview always uses its original sample and dates.
 
 The [study rules](STOCK_LONG_PROTOCOL.md) fix seven scheduled additions from 2023. Use a clean checkout and the local receipt archive. Save privately and reproduce the exact inputs and outputs on the same Git revision.
 

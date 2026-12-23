@@ -64,6 +64,18 @@ class BrowserStudyTests(unittest.TestCase):
                 self.call(action="preview",settings=settings)
         self.panel.assert_not_called()
 
+    def test_custom_receipt_and_invalid_scope(self):
+        days=self.data["days"]
+        scope=dict(symbols=["BX","UBER"],start=days[2],end=days[-2])
+        for bad in (None,dict(scope,symbols=["SPY","UBER"]),dict(scope,symbols=["BX"]*2),
+                    dict(scope,end=days[5]),dict(scope,start="2024-01-07"),dict(scope,extra=True)):
+            with self.assertRaises(ValueError):
+                self.call(action="run",settings=self.settings|dict(scope=bad))
+        self.panel.assert_not_called()
+        r=self.call(action="run",settings=self.settings|dict(scope=scope))
+        self.assertEqual(self.call(action="replay",receipt=r["receipt"]),r)
+        self.assertEqual(r["settings"]["scope"],scope)
+
     def test_refuse_modified_scope_before_loading(self):
         for change in (dict(top=True),dict(fee_bp=101),dict(interval=0),dict(path="/tmp")):
             with self.assertRaises(ValueError):
