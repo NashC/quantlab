@@ -44,3 +44,8 @@ class CashMatchTests(TestCase):
                          [(0,self.a,-.01)], [(0,self.a*.9,1.)], [(0,self.a,1.),(4,self.a,0.)]):
             with self.assertRaises(ValueError):
                 match(self.days, self.returns, schedule, 5)
+
+    def test_reject_malformed_interior_date(self):
+        self.days[1] = "2024-02-31"
+        with self.assertRaises(ValueError):
+            match(self.days, self.returns, [(0,self.a,1.)], 5)

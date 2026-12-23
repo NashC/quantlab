@@ -30,17 +30,26 @@ def study(packet, returns, volume, spy, start):
         offset = days.index(fill)-first
         require(days[first+offset-1] == decision, "Incorrect decision lag")
         order = np.argsort(-archive_engine._scores(history, "momentum").round(12), kind="stable")
-        require(np.array_equal(order[:TOP], picked), "Rank order differs from Lab")
+        require(np.array_equal(np.sort(order[:TOP]), np.sort(picked)), "Rank order differs from Lab")
         sample = history[:,order]
         labels = [tags[i] for i in order]
         limited = etf_limits.constrain(sample, target[order], labels, LIMITS)
         flagged = etf_limits.constrain(sample, target[order], labels, FLAG_ONLY)
         replaced = etf_replace.select(sample, labels, TOP, LIMITS)
         spread = etf_groups.diversify(sample, labels, TOP, LIMITS)
-        entry = dict(signal=decision, fill=fill)
+        entry = dict(signal=decision, fill=fill, diagnostics={})
         for key, weights in (("original", target[order]), ("limited", limited),
                              ("flag_only", flagged), ("replacement", replaced), ("diversified", spread)):
+            require(weights.shape == target.shape and np.isfinite(weights).all()
+                    and (weights >= 0).all(), "Invalid ETF weights")
             total = float(weights.sum())
+            if key in ("replacement", "diversified"):
+                require(np.all((weights == 0) | (weights == 1/TOP)), "Invalid replacement slot")
+            entry["diagnostics"][key] = dict(
+                cash=max(0., 1-total), replacements=int(np.count_nonzero(weights[TOP:])),
+                held=int(np.count_nonzero(weights)),
+                asset_classes=len({labels[j]["asset"] for j in np.flatnonzero(weights)
+                                   if labels[j]["asset"] != "Unknown"}))
             require(0 <= total <= 1+1e-12, "Invalid allocation")
             if key != "original":
                 held = np.flatnonzero(weights)
@@ -69,6 +78,10 @@ def study(packet, returns, volume, spy, start):
             reference = (base if key == "original" else capped)["accounts"]["strategy"]
             require(all(abs(reference[k]-result[k]) < 1e-7 for k in reference), "Account mismatch")
         result["mean_cash"] = float(np.mean([1-x[2] for x in schedule]))
+        diagnostics = [d["diagnostics"][key] for d in decisions]
+        result["mean_replacements"] = float(np.mean([d["replacements"] for d in diagnostics]))
+        result["mean_known_classes"] = float(np.mean([d["asset_classes"] for d in diagnostics]))
+        result["full_fills"] = sum(d["cash"] < 1e-12 for d in diagnostics)
         if key != "original":
             for label, source in (("matched_momentum", returns), ("matched_spy", spy[:,None])):
                 matched = [(i, w if label == "matched_momentum" else np.ones(1), fraction)

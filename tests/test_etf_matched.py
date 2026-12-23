@@ -31,6 +31,12 @@ class MatchedTests(TestCase):
             for key in ("matched_spy","matched_momentum"):
                 for metric, value in a[key].items():
                     self.assertAlmostEqual(value, result["accounts"]["limited"][key][metric], places=8)
+        # With exactly 20 candidates the Lab skips sorting all eligible funds.
+        packet.update(symbols=names[:20], instruments=items[:20])
+        exact = etf_matched.study(packet, data[:,:20], np.ones_like(data[:,:20]), data[:,0], start)
+        self.assertEqual(exact["accounts"]["replacement"]["mean_replacements"],0)
+        self.assertEqual(exact["accounts"]["diversified"]["full_fills"],0)
+        packet.update(symbols=names, instruments=items)
         data[days.index(start)-1] = np.linspace(-.9,1.,len(names))
         changed = study()
         self.assertEqual(result["decisions"][0], changed["decisions"][0])

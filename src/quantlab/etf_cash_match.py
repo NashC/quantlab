@@ -9,7 +9,8 @@ from quantlab.historian import require
 
 def match(days, returns, schedule, fee_bp):
     """Scale the original fully invested targets, then let holdings drift between closes."""
-    require(len(days) >= 2 and all(a < b for a, b in zip(days, days[1:])),
+    require(len(days) >= 2 and all(type(d) is str and date.fromisoformat(d).isoformat() == d for d in days)
+            and all(a < b for a, b in zip(days, days[1:])),
             "Expected ascending experiment dates")
     require(isinstance(returns, np.ndarray) and not np.ma.isMaskedArray(returns)
             and returns.ndim == 2 and returns.shape[0] == len(days)-1 and returns.shape[1] > 0
