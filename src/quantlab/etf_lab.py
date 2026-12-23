@@ -9,6 +9,24 @@ from quantlab.codec import digest, json_bytes
 from quantlab.historian import require
 
 
+# Reviewed immutable EODHD publication. The manifest hash binds the creator,
+# checkpoint, window, every grade and the digest of the binary columns.
+FROZEN = "fa150523bdc6497f84100c794f7f7e669f83232b9d0580ac1bbc88cdfd4bdaa7"
+
+
+def _frozen(studio, before):
+    require("bundle" not in studio.source, "Use the local archive for the frozen comparison")
+    folder = matrix._folder(studio.root/"archive-matrices")
+    require((folder/(FROZEN+".json")).is_file(), "Restore the frozen ETF matrix or check live history")
+    packet,_ = matrix._load(folder,FROZEN)
+    catalog = _catalog(packet,FROZEN)
+    require(not packet["creator"]["dirty"] and matrix._provenance()==before,
+            "Restart with a verified ETF snapshot")
+    # Keep permission separate from live-source qualification and other APIs.
+    studio.etf_frozen = FROZEN
+    return dict(state="READY", **catalog)
+
+
 def _catalog(packet, key):
     require(packet["schema"] == 2 and packet.get("policy") == archive_publication.POLICY
             and packet["research_authorized"] is False, "Qualify with the current ETF policy")
@@ -16,11 +34,11 @@ def _catalog(packet, key):
     funds = [dict(code=r["code"], name=r.get("name") or "", venue=r.get("venue") or "",
                   warnings=r.get("warnings") or [], exposure=r.get("exposure") or "")
              for r in packet["instruments"] if r["grade"]=="C"]
-    return dict(matrix=key, funds=funds, dates=packet["days"][start:],
+    return dict(matrix=key, frozen=key==FROZEN, funds=funds, dates=packet["days"][start:],
                 publication=packet["publication"],window=packet["window"])
 
 
-def _run(folder, plan, creator):
+def _run(folder, plan, creator, *, frozen=False):
     require(type(plan) is dict and set(plan)=={"name","matrix","symbols","start","end","settings"},
             "Invalid experiment")
     name, symbols, spec = plan["name"], plan["symbols"], plan["settings"]
@@ -31,8 +49,10 @@ def _run(folder, plan, creator):
     archive_engine.validate_settings(spec,len(symbols))
     packet, values, volume, *external = matrix._load(folder,plan["matrix"],symbols,
                                                     with_volume=True,benchmark=spec["benchmark"])
-    require(packet["creator"]==creator and not creator["dirty"] and
-            all(spec[k]==v for k,v in packet["window"].items()), "Check history for these dates again")
+    require(not creator["dirty"] and not packet["creator"]["dirty"] and
+            (plan["matrix"]==FROZEN if frozen else packet["creator"]==creator) and
+            packet["window"]=={k:spec[k] for k in ("start_year","end_year")},
+            "Check history for these dates again")
     catalog = _catalog(packet, plan["matrix"])
     days = packet["days"]
     archive_engine._validate(days,symbols,values,spec,volume)
@@ -42,7 +62,10 @@ def _run(folder, plan, creator):
         result = archive_strategy.simulate(days,symbols,values,spec,volume,
                                           external[0] if external else None,
                                           window=(plan["start"],plan["end"]))
-    return dict(schema=1, creator=creator, plan=plan, result=result, research_authorized=False),catalog
+    receipt = dict(schema=1, creator=creator, plan=plan, result=result, research_authorized=False)
+    if frozen:
+        receipt.update(schema=2, qualification_commit=packet["creator"]["commit"])
+    return receipt,catalog
 
 
 def dispatch(studio, request):
@@ -69,15 +92,22 @@ def dispatch(studio, request):
         return dict(items=items)
     before = matrix._provenance()
     require(before==studio.startup_provenance and not before["dirty"], "Restart from a clean checkout")
+    if action=="frozen":
+        require(set(request)=={"action"}, "Frozen history has no overrides")
+        return _frozen(studio,before)
+    active = getattr(studio,"etf_frozen",None)==FROZEN
     if action=="replay":
         require(set(request)=={"action","id"} and type(request["id"]) is str,"Expected a receipt")
         saved = matrix._get(folder,request["id"])
         plan, creator = saved["plan"], saved["creator"]
+        frozen = saved["schema"]==2
     else:
         require(action=="run" and set(request)=={"action","plan"} and type(request["plan"]) is dict
-                and request["plan"].get("matrix") in studio.archive_keys, "Check history first")
+                and type(request["plan"].get("matrix")) is str, "Invalid experiment request")
         plan, creator = request["plan"], before
-    receipt,catalog = _run(matrix._folder(studio.root/"archive-matrices"),plan,creator)
+        frozen = active and plan["matrix"]==FROZEN
+        require(frozen or plan["matrix"] in studio.archive_keys, "Check history first")
+    receipt,catalog = _run(matrix._folder(studio.root/"archive-matrices"),plan,creator,frozen=frozen)
     require(matrix._provenance()==before, "Code changed during simulation")
     raw = json_bytes(receipt)
     require(len(raw)<=64<<20, "Choose a smaller experiment to keep replay available")
@@ -86,8 +116,12 @@ def dispatch(studio, request):
         require(digest(raw)==key,"Replay differs from saved experiment")
     else:
         key = matrix._put(folder,receipt)
+    if catalog["frozen"] and "bundle" not in studio.source:
+        studio.etf_frozen = FROZEN
+        active = True
     return dict(id=key,plan=plan,result=receipt["result"],catalog=catalog,
-                can_run=creator==before and plan["matrix"] in studio.archive_keys)
+                can_run=(active and catalog["frozen"]) or
+                        (creator==before and plan["matrix"] in studio.archive_keys))
 
 
 def main():

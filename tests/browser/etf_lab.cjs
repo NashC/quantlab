@@ -20,6 +20,7 @@ async function run(b,width){
   const req=r.request().postDataJSON();
   if(req.action==="list")return r.fulfill({json:{items:saved?[{...saved.plan,id:saved.id,count:4}]:[]}});
   if(req.action==="qualify")return r.fulfill({json:catalog});
+  if(req.action==="frozen")return r.fulfill({json:{...catalog,frozen:true}});
   if(req.action==="run"){
    const a={ending_wealth:11000,cagr:.04,max_drawdown:.1,cost:4,turnover:1};
    saved={id:"f".repeat(64),plan:req.plan,can_run:true,catalog,result:{days:catalog.dates,fills:1,detail_stride:1,
@@ -46,6 +47,16 @@ async function run(b,width){
  assert.equal(await p.inputValue("#name"),"Test basket");
  await p.fill("#start","2022-01-03");
  assert.ok(await p.isDisabled("#run"));
+ await p.click("#frozen");
+ await p.getByText(/Verified frozen sample/).waitFor();
+ assert.equal(await p.inputValue("#start"),catalog.dates[0]);
+ await p.fill("#search","QQQ");
+ await p.click("#whole");
+ assert.equal(await p.innerText("#count"),"4 selected");
+ assert.equal(await p.inputValue("#search"),"");
+ await p.click("#run");
+ await p.waitForSelector("#results");
+ assert.equal(saved.plan.symbols.length,4);
  assert.deepEqual(errors,[]);
  await p.close();
 }

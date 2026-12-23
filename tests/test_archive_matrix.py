@@ -67,6 +67,41 @@ class MatrixTests(TestCase):
         with self.assertRaisesRegex(ValueError,"checksum"):
             dispatch(self.app,dict(action="replay",id=data["id"]))
 
+    def test_frozen_lab_verifies_cross_revision_inputs_and_never_opens_live(self):
+        from quantlab import etf_lab
+        plan=self.lab_plan()
+        self.app.archive_keys.clear()
+        key=plan["matrix"]
+        folder=self.app.root/"archive-matrices"
+        packet=matrix._get(folder,key)
+        newer=dict(commit="new",dirty=False)
+        self.app.startup_provenance=newer
+        with patch.object(etf_lab,"FROZEN",key), patch.object(matrix,"_provenance",return_value=newer), \
+             patch.object(matrix,"_snapshot",side_effect=AssertionError("Live archive touched")):
+            def call(action,**kw):
+                return etf_lab.dispatch(self.app,dict(action=action,**kw))
+            with self.assertRaises(ValueError):
+                call("run",plan=plan)
+            with self.assertRaises(ValueError):
+                call("frozen",matrix=key)
+            self.assertTrue(call("frozen")["frozen"])
+            self.assertFalse(self.app.archive_keys)
+            for bad in (dict(symbols=["AAA","XXX"]),dict(matrix="a"*64),dict(settings=plan["settings"]|dict(end_year=2024))):
+                with self.assertRaises(ValueError):
+                    call("run",plan=plan|bad)
+            saved=call("run",plan=plan)
+            original=matrix._get(self.app.root/"etf-experiments",saved["id"])
+            self.assertEqual(original["creator"],newer)
+            self.assertEqual(original["qualification_commit"],"abc")
+            self.app.etf_frozen=None
+            self.assertEqual(call("replay",id=saved["id"]),saved)
+            blob=folder/(packet["blob"]+".bin")
+            raw=blob.read_bytes()
+            blob.write_bytes(bytes([raw[0]^1])+raw[1:])
+            for action,kw in (("frozen",{}),("run",dict(plan=plan)),("replay",dict(id=saved["id"]))):
+                with self.assertRaisesRegex(ValueError,"Changed return cache"):
+                    call(action,**kw)
+
     def test_lab_eligibility_and_execution_delay(self):
         from quantlab.etf_lab import dispatch
         plan=self.lab_plan()

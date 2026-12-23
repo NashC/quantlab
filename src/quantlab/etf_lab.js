@@ -54,6 +54,10 @@ function funds(){
  }
  count();
 }
+function coverage(data){
+ text("coverage",(data.frozen?"Frozen · ":"")+data.funds.length+" eligible ETFs · "+
+  data.publication.warnings+" with warnings · "+data.publication.vintage);
+}
 function loadPanel(data,symbols,benchmark){
  panel=data;
  const codes=new Set(panel.funds.map(f=>f.code));
@@ -64,15 +68,22 @@ function loadPanel(data,symbols,benchmark){
  for(const f of data.funds)select.add(new Option(f.code,f.code));
  select.value=codes.has(benchmark)?benchmark:"";
  $("search").value="";
- text("coverage",data.funds.length+" eligible ETFs · "+data.publication.warnings+" with warnings · "+data.publication.vintage);
+ coverage(data);
  funds();
 }
 $("period").oninput=()=>{
  canRun=!!panel&&panel.window.start_year===+value("start").slice(0,4)&&panel.window.end_year===+value("end").slice(0,4)&&panel.active;
  if(!canRun)text("coverage","Recheck the full year range.");
- else text("coverage",panel.funds.length+" eligible ETFs · "+panel.publication.warnings+" with warnings · "+panel.publication.vintage);
+ else coverage(panel);
  stale();lock(false);
 };
+$("frozen").onclick=()=>task("Verifying cached ETF returns, volume and eligibility…",async()=>{
+ const reply=await request({action:"frozen"});
+ $("start").value=reply.dates[0];$("end").value=reply.dates.at(-1);
+ reply.active=true;canRun=true;
+ loadPanel(reply,["SPY","QQQ","IWM","EFA","TLT","GLD"],"SPY");
+ stale();note("Verified frozen sample. Six starter funds selected. Select all eligible ETFs to test the full universe.");
+});
 $("check").onclick=()=>task("Checking the local archive and warm-up history…",async()=>{
  const start=value("start"),end=value("end");
  if(!start||!end||start>=end)throw Error("Choose an ordered date range.");
@@ -90,6 +101,11 @@ $("check").onclick=()=>task("Checking the local archive and warm-up history…",
 });
 $("search").oninput=funds;
 $("all").onclick=()=>{for(const f of matches())chosen.add(f.code);funds();stale();};
+$("whole").onclick=()=>{
+ $("search").value="";
+ for(const f of panel.funds)chosen.add(f.code);
+ funds();stale();
+};
 $("clear").onclick=()=>{chosen.clear();funds();stale();};
 $("experiment").oninput=e=>{
  if(e.target.id==="search")return;
@@ -143,7 +159,7 @@ function display({plan,result,id,catalog,can_run}){
  for(const k of [...numbers,"frequency","allocation"])$(k).value=s[k];
  $("ranking").value=s.top_n?s.ranking:"none";$("top_n").disabled=!s.top_n;$("top_n").value=s.top_n||1;
  loadPanel(catalog,plan.symbols,s.benchmark);
- text("title",plan.name);text("subtitle",plan.start+" – "+plan.end+" · "+plan.symbols.length+" funds · "+result.fills+" fills · "+s.fee_bp+" bp per side");
+ text("title",plan.name);text("subtitle",(catalog.frozen?"Frozen · ":"")+plan.start+" – "+plan.end+" · "+plan.symbols.length+" funds · "+result.fills+" fills · "+s.fee_bp+" bp per side");
  const delta=result.accounts.strategy.ending_wealth-result.accounts.reset.ending_wealth;
  text("gap",money(delta)+" vs rebalanced equal weight");
  for(const k of ["legend","metrics","trades"])$(k).replaceChildren();
@@ -157,7 +173,7 @@ function display({plan,result,id,catalog,can_run}){
  text("warnings",flagged.length+" selected funds or benchmarks carry warnings. Inspect the data explorer before interpreting results.");
  text("stride","Every "+result.detail_stride+" fill(s) shown, including the last.");
  for(const r of result.rebalances)row("trades",[r.decision,r.fill,r.positions.filter(x=>x.weight>0).map(x=>x.symbol+" "+pct(x.weight)).join(", ")||"Cash",pct(r.cash),money(r.fee)]);
- text("receipt",id+" · Matrix "+plan.matrix);
+ text("receipt",id+(catalog.frozen?" · Frozen matrix ":" · Matrix ")+plan.matrix);
  $("results").hidden=false;$("empty").hidden=true;series=result;draw();
  $("results").scrollIntoView({block:"nearest"});
 }
