@@ -1,6 +1,22 @@
 # US stock research · P82
 
+## Archive screening and exits
+
+At the 304,038-response checkpoint, the Pi screened 50,982 US common stock directory entries over the same 503 sessions. Run `python -IB -m quantlab.stock_archive_screen` on a verified projection with its matching quality report. This reads the pinned prefix even if later deliveries are present.
+
+| Stage | Active | Delisted | Total |
+|---|---:|---:|---:|
+| Directory rows | 17,524 | 33,458 | 50,982 |
+| Complete price paths | 4,988 | 379 | 5,367 |
+| Preliminary candidates | 3,769 | 213 | 3,982 |
+
+The action check covered 15,567 dividend records and 602 split records. Of the candidates, 1,678 had no reported actions, 2,072 require term review and 232 had unresolved issues. The exception counts overlap. For example, 4,476 unexplained daily adjustments affected 116 listings. Empty endpoints do not independently establish no events. No listing is authorized by this inventory.
+
+Run `python -IB -m quantlab.stock_historical_exits 2025-12-31` for the selected membership changes. Among 50 removals the [exit review](src/quantlab/stock_historical_exits.py) links 11 merger filings, leaves 39 unclassified and verifies no settlements. Index removal alone cannot determine a sale price. The 50 recorded additions do not establish a complete starting roster.
+
 ## Two-year stock screening
+
+Open **Multi-year stocks** in `python -IB -m quantlab explore studio` to run the fixed basket, inspect the three matched wealth paths and trade dates, change settings and save a private receipt. Paste its hash into **Replay saved run** on the same clean revision. The browser and CLI share the same calculations, receipt format and verification checks. The broader inventory above remains separate.
 
 The [study rules](STOCK_LONG_PROTOCOL.md) fix seven scheduled additions from 2023. Use a clean checkout and the local receipt archive. Save privately and reproduce the exact inputs and outputs on the same Git revision.
 

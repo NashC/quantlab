@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="quantlab-token" content="__SESSION_TOKEN__">
+<title>Stock strategies · QuantLab</title>
+<script src="/stock_study.js" defer></script>
+<style>
+:root{color-scheme:light dark;--ink:#006253;--line:#bfcecc;--panel:#f2f7f6;--two:#874400;--three:#465ac7}
+@media(prefers-color-scheme:dark){:root{--ink:#67e2bb;--line:#425453;--panel:#142924;--two:#ffbe81;--three:#a8bdff}}
+body{max-width:70rem;margin:auto;padding:4vw;font:1rem/1.5 system-ui;overflow-wrap:anywhere}
+h1,h2,h3{line-height:1.15}a,strong{color:var(--ink)}
+section,fieldset{padding:1rem;border:1px solid var(--line);border-radius:.7rem;margin:1rem 0;min-width:0}
+fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));align-items:end;gap:1rem;background:var(--panel)}
+input,textarea,button{font:inherit;box-sizing:border-box;padding:.55rem;border:1px solid var(--line);border-radius:.4rem;max-width:100%}
+textarea{font: .9rem/1.4 monospace;resize:vertical}input,textarea{display:block;width:100%}button{color:Canvas;background:var(--ink);cursor:pointer}button:disabled{opacity:.6}
+label{min-width:0}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;table-layout:fixed}
+th,td{padding:.55rem 0;text-align:right;border-bottom:1px solid var(--line)}th:first-child{text-align:left}
+canvas{width:100%;height:15rem}summary{cursor:pointer;font-weight:600}
+#open fieldset{grid-template-columns:minmax(0,1fr) auto}@media(max-width:600px){#open fieldset{grid-template-columns:1fr}section{padding:.5rem}table{font-size:.8rem}fieldset{grid-template-columns:1fr 1fr;gap:.6rem;padding:.65rem}}
+</style></head><body><main>
+<a href="/">← Strategy Studio</a>
+<h1>Multi-year stock strategies</h1>
+<strong>Exploratory · 2024–25 · $10,000 starting value</strong>
+<p>Rank seven 2023 index additions by trailing total return. The basket stays fixed at ABNB, BLDR, BX, FICO, JBL, PANW and UBER. This sample cannot represent the entire historical market.</p>
+<form id="study"><fieldset>
+<label>Lookback (sessions)<input name="lookback" type="number" required min="1" max="500" value="63"></label>
+<label>Maximum stocks<input name="top" type="number" required min="1" max="7" value="3"></label>
+<label>Reset every (sessions)<input name="interval" type="number" required min="1" max="503" value="21"></label>
+<label>Cost per side (bp)<input name="fee_bp" type="number" required min="0" max="100" value="5"></label>
+<label>Minimum daily $ volume<input name="minimum" type="number" required min="0" max="1000000000000" value="0"></label>
+<button>Run and save</button>
+</fieldset></form>
+<details><summary>How the comparison works</summary>
+<p>Liquidity uses average close times volume over the lookback. Hold equal weights among qualifying leaders, or cash if none qualify. Execute at the next close. The equal-weight control resets all seven stocks on the same dates. SPY is held until liquidation. All accounts start after the same warmup, charge fees on traded amounts and include earned but unpaid dividends in final value.</p></details>
+<form id="open"><fieldset><label>Private receipt<textarea id="key" required rows="5" minlength="64" maxlength="64" spellcheck="false" autocomplete="off"></textarea></label><button>Replay saved run</button></fieldset></form>
+<p role="status" id="status">Use a receipt from this code revision to check the original inputs and results.</p>
+<section hidden id="results"><h2>Matched comparison</h2><p id="dates"></p>
+<canvas role="img" aria-label="Daily account values for ranked, equal weight and SPY portfolios"></canvas>
+<table><thead><tr><th>Metric</th><th>Ranked</th><th>Equal</th><th>SPY</th></tr></thead><tbody id="metrics"></tbody></table>
+<h3>Ranked portfolio trades</h3>
+<table><thead><tr><th>Decision</th><th>Trade</th><th>Target</th><th>Fee</th></tr></thead><tbody id="trades"></tbody></table></section>
+</main></body></html>

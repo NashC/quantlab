@@ -95,6 +95,9 @@ class Studio:
 
         from quantlab import explore_batch
         require(isinstance(request, dict), "Expected an object")
+        if path == "/api/stock-study":
+            from quantlab.stock_multiyear import dispatch
+            return dispatch(self,request)
         if path == "/api/stock-cohorts":
             from quantlab.stock_cohort_studio import dispatch
             return dispatch(self, request)
@@ -204,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.local() or self.headers.get_all("Origin") != [self.server.url]
                 or self.headers.get_all("X-QuantLab-Token") != [self.server.token]):
             return self.error(403, "Reload the local studio before continuing")
-        if self.path not in ("/api/stock-cohorts", "/api/archive", "/api/portfolio", "/api/experiments", "/api/strategy", "/api/catalog", "/api/run", "/api/open", "/api/coverage", "/api/eligibility", "/api/batch-preview", "/api/batch-run", "/api/batch-open"):
+        if self.path not in ("/api/stock-study", "/api/stock-cohorts", "/api/archive", "/api/portfolio", "/api/experiments", "/api/strategy", "/api/catalog", "/api/run", "/api/open", "/api/coverage", "/api/eligibility", "/api/batch-preview", "/api/batch-run", "/api/batch-open"):
             return self.error(404, "Not found")
         limit = 6*1024*1024 if self.path == "/api/archive" else MAX_REQUEST
         lengths = self.headers.get_all("Content-Length", [])
@@ -242,6 +245,8 @@ def server(studio, port=0):
     from quantlab import studio_builder
     builder = studio_builder.render(token=token)
     assets["/strategy-builder"] = (builder.encode(), "text/html")
+    assets["/stock-study"] = ((ASSETS / "stock_study.html").read_text().replace("__SESSION_TOKEN__", token).encode(), "text/html")
+    assets["/stock_study.js"] = ((ASSETS / "stock_study.js").read_bytes(), "application/javascript")
     assets["/stock-cohorts"] = ((ASSETS / "stock_cohorts.html").read_text().replace("__SESSION_TOKEN__", token).encode(), "text/html")
     assets["/stock_cohorts.js"] = ((ASSETS / "stock_cohorts.js").read_bytes(), "application/javascript")
     assets["/archive"] = ((ASSETS / "archive.html").read_text().replace("__SESSION_TOKEN__",token).encode(), "text/html")

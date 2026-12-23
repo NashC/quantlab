@@ -131,6 +131,55 @@ def compare(data, *, lookback=63, top=3, interval=21, fee_bp=5, minimum=0):
                     matched_spy=account(data,events,lookback,{lookback:["SPY"]},fee_bp))
 
 
+def recorded(root, settings, replay=None, *, startup=None):
+    """Save a private packet or reproduce it from the exact pinned source."""
+    from quantlab import explore_studies, explore_variants
+    from quantlab.lineage import _provenance
+    revision=_provenance()
+    require(not revision["dirty"] and (startup is None or startup==revision),
+            "Restart Studio from a clean research revision")
+    require((settings is None) != (replay is None), "Choose save or replay")
+    folder=explore_variants._folder(root/"stock-multiyear",create=replay is None)
+    if replay is not None:
+        require(type(replay) is str and explore_variants._HASH.fullmatch(replay),"Invalid receipt")
+        saved=explore_studies._get(folder,replay)
+        require(saved["revision"]==revision,"Use the saved revision")
+        settings=saved["settings"]
+    data=panel()
+    result=compare(data,**settings)
+    require(_provenance()==revision,"Checkout changed during simulation")
+    packet=dict(schema=1,revision=revision,inputs=data,settings=settings,result=result)
+    key=replay or explore_studies._put(folder,packet)
+    require(json_bytes(explore_studies._get(folder,key))==json_bytes(packet),"Different inputs or results")
+    return dict(result,receipt=key)
+
+
+def dispatch(studio, request):
+    from quantlab import world_trade_dates as dates
+    require(studio.source==dict(database=dates.DEFAULT_DATABASE,quality=dates.DEFAULT_QUALITY)
+            and studio.startup_provenance is not None,"Use the default local archive")
+    if request.get("action")=="run":
+        settings=request.get("settings")
+        require(set(request)=={"action","settings"} and type(settings) is dict
+                and set(settings)=={"lookback","top","interval","fee_bp","minimum"}
+                and all(type(v) is int for v in settings.values())
+                and 1<=settings["lookback"]<=500 and 1<=settings["top"]<=len(NAMES)
+                and 1<=settings["interval"]<=503 and 0<=settings["fee_bp"]<=100
+                and 0<=settings["minimum"]<=10**12,"Invalid screen settings")
+        result=recorded(studio.root,settings,startup=studio.startup_provenance)
+    else:
+        require(set(request)=={"action","receipt"} and request["action"]=="replay"
+                and type(request["receipt"]) is str,"Expected a saved receipt")
+        result=recorded(studio.root,None,request["receipt"],startup=studio.startup_provenance)
+    fields=("first_decision","first_purchase_session","last_session","ending_nav","ending_cash",
+            "net_return","drawdown","fees","marks")
+    return dict(receipt=result["receipt"],settings=result["settings"],research_authorized=False,
+                accounts={name:{f:result[name][f] for f in fields}
+                          for name in ("ranked","matched_equal","matched_spy")},
+                changes=[{k:fill[k] for k in ("decision","execution","target","fee")}
+                         for fill in result["ranked"]["fills"]])
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name,default in dict(lookback=63,top=3,interval=21,fee_bp=5,minimum=0).items():
@@ -141,27 +190,15 @@ def main():
     save=args.pop("save")
     replay=args.pop("replay")
     require(not (save and replay),"Choose either save or replay")
-    from quantlab import explore_studies, explore_variants, explore_studio
-    from quantlab.lineage import _provenance
-    if save or replay:
-        revision=_provenance()
-        require(not revision["dirty"],"Use a clean research revision")
-        root=explore_studio.prepare_root(explore_studio.DEFAULT_ROOT)
-        folder=explore_variants._folder(root/"stock-multiyear",create=save)
     if replay:
         import sys
         require(len(sys.argv)==3 and sys.argv[1]=="--replay","Replay uses only the saved settings")
-        saved=explore_studies._get(folder,replay)
-        require(saved["revision"]==revision,"Use the saved revision")
-        args=saved["settings"]
-    data=panel()
-    result=compare(data,**args)
     if save or replay:
-        require(_provenance()==revision,"Checkout changed during simulation")
-        packet=dict(schema=1,revision=revision,inputs=data,settings=args,result=result)
-        key=replay or explore_studies._put(folder,packet)
-        require(json_bytes(explore_studies._get(folder,key))==json_bytes(packet),"Different inputs or results")
-        result=dict(result,receipt=key)
+        from quantlab import explore_studio
+        root=explore_studio.prepare_root(explore_studio.DEFAULT_ROOT)
+        result=recorded(root, args if save else None, replay)
+    else:
+        result=compare(panel(),**args)
     print(json_bytes({k:({f:v[f] for f in ("first_decision","first_purchase_session","last_session","ending_nav","ending_cash","net_return","drawdown","fees")}
                          if isinstance(v,dict) and "marks" in v else v) for k,v in result.items()}).decode())
 

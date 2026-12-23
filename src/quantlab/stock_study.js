@@ -1,0 +1,80 @@
+"use strict";
+const $=q=>document.querySelector(q);
+const usd=x=>Number(x).toLocaleString("en-US",{style:"currency",currency:"USD"});
+const pct=x=>(100*Number(x)).toFixed(2)+"%";
+const study=$("#study"),key=$("#key"),statusLine=$("#status"),results=$("#results");
+let series=[];
+function chart(){
+  if(results.hidden||!series.length)return;
+  const el=$("canvas"),w=el.clientWidth,h=el.clientHeight,ratio=devicePixelRatio;
+  el.width=w*ratio;el.height=h*ratio;
+  const ctx=el.getContext("2d");
+  ctx.scale(ratio,ratio);
+  ctx.font="12px system-ui";
+  const values=series.flat(),lo=Math.min(...values)-1,hi=Math.max(...values)+1;
+  const style=getComputedStyle(document.documentElement);
+  ctx.fillStyle=getComputedStyle(document.body).color;
+  for(let j=0;j<=4;j++){
+    const y=12+j*(h-24)/4;
+    ctx.fillText("$"+Math.round(hi-j*(hi-lo)/4).toLocaleString("en-US"),0,y+4);
+    ctx.strokeStyle=style.getPropertyValue("--line");ctx.beginPath();ctx.moveTo(68,y);ctx.lineTo(w,y);ctx.stroke();
+  }
+  series.forEach((path,j)=>{
+    const color=style.getPropertyValue(["--ink","--two","--three"][j]);
+    document.querySelectorAll("thead tr:first-child th")[j+1].style.color=color;
+    ctx.strokeStyle=color;ctx.lineWidth=2;ctx.setLineDash([[],[6,3],[2,3]][j]);
+    ctx.beginPath();
+    path.forEach((x,i)=>ctx.lineTo(68+(w-70)*i/(path.length-1),12+(h-24)*(hi-x)/(hi-lo)));
+    ctx.stroke();
+  });
+}
+window.addEventListener("resize",chart);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change",chart);
+function row(table,title,values){
+  const tr=document.createElement("tr");
+  [title,...values].forEach((v,i)=>{
+    const cell=document.createElement(i?"td":"th");
+    cell.textContent=v;tr.append(cell);
+  });
+  $(table).append(tr);
+}
+function display(data){
+  const accounts=["ranked","matched_equal","matched_spy"].map(k=>data.accounts[k]);
+  const first=accounts[0];
+  for(const [k,v] of Object.entries(data.settings)) study.elements.namedItem(k).value=v;
+  key.value=data.receipt;
+  $("#dates").textContent="First trade date "+first.first_purchase_session+" · End "+first.last_session;
+  $("#metrics").replaceChildren();
+  for(const [title,k,format] of [["Final value","ending_nav",usd],["Settled cash","ending_cash",usd],
+    ["Return","net_return",pct],["Drawdown","drawdown",pct],["Fees","fees",usd]]){
+    row("#metrics",title,accounts.map(a=>format(a[k])));
+  }
+  $("#trades").replaceChildren();
+  data.changes.forEach((f,i)=>row("#trades",f.decision,[f.execution,
+    i===data.changes.length-1?"Liquidate":f.target.join(", ")||"Cash",usd(f.fee)]));
+  series=accounts.map(a=>a.marks.map(Number));
+  results.hidden=false;chart();
+}
+async function perform(payload){
+  results.hidden=true;
+  const fields=document.querySelectorAll("fieldset");
+  fields.forEach(f=>f.disabled=true);
+  statusLine.textContent="Checking the pinned archive and replaying the accounts…";
+  try{
+    const response=await fetch("/api/stock-study",{method:"POST",headers:{"Content-Type":"application/json",
+      "X-QuantLab-Token":$('meta[name="quantlab-token"]').content},body:JSON.stringify(payload)});
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error||"Archive check failed.");
+    display(data);
+    statusLine.textContent=payload.action==="run"?"Saved privately. Keep the receipt to replay.":"Original inputs and results reproduced.";
+  }catch(e){results.hidden=true;statusLine.textContent=e.message;}
+  finally{fields.forEach(f=>f.disabled=false);}
+}
+study.oninput=()=>{results.hidden=true;statusLine.textContent="Run to apply changed settings.";};
+key.oninput=()=>{results.hidden=true;statusLine.textContent="Replay to verify this receipt.";};
+study.onsubmit=e=>{
+  e.preventDefault();
+  const settings=Object.fromEntries([...new FormData(study)].map(([k,v])=>[k,Number(v)]));
+  perform({action:"run",settings});
+};
+$("#open").onsubmit=e=>{e.preventDefault();perform({action:"replay",receipt:key.value});};
