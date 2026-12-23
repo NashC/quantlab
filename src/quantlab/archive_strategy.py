@@ -24,12 +24,30 @@ def _fill(marked, cash, target, rate):
     return assets, residual, orders, fee, traded/gross
 
 
-def simulate(days, symbols, returns, spec, volume, benchmark):
-    """Use month-end closes for signals and a subsequent close for execution."""
-    first = days.index(rotation_dates.entry(spec))
-    schedule = [(i-1, i-1+spec["delay"]) for i in range(first,len(days))
-                if days[i][:7] != days[i-1][:7] and
-                (spec["frequency"]=="monthly" or days[i][5:7] in ("01","04","07","10"))]
+def simulate(days, symbols, returns, spec, volume, benchmark, *, window=None):
+    """Use the prior close for entry and month-end closes for later signals."""
+    opening = rotation_dates.entry(spec)
+    if window is not None:
+        start, end = window
+        require(start in days and end in days and opening <= start < end,
+                "Choose two ordered exchange sessions inside the eligible period")
+        opening = start
+        days = days[:days.index(end)+1]
+        returns = returns[:len(days)-1]
+        if volume is not None:
+            volume = volume[:len(days)-1]
+        if benchmark is not None:
+            benchmark = benchmark[:len(days)-1]
+    first = days.index(opening)
+    schedule = [(first-1,first-1+spec["delay"])]
+    require(schedule[0][1] < len(days)-1,"Allow an entry and a later valuation session")
+    for i in range(first+1,len(days)):
+        if (days[i][:7] != days[i-1][:7] and
+                (spec["frequency"]=="monthly" or days[i][5:7] in ("01","04","07","10"))):
+            fill = i-1+spec["delay"]
+            if window is not None and (fill >= len(days) or i-1 < schedule[-1][1]):
+                continue
+            schedule.append((i-1,fill))
     require(schedule[-1][1] < len(days), "Fill beyond the panel")
     n = len(symbols)
     labels = ["strategy","reset","hold"]

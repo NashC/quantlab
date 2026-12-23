@@ -95,6 +95,9 @@ class Studio:
 
         from quantlab import explore_batch
         require(isinstance(request, dict), "Expected an object")
+        if path == "/api/etf-lab":
+            from quantlab.etf_lab import dispatch
+            return dispatch(self,request)
         if path == "/api/stock-study":
             from quantlab.stock_multiyear import dispatch
             return dispatch(self,request)
@@ -207,9 +210,9 @@ class Handler(BaseHTTPRequestHandler):
         if (not self.local() or self.headers.get_all("Origin") != [self.server.url]
                 or self.headers.get_all("X-QuantLab-Token") != [self.server.token]):
             return self.error(403, "Reload the local studio before continuing")
-        if self.path not in ("/api/stock-study", "/api/stock-cohorts", "/api/archive", "/api/portfolio", "/api/experiments", "/api/strategy", "/api/catalog", "/api/run", "/api/open", "/api/coverage", "/api/eligibility", "/api/batch-preview", "/api/batch-run", "/api/batch-open"):
+        if self.path not in ("/api/etf-lab", "/api/stock-study", "/api/stock-cohorts", "/api/archive", "/api/portfolio", "/api/experiments", "/api/strategy", "/api/catalog", "/api/run", "/api/open", "/api/coverage", "/api/eligibility", "/api/batch-preview", "/api/batch-run", "/api/batch-open"):
             return self.error(404, "Not found")
-        limit = 6*1024*1024 if self.path == "/api/archive" else MAX_REQUEST
+        limit = 6*1024*1024 if self.path in ("/api/archive","/api/etf-lab") else MAX_REQUEST
         lengths = self.headers.get_all("Content-Length", [])
         if (self.headers.get_content_type() != "application/json" or "Transfer-Encoding" in self.headers
                 or len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit()
@@ -249,6 +252,8 @@ def server(studio, port=0):
     assets["/stock_study.js"] = ((ASSETS / "stock_study.js").read_bytes(), "application/javascript")
     assets["/stock-cohorts"] = ((ASSETS / "stock_cohorts.html").read_text().replace("__SESSION_TOKEN__", token).encode(), "text/html")
     assets["/stock_cohorts.js"] = ((ASSETS / "stock_cohorts.js").read_bytes(), "application/javascript")
+    assets["/etf-lab"] = ((ASSETS / "etf_lab.html").read_text().replace("__SESSION_TOKEN__",token).encode(), "text/html")
+    assets["/etf_lab.js"] = ((ASSETS / "etf_lab.js").read_bytes(), "application/javascript")
     assets["/archive"] = ((ASSETS / "archive.html").read_text().replace("__SESSION_TOKEN__",token).encode(), "text/html")
     for script_name in ("archive.js","archive_dashboard.js"):
         assets["/"+script_name] = ((ASSETS / script_name).read_bytes(), "text/javascript")

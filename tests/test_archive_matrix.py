@@ -37,6 +37,52 @@ class MatrixTests(TestCase):
     def call(self,action,**kw):
         return matrix.browser(self.app,dict(action=action,**kw))
 
+    def lab_plan(self):
+        settings = dict(self.settings, ranking="momentum", allocation="equal", benchmark="CCC",
+                        min_dollar_volume=0,delay=1,sma=0,positive=False,max_volatility=0,
+                        max_drawdown=0,cap_pct=100,cash_pct=0)
+        return dict(name="Example",symbols=["AAA","BBB","CCC"],settings=settings,
+                    matrix=self.call("qualify",**self.window)["matrix"],start="2025-03-12",end="2025-05-15")
+
+    def test_lab_exact_window_and_replay(self):
+        from quantlab.etf_lab import dispatch
+        plan=self.lab_plan()
+        data=dispatch(self.app,dict(action="run",plan=plan))
+        result=data["result"]
+        self.assertEqual([r["code"] for r in data["catalog"]["funds"]],plan["symbols"])
+        self.assertEqual((result["days"][0],result["days"][-1]),(plan["start"],plan["end"]))
+        self.assertEqual(result["rebalances"][0]["decision"],"2025-03-11")
+        self.assertEqual(result["rebalances"][0]["fill"],plan["start"])
+        expected=10000/(1+.0005)*1.001**(len(result["days"])-1)
+        for key in ("strategy","benchmark"):
+            self.assertAlmostEqual(result["accounts"][key]["ending_wealth"],expected,places=7)
+        self.assertEqual(dispatch(self.app,dict(action="list"))["items"][0]["id"],data["id"])
+        self.app.archive_keys.clear()
+        replay=dispatch(self.app,dict(action="replay",id=data["id"]))
+        self.assertFalse(replay["can_run"])
+        self.assertEqual(result,replay["result"])
+        with self.assertRaises(ValueError):
+            dispatch(self.app,dict(action="run",plan=plan))
+        (self.app.root/"etf-experiments"/(data["id"]+".json")).write_text("{}")
+        with self.assertRaisesRegex(ValueError,"checksum"):
+            dispatch(self.app,dict(action="replay",id=data["id"]))
+
+    def test_lab_eligibility_and_execution_delay(self):
+        from quantlab.etf_lab import dispatch
+        plan=self.lab_plan()
+        for change in (dict(symbols=["AAA","XXX"]),dict(start="2025-03-15"),
+                       dict(end="2025-03-12"),dict(start="2024-12-30"),
+                       dict(settings=plan["settings"]|dict(benchmark="XXX")),
+                       dict(settings=plan["settings"]|dict(fee_bp=-1))):
+            with self.assertRaises(ValueError):
+                dispatch(self.app,dict(action="run",plan=plan|change))
+        plan["settings"]["delay"]=5
+        plan.update(start="2025-03-31",end="2025-05-01")
+        result=dispatch(self.app,dict(action="run",plan=plan))["result"]
+        self.assertEqual(result["fills"],1)
+        self.assertEqual(result["rebalances"][0]["fill"],"2025-04-04")
+        self.assertEqual(result["wealth"]["benchmark"][:4],[10000.]*4)
+
     def test_aligned_volume_and_legacy_columns(self):
         import hashlib
         folder=self.app.root/"archive-matrices"

@@ -1,0 +1,56 @@
+"use strict";
+const {chromium}=require("playwright"),assert=require("node:assert/strict"),path=require("node:path");
+const {audit}=require("./run.cjs");
+async function run(b,width){
+ const p=await b.newPage({viewport:{width,height:900},isMobile:width<600});
+ p.setDefaultTimeout(6000);
+ const errors=[];
+ p.on("pageerror",e=>errors.push(e.message));
+ let saved;
+ const catalog={dates:["2021-01-04","2025-12-31"],matrix:"a".repeat(64),window:{start_year:2021,end_year:2025},
+  funds:["AAA","QQQ","SPY","TLT"].map(code=>({code,name:"Fund "+code,venue:"NYSE",warnings:[]})),
+  publication:{warnings:0,vintage:"2026-12-13"}};
+ await p.route("**/*",async r=>{
+  const url=new URL(r.request().url()).pathname;
+  if(url!=="/api/etf-lab"){
+   const file={"/etf-lab":"etf_lab.html","/etf_lab.js":"etf_lab.js"}[url];
+   return file?r.fulfill({path:path.resolve(__dirname,"../../src/quantlab/"+file)}):r.abort();
+  }
+  assert.equal(r.request().headers()["x-quantlab-token"],"__SESSION_TOKEN__");
+  const req=r.request().postDataJSON();
+  if(req.action==="list")return r.fulfill({json:{items:saved?[{...saved.plan,id:saved.id,count:4}]:[]}});
+  if(req.action==="qualify")return r.fulfill({json:catalog});
+  if(req.action==="run"){
+   const a={ending_wealth:11000,cagr:.04,max_drawdown:.1,cost:4,turnover:1};
+   saved={id:"f".repeat(64),plan:req.plan,can_run:true,catalog,result:{days:catalog.dates,fills:1,detail_stride:1,
+    accounts:{strategy:a,hold:a,reset:a,benchmark:a},wealth:{strategy:[10000,11000],hold:[10000,11000],reset:[10000,11000],benchmark:[10000,11000]},rebalances:[]}};
+  }
+  return r.fulfill({json:saved});
+ });
+ await p.goto("http://127.0.0.1:43617/etf-lab");
+ await p.click("#check");await p.waitForSelector("#funds input");
+ await p.fill("#search","AAA");await p.click("#all");
+ await p.selectOption("#ranking","low_volatility");
+ await p.selectOption("#allocation","inverse_volatility");
+ await p.selectOption("#benchmark","TLT");
+ await p.fill("#fee_bp","17");await p.fill("#name","Test basket");
+ await p.click("#run");await p.waitForSelector("#results");
+ assert.deepEqual(saved.plan.symbols,["AAA","QQQ","SPY","TLT"]);
+ assert.equal(saved.plan.settings.fee_bp,17);
+ assert.equal(saved.plan.settings.benchmark,"TLT");
+ await audit(p);
+ await p.fill("#name","Modified");
+ assert.ok(await p.isHidden("#results"));
+ await p.click("#library button");
+ await p.waitForSelector("#results");
+ assert.equal(await p.inputValue("#name"),"Test basket");
+ await p.fill("#start","2022-01-03");
+ assert.ok(await p.isDisabled("#run"));
+ assert.deepEqual(errors,[]);
+ await p.close();
+}
+(async()=>{
+ const b=await chromium.launch({channel:"chrome"});
+ try{for(const width of [1360,390,320])await run(b,width);}
+ finally{await b.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

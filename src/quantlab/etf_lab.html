@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="quantlab-token" content="__SESSION_TOKEN__">
+<title>ETF comparison lab · QuantLab</title>
+<script defer src="/etf_lab.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f4f3;color:#162e36;font:15px/1.5 system-ui}
+main,header{max-width:1420px;margin:auto;padding:22px 3vw}header{display:flex;align-items:center;justify-content:space-between;gap:16px;background:#12313a;color:white;max-width:none}
+header a{color:white;text-decoration:none}header strong{font-size:18px;letter-spacing:.04em}
+h1{font-size:clamp(26px,3vw,38px);letter-spacing:-.04em;margin:0}h2{font-size:18px;margin:0 0 10px}p{margin:.5rem 0;color:#4c626b}
+.layout{display:grid;grid-template-columns:minmax(320px,380px) minmax(0,1fr);gap:20px}
+section{border:1px solid #d6dede;border-radius:14px;background:white;padding:18px;margin-bottom:16px;min-width:0}
+aside,article,fieldset{min-width:0}fieldset{margin:0;padding:0;border:0}label{display:block;font-size:13px;font-weight:600;min-width:0}
+input,select,button{font:inherit;color:inherit;padding:9px 10px;border-radius:7px;border:1px solid #bcccca;background:white;max-width:100%}
+input,select{width:100%;margin:4px 0 9px;font-size:14px;font-weight:400}button{cursor:pointer;font-size:14px;font-weight:600}
+button:hover{background:#edf7f6}button:disabled{opacity:.55;cursor:default}.primary{background:#086657;border-color:#086657;color:white;width:100%}.primary:hover{background:#12453f}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}
+#status{border-left:4px solid #168274;padding:8px 12px;margin:14px 0 20px;background:#e2efeb;overflow-wrap:anywhere}
+#status.bad{background:#fff0e7;border-color:#b64e17}#funds{height:202px;overflow:auto;margin:10px 0}
+#funds label{display:flex;gap:10px;padding:6px 2px;border-bottom:1px solid #e7eeee;align-items:center;cursor:pointer}
+#funds input{width:18px;height:18px;margin:0;accent-color:#086657;flex:none}
+small{font-size:12px;color:#536770;font-weight:400}#funds small{display:block}
+#chosen,#receipt,#warnings{overflow-wrap:anywhere;max-height:110px;overflow:auto}
+#library{max-height:360px;overflow:auto}#library button{display:block;width:100%;text-align:left;margin:6px 0;overflow-wrap:anywhere}
+#library small{display:block}#library button:hover{border-color:#086657}
+#chart{width:100%;height:290px;display:block}#legend{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;font-weight:650}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}
+#trades td:nth-child(3){white-space:normal;min-width:130px;text-align:left}summary{cursor:pointer;font-weight:600;margin:.75em 0}
+#gap{font-size:21px;letter-spacing:-.02em;font-weight:650;color:#143b43}#empty{padding:28px;background:#143b43;color:white}#empty p{color:#d3e3e5}
+@media(max-width:850px){.layout{display:flex;flex-direction:column;gap:0}section{padding:14px}#chart{height:230px}header{font-size:13px}input,select{padding:8px 4px}}
+</style></head><body>
+<header><strong>QuantLab</strong><a href="/archive">Data explorer ↗</a><a href="/">Studio</a></header>
+<main><h1>ETF comparison lab</h1><p>US ETFs · EODHD · Retrospective research · $10,000 per portfolio</p>
+<div id="status" role="status">Choose a period and check history, or replay a saved experiment.</div>
+<div class="layout"><aside>
+<section><h2>1 · Check history</h2>
+<fieldset id="period"><div class="grid"><label>Start date<input type="date" id="start" min="2011-01-01" max="2025-12-31" value="2021-01-04"></label>
+<label>End date<input type="date" id="end" min="2011-01-01" max="2025-12-31" value="2025-12-31"></label></div>
+<button id="check" class="primary">Check eligible ETFs</button></fieldset>
+<p><small>Use trading dates. Eligibility covers both full boundary years and 252 prior returns. The first check can take several minutes.</small></p>
+<div id="coverage"></div></section>
+<form id="experiment"><fieldset disabled id="setup">
+<section><h2>2 · Select ETFs</h2>
+<label>Search eligible funds<input id="search" type="search" placeholder="Ticker, name or exchange"></label>
+<div class="row"><button type="button" id="all">Add matches</button><button type="button" id="clear">Clear all</button></div>
+<div id="funds"></div><strong id="count"></strong><div id="chosen"></div>
+<p><small>Only grade C funds qualify for exploration. Selection across an entire window can introduce survivorship bias.</small></p></section>
+<section><h2>3 · Configure strategy</h2>
+<label>Ranking<select id="ranking"><option value="momentum">Trailing momentum</option><option value="low_volatility">Lowest volatility</option><option value="risk_adjusted">Risk-adjusted return</option><option value="none">All selected funds</option></select></label>
+<div class="grid"><label>Top funds<input id="top_n" type="number" min="1" required value="3"></label>
+<label>Lookback<select id="lookback"><option>63</option><option>126</option><option selected>252</option></select></label></div>
+<label>Weighting<select id="allocation"><option value="equal">Equal weight</option><option value="inverse_volatility">Inverse volatility</option><option value="risk_parity">Risk parity</option></select></label>
+<label>Benchmark<select id="benchmark"></select></label>
+<div class="grid"><label>Rebalance<select id="frequency"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option></select></label>
+<label>Cost per side (bp)<input id="fee_bp" required type="number" min="0" max="100" value="5"></label>
+<label>Delay (sessions)<input id="delay" type="number" min="1" max="5" required value="1"></label>
+<label>Per-fund cap (%)<input id="cap_pct" type="number" min="1" max="100" required value="100"></label></div>
+<label>Experiment name<input id="name" required maxlength="80" value="Monthly momentum"></label>
+<button id="run" class="primary">Run and save locally</button>
+</section></fieldset></form></aside>
+<article><section id="empty"><h2>Compare on the same dates</h2>
+<p>See your strategy alongside a rebalanced equal-weight portfolio, a buy-and-hold basket and an optional ETF benchmark. All pay the same cost per dollar traded.</p>
+<p>Signals use the previous close. The first date starts the execution window. Results include entry costs and mark holdings at the final close without selling.</p></section>
+<section id="results" hidden><h2 id="title"></h2><p id="subtitle"></p><p id="gap"></p>
+<div id="legend"></div><canvas id="chart" role="img" aria-label="Daily net portfolio values in dollars"></canvas>
+<div class="scroll"><table><thead><tr><th>Portfolio</th><th>Ending value</th><th>Return</th><th>CAGR</th><th>Drawdown</th><th>Costs</th><th>Turnover</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<p id="warnings"></p><details><summary>Rebalance history</summary><p id="stride"></p>
+<div class="scroll"><table><thead><tr><th>Signal</th><th>Fill</th><th>Holdings</th><th>Cash</th><th>Cost</th></tr></thead><tbody id="trades"></tbody></table></div></details>
+<details><summary>Experiment receipt</summary><p id="receipt"></p></details></section>
+<section><h2>Saved experiments</h2><p>Choose a run to verify it from its saved inputs. Change its settings to save a new comparison.</p><div id="library"></div></section>
+<section><h2>How to read the comparison</h2><p>Equal weight resets all selected funds at each rebalance. Buy and hold splits equally at entry. The optional benchmark is held from the same entry close. Uninvested cash earns zero.</p>
+<p>After the initial signal, monthly or quarterly signals use period-end closes. Signals before the prior fill and fills beyond the end date are skipped. Delay applies to every portfolio.</p>
+<p>These results use a fixed historical sample. They do not establish what was investable in real time.</p></section></article></div>
+</main></body></html>
