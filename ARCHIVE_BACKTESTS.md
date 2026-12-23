@@ -231,3 +231,34 @@ observing earlier results. Overlapping samples, eligibility based on complete
 histories and retrospective product classifications preclude an independent
 validation claim. Next verify exposure labels at signal dates before freezing
 a prospective test.
+
+### Interactive momentum research
+
+Open a cached sample in the ETF Comparison Lab. Select all eligible ETFs and
+set Top funds to 20. Under **Momentum research**, choose no filter, trend,
+absolute momentum or both. The example button applies the 40% class cap,
+10% leveraged/inverse cap and 0.90 correlation limit. Leave the 252-session
+ranking, monthly frequency and 5 bp cost for the documented comparison.
+Give the experiment a name and run it. Its library entry replays the calculation.
+
+The research mode uses equal weights, a one-session delay, SPY and no
+additional position cap. The chart follows the original top picks passing
+the filter. Trend requires the signal close above the trailing mean of N
+total-return closes. Absolute momentum requires positive growth over N
+intervals. Filtered slots earn zero. The table also limits those picks,
+searches lower ranks for replacements and interleaves broad asset classes.
+Each comparison matches its target investment fraction separately against
+the original momentum basket and SPY at each rebalance.
+
+The historical evidence table checks the latest recorded disclosure available
+before each signal against the effective date and cached identity. It covers
+20 mandates, with remaining exposures unverified. This is a diagnostic.
+Limits still use retrospective labels. No continuous mandate history or
+point-in-time universe is implied.
+
+For each full test year following two full calendar years, choose the highest
+two-year net return among original, screened, limited, replacement and
+diversified accounts. Record that account's next-year return alongside SPY.
+Each account continues its own holdings. There is no cross-strategy switching
+cost, so these annual comparisons cannot be chained into an executable strategy.
+Previously inspected periods are in-sample research even with this chronology.

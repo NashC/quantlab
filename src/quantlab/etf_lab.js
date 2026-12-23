@@ -30,6 +30,7 @@ async function task(message,fn){
  finally{lock(false);}
 }
 function stale(){
+ $("history").hidden=true;
  $("results").hidden=true;$("empty").hidden=false;series=null;
  note(canRun?"Run to save these settings.":"Check history for this period before running.");
 }
@@ -55,10 +56,11 @@ function funds(){
  count();
 }
 function coverage(data){
- text("coverage",(data.frozen?"Frozen · ":"")+data.funds.length+" eligible ETFs · "+
-  data.publication.warnings+" with warnings · "+data.publication.vintage);
+ text("coverage",(data.frozen?"Frozen · ":"")+data.funds.length.toLocaleString()+" eligible ETFs · "+
+  data.publication.warnings+" with warnings · "+(data.publication.responses??"unknown").toLocaleString()+" receipts · "+data.publication.vintage);
 }
 function loadPanel(data,symbols,benchmark){
+ $("history").hidden=true;
  panel=data;
  const codes=new Set(panel.funds.map(f=>f.code));
  chosen.clear();
@@ -72,17 +74,40 @@ function loadPanel(data,symbols,benchmark){
  funds();
 }
 $("period").oninput=()=>{
- canRun=!!panel&&panel.window.start_year===+value("start").slice(0,4)&&panel.window.end_year===+value("end").slice(0,4)&&panel.active;
- if(!canRun)text("coverage","Recheck the full year range.");
+ canRun=!!panel&&value("start")<value("end")&&panel.dates.includes(value("start"))&&panel.dates.includes(value("end"))&&panel.window.start_year===+value("start").slice(0,4)&&panel.window.end_year===+value("end").slice(0,4)&&panel.active;
+ if(!canRun)text("coverage","Use ordered trading dates within the window or recheck history.");
  else coverage(panel);
  stale();lock(false);
 };
-$("frozen").onclick=()=>task("Verifying cached ETF returns, volume and eligibility…",async()=>{
- const reply=await request({action:"frozen"});
+function openSample(action){return task("Verifying cached ETF returns, volume and eligibility…",async()=>{
+ canRun=false;
+ if(panel)panel.active=false;
+ $("results").hidden=true;$("history").hidden=true;$("empty").hidden=false;
+ text("coverage","");series=null;
+ const reply=await request({action});
  $("start").value=reply.dates[0];$("end").value=reply.dates.at(-1);
  reply.active=true;canRun=true;
  loadPanel(reply,["SPY","QQQ","IWM","EFA","TLT","GLD"],"SPY");
- stale();note("Verified frozen sample. Six starter funds selected. Select all eligible ETFs to test the full universe.");
+ stale();note("Verified frozen sample. "+chosen.size+" starter funds selected. Select all eligible ETFs to test the full universe.");
+});
+}
+$("frozen").onclick=()=>openSample("frozen");
+$("one_year").onclick=()=>openSample("one_year");
+$("ten_year").onclick=()=>openSample("ten_year");
+$("expanded").onclick=()=>openSample("expanded");
+$("inspect").onclick=()=>task("Checking the original receipts for these funds…",async()=>{
+ $("history").hidden=true;
+ if(!canRun||!panel)throw Error("Open the panel for this period first.");
+ if(!chosen.size||chosen.size>12)throw Error("Choose between 1 and 12 ETFs to inspect.");
+ const start=value("start"),end=value("end");
+ const data=await request({action:"inspect",matrix:panel.matrix,symbols:[...chosen].sort(),start,end});
+ $("history-rows").replaceChildren();
+ const price=v=>v===null?"Missing":Number(v).toLocaleString("en-US",{maximumFractionDigits:6});
+ for(const r of data.rows)row("history-rows",[r.code,price(r.first),price(r.last),r.missing_or_invalid,r.dividends,r.splits,r.isin||"Unknown"]);
+ text("history-info",start+" – "+end+" · "+data.sessions+" sessions · "+data.responses.toLocaleString()+" receipts");
+ $("history").hidden=false;
+ note((data.reused?"Reused panel":"Loaded panel")+" in "+data.elapsed_ms+" ms.");
+ $("history").scrollIntoView({block:"nearest"});
 });
 $("check").onclick=()=>task("Checking the local archive and warm-up history…",async()=>{
  const start=value("start"),end=value("end");
@@ -113,11 +138,22 @@ for(let n=99;n>=50;n--){
   $("correlation").add(new Option((n/100).toFixed(2),String(n)),100-n);
 }
 function syncLimits(){
- const disabled=value("ranking")==="none";
+ const trial=value("rule")!=="off";
+ $("trialSettings").hidden=!trial;
+ for(const k of ["ranking","allocation","delay","benchmark","cap_pct"])$(k).disabled=trial;
+ if(trial)$("compare").checked=false;
+ const disabled=value("ranking")==="none"||trial;
  $("compare").disabled=disabled;
- $("limits").disabled=$("limits").hidden=disabled||!$("compare").checked;
+ $("limits").disabled=$("limits").hidden=!trial&&(disabled||!$("compare").checked);
 }
+$("exampleLimits").onclick=()=>{
+ $("asset_cap").value=40;$("flagged_cap").value=10;$("correlation").value=90;stale();
+};
 $("experiment").oninput=e=>{
+ if(e.target.id==="rule"&&value("rule")!=="off"){
+  $("ranking").value="momentum";$("allocation").value="equal";$("delay").value=1;
+  $("benchmark").value="SPY";$("cap_pct").value=100;
+ }
  syncLimits();
  if(e.target.id==="search")return;
  $("top_n").disabled=value("ranking")==="none";stale();
@@ -134,7 +170,9 @@ $("experiment").onsubmit=e=>{
    max_drawdown:0,cash_pct:0,min_dollar_volume:0};
   for(const n of numbers)settings[n]=+value(n);
   const plan={matrix:panel.matrix,name:value("name").trim(),start:value("start"),end:value("end"),symbols:[...chosen].sort(),settings};
-  if(top&&$("compare").checked)plan.risk={asset_cap:+value("asset_cap"),flagged_cap:+value("flagged_cap"),correlation:+value("correlation")};
+  const limits={asset_cap:+value("asset_cap"),flagged_cap:+value("flagged_cap"),correlation:+value("correlation")};
+  if(value("rule")!=="off")plan.trial={rule:value("rule"),period:+value("periodN"),limits};
+  else if(top&&$("compare").checked)plan.risk=limits;
   const response=await request({action:"run",plan});
   display(response);note("Saved locally. Repeating the same experiment reuses its receipt.");
   await library();
@@ -165,8 +203,10 @@ function row(id,values){
  values.forEach((v,i)=>add(tr,i?"td":"th",v));
 }
 function analysis(plan,comparison){
+ $("rule").value=plan.trial?.rule??"off";
+ $("periodN").value=plan.trial?.period??200;
  $("compare").checked=!!plan.risk;
- for(const k of ["asset_cap","flagged_cap","correlation"])$(k).value=plan.risk?.[k]??(k==="correlation"?0:100);
+ for(const k of ["asset_cap","flagged_cap","correlation"])$(k).value=(plan.risk??plan.trial?.limits)?.[k]??(k==="correlation"?0:100);
  syncLimits();
  $("analysis").hidden=!comparison;
  for(const k of ["rankings","concentration","losses","months","evidence"])$(k).replaceChildren();
@@ -203,6 +243,30 @@ function analysis(plan,comparison){
   row("evidence",[symbol,x.asset,x.exposure,x.basis]);
  }
 }
+function showTrial(data){
+ $("trialView").hidden=!data;
+ for(const k of ["trialRows","walkRows","datedRows"])$(k).replaceChildren();
+ if(!data)return;
+ const names={original:"Original",screened:"Screened",limited:"With limits",replacement:"Replacement",diversified:"Diversified"};
+ text("trialNote","Original momentum grew "+pct(data.original.cagr)+" annually with a "+pct(data.original.max_drawdown)+" drawdown. The chart shows screened momentum before limits.");
+ for(const [key,v] of Object.entries(data.rows))row("trialRows",[names[key],pct(v.account.cagr),pct(-v.account.max_drawdown),
+  pct(v.mean_cash),v.mean_held.toFixed(1),pct(v.matched.cagr),pct(-v.matched.max_drawdown),pct(v.market.cagr),pct(-v.market.max_drawdown)]);
+ text("walkNote",data.walk.folds.length?data.walk.limitations.join(" "):"Choose at least three complete calendar years.");
+ for(const f of data.walk.folds)row("walkRows",[f.year,names[f.winner],pct(f.training_return),pct(f.test_return),pct(f.benchmark_return)]);
+ let held=0, documented=0;
+ for(const d of data.evidence){
+  held+=d.held;
+  for(const [symbol,v] of Object.entries(d.documented)){
+   documented++;
+   row("datedRows",[d.signal,symbol,v.exposure,v.effective,v.available]);
+   const cell=$("datedRows").lastElementChild.insertCell();
+   if(v.source?.startsWith("https://")){
+    const a=add(cell,"a","Source");a.href=v.source;a.target="_blank";a.rel="noopener noreferrer";
+   }
+  }
+ }
+ text("datedNote",documented+" of "+held+" screened holdings across signals have dated evidence. Remaining holdings are unverified. The evidence check does not change selection.");
+}
 function display({plan,result,id,catalog,can_run}){
  const s=plan.settings;
  canRun=can_run;catalog.active=canRun;
@@ -210,7 +274,7 @@ function display({plan,result,id,catalog,can_run}){
  for(const k of [...numbers,"frequency","allocation"])$(k).value=s[k];
  $("ranking").value=s.top_n?s.ranking:"none";$("top_n").disabled=!s.top_n;$("top_n").value=s.top_n||1;
  loadPanel(catalog,plan.symbols,s.benchmark);
- analysis(plan,result.comparison);
+ analysis(plan,result.comparison);showTrial(result.trial);
  text("title",plan.name);text("subtitle",(catalog.frozen?"Frozen · ":"")+plan.start+" – "+plan.end+" · "+plan.symbols.length+" funds · "+result.fills+" fills · "+s.fee_bp+" bp per side");
  const delta=result.accounts.strategy.ending_wealth-result.accounts.reset.ending_wealth;
  text("gap",money(delta)+" vs rebalanced equal weight");

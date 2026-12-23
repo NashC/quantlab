@@ -14,16 +14,27 @@ from quantlab.historian import require
 FROZEN = "fa150523bdc6497f84100c794f7f7e669f83232b9d0580ac1bbc88cdfd4bdaa7"
 
 
-def _frozen(studio, before):
+EXPANDED = "bf2c3bd9bc6a4d68fbd78e1d2351edbc0c3503f00d3580723f27ed3c73e53744"
+
+
+ONE_YEAR = "360d863ca2608835c0b0f21e8850f4c9fe652418b543edbb184f55b264ed53ae"
+TEN_YEAR = "a510047f0ba9b6513770bee55cd151cac4706b4b74152a0ced9886998425beab"
+
+
+def _samples():
+    return {"frozen": FROZEN, "expanded": EXPANDED, "one_year": ONE_YEAR, "ten_year": TEN_YEAR}
+
+
+def _frozen(studio, before, key):
     require("bundle" not in studio.source, "Use the local archive for the frozen comparison")
     folder = matrix._folder(studio.root/"archive-matrices")
-    require((folder/(FROZEN+".json")).is_file(), "Restore the frozen ETF matrix or check live history")
-    packet,_ = matrix._load(folder,FROZEN)
-    catalog = _catalog(packet,FROZEN)
+    require((folder/(key+".json")).is_file(), "Restore the frozen ETF matrix or check live history")
+    packet,_ = matrix._load(folder,key)
+    catalog = _catalog(packet,key)
     require(not packet["creator"]["dirty"] and matrix._provenance()==before,
             "Restart with a verified ETF snapshot")
     # Keep permission separate from live-source qualification and other APIs.
-    studio.etf_frozen = FROZEN
+    studio.etf_frozen = key
     return dict(state="READY", **catalog)
 
 
@@ -34,12 +45,12 @@ def _catalog(packet, key):
     funds = [dict(code=r["code"], name=r.get("name") or "", venue=r.get("venue") or "",
                   warnings=r.get("warnings") or [], exposure=r.get("exposure") or "")
              for r in packet["instruments"] if r["grade"]=="C"]
-    return dict(matrix=key, frozen=key==FROZEN, funds=funds, dates=packet["days"][start:],
+    return dict(matrix=key, frozen=key in _samples().values(), funds=funds, dates=packet["days"][start:],
                 publication=packet["publication"],window=packet["window"])
 
 
 def _run(folder, plan, creator, *, frozen=False):
-    require(type(plan) is dict and set(plan)-{"risk"}=={"name","matrix","symbols","start","end","settings"},
+    require(type(plan) is dict and set(plan)-{"risk","trial"}=={"name","matrix","symbols","start","end","settings"},
             "Invalid experiment")
     name, symbols, spec = plan["name"], plan["symbols"], plan["settings"]
     require(type(name) is str and name==name.strip() and name.isprintable() and 0<len(name)<=80,
@@ -50,7 +61,7 @@ def _run(folder, plan, creator, *, frozen=False):
     packet, values, volume, *external = matrix._load(folder,plan["matrix"],symbols,
                                                     with_volume=True,benchmark=spec["benchmark"])
     require(not creator["dirty"] and not packet["creator"]["dirty"] and
-            (plan["matrix"]==FROZEN if frozen else packet["creator"]==creator) and
+            (plan["matrix"] in _samples().values() if frozen else packet["creator"]==creator) and
             packet["window"]=={k:spec[k] for k in ("start_year","end_year")},
             "Check history for these dates again")
     catalog = _catalog(packet, plan["matrix"])
@@ -63,7 +74,10 @@ def _run(folder, plan, creator, *, frozen=False):
             return archive_strategy.simulate(days, symbols, values, settings, volume,
                                              external[0] if external else None,
                                              window=(plan["start"], plan["end"]), adjust=adjust)
-        if "risk" in plan:
+        if "trial" in plan:
+            from quantlab.etf_trials import run
+            result = run(plan,packet,values,external[0] if external else None,simulate)
+        elif "risk" in plan:
             from quantlab.etf_comparison import compare
             result = compare(plan, packet, values, simulate)
         else:
@@ -98,10 +112,21 @@ def dispatch(studio, request):
         return dict(items=items)
     before = matrix._provenance()
     require(before==studio.startup_provenance and not before["dirty"], "Restart from a clean checkout")
-    if action=="frozen":
+    if type(action) is str and action in _samples():
         require(set(request)=={"action"}, "Frozen history has no overrides")
-        return _frozen(studio,before)
-    active = getattr(studio,"etf_frozen",None)==FROZEN
+        return _frozen(studio,before,_samples()[action])
+    opened = getattr(studio, "etf_frozen", None)
+    if action == "inspect":
+        from quantlab.studio_local_history import Reader
+        key = request.get("matrix")
+        require("bundle" not in studio.source and type(key) is str
+                and ((key == opened and key in _samples().values()) or key in studio.archive_keys),
+                "Open a qualified ETF panel first")
+        packet = matrix._get(matrix._folder(studio.root/"archive-matrices"), key)
+        _catalog(packet, key)
+        if not hasattr(studio, "history_reader"):
+            studio.history_reader = Reader()
+        return studio.history_reader.inspect(packet, request)
     if action=="replay":
         require(set(request)=={"action","id"} and type(request["id"]) is str,"Expected a receipt")
         saved = matrix._get(folder,request["id"])
@@ -111,7 +136,7 @@ def dispatch(studio, request):
         require(action=="run" and set(request)=={"action","plan"} and type(request["plan"]) is dict
                 and type(request["plan"].get("matrix")) is str, "Invalid experiment request")
         plan, creator = request["plan"], before
-        frozen = active and plan["matrix"]==FROZEN
+        frozen = opened == plan["matrix"] and opened in _samples().values()
         require(frozen or plan["matrix"] in studio.archive_keys, "Check history first")
     receipt,catalog = _run(matrix._folder(studio.root/"archive-matrices"),plan,creator,frozen=frozen)
     require(matrix._provenance()==before, "Code changed during simulation")
@@ -123,10 +148,9 @@ def dispatch(studio, request):
     else:
         key = matrix._put(folder,receipt)
     if catalog["frozen"] and "bundle" not in studio.source:
-        studio.etf_frozen = FROZEN
-        active = True
+        studio.etf_frozen = opened = plan["matrix"]
     return dict(id=key,plan=plan,result=receipt["result"],catalog=catalog,
-                can_run=(active and catalog["frozen"]) or
+                can_run=(opened == plan["matrix"] and catalog["frozen"]) or
                         (creator==before and plan["matrix"] in studio.archive_keys))
 
 

@@ -39,14 +39,18 @@ def checked_subset(db, jobs, count, lineage):
 
 
 @contextmanager
-def open_panel(codes):
+def open_panel(codes, *, checkpoint=None):
+    """Keep the pilot pin by default. Explicit pins are (count, receipt lineage)."""
+    count, lineage = (COUNT, LINEAGE) if checkpoint is None else checkpoint
+    h.require(type(count) is int and count > 0 and isinstance(lineage, str)
+              and len(lineage) == 64, "Invalid archive checkpoint")
     codes = list(codes)
     h.require(0<len(codes)<=100 and len(set(codes))==len(codes)
               and all(h.ENCODED_SYMBOL.fullmatch(c) for c in codes),"Invalid pilot addresses")
     dirs = {"active US","delisted US"}
     jobs = dirs | {f"{kind} US {code}" for code in codes for kind in ("eod","div","splits")}
     with closing(h.connection(h.ROOT/"2026-12-13.sqlite")) as src:
-        selected = checked_subset(src,jobs,COUNT,LINEAGE)
+        selected = checked_subset(src,jobs,count,lineage)
     with duckdb.connect(":memory:") as db:
         db.execute(world.DDL)
         for item in selected.values():

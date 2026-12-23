@@ -344,3 +344,37 @@ class MatrixTests(TestCase):
             with self.assertRaises(ValueError):
                 matrix._column([dict(date="a",total_index="1",total_return=None),
                                 dict(date="b",total_index="1",total_return=r)],["a","b"])
+
+    def test_expanded_window_is_separate_and_replays(self):
+        from quantlab import etf_lab as lab
+        plan = self.lab_plan()
+        self.app.archive_keys.clear()
+        key = plan["matrix"]
+        with patch.object(lab, "EXPANDED", key):
+            def call(action, **kw):
+                return lab.dispatch(self.app, dict(action=action, **kw))
+            with self.assertRaises(ValueError):
+                call("expanded", matrix=key)
+            with self.assertRaises(ValueError):
+                call("inspect", matrix=key)
+            self.assertEqual(call("expanded")["matrix"],key)
+            with self.assertRaises(ValueError):
+                call("inspect", matrix=key, symbols=["XXX"], start=plan["start"], end=plan["end"])
+            saved = call("run",plan=plan)
+            self.app.etf_frozen = lab.FROZEN
+            with self.assertRaises(ValueError):
+                call("run",plan=plan)
+            self.assertEqual(call("replay",id=saved["id"]),saved)
+
+    def test_horizon_actions_require_reviewed_matrix(self):
+        from quantlab import etf_lab as lab
+        plan = self.lab_plan()
+        self.app.archive_keys.clear()
+        for action, attribute in (("one_year", "ONE_YEAR"), ("ten_year", "TEN_YEAR")):
+            with self.subTest(action=action), patch.object(lab,attribute,plan["matrix"]):
+                with self.assertRaises(ValueError):
+                    lab.dispatch(self.app,dict(action=action,matrix=plan["matrix"]))
+                panel = lab.dispatch(self.app,dict(action=action))
+                self.assertTrue(panel["frozen"])
+                result = lab.dispatch(self.app,dict(action="run",plan=plan))
+                self.assertEqual(result,lab.dispatch(self.app,dict(action="replay",id=result["id"])))

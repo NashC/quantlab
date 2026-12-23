@@ -40,8 +40,12 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <div class="layout"><aside>
 <section><h2>1 · Check history</h2>
 <fieldset id="period">
-<button type="button" class="primary" id="frozen">Open cached 2021–2025 ETFs</button>
-<p><small>Verified offline sample · 1,163 funds. Opens the full period without using the live archive.</small></p><div class="grid"><label>Start date<input type="date" id="start" min="2011-01-01" max="2025-12-31" value="2021-01-04"></label>
+<button type="button" class="primary" id="frozen">Open cached 2021–2025 ETFs · 1,163</button>
+<button type="button" id="one_year">Open cached 2025 ETFs · 2,357</button>
+<button type="button" id="expanded">Open cached 2022–2024 ETFs · 1,400</button>
+<button type="button" id="ten_year">Open cached 2016–2025 ETFs · 611</button>
+<p><small>Each count includes only ETFs eligible for that period. Windows overlap.</small></p>
+<div class="grid"><label>Start date<input type="date" id="start" min="2011-01-01" max="2025-12-31" value="2021-01-04"></label>
 <label>End date<input type="date" id="end" min="2011-01-01" max="2025-12-31" value="2025-12-31"></label></div>
 <button id="check">Check live history for these dates</button></fieldset>
 <p><small>Use trading dates. Eligibility covers both full boundary years and 252 prior returns. The first check can take several minutes.</small></p>
@@ -51,6 +55,8 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <label>Search eligible funds<input id="search" type="search" placeholder="Ticker, name or exchange"></label>
 <div class="row"><button type="button" id="all">Add matches</button><button type="button" id="clear">Clear all</button></div>
 <button type="button" id="whole">Select all eligible ETFs</button><div id="funds"></div><strong id="count"></strong><div id="chosen"></div>
+<button id="inspect" type="button">Inspect selected histories</button>
+<p><small>Choose up to 12 funds. Reads local EODHD receipts for the selected dates.</small></p>
 <p><small>Only grade C funds qualify for exploration. Selection across an entire window can introduce survivorship bias.</small></p></section>
 <section><h2>3 · Configure strategy</h2>
 <label>Ranking<select id="ranking"><option value="momentum">Trailing momentum</option><option value="low_volatility">Lowest volatility</option><option value="risk_adjusted">Risk-adjusted return</option><option value="none">All selected funds</option></select></label>
@@ -62,6 +68,14 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <label>Cost per side (bp)<input id="fee_bp" required type="number" min="0" max="100" value="5"></label>
 <label>Delay (sessions)<input id="delay" type="number" min="1" max="5" required value="1"></label>
 <label>Per-fund cap (%)<input id="cap_pct" type="number" min="1" max="100" required value="100"></label></div>
+<label>Momentum research<select id="rule">
+<option value="off">Standard comparison</option><option value="none">Compare replacements · no filter</option>
+<option value="trend">Trend · above moving average</option><option value="absolute">Absolute · positive return</option>
+<option value="both">Trend and positive return</option></select></label>
+<div id="trialSettings" hidden>
+<label>Filter sessions<select id="periodN"><option>50</option><option>100</option><option selected>200</option><option>252</option></select></label>
+<p><small>Uses equal-weight momentum, next-close execution and SPY. The chart follows the original top picks that pass the filter. Failed slots stay in cash. Limits below apply to the additional portfolios.</small></p>
+<button id="exampleLimits" type="button">Use 40% asset · 10% flagged · 0.90 correlation</button></div>
 <label><input type="checkbox" id="compare">Compare three rankings and inspect risk</label>
 <fieldset id="limits" hidden disabled>
 <label>Maximum per asset class (%)<input type="number" required id="asset_cap" min="1" max="100" value="100"></label>
@@ -72,14 +86,27 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <label>Experiment name<input id="name" required maxlength="80" value="Monthly momentum"></label>
 <button id="run" class="primary">Run and save locally</button>
 </section></fieldset></form></aside>
-<article><section id="empty"><h2>Compare on the same dates</h2>
+<article><section id="history" hidden>
+<h2>Selected histories</h2><p id="history-info"></p>
+<div class="scroll"><table><thead><tr><th>ETF</th><th>Opening close</th><th>Final close</th><th>Gaps</th><th>Dividends</th><th>Splits</th><th>ISIN</th></tr></thead><tbody id="history-rows"></tbody></table></div>
+<p><small>Raw closes in USD. Gaps include missing, duplicate and invalid session prices. Action counts reflect reported ex-dates. A zero count does not verify absence. This view leaves the comparison inputs unchanged.</small></p></section>
+<section id="empty"><h2>Compare on the same dates</h2>
 <p>See your strategy alongside a rebalanced equal-weight portfolio, a buy-and-hold basket and an optional ETF benchmark. All pay the same cost per dollar traded.</p>
 <p>Signals use the previous close. The first date starts the execution window. Results include entry costs and mark holdings at the final close without selling.</p></section>
 <section id="results" hidden><h2 id="title"></h2><p id="subtitle"></p><p id="gap"></p>
 <div id="legend"></div><canvas id="chart" role="img" aria-label="Daily net portfolio values in dollars"></canvas>
 <div class="scroll"><table><thead><tr><th>Portfolio</th><th>Ending value</th><th>Return</th><th>CAGR</th><th>Drawdown</th><th>Costs</th><th>Turnover</th></tr></thead><tbody id="metrics"></tbody></table></div>
 <p id="warnings"></p>
-<div id="analysis" hidden>
+<section id="trialView" hidden>
+<h2>Cash and replacement comparison</h2>
+<p id="trialNote"></p>
+<div class="scroll"><table><thead><tr><th>Portfolio</th><th>CAGR</th><th>Drawdown</th><th>Mean cash</th><th>Mean funds</th><th>Matched momentum CAGR</th><th>Matched drawdown</th><th>Matched SPY CAGR</th><th>Matched SPY drawdown</th></tr></thead><tbody id="trialRows"></tbody></table></div>
+<p>Matched portfolios copy the invested fraction at each fill. Replacement takes the next qualifying funds in rank order. Diversification rotates through asset classes before applying the same limits. Unknown is last in each round. Labels are retrospective.</p>
+<h2>Walk-forward comparison</h2>
+<p id="walkNote"></p><div class="scroll"><table><thead><tr><th>Test year</th><th>Prior winner</th><th>2-year return</th><th>Test return</th><th>SPY</th></tr></thead><tbody id="walkRows"></tbody></table></div>
+<details><summary>Historical mandate evidence</summary><p id="datedNote"></p>
+<div class="scroll"><table><thead><tr><th>Signal</th><th>Fund</th><th>Exposure</th><th>Effective</th><th>Available</th><th>Evidence</th></tr></thead><tbody id="datedRows"></tbody></table></div></details>
+</section><div id="analysis" hidden>
 <h2>Rankings on the same dates</h2>
 <p>Each row uses your sizing, costs and schedule. Original uses only the per-fund cap. Limited adds the selected diversification controls.</p>
 <div class="scroll"><table><thead><tr><th>Ranking</th><th>Original CAGR</th><th>Original drawdown</th><th>Limited CAGR</th><th>Limited drawdown</th><th>Mean cash at fills</th></tr></thead><tbody id="rankings"></tbody></table></div>
