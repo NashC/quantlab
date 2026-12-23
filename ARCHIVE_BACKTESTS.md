@@ -88,3 +88,33 @@ This option is restricted to the exact reviewed manifest and its checksummed ret
 3. Rank by momentum, low volatility or daily mean return divided by volatility, or hold all selected funds. Choose equal weights, inverse volatility or risk parity. The lookback is in sessions. A position cap can leave cash earning zero. Set one-way trading costs in whole basis points and delay in exchange sessions.
 4. The initial signal uses the close before the requested start session. Delay one fills on the start date. Another signal is allowed at a month or quarter end from the first fill onward. The final close marks holdings without a sale. Buy and hold and the benchmark pay entry costs. Annualized returns can be misleading over short windows.
 5. **Run and save locally** records settings, qualified matrix ID, daily paths, costs and rebalance details. Repeating identical inputs reuses the receipt. Select an experiment to replay with checksums before displaying results. Preserve both `archive-matrices` and `etf-experiments` under the private Studio root. A replay from a new session needs another history check before running variations unless the exact reviewed frozen matrix is verified. These remain exploratory comparisons.
+
+### Matched ETF downside sensitivity
+
+Run `.venv/bin/python -IB -m quantlab.etf_downside` on the laptop with the original
+`017279ce2216…` experiment and `fa150523bdc6…` matrix present. The command verifies
+the saved comparison, prints all six results and makes no provider requests.
+It uses the 1,163 funds and dates above with unchanged selection, timing and fees.
+
+The only added setting tested was a 15% annual volatility target. At each
+decision close, estimate the proposed basket's sample volatility from its
+preceding 63 daily returns through that close, using the proposed weights on
+each row and annualizing by √252. Invest the smaller of 100% and target divided
+by estimated volatility at the next close. Cash earns zero. Allow holdings to
+drift until the next monthly fill. Charge 5 bp per side on actual ETF trades.
+Realized volatility uses daily changes following entry. Drawdown includes entry fees.
+
+| 2021–25 account | CAGR | Realized volatility | Worst drawdown | Reduced exposure at fills |
+|---|---:|---:|---:|---:|
+| Momentum | 16.78% | 35.26% | 48.89% | 0/60 |
+| Momentum with target | 10.88% | 17.19% | 28.27% | 58/60 |
+| Equal weight | 7.07% | 11.07% | 19.88% | 0/60 |
+| Equal weight with target | 6.79% | 10.77% | 19.40% | 10/60 |
+| SPY | 14.68% | 17.11% | 24.50% | 0/60 |
+| SPY with target | 13.88% | 14.41% | 18.91% | 23/60 |
+
+The common target left different realized risks. Ordinary SPY happened to
+match scaled momentum closely on volatility while delivering higher growth
+and a smaller drawdown. This retrospective comparison was chosen after seeing
+the initial drawdown. Next check which holdings contributed to the loss before
+changing the ranking rule. Preserve the fixed sample and its survivorship caveat.
