@@ -66,7 +66,7 @@ def _prepare(db, days):
     # Use a compact bitmap like stock_coverage._window. Keep full OHLCV checks
     # and count unexpected sessions separately from duplicated expected dates.
     db.execute("""CREATE TEMP VIEW stock_window AS
-        SELECT r.code, p.session, close_price, adjusted_close, coalesce(
+        SELECT r.code, p.session, close_price, adjusted_close, volume, coalesce(
             low>0 AND open_price BETWEEN low AND high AND close_price BETWEEN low AND high
             AND adjusted_close>0 AND volume>0, false) AS valid
         FROM prices p JOIN receipts r USING(id)

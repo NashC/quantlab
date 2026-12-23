@@ -8,11 +8,19 @@ At the 304,038-response checkpoint, the Pi screened 50,982 US common stock direc
 |---|---:|---:|---:|
 | Directory rows | 17,524 | 33,458 | 50,982 |
 | Complete price paths | 4,988 | 379 | 5,367 |
-| Preliminary candidates | 3,769 | 213 | 3,982 |
+| Preliminary candidates | 3,768 | 213 | 3,981 |
 
-The action check covered 15,567 dividend records and 602 split records. Of the candidates, 1,678 had no reported actions, 2,072 require term review and 232 had unresolved issues. The exception counts overlap. For example, 4,476 unexplained daily adjustments affected 116 listings. Empty endpoints do not independently establish no events. No listing is authorized by this inventory.
+The action check covered 15,567 dividend records and 601 split records. Of the candidates, 1,678 had no reported actions, 2,072 require term review and 231 had unresolved issues. The exception counts overlap. For example, 4,474 unexplained daily adjustments affected 115 listings. The tighter price receipt check excluded one additional listing before action review. Empty endpoints do not independently establish no events. No listing is authorized by this inventory.
 
-Run `python -IB -m quantlab.stock_historical_exits 2025-12-31` for the selected membership changes. Among 50 removals the [exit review](src/quantlab/stock_historical_exits.py) links 11 merger filings, leaves 39 unclassified and verifies no settlements. Index removal alone cannot determine a sale price. The 50 recorded additions do not establish a complete starting roster.
+Run `python -IB -m quantlab.stock_historical_exits 2025-12-31` for the selected membership changes. Among 50 removals the [exit review](src/quantlab/stock_historical_exits.py) links 12 merger filings, identifies three exchange suspensions or proceedings, leaves 35 unclassified and verifies no settlements. Index removal alone cannot determine a sale price. The 50 recorded additions do not establish a complete starting roster.
+
+### Liquidity preview and adjustment investigation
+
+On the private Studio host, run `python -IB -m quantlab.stock_sample_preview` once against the verified default archive. The preparation step pins 304,038 responses and checks the packet digest. Studio reads only that private packet. Choose **Multi-year stocks → Check sample capacity** to apply the lookback, reset interval, target size and average daily dollar volume threshold. The seven-stock run and saved receipts remain separate.
+
+The first 100 by the [fixed hash rule](src/quantlab/stock_universe_pilot.py) among 1,678 candidates with no reported actions include 94 active and six delisted listings. At $10 million over 63 sessions, 39–48 passed at 21-session resets across 21 decisions. No returns were used to rank candidates. Requiring complete histories and no reported actions uses future information. This sample measures data availability and liquidity only.
+
+Run `stock_residuals.investigate(db)` immediately after `stock_archive_actions.classify(db)` in the pinned transaction. Of 4,474 flagged intervals, 46 involved cash, 12 occurred on split dates and one was at the numerical threshold. Among 4,415 remaining intervals, 3,052 were compatible with four-decimal rounding under one adjustment factor across the surrounding action-free period. The other 1,363 failed that test. Prioritize JTAI (331 such failures) and confirm provider precision before interpreting FNGR, VYNE or MOB. All flags remain open.
 
 ## Two-year stock screening
 

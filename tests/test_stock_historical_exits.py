@@ -8,8 +8,8 @@ from quantlab import stock_historical_exits as exits
 class HistoricalExitsTests(TestCase):
     def test_full_inventory_retains_gaps(self):
         result = exits.report("2025-12-31")
-        self.assertEqual(result["summary"], dict(entries=50, removals=50, filings=11,
-                         matched_removals=11, unclassified_removals=39, verified_settlements=0))
+        self.assertEqual(result["summary"], dict(entries=50, removals=50, filings=12, listing_only_removals=3,
+                         matched_removals=15, unclassified_removals=35, verified_settlements=0))
         self.assertIsNone(result["roster"])
         self.assertFalse(result["complete"])
         self.assertFalse(result["eligible_for_backtest"])
@@ -20,6 +20,50 @@ class HistoricalExitsTests(TestCase):
             self.assertIsNone(row["settlement"])
             self.assertFalse(row["bookable"])
         self.assertFalse(any(row["bookable"] for row in result["removals"]))
+
+    def test_dish_index_removal_does_not_accelerate_merger(self):
+        for day in ("2023-06-20", "2023-12-31", "2024-01-02"):
+            early = exits.report(day, symbol="DISH")
+            self.assertEqual(early["removals"][0]["exit_status"], "unknown")
+            self.assertFalse(early["exit_evidence"])
+            self.assertNotIn("EchoStar", json.dumps(early))
+        report = exits.report("2024-01-03", symbol="DISH")
+        self.assertEqual(report["removals"][0]["effective"], "2023-06-20")
+        terms = report["exit_evidence"][0]
+        self.assertEqual(terms["merger_closed"], "2023-12-31")
+        self.assertEqual(terms["successor_units"], "0.350877")
+        self.assertIn("SATS", terms["successor"])
+        self.assertIn("fractional_settlement", terms["gaps"])
+        self.assertIsNone(terms["cash_usd"])
+
+    def test_confirmed_suspensions_wait_for_exchange_source(self):
+        for symbol in ("SBNY", "SIVB"):
+            for day in ("2023-03-28", "2023-04-28", "2023-04-30"):
+                early = exits.report(day, symbol=symbol)
+                self.assertEqual(early["removals"][0]["exit_status"], "unknown")
+                self.assertEqual(early["listing_evidence"], [])
+            report = exits.report("2023-05-01", symbol=symbol)
+            listing = report["listing_evidence"][0]
+            self.assertEqual(listing["confirmed_suspension"], "2023-03-28")
+            self.assertEqual(listing["available"], "2023-05-01")
+            self.assertIsNone(listing["delisting_effective"])
+            self.assertFalse(listing["bookable"])
+            self.assertIsNone(listing["settlement"])
+            self.assertEqual(report["exit_evidence"], [])
+            self.assertEqual(report["removals"][0]["exchange_notice"], listing["source"])
+            self.assertIsNone(report["removals"][0]["merger_filing"])
+
+    def test_first_republic_notice_does_not_imply_merger_or_recovery(self):
+        self.assertFalse(exits.report("2023-05-02", symbol="FRC")["listing_evidence"])
+        early = exits.report("2023-05-03", symbol="FRC")
+        self.assertNotIn("2023-05-04", json.dumps(early))
+        self.assertEqual(early["summary"]["matched_removals"], 0)
+        self.assertIsNone(early["listing_evidence"][0]["confirmed_suspension"])
+        late = exits.report("2023-05-04", symbol="FRC")
+        self.assertEqual(late["removals"][0]["exit_status"], "listing_only")
+        self.assertIn("shareholder_recovery", late["listing_evidence"][0]["gaps"])
+        self.assertEqual(late["summary"]["verified_settlements"], 0)
+        self.assertEqual(late["summary"]["filings"], 0)
 
     def test_non_session_disclosure_waits_for_next_open(self):
         from unittest.mock import patch

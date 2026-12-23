@@ -17,6 +17,9 @@ async function run(b,width,colorScheme){
    }
    assert.equal(req.headers()["x-quantlab-token"],"__SESSION_TOKEN__");
    requests.push(req.postDataJSON());
+   if(req.postDataJSON().action==="preview")return route.fulfill({json:{
+     first:"2024-04-02",last:"2025-12-19",decisions:21,fewest:2,most:90,shortfalls:0,
+     counts:{selected_delisted:4},last_pass:["AA","BB"]}});
    if(requests.length===3)return route.fulfill({status:400,json:{error:"Changed source"}});
    return route.fulfill({json:{settings,receipt,accounts:{ranked:account,matched_equal:account,matched_spy:account},
       changes:[{decision:"2024-04-02",execution:"2024-04-03",target:["ABNB","PANW"],fee:5}]}});
@@ -37,6 +40,16 @@ async function run(b,width,colorScheme){
  await p.click("#open button");
  await p.getByText("Changed source").waitFor();
  assert.ok(await p.isHidden("#results"));
+ await p.click("#preview");
+ await p.waitForSelector("#roster");
+ assert.deepEqual(requests[3],{action:"preview",settings});
+ assert.match(await p.innerText("#capacity"),/2–90 of 100/);
+ await p.click("#roster summary");
+ assert.equal(await p.innerText("#symbols"),"AA, BB");
+ await audit(p);
+ await p.fill("[name=minimum]","500");
+ assert.ok(await p.isHidden("#roster"));
+ assert.equal(await p.innerText("#capacity"),"");
  assert.deepEqual(errors,[]);
  await p.close();
 }

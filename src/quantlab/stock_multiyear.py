@@ -158,7 +158,7 @@ def dispatch(studio, request):
     from quantlab import world_trade_dates as dates
     require(studio.source==dict(database=dates.DEFAULT_DATABASE,quality=dates.DEFAULT_QUALITY)
             and studio.startup_provenance is not None,"Use the default local archive")
-    if request.get("action")=="run":
+    if request.get("action") in ("run", "preview"):
         settings=request.get("settings")
         require(set(request)=={"action","settings"} and type(settings) is dict
                 and set(settings)=={"lookback","top","interval","fee_bp","minimum"}
@@ -166,6 +166,9 @@ def dispatch(studio, request):
                 and 1<=settings["lookback"]<=500 and 1<=settings["top"]<=len(NAMES)
                 and 1<=settings["interval"]<=503 and 0<=settings["fee_bp"]<=100
                 and 0<=settings["minimum"]<=10**12,"Invalid screen settings")
+        if request["action"]=="preview":
+            from quantlab.stock_sample_preview import preview
+            return preview(studio.root, settings)
         result=recorded(studio.root,settings,startup=studio.startup_provenance)
     else:
         require(set(request)=={"action","receipt"} and request["action"]=="replay"

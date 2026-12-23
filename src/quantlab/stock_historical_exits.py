@@ -1,4 +1,4 @@
-"""Trace S&P 500 changes and separate merger evidence for 2023–25.
+"""Trace S&P 500 changes and separate merger and listing evidence for 2023–25.
 
 Gross terms per eligible common share from closing 8-Ks (Items 2.01 and
 3.01). Rights to consideration exclude taxes, exceptions, withholding and
@@ -33,6 +33,11 @@ _EXITS = {
         "Activision Blizzard", "NASDAQ", "2023-10-13", "2023-10-13 08:34:52",
         "95.00", None, None, "requested",
         "718877/000110465923108985/tm2328253d1_8k.htm"),
+    # June's index deletion preceded the December merger by six months.
+    ("DISH", "2023-06-20"): _Exit(
+        "DISH Network Corporation", "NASDAQ", "2023-12-31", "2024-01-02 07:14:20",
+        None, "0.350877", "EchoStar Class A common stock (SATS)", "cessation_announced",
+        "1001082/000110465924000088/tm2333859d17_8k.htm"),
     ("PXD", "2024-05-08"): _Exit(
         "Pioneer Natural Resources", "NYSE", "2024-05-03", "2024-05-03 08:56:04",
         None, "2.3234", "Exxon Mobil", "form_25_filed",
@@ -76,6 +81,55 @@ _EXITS = {
 }
 
 
+# An exchange suspension is evidence about a listing. It does not establish
+# the legal cancellation, market value or final recovery of the common stock.
+_NASDAQ = ("https://ir.nasdaq.com/news-releases/news-release-details/"
+           "delisting-securities-pingtan-marine-enterprise-ltd-srax-inc-svb")
+_NYSE = ("https://ir.theice.com/press/news-details/2023/"
+         "NYSE-to-Suspend-Trading-Immediately-in-First-Republic-Bank-FRC-"
+         "and-Commence-Delisting-Proceedings/default.aspx")
+
+
+class _ListingNotice(NamedTuple):
+    issuer: str
+    venue: str
+    published: str
+    status: str
+    confirmed_suspension: str | None
+    source: str
+
+
+_LISTING_ONLY = {
+    ("SBNY", "2023-03-15"): _ListingNotice(
+        "Signature Bank", "NASDAQ", "2023-04-28", "suspension_confirmed", "2023-03-28", _NASDAQ),
+    ("SIVB", "2023-03-15"): _ListingNotice(
+        "SVB Financial Group", "NASDAQ", "2023-04-28", "suspension_confirmed", "2023-03-28", _NASDAQ),
+    ("FRC", "2023-05-04"): _ListingNotice(
+        "First Republic Bank", "NYSE", "2023-05-02", "immediate_suspension_announced", None, _NYSE),
+}
+
+
+def _available(calendar, published):
+    return calendar.date_to_session(published + timedelta(days=1), direction="next").date().isoformat()
+
+
+def _listing_notices(calendar, as_of, symbol):
+    notices = {}
+    for key, notice in _LISTING_ONLY.items():
+        code, _ = key
+        if (symbol is not None and code != symbol) or notice.published >= as_of:
+            continue
+        available = _available(calendar, date.fromisoformat(notice.published))
+        if available > as_of:
+            continue
+        if notice.confirmed_suspension and notice.confirmed_suspension > notice.published:
+            raise ValueError("Unconfirmed future suspension")
+        notices[key] = dict(symbol=code, **notice._asdict(), available=available,
+                            delisting_effective=None, settlement=None, bookable=False,
+                            gaps=["security_identity", "final_delisting", "shareholder_recovery"])
+    return notices
+
+
 def _terms(code, record, available):
     cik, accession, _ = record.filing.split("/")
     base = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/"
@@ -99,7 +153,7 @@ def _terms(code, record, available):
 
 
 def report(as_of: str, *, symbol: str | None = None) -> dict:
-    """Return effective notices and independently visible merger evidence.
+    """Return effective notices and independently visible merger and exchange evidence.
 
     Keep even a merger that precedes its associated index removal. Do not
     disclose that future removal in the earlier report. Never impute a
@@ -107,6 +161,7 @@ def report(as_of: str, *, symbol: str | None = None) -> dict:
     """
     history = membership_events(as_of, symbol=symbol)
     calendar = xnys(date(2023, 1, 1), date(2025, 12, 31))
+    listings = _listing_notices(calendar, as_of, symbol)
     terms = {}
     for key, record in _EXITS.items():
         code, _ = key
@@ -117,7 +172,7 @@ def report(as_of: str, *, symbol: str | None = None) -> dict:
             continue
         if record.closed > filed.isoformat():
             raise ValueError("Merger filing predates completion")
-        available = calendar.date_to_session(filed+timedelta(days=1),direction="next").date().isoformat()
+        available = _available(calendar, filed)
         if available <= as_of:
             terms[key] = _terms(code, record, available)
     entries, removals = [], []
@@ -125,15 +180,19 @@ def report(as_of: str, *, symbol: str | None = None) -> dict:
         if row["added"]:
             entries.append(row)
         else:
-            evidence = terms.get((row["symbol"], row["effective"]))
+            key = (row["symbol"], row["effective"])
+            evidence, listing = terms.get(key), listings.get(key)
+            status = "gross_terms_only" if evidence else "listing_only" if listing else "unknown"
             removals.append(dict(**row, merger_filing=evidence["filing"] if evidence else None,
-                                 exit_status="gross_terms_only" if evidence else "unknown",
-                                 bookable=False))
-    matched = sum(row["merger_filing"] is not None for row in removals)
-    return dict(schema=1, as_of=as_of, symbol=symbol, entries=entries, removals=removals,
-                exit_evidence=list(terms.values()), roster=None, complete=False,
+                                 exchange_notice=listing["source"] if listing else None,
+                                 exit_status=status, bookable=False))
+    matched = sum(row["exit_status"] != "unknown" for row in removals)
+    return dict(schema=2, as_of=as_of, symbol=symbol, entries=entries, removals=removals,
+                exit_evidence=list(terms.values()), listing_evidence=list(listings.values()),
+                roster=None, complete=False,
                 gaps=history["gaps"], research_authorized=False, eligible_for_backtest=False,
                 summary=dict(entries=len(entries), removals=len(removals), filings=len(terms),
+                             listing_only_removals=sum(r["exit_status"] == "listing_only" for r in removals),
                              matched_removals=matched, unclassified_removals=len(removals)-matched,
                              verified_settlements=0))
 

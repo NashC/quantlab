@@ -39,4 +39,11 @@ canvas{width:100%;height:15rem}summary{cursor:pointer;font-weight:600}
 <table><thead><tr><th>Metric</th><th>Ranked</th><th>Equal</th><th>SPY</th></tr></thead><tbody id="metrics"></tbody></table>
 <h3>Ranked portfolio trades</h3>
 <table><thead><tr><th>Decision</th><th>Trade</th><th>Target</th><th>Fee</th></tr></thead><tbody id="trades"></tbody></table></section>
+<section><h2>100-stock liquidity check</h2>
+<p>This separate sample uses complete histories and no reported actions over the full window. It excludes early exits and can bias results. Historical membership, identity and corporate actions still need verification.</p>
+<p>Use the settings above to count stocks meeting the volume threshold at each reset. This check ignores fees and never places trades or calculates returns.</p>
+<button id="preview" type="button">Check sample capacity</button>
+<p role="status" id="capacity"></p>
+<details hidden id="roster"><summary>Passing the final liquidity check</summary><p id="symbols"></p></details>
+</section>
 </main></body></html>
