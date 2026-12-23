@@ -39,6 +39,32 @@ class StockStudioTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 service.calculate(example() | change,1,5)
 
+    def test_custom_weights_and_matched_baseline(self):
+        r = service.calculate(example(),2,5,{"weights":{"A":80,"B":20}})
+        self.assertTrue(r["sensitivity"])
+        self.assertEqual(r["equal_weight"],service.calculate(example(),2,5)["additions"])
+        expected = Decimal(13800)*9995/10005
+        self.assertLess(abs(r["additions"]["ending_cash"]-expected),Decimal("1e-20"))
+        for w in ({"A":100},{"A":100,"B":False},{"A":50,"B":45},{"A":101,"B":-1}):
+            with self.assertRaises(ValueError):
+                service.calculate(example(),2,5,{"weights":w})
+
+    def test_leader_signal_and_execution(self):
+        row=example()
+        row["prices"]["A"][:8]=["10","11","12","13","14","15","8","10"]
+        row["prices"]["B"][:8]=["10","11","12","13","14","14","20","10"]
+        r=service.calculate(row,1,0,{"leader":5})
+        self.assertEqual(r["allocation"],{"A":1,"B":0})
+        self.assertEqual(r["days"],row["days"][5:8])
+        self.assertEqual(r["additions"]["ending_cash"],12500)
+        self.assertEqual(r["equal_weight"]["ending_cash"],8750)
+        row["prices"]["B"][5]="15"
+        tie=service.calculate(row,1,0,{"leader":5})
+        self.assertEqual(tie["allocation"],{"A":1,"B":1})
+        self.assertEqual(tie["additions"]["ending_cash"],8750)
+        with self.assertRaises(ValueError):
+            service.calculate(row,16,0,{"leader":5})
+
     def test_private_replay_and_request_boundary(self):
         app = explore_studio.Studio(Path(self.enterContext(TemporaryDirectory()))/"runs")
         app.startup_provenance = {"dirty":False}
@@ -59,7 +85,10 @@ class StockStudioTests(unittest.TestCase):
         for extra in ({"prices":{}},{"effective":rows[1]["effective"]}):
             with self.assertRaises(ValueError):
                 call(**(args|extra))
+        alt = call(**args,strategy={"weights":{"A":30,"B":70}})
+        self.assertTrue(alt["result"]["sensitivity"])
         key = call(**args)["receipt"]
+        self.assertNotEqual(alt["receipt"],key)
         self.assertEqual(call(**args)["receipt"],key)
         (app.root/"stock-cohorts"/(key+".json")).write_bytes(b"{}")
         with self.assertRaises(ValueError):

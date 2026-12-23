@@ -78,3 +78,49 @@ class CohortTests(TestCase):
                 self.assertEqual(row["state"], "BLOCKED")
                 self.assertNotIn("prices", row)
                 db.execute("ROLLBACK")
+
+    def test_new_identity_coverage_and_chronology(self):
+        for day in ("2023-12-18", "2024-03-18", "2024-12-23", "2025-12-22"):
+            notice = NOTICES[day]
+            self.assertEqual({k for k, v in runner.IDENTITIES.items() if v[0] == day},
+                             set(notice["added"]))
+            for code in notice["added"]:
+                _, _, _, _, _, known, *sources = runner.IDENTITIES[code]
+                self.assertLess(known, notice["announced"])
+                self.assertGreaterEqual(len(sources), 2)
+                with self.assertRaisesRegex(ValueError, "evidence too late"):
+                    runner._identity(None, code, known)
+
+    def test_no_backdating_the_post_split_isin(self):
+        with duckdb.connect() as db:
+            db.execute(world_database.DDL)
+            db.execute("""INSERT INTO listings
+                (market,code,name,venue,isin,currency,asset_class,addressable) VALUES
+                ('US','SMCI','Super Micro Computer Inc','NASDAQ','US86800U3023','USD','Common Stock',true)""")
+            db.execute("INSERT INTO receipts(id,kind,market,code) VALUES (1,'splits','US','SMCI')")
+            announced = NOTICES["2024-03-18"]["announced"]
+            with self.assertRaisesRegex(ValueError, "identifier change"):
+                runner._identity(db, "SMCI", announced)
+            db.execute("INSERT INTO splits(id,ex_date,terms) VALUES (1,'2024-10-01','10.000000/1.000000')")
+            identity = runner._identity(db, "SMCI", announced)
+            self.assertEqual(identity["isin"], "US86800U1043")
+            self.assertEqual(identity["archive_isin"], "US86800U3023")
+            self.assertGreater(identity["split_session"], "2024-04-18")
+            db.execute("UPDATE splits SET terms='2.000000/1.000000'")
+            with self.assertRaisesRegex(ValueError, "identifier change"):
+                runner._identity(db, "SMCI", announced)
+
+    def test_legacy_label_and_duplicate_venue(self):
+        with duckdb.connect() as db:
+            db.execute(world_database.DDL)
+            db.execute("""INSERT INTO listings
+                (market,code,name,venue,isin,currency,asset_class,addressable) VALUES
+                ('US','APO','Apollo Global Management LLC Class A','NYSE','US03769M1062','USD','Common Stock',true),
+                ('US','CRH','CRH PLC','NYSE','IE0001827041','USD','Common Stock',true),
+                ('US','CRHCF','CRH plc','PINK','IE0001827041','USD','Common Stock',true)""")
+            identity = runner._identity(db, "APO", NOTICES["2024-12-23"]["announced"])
+            self.assertEqual(identity["name"], "Apollo Global Management, Inc.")
+            self.assertEqual(identity["share_class"], "Common")
+            self.assertNotEqual(identity["archive_name"], identity["name"])
+            with self.assertRaisesRegex(ValueError, "ambiguous"):
+                runner._identity(db, "CRH", NOTICES["2025-12-22"]["announced"])

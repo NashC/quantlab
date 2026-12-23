@@ -16,9 +16,15 @@ async function run(b,width,colorScheme){
     }
     assert.equal(req.headers()["x-quantlab-token"],"__SESSION_TOKEN__");
     const data=req.postDataJSON();
-    if(data.action==="inventory")return route.fulfill({json:{rows:[
-      {effective,symbols:["KKR"],reasons:[],state:"COMPLETE"},
+    if(data.action==="inventory")return route.fulfill({json:{events:[{kind:"off_cycle",symbol:"XYZ",added:true,effective:"2025-07-23",announced:"2025-07-18"}],rows:[
+      {effective,symbols:["KKR","GDDY","CRWD"],reasons:[],state:"COMPLETE"},
       {effective:"2025-06-23",symbols:[],reasons:["<b>Unknown</b>"],state:"BLOCKED"}]}});
+    if(data.strategy){
+      assert.deepEqual(data.strategy,{leader:5});
+      assert.equal(data.holding,15);
+      return route.fulfill({json:{receipt:"b".repeat(64),result:{days:["D","B","S"],additions:a,
+        equal_weight:a,allocation:{KKR:1,GDDY:0,CRWD:0},benchmark:a,difference:0,sensitivity:true}}});
+    }
     assert.deepEqual(data,{action:"run",effective,holding:20,cost:5});
     return route.fulfill({json:{receipt:"a".repeat(64),result:{days:[effective,"2024-06-25","2024-07-24"],
       additions:a,benchmark:a,difference:0,sensitivity:false}}});
@@ -26,12 +32,25 @@ async function run(b,width,colorScheme){
   await p.goto("http://127.0.0.1:43617/stock-cohorts");
   await p.click("#load");
   await p.waitForSelector("#calendar");
-  assert.equal(await p.locator("option").count(),1);
+  assert.equal(await p.locator("#date option").count(),1);
   assert.match(await p.innerText("#rows"),/<b>Unknown/);
+  await p.click("summary");
+  assert.match(await p.innerText("#events"),/XYZ/);
   await p.click("#run");
   await p.waitForSelector("#result");
   assert.match(await p.innerText("#title"),/Prior pilot/);
   assert.match(await p.innerText("tbody"),/9,999/);
+  await audit(p);
+  await p.selectOption("#allocation","custom");
+  assert.equal(await p.locator("#weights input").count(),3);
+  await p.locator("#weights input").first().fill("90");
+  await p.click("#run");
+  assert.match(await p.innerText("#status"),/total 100/);
+  await audit(p);
+  await p.selectOption("#allocation","leader");
+  await p.click("#run");
+  await p.waitForSelector("#result");
+  assert.match(await p.innerText("#baseline"),/KKR 100/);
   await audit(p);
   await p.fill("#holding","7");
   assert.ok(await p.isHidden("#result"));

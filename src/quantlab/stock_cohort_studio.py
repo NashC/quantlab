@@ -1,6 +1,7 @@
 """Local scheduled-addition comparisons on the reviewed receipt prefix."""
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, localcontext
+from fractions import Fraction
 from quantlab.stock_cohort_runner import SESSIONS
 from quantlab.explore import sessions_for
 
@@ -15,24 +16,60 @@ def inventory():
     return run()
 
 
-def calculate(row, holding, cost):
+def _allocate(prices, symbols, days, fee, weights):
+    # Fixed initial weights are equivalent to separately funded buy-and-hold sleeves.
+    sleeves = {s:additions_pilot.account(prices, [s], days, fee=fee) for s in symbols if weights[s]}
+    with localcontext() as ctx:
+        ctx.prec = 80
+        def blend(values):
+            return sum(weights[s]*values[s] for s in sleeves)/sum(weights.values())
+        marks = [blend({s:a["marks"][i] for s,a in sleeves.items()}) for i in range(len(days))]
+        fees = {key:blend({s:a[key] for s,a in sleeves.items()}) for key in ("buy_fee","sell_fee")}
+        return dict(marks=marks, ending_cash=marks[-1], net_return=marks[-1]/marks[0]-1,
+                    drawdown=min(v/max(marks[:i+1])-1 for i,v in enumerate(marks)), **fees)
+
+
+def calculate(row, holding, cost, strategy=None):
     require(row["state"] == "COMPLETE" and len(row["days"]) == 22, "Cohort has unresolved evidence")
     require(type(holding) is int and 1 <= holding <= 20 and type(cost) is int and 0 <= cost <= 100,
             "Use 1–20 trading intervals and 0–100 whole basis points")
     symbols = row["symbols"]
-    days = row["days"][:holding+2]
+    require(symbols and len(set(symbols)) == len(symbols), "Invalid candidate list")
+    offset = 0
+    if strategy is not None:
+        require(isinstance(strategy,dict) and set(strategy) in ({"weights"},{"leader"}), "Unknown strategy")
+        if "leader" in strategy:
+            require(type(strategy["leader"]) is int and strategy["leader"] == 5 and len(symbols)>1
+                    and holding <= 15, "Five-session ranking needs multiple stocks and up to 15 intervals")
+            offset = 5
+        else:
+            weights = strategy["weights"]
+            require(isinstance(weights,dict) and set(weights)==set(symbols)
+                    and all(type(w) is int and 0<=w<=100 for w in weights.values())
+                    and sum(weights.values())==100, "Use whole percentages totaling 100")
+    days = row["days"][offset:offset+holding+2]
     first = date.fromisoformat(row["effective"])
     require(row["days"] == sessions_for(first, first+timedelta(days=45))[:22], "Invalid exchange calendar")
-    require(len(days) == holding+2 and days[0] == row["effective"] and days == sorted(set(days))
+    require(len(days) == holding+2 and row["days"][0] == row["effective"] and days == sorted(set(days))
             and all(len(v) == 22 for v in row["prices"].values())
             and "SPY" not in symbols and set(row["prices"]) == {*symbols, "SPY"}, "Incomplete cohort")
-    prices = {k: [Decimal(str(x)) for x in v[:len(days)]] for k,v in row["prices"].items()}
+    full = {k:[Decimal(str(x)) for x in v] for k,v in row["prices"].items()}
+    require(all(v.is_finite() and v>0 for path in full.values() for v in path), "Invalid candidate history")
+    if offset:
+        score = {s:Fraction(full[s][offset])/Fraction(full[s][0]) for s in symbols}
+        best = max(score.values())
+        weights = {s:int(score[s]==best) for s in symbols}
+    prices = {k:v[offset:offset+len(days)] for k,v in full.items()}
     fee = Decimal(cost) / 10000
     basket = additions_pilot.account(prices, symbols, days, fee=fee)
     benchmark = additions_pilot.account(prices, ["SPY"], days, fee=fee)
-    return dict(days=days, additions=basket, benchmark=benchmark,
+    extra = {}
+    if strategy is not None:
+        extra = dict(equal_weight=basket, allocation=weights)
+        basket = _allocate(prices,symbols,days,fee,weights)
+    return dict(days=days, additions=basket, benchmark=benchmark, **extra,
                 difference=basket["net_return"]-benchmark["net_return"],
-                sensitivity=(holding,cost)!=(20,5))
+                sensitivity=strategy is not None or (holding,cost)!=(20,5))
 
 
 def dispatch(studio, request):
@@ -49,11 +86,14 @@ def dispatch(studio, request):
         require(tuple(r["effective"] for r in rows) == SESSIONS and _provenance() == revision,
                 "Incomplete calendar or changed checkout")
         studio.stock_rows = {row["effective"]:row for row in rows}
-        return dict(rows=[{k:r[k] for k in ("effective","symbols","state","reasons")} for r in rows])
-    require(action == "run" and set(request) == {"action","effective","holding","cost"}, "Invalid stock request")
+        from quantlab.stock_membership_events import membership_events
+        return dict(events=membership_events("2025-12-31")["events"], rows=[{k:r[k] for k in ("effective","symbols","state","reasons")} for r in rows])
+    required = {"action","effective","holding","cost"}
+    require(action == "run" and (set(request)==required or
+            (set(request)==required|{"strategy"} and request["strategy"] is not None)), "Invalid stock request")
     row = getattr(studio, "stock_rows", {}).get(request["effective"])
     require(row is not None, "Load the calendar and select a reviewed date")
-    result = calculate(row, request["holding"], request["cost"])
+    result = calculate(row, request["holding"], request["cost"], request.get("strategy"))
     folder = explore_variants._folder(studio.root / "stock-cohorts", create=True)
     packet = dict(schema=1, research_authorized=False, revision=revision, lineage=pilot_projection.LINEAGE,
                   request=request, evidence=row, result=result)
@@ -66,10 +106,13 @@ def dispatch(studio, request):
 
 def verify_packet(saved):
     request, evidence = saved["request"], saved["evidence"]
+    require(set(request) == {"action","effective","holding","cost"} or
+            (set(request) == {"action","effective","holding","cost","strategy"} and request["strategy"] is not None),
+            "Invalid saved settings")
     require(saved["schema"] == 1 and saved["research_authorized"] is False
             and saved["lineage"] == pilot_projection.LINEAGE
             and request["action"] == "run" and request["effective"] == evidence["effective"]
             and request["effective"] in SESSIONS, "Mismatched study receipt")
-    replay = calculate(evidence, request["holding"], request["cost"])
+    replay = calculate(evidence, request["holding"], request["cost"], request.get("strategy"))
     require(json_bytes(replay) == json_bytes(saved["result"]), "Saved calculation failed replay")
     return replay

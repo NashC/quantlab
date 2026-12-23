@@ -30,6 +30,40 @@ IDENTITIES = {
            "2023-08-04", "1393818/000119312523203835/d868231d10q.htm",
            "810695/000175272422194126/primary_doc.xml",
            "1393818/000119312523048733/d459795d10k.htm"),
+    "UBER": ("2023-12-18", "Uber Technologies Inc", "NYSE", "US90353T1007", "Common",
+             "2023-11-07", "1543151/000154315123000039/uber-20230930.htm",
+             "35402/000175272422265060/primary_doc.xml"),
+    "JBL": ("2023-12-18", "Jabil Inc.", "NYSE", "US4663131039", "Common",
+            "2023-10-20", "898293/000119312523259599/d533726d10k.htm",
+            "1768666/000175272422267599/primary_doc.xml"),
+    "BLDR": ("2023-12-18", "Builders FirstSource Inc", "NYSE", "US12008R1077", "Common",
+             "2023-11-01", "1316835/000095017023057261/bldr-20230930.htm",
+             "898745/000175272421008113/primary_doc.xml"),
+    "SMCI": ("2024-03-18", "Super Micro Computer Inc", "NASDAQ", "US86800U1043", "Common",
+             "2024-02-02", "1375365/000137536524000011/smci-20231231.htm",
+             "315754/000114554922029147/primary_doc.xml"),
+    "DECK": ("2024-03-18", "Deckers Outdoor Corporation", "NYSE", "US2435371073", "Common",
+             "2024-02-05", "910521/000091052124000007/deck-20231231.htm",
+             "1518042/000175272422192867/primary_doc.xml"),
+    # The archive retained the predecessor's label. The conversion and merger
+    # filings link it to the common stock, which has its own verified ISIN.
+    "APO": ("2024-12-23", "Apollo Global Management LLC Class A", "NYSE", "US03769M1062", "Common",
+            "2024-11-06", "1858681/000185868124000120/apo-20240930.htm",
+            "1518042/000175272422192867/primary_doc.xml",
+            "1411494/000119312519238190/d777305d8k.htm",
+            "1411494/000141149422000014/apo-20211231.htm"),
+    "WDAY": ("2024-12-23", "Workday Inc", "NASDAQ", "US98138H1014", "Class A",
+             "2024-08-28", "1327811/000132781124000165/wday-20240731.htm",
+             "837274/000175272422260326/primary_doc.xml"),
+    "CRH": ("2025-12-22", "CRH PLC", "NYSE", "IE0001827041", "Ordinary",
+            "2025-11-05", "849395/000162828025049574/crh-20250930.htm",
+            "822671/000086939222000387/primary_doc.xml"),
+    "CVNA": ("2025-12-22", "Carvana Co", "NYSE", "US1468691027", "Class A",
+             "2025-10-29", "1690820/000169082025000353/cvna-20250930.htm",
+             "1795351/000175272422188503/xslFormNPORT-P_X01/primary_doc.xml"),
+    "FIX": ("2025-12-22", "Comfort Systems USA Inc", "NYSE", "US1999081045", "Common",
+            "2025-10-23", "1035983/000110465925101821/fix-20250930x10q.htm",
+            "1126087/000175272422200167/primary_doc.xml"),
     "SPY": (None, None, "NYSE ARCA", "US78462F1030", "ETF",
             "2022-12-31", "884394/000119312522293237/d309469dn30d.htm",
             "1683471/000114554922033112/primary_doc.xml"),
@@ -39,15 +73,33 @@ IDENTITIES = {
 def _identity(db, code, announced):
     _, name, venue, isin, share, public_by, *sources = IDENTITIES[code]
     require(max(public_by, "2022-12-31") < announced, f"{code} evidence too late")
+    # Later identifiers can reconcile the archive only. They never replace
+    # the decision-date security or authorize changes during the holding period.
+    listing_isin = isin
+    archive = {}
+    if code == "SMCI":
+        listing_isin = "US86800U3023"
+        split = db.execute("""SELECT ex_date::VARCHAR,terms FROM splits JOIN receipts USING(id)
+            WHERE market='US' AND code='SMCI' AND ex_date>='2024-03-18'""").fetchall()
+        require(split == [("2024-10-01", "10.000000/1.000000")], "SMCI identifier change unverified")
+        archive = dict(archive_isin=listing_isin, split_session="2024-10-01", archive_sources=[
+            "https://s204.q4cdn.com/707617056/files/doc_downloads/Super-Micro-Computer-IRS-Form-8937.pdf",
+            SEC + "1375365/000137536525000006/smci-20241231.htm",
+            "https://www.wienerborse.at/en/news/vienna-stock-exchange-news/"
+            "super-micro-computer-stock-split-isin-change-10072024/",
+        ])
+    if code == "APO":
+        archive = dict(archive_name=name)
     rows = db.execute("""SELECT code,name,venue,isin,asset_class,currency,addressable
-        FROM listings WHERE market='US' AND (upper(trim(code))=? OR upper(trim(isin))=?)""",
-        [code, isin]).fetchall()
+        FROM listings WHERE market='US' AND (upper(trim(code))=? OR upper(trim(isin)) IN (?,?))""",
+        [code, isin, listing_isin]).fetchall()
     expected = "ETF" if code == "SPY" else "Common Stock"
     require(len(rows) == 1 and rows[0][0] == code and
-            rows[0][2:] == (venue, isin, expected, "USD", True) and
+            rows[0][2:] == (venue, listing_isin, expected, "USD", True) and
             (not name or " ".join((rows[0][1] or "").split()) == name),
             f"{code} missing, changed or ambiguous identity")
-    return dict(ticker=code, name=rows[0][1], isin=isin, share_class=share, venue=venue,
+    issuer = "Apollo Global Management, Inc." if code == "APO" else rows[0][1]
+    return dict(ticker=code, name=issuer, isin=isin, share_class=share, venue=venue, **archive,
                 known_by=public_by, sources=[SEC + path for path in sources])
 
 

@@ -28,6 +28,20 @@ def inputs(db, evidence, days):
     return _validated_prices(db, CODES, days)
 
 
+def _outside_volume_flags(db, code, days, flags):
+    """Reconcile every zero-volume bar without waiving any in the required window."""
+    if not isinstance(flags, dict) or set(flags) != {"zero_volume"}:
+        return False
+    count = flags["zero_volume"]
+    if type(count) is not int or count <= 0:
+        return False
+    actual, outside = db.execute("""SELECT count(*),count(*) FILTER (
+        WHERE session < ? OR session > ?) FROM prices JOIN receipts USING(id)
+        WHERE market='US' AND code=? AND kind='eod' AND volume=0""",
+        [days[0],days[-1],code]).fetchone()
+    return actual == outside == count
+
+
 def _validated_prices(db, codes, days):
     """Apply the same archive, action and path checks to a preverified cohort."""
     listing = db.execute("""SELECT code,isin,asset_class,currency FROM listings
@@ -43,7 +57,7 @@ def _validated_prices(db, codes, days):
         for kind,n,state,flags,_ in captures:
             if state=="REVIEW":
                 require((kind in ("div","splits") and n==0 and json.loads(flags)=={"empty":1}) or
-                        (kind=="eod" and json.loads(flags)=={"zero_volume":1}),f"Unreviewed intake for {code} ({kind})")
+                        (kind=="eod" and _outside_volume_flags(db,code,days,json.loads(flags))),f"Unreviewed intake for {code} ({kind})")
                 warnings[code].append([kind,json.loads(flags)])
             else:
                 require(state=="STORED" and n>0 and not json.loads(flags),"Invalid source status")

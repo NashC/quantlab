@@ -4,13 +4,23 @@
 
 In the local Studio, choose **Stock cohorts** and **Check local archive** with the default archive and a clean checkout. Select a runnable date and **Run and save**. Every saved packet in the private Studio stock-cohorts directory includes source hashes, the full price window, assumptions and both accounts. The server reads it back and recalculates it. This local check does not establish encrypted recovery.
 
-The [protocol](STOCK_COHORT_PROTOCOL.md) fixes 12 independent comparisons. The [notice inventory](src/quantlab/stock_notices.py) records 27 additions and 27 removals in 11 dated releases. The [runner](src/quantlab/stock_cohort_runner.py) requires complete identity coverage. Seven quarters need further identity checks, March 2023 needs FICO intake review, and June 2025 lacks verified notice coverage. No missing quarter is scored as cash.
+The [protocol](STOCK_COHORT_PROTOCOL.md) fixes 12 independent comparisons. The [notice inventory](src/quantlab/stock_notices.py) records 27 additions and 27 removals in 11 dated releases. The [runner](src/quantlab/stock_cohort_runner.py) requires complete identity coverage. Three quarters still need identity coverage. December 2025 is blocked by multiple listings with the same CRH identifier. June 2025 lacks verified notice coverage. No missing quarter is scored as cash.
 
 | Effective date | Basket | Net return | SPY | Worst basket drawdown |
 |---|---|---:|---:|---:|
+| 2023-03-20 | FICO | −0.33% | +3.71% | −4.31% |
 | 2023-06-20 | PANW | +1.21% | +3.86% | −9.79% |
 | 2023-09-18 | BX, ABNB | −10.03% | −1.61% | −11.22% |
+| 2023-12-18 | UBER, JBL, BLDR | +1.40% | +1.50% | −6.19% |
+| 2024-03-18 | SMCI, DECK | −2.33% | −3.04% | −14.03% |
 | 2024-06-24 (prior) | CRWD, GDDY, KKR | −8.12% | −0.76% | −10.64% |
+| 2024-12-23 | APO, WDAY | −3.17% | −0.42% | −10.06% |
+
+The initial three receipts and source evidence on revision `0c2117a` replayed from encrypted snapshot `5777f0fe80e6`. The expansion adds four dates after identity review and a change to volume checks. A zero-volume warning now requires an exact match to all flagged bars, each outside the full 22-session window. This retrospective change followed the first three results. Preserve the original three separately.
+
+Custom whole-percentage portfolios and the five-session leader are exploratory sensitivities. The latter ranks each stock by its fifth close after inclusion divided by the inclusion close, splits ties equally, enters at the following close and holds for at most 15 intervals. Compare with equal weight and SPY over exactly those dates. All strategies require evidence for every member even when its weight is zero.
+
+The [membership history](src/quantlab/stock_membership_events.py) also records selected off-cycle changes. Open **Other index changes** for their announcement and effective dates. The opening roster and off-cycle completeness remain unknown. The [event diagnostics](src/quantlab/stock_event_review.py) compare all 2,274 zero-volume flags for FICO, JBL and CRH to their windows and value four distributed securities at same-day closes for investigation only. The marks do not establish settlement.
 
 The sample is incomplete and selected by evidence availability. No pooled estimate is reported. A separate [action review](src/quantlab/stock_action_resolution.py) documents six gross terms across 16 same-day collisions and checks CADE, MOGO and MGIC continuity. None of these observations authorizes a price splice or payout correction.
 
