@@ -9,7 +9,7 @@ from pathlib import Path
 import duckdb
 
 from quantlab import action_conflict_batches as batches, archive_matrix, explore_eligibility
-from quantlab import explore_inputs, explore_studio, world_clean_dataset as clean, world_trade_dates
+from quantlab import explore, explore_inputs, explore_studio, world_clean_dataset as clean, world_trade_dates
 from quantlab.codec import digest, json_bytes
 from quantlab.historian import require
 
@@ -26,11 +26,15 @@ def closed_weekday(start, end):
 
 def inspect(terms, expected=None):
     """Test whole paths, including dates outside the clusters. No selecting a model per breach."""
+    require(len(terms)>=2 and [r["date"] for r in terms] == explore.sessions_for(
+        date.fromisoformat(terms[0]["date"]), date.fromisoformat(terms[-1]["date"])),
+        "Expected continuous sessions before inferring a closure")
     paths = {k:Decimal(1) for k in ("prior", "current", "after_closure")}
     worst = dict.fromkeys(paths, Decimal(0))
     peak = dict(worst)
     first = terms[0]
     anchor = Decimal(first["adjusted_close"])
+    require(anchor>0 and Decimal(first["close"])>0, "Invalid opening prices")
     breaches = {}
     cash_tests = Counter()
     with localcontext() as ctx:
@@ -39,6 +43,7 @@ def inspect(terms, expected=None):
             day = row["date"]
             price, adjusted, cash, split = (Decimal(row[k]) for k in
                 ("close","adjusted_close","cash","split"))
+            require(split>0 and adjusted>0, "Invalid adjusted price or split")
             prior = Decimal(prev["close"])/split
             require(0 <= cash < min(price,prior) and not (cash and split != 1),
                     "Invalid diagnostic share basis")
@@ -125,16 +130,18 @@ def review(root, report_file, sha, source):
             require(not stale, "Stale review")
             rules = {row["code"]:row for row in reviews}
             for code, case in cases.items():
-                if case["batch"] in ("share_basis","unresolved_terms"):
-                    require(not case["daily_breaches"],"Unexpected unresolved breach")
-                    continue
                 identity = clean.instrument(db,"US",code)
                 require(sum(r["source_rows"] for r in identity["receipts"]) <= clean.MAX_SOURCE_ROWS,
                         "History exceeds limit")
                 raw = clean.history(db,identity,rules.get(code),apply_rules=True,version=clean.VERSION)
                 status, terms = explore_eligibility.assess(json.loads(json_bytes(raw)),packet["days"])
+                if case["batch"] in ("share_basis","unresolved_terms"):
+                    require(not terms and status["blockers"] and status["blockers"]==case["reasons"]
+                            and not case["daily_breaches"], "Different unresolved action evidence")
+                    continue
                 require(not status["blockers"] and [t["date"] for t in terms]==packet["days"],"Invalid history")
                 results[code] = inspect(terms,case["daily_breaches"])
+        require(archive_matrix._identity(snapshot)==packet["source"], "Changed archive checkpoint")
     summary = summarize(results)
     require(summary["shared_dates"]==report["summary"]["shared_breach_dates"], "Different shared dates")
     return dict(schema=1,matrix=report["matrix"],report_sha256=sha,summary=summary,

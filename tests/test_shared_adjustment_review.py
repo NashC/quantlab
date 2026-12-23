@@ -24,6 +24,10 @@ class ClusterTests(TestCase):
         with self.assertRaisesRegex(ValueError,"changed"):
             shared.inspect(terms,{})
 
+    def test_missing_trading_day_cannot_be_inferred_as_holiday(self):
+        with self.assertRaisesRegex(ValueError,"continuous"):
+            shared.inspect([price("2023-06-20",100,85),price("2023-06-22",90,81,5)])
+
     def test_ordinary_day_and_cumulative_drift(self):
         day = "2023-06-21"
         result = shared.inspect([price("2023-06-20",100,85),price(day,90,81,5)],{day:"cash_date"})

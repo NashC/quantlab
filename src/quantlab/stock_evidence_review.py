@@ -7,7 +7,7 @@ from pathlib import Path
 import duckdb
 
 from quantlab import archive_matrix, explore_inputs, rotation_dates, world_clean_dataset as clean
-from quantlab import world_trade_dates as dates
+from quantlab import world_trade_dates as dates, world_quality
 from quantlab.codec import digest, json_bytes
 from quantlab.historian import require
 from quantlab.records import record
@@ -24,6 +24,8 @@ def cohort(report):
             "Stock inventory totals differ")
     candidates = [r for r in rows if r["gate"]=="needs_action_and_lifecycle_review"]
     require(candidates and len({r["code"] for r in candidates})==len(candidates)
+            and all(isinstance(r["isin"],str) and r["isin"].strip() and
+                    (r["venue"] or "").strip().upper() in world_quality.VENUES for r in candidates)
             and len({r["isin"].strip().upper() for r in candidates})==len(candidates)
             and all(r["calendar"]=="XNYS" and r["observations"]==len(days)
                     and not any(r[k] for k in ("missing","duplicate_or_extra","invalid_or_extra",
@@ -38,7 +40,8 @@ def lifecycle(db, candidates, days):
     codes = sorted(candidates)
     directory = db.execute("""
         SELECT code,isin,population,venue,currency,asset_class,addressable
-        FROM listings WHERE market='US' AND code IN (SELECT unnest(?))
+        FROM (SELECT *, count(*) OVER (PARTITION BY upper(trim(isin))) AS uses
+              FROM listings WHERE market='US') WHERE uses=1 AND code IN (SELECT unnest(?))
     """,[codes]).fetchall()
     require(sorted(t[0] for t in directory)==codes, "Ambiguous stock identity")
     for code,isin,pop,venue,unit,asset,valid in directory:
@@ -83,6 +86,9 @@ def combine(details, actions):
     rows = {}
     for code,detail in sorted(details.items()):
         action = actions[code]
+        if "action_counts" in action:
+            require(action["action_counts"]["distributions"] == sum(detail["payments"].values()),
+                    "Payment and distribution counts differ")
         needs = ["dated_identity","historical_membership"]
         if detail["exit_review"]:
             needs.append("exit_timing_and_proceeds")

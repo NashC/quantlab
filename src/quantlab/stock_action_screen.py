@@ -74,6 +74,15 @@ def screen(db, days, codes):
         AND kind IN ('eod','splits','div') AND code IN (SELECT unnest(?))
     """,[codes]).fetchall():
         receipts[code][kind].append((n,state))
+    # Reconcile the full capture before using its in-window projection.
+    counts = dict(db.execute("""
+        SELECT code,count(*) FROM prices JOIN receipts USING(id)
+        WHERE market='US' AND kind='eod' AND code IN (SELECT unnest(?)) GROUP BY code
+    """,[codes]).fetchall())
+    for code in codes:
+        rows = receipts[code]["eod"]
+        if len(rows)==1 and rows[0][0] != counts.get(code,0):
+            rows[0]=(None,rows[0][1])
     actions = {code:dict(distributions=[],splits=[]) for code in codes}
     for kind, table, fields in (("div","distributions","currency,original_amount"),
                                 ("splits","splits","terms")):

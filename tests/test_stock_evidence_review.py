@@ -20,6 +20,9 @@ class StockEvidenceTests(TestCase):
     def test_pin_and_scope(self):
         with patch.object(review.rotation_dates,"sessions",return_value=self.days):
             self.assertEqual(review.cohort(self.report)[1],{"ABC":self.item})
+            for field,value in (("isin"," "),("venue","UNKNOWN")):
+                with self.assertRaisesRegex(ValueError,"candidates"):
+                    review.cohort(dict(self.report,rows=[dict(self.item,**{field:value})]))
             self.item["duplicate_or_extra"]=1
             with self.assertRaisesRegex(ValueError,"candidates"):
                 review.cohort(self.report)
@@ -52,5 +55,7 @@ class StockEvidenceTests(TestCase):
         self.assertIn("historical_membership",result["rows"]["ABC"]["needs"])
         self.assertIn("exit_timing_and_proceeds",result["rows"]["ABC"]["needs"])
         self.assertFalse(result["eligible_for_backtest"])
+        with self.assertRaisesRegex(ValueError,"distribution counts"):
+            review.combine(details,{"ABC":dict(reconciled=True,action_counts={"distributions":3})})
         with self.assertRaisesRegex(ValueError,"same cohort"):
             review.combine(details,{})

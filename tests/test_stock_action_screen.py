@@ -66,6 +66,10 @@ class StockActions(TestCase):
         self.assertEqual(check["closure_exclusion"],"nonpositive_current_basis")
         self.assertNotIn("closure_probe",check)
 
+    def test_receipt_claiming_more_bars_than_delivered(self):
+        self.db.execute("UPDATE receipts SET source_rows=4 WHERE kind='eod'")
+        self.assertIn("Incomplete eod receipt", self.check()["blockers"])
+
     def test_missing_and_empty_receipts(self):
         self.db.execute("DELETE FROM splits")
         self.assertIn("Incomplete splits rows",self.check()["blockers"])
