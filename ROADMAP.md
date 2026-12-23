@@ -42,6 +42,10 @@
 
 Keep original observations and publish a before-and-after eligibility comparison for each proposed correction. Keep BIL/IEF parked.
 
+**Dated stock pilot.** Revision `36099a0` passed full integration and encrypted recovery of both investigations. The [June additions pilot](STOCK_RESEARCH.md#dated-additions-pilot) checks three announced entrants independently of the 598-stock screen. It supports one retrospective entry event only. The issuer check covers 14 of 65 disputed June cash cases. Higher cash precision resolved none. The exit review found 11 acquisitions, a depositary conversion and a ticker change across the 13 inactive entries.
+
+**Next priorities.** Establish the CADE predecessor and successor chain and reconcile MOGO and MGIC dates. Obtain independent prices and remaining issuer distributions. Define a fixed set of rebalance notices before viewing further outcomes. Require dated entry, exit, settlement and trading evidence for every selected name. Keep a broader historical stock strategy blocked until its universe can be reconstructed without selecting survivors.
+
 ### Existing research platform
 
 **P83 · [Visual ETF strategy builder](ARCHIVE_BACKTESTS.md).** Use the existing qualified US ETF archive while stock evidence remains open.

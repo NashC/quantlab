@@ -1,5 +1,32 @@
 # US stock research · P82
 
+## Dated additions pilot
+
+The [June 7, 2024 S&P notice](https://www.spglobal.com/spdji/en/documents/indexnews/announcements/20240607-1472747/1472747_finaljuneshuffle546.pdf) names KKR, CrowdStrike and GoDaddy as additions effective before the June 24 open. [Entry evidence](src/quantlab/dated_additions.py) links each share class to pre-announcement filings and uses June 10 as the first conservative decision close. The complete announcement cohort determines inclusion. Later directory status and end-of-period survival do not select the stocks. Missing evidence stops the entire comparison.
+
+The pilot asks how the three entrants performed together immediately after inclusion. It uses June 24 as the decision close, buys equal dollar amounts at the June 25 close and liquidates after 20 return intervals at the July 24 close. SPY follows the same schedule. Both accounts start with $10,000, use fractional shares and pay five basis points on purchases and sales. The comparison assumes close execution with no additional spread, taxes, impact or interest. It does not license ongoing membership inference or simulate the full index.
+
+| Account | Ending cash | Net return | Worst drawdown |
+|---|---:|---:|---:|
+| Three additions | $9,188.08 | −8.12% | −10.64% |
+| SPY | $9,924.00 | −0.76% | −4.23% |
+
+This is one exploratory event selected retrospectively. It cannot estimate a general index effect. The three stocks are outside the earlier 598-stock screen. The original receipts include empty action responses and a GoDaddy zero-volume observation dated March 31, 2015. The scoped check requires complete valid bars and no reported actions during this window, and reconciles raw and adjusted paths. A single provider cannot independently establish event absence. A different window requires new evidence.
+
+### Reproduction
+
+From the research checkout with private inputs available, use a new output file outside the checkout. The loader matches the first 304,038 original receipt records to the frozen metadata digest and verifies the selected payloads. It creates a temporary database in memory. Later collection may continue independently.
+
+```sh
+.venv/bin/python -IB -m quantlab.additions_pilot --out "$PRIVATE_RECEIPT"
+.venv/bin/python -IB -m quantlab.stock_exit_evidence
+.venv/bin/python -IB -m quantlab.independent_june
+```
+
+The exit review keeps the 13 inactive listings separate. The principal events all occur after the window. The [Cadence merger](https://www.sec.gov/Archives/edgar/data/1614184/000114036121035867/brhc10030203_8k.htm) also exposes ticker reuse within the window. Confirm the predecessor and survivor histories before connecting observations. MOGO and MGIC require date reconciliation. No broker settlement time was inferred.
+
+The independent dividend check compares the archived [State Street distribution workbook](https://www.ssga.com/library-content/products/fund-data/etfs/us/spdr-etf-historical-distributions.xlsx) to original EODHD captures. Ex-dates and payable dates matched in 14 of 14 reviewed June cases. Cash amounts differed by at most $0.0005 per share. Replacing the amounts in a diagnostic calculation resolved zero discrepancies. The remaining 51 cases lack independent cash comparisons. No original history or adjustment policy changed.
+
 ## Stock and ETF discrepancy review
 
 Use the schema 2 venue and action reports from the [follow-up checks](ARCHIVE_BACKTESTS.md#follow-up-evidence-checks). Retain each original digest separately. The archive checkpoint must match both reports. Supply the venue report, adjustment report and a new private output path.
