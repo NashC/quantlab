@@ -144,8 +144,8 @@ def compare(data, *, lookback=63, top=3, interval=21, fee_bp=5, minimum=0, scope
         def run(first,rank):
             schedule={}
             for i in range(first,len(days)-2,interval):
-                schedule[i]=(select({s:paths[s][:i+1] for s in names},
-                                   {s:data["dollars"][s][:i+1] for s in names},
+                schedule[i]=(select({s:paths[s][i-lookback:i+1] for s in names},
+                                   {s:data["dollars"][s][i-lookback:i+1] for s in names},
                                    lookback=lookback,top=top,min_dollar_volume=minimum)
                              if rank else list(names))
             return account(data,events,first,schedule,fee_bp)
@@ -215,19 +215,48 @@ def dispatch(studio, request):
                          for fill in result["ranked"]["fills"]])
 
 
-def main():
-    parser=argparse.ArgumentParser(description=__doc__)
+def add_settings(parser):
     for name,default in dict(lookback=63,top=3,interval=21,fee_bp=5,minimum=0).items():
         parser.add_argument("--"+name.replace("_","-"),type=int,default=default)
+    parser.add_argument("--symbols",nargs="+",choices=NAMES,help="Stocks in the comparison basket")
+    parser.add_argument("--start",help="First lookback close (YYYY-MM-DD)")
+    parser.add_argument("--end",help="Liquidation close (YYYY-MM-DD)")
+
+
+def settings_for_panel(args):
+    from quantlab.stock_archive_screen import sessions
+    args = args.copy()
+    symbols,start,end = (args.pop(k,None) for k in ("symbols","start","end"))
+    days = sessions()
+    if any(v is not None for v in (symbols,start,end)):
+        if symbols is None:
+            symbols = list(NAMES)
+        require(len(set(symbols))==len(symbols) and set(symbols)<=set(NAMES),
+                "Use distinct reviewed stock symbols")
+        args["scope"] = dict(symbols=[s for s in NAMES if s in symbols],
+                             start=days[0] if start is None else start,
+                             end=days[-1] if end is None else end)
+    require(1<=args["lookback"]<=len(days)-3 and 1<=args["top"]<=len(NAMES)
+            and 1<=args["interval"]<=len(days) and 0<=args["fee_bp"]<=100
+            and 0<=args["minimum"]<=10**12,"Invalid comparison settings")
+    _window(days,args.get("scope"),args["top"],args["lookback"])
+    return args
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    add_settings(parser)
     parser.add_argument("--save",action="store_true")
     parser.add_argument("--replay",metavar="RECEIPT")
     args=vars(parser.parse_args())
     save=args.pop("save")
     replay=args.pop("replay")
-    require(not (save and replay),"Choose either save or replay")
+    require(replay != "" and not (save and replay),"Choose either save or replay")
     if replay:
         import sys
         require(len(sys.argv)==3 and sys.argv[1]=="--replay","Replay uses only the saved settings")
+    else:
+        args=settings_for_panel(args)
     if save or replay:
         from quantlab import explore_studio
         root=explore_studio.prepare_root(explore_studio.DEFAULT_ROOT)

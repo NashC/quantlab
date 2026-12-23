@@ -57,6 +57,7 @@ async function run(b,width,colorScheme){
  await p.fill("#start","2024-01-02");
  await p.click("#study button");
  await p.waitForSelector("#results");
+ assert.match(await p.innerText("#dates"),/^ABNB, BLDR, FICO, JBL, PANW, UBER ·/);
  assert.deepEqual(requests.at(-1).settings.scope,{symbols:["ABNB","BLDR","FICO","JBL","PANW","UBER"],
    start:"2024-01-02",end:"2025-12-31"});
  await p.click("#open button");

@@ -12,6 +12,18 @@ class LongStudyTests(unittest.TestCase):
         for name in ("prices","adjusted","dollars"):
             self.data[name]={s:[D(100)]*len(days) for s in m.CODES}
 
+    def test_cli_stock_scope_matches_studio_and_rejects_duplicates(self):
+        import argparse
+        parser=argparse.ArgumentParser()
+        m.add_settings(parser)
+        args=vars(parser.parse_args("--symbols UBER ABNB --top 1 --start 2024-01-02".split()))
+        self.assertEqual(m.settings_for_panel(args)["scope"],
+                         dict(symbols=["ABNB","UBER"],start="2024-01-02",end="2025-12-31"))
+        for invalid in (dict(symbols=["ABNB","ABNB"]),dict(start="2024-01-01"),
+                        dict(top=3),dict(interval=0),dict(end="2024-01-03")):
+            with self.assertRaises(ValueError):
+                m.settings_for_panel(args|invalid)
+
     def test_no_lookahead_and_matched_timing(self):
         data=self.data
         for field in ("prices","adjusted"):

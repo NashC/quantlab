@@ -49,7 +49,9 @@ function display(data){
     input.value=scope?scope[id]:input.defaultValue;
   }
   key.value=data.receipt;
-  $("#dates").textContent="First trade date "+first.first_purchase_session+" · End "+first.last_session;
+  const basket=[...document.querySelectorAll(".choices input:checked")].map(box=>box.value);
+  $("#dates").textContent=basket.join(", ")+" · First execution session "+first.first_purchase_session+
+    " · Liquidation "+first.last_session;
   $("#metrics").replaceChildren();
   for(const [title,k,format] of [["Final value","ending_nav",usd],["Settled cash","ending_cash",usd],
     ["Return","net_return",pct],["Drawdown","drawdown",pct],["Fees","fees",usd]]){
