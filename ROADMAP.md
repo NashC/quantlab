@@ -1,14 +1,31 @@
 # QuantLab roadmap
 
-**23 December 2026 UTC · Data readiness for repeatable research**
+**23 December 2026 UTC · Broader coverage and self-service backtesting**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
 ## Current handoff
 
+**Product goal.** Let the owner choose a dated universe, configure a systematic portfolio, compare it against matched controls and reproduce the result from encrypted storage without writing code. Grow the usable portion of the EODHD archive alongside acquisition. Prioritize the number of complete, identifiable histories for a specified window over the number of downloads.
+
+**Proposed research effort.** Allocate 35% to wider coverage, 30% to the strategy builder, 20% to data quality and actions, 10% to historical membership and 5% to maintenance. These are planning weights. Keep the existing backup, disk, API and collection safeguards. Data owns acquisition and original receipts. Research owns simulations and the interface. Both review eligibility changes.
+
+**Next four parallel deliveries**
+
+| Track | Owner and first deliverable | Acceptance check |
+|---|---|---|
+| 1 · Stock coverage | Research screens the existing US stock archive for 2024–25. Data supplies missing receipts by shared cause. | Reconcile every candidate to one checkpoint and report exclusions by reason. Distinguish a complete price path from backtest eligibility. |
+| 2 · Historical universe | Research reconstructs dated membership changes and exit evidence. Data sources dated rosters and delisting records. | Show what was public at each decision, including former listings and unresolved exits. Never infer settlement from the final price or full membership from a fund holding. |
+| 3 · Corporate actions | Data and Research group splits, dividends, overlaps and unexplained returns across the same stock inventory. | Tie counts to source evidence. Prioritize recurring causes by affected listings. Keep corrections reversible and block unverified terms. |
+| 4 · Interactive strategies | Research connects the multi-year engine to Studio. | Change ranking, liquidity, number of holdings, costs and cadence. Compare on identical dates, save privately and replay. Test desktop, mobile and rejected inputs. |
+
+**Integration sequence.** Run the four tracks against the same frozen inputs. The browser starts with the verified seven-stock basket. Only expand its selectable universe after identity, full session coverage, action completeness and exits pass for the same dates. Report evaluated, blocked and runnable counts separately at each checkpoint. Preserve the original denominator and avoid carrying surviving names backward. Verify independent accounting and encrypted recovery before merging a release. Then prioritize chronological testing and attempt tracking before additional factors, markets or paper observation.
+
 **Stock research follow-up.** The [stock Studio](STOCK_RESEARCH.md#quarterly-stock-cohorts) supports nine exploratory baskets. Its 30 results replayed from encrypted snapshot `6907f0e934a9` at `afa47a0`. Keep March and December 2025 blocked on EXE and CRH identities, and June 2025 on missing notice evidence.
 
 The [multi-year comparison](STOCK_RESEARCH.md#two-year-stock-screening) covers seven 2023 additions and SPY across 503 sessions in the command-line research tool. The next priority is broader historical coverage. Confirm a dated opening roster, map holdings to security identities and verify additions, removals and delisting proceeds through the end date. Keep funds and index constituents distinct. Extend the action review and validate coverage on a second independently chosen group before comparing more strategy variants.
+
+### Prior data quality milestones
 
 **D1–D5 · Data quality and organization.** Make the archive searchable from acquisition through backtest. Start with US ETFs. Keep the original Historian receipts immutable and DuckDB rebuildable. Record corrections as reviewed, reversible rules. Publish private research panels and retain results with their exact inputs. P84 can proceed independently on qualified inputs. Earlier P16.D identifiers below describe the collector and existing evidence handoff.
 
@@ -48,7 +65,7 @@ Keep original observations and publish a before-and-after eligibility comparison
 
 **Dated stock pilot.** Revision `36099a0` passed full integration and encrypted recovery of both investigations. The [June additions pilot](STOCK_RESEARCH.md#dated-additions-pilot) checks three announced entrants independently of the 598-stock screen. It supports one retrospective entry event only. The issuer check covers 14 of 65 disputed June cash cases. Higher cash precision resolved none. The exit review found 11 acquisitions, a depositary conversion and a ticker change across the 13 inactive entries.
 
-**Next priorities.** Establish the CADE predecessor and successor chain and reconcile MOGO and MGIC dates. Obtain independent prices and remaining issuer distributions. Define a fixed set of rebalance notices before viewing further outcomes. Require dated entry, exit, settlement and trading evidence for every selected name. Keep a broader historical stock strategy blocked until its universe can be reconstructed without selecting survivors.
+**Earlier investigation plan.** Establish the CADE predecessor and successor chain and reconcile MOGO and MGIC dates. Obtain independent prices and remaining issuer distributions. Define a fixed set of rebalance notices before viewing further outcomes. Require dated entry, exit, settlement and trading evidence for every selected name. Keep a broader historical stock strategy blocked until its universe can be reconstructed without selecting survivors.
 
 ### Existing research platform
 
@@ -82,11 +99,11 @@ The independent preset check matched 60 fills and 5,020 account values on 1,163 
 
 **Baseline on main · 0750594.** [Archive backtests](ARCHIVE_BACKTESTS.md) screened 9,045 ETFs at 304,038 responses. The 1 / 5 / 10 / 15 year counts were 2,357 / 1,163 / 611 / 329. The 329-fund intersection favors survivors. Of 1,163 five-year funds, 1,151 had warnings. Independent calculations matched 81,414 daily balances across 15 comparisons. Encrypted recovery restored 57 files including a deliberately failed liquidity screen.
 
-### After P82
+### Longer-term sequence
 
 | Phase | Product outcome | Dependency |
 |---|---|---|
-| P83 | Browser strategy builder with composable signals, filters and allocations | Reproduce existing ETF and stock examples from frozen specifications. Start with ETFs if stock evidence remains blocked. |
+| P83 · ETF baseline delivered | Browser strategy builder with composable signals, filters and allocations | Reproduce existing ETF and stock examples from frozen specifications. Start with ETFs if stock evidence remains blocked. |
 | P84 | Automated walk-forward tests and overfitting controls | Record all attempts, isolate chronological folds and compare net results with matched baselines. |
 | P85 | Fundamental factors | Verify publication times and revision history before scoring. |
 | P86 | Multi-strategy portfolios | Attribute risk, overlap, costs and drawdowns across sleeves. |
