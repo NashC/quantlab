@@ -30,6 +30,9 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 #trades td:nth-child(3){white-space:normal;min-width:130px;text-align:left}summary{cursor:pointer;font-weight:600;margin:.75em 0}
 #gap{font-size:21px;letter-spacing:-.02em;font-weight:650;color:#143b43}#empty{padding:28px;background:#143b43;color:white}#empty p{color:#d3e3e5}
 @media(max-width:850px){.layout{display:flex;flex-direction:column;gap:0}section{padding:14px}#chart{height:230px}header{font-size:13px}input,select{padding:8px 4px}}
+#compare{width:auto;margin-right:7px}#analysis{border-top:1px solid #d6dede;padding-top:14px}
+#analysis details{margin:12px 0}#analysis summary{font-weight:600;cursor:pointer}
+#analysis .scroll{max-height:360px}#limits{padding:12px;background:#edf7f6;margin-bottom:10px;border-radius:10px}
 </style></head><body>
 <header><strong>QuantLab</strong><a href="/archive">Data explorer ↗</a><a href="/">Studio</a></header>
 <main><h1>ETF comparison lab</h1><p>US ETFs · EODHD · Retrospective research · $10,000 per portfolio</p>
@@ -59,6 +62,13 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <label>Cost per side (bp)<input id="fee_bp" required type="number" min="0" max="100" value="5"></label>
 <label>Delay (sessions)<input id="delay" type="number" min="1" max="5" required value="1"></label>
 <label>Per-fund cap (%)<input id="cap_pct" type="number" min="1" max="100" required value="100"></label></div>
+<label><input type="checkbox" id="compare">Compare three rankings and inspect risk</label>
+<fieldset id="limits" hidden disabled>
+<label>Maximum per asset class (%)<input type="number" required id="asset_cap" min="1" max="100" value="100"></label>
+<label>Leveraged or inverse combined (%)<input type="number" required id="flagged_cap" min="0" max="100" value="100"></label>
+<label>Maximum pair correlation<select id="correlation"><option value="0">Off</option><option value="95">0.95</option><option value="90">0.90</option><option value="85">0.85</option><option value="80">0.80</option><option value="70">0.70</option><option value="50">0.50</option></select></label>
+<small>Limits apply at each fill after sizing. Removed weights stay in cash. Unknown assets share one cap. Correlation uses the prior 63 sessions and keeps higher ranks first. Flat series drop when enabled.</small>
+</fieldset>
 <label>Experiment name<input id="name" required maxlength="80" value="Monthly momentum"></label>
 <button id="run" class="primary">Run and save locally</button>
 </section></fieldset></form></aside>
@@ -68,7 +78,19 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <section id="results" hidden><h2 id="title"></h2><p id="subtitle"></p><p id="gap"></p>
 <div id="legend"></div><canvas id="chart" role="img" aria-label="Daily net portfolio values in dollars"></canvas>
 <div class="scroll"><table><thead><tr><th>Portfolio</th><th>Ending value</th><th>Return</th><th>CAGR</th><th>Drawdown</th><th>Costs</th><th>Turnover</th></tr></thead><tbody id="metrics"></tbody></table></div>
-<p id="warnings"></p><details><summary>Rebalance history</summary><p id="stride"></p>
+<p id="warnings"></p>
+<div id="analysis" hidden>
+<h2>Rankings on the same dates</h2>
+<p>Each row uses your sizing, costs and schedule. Original uses only the per-fund cap. Limited adds the selected diversification controls.</p>
+<div class="scroll"><table><thead><tr><th>Ranking</th><th>Original CAGR</th><th>Original drawdown</th><th>Limited CAGR</th><th>Limited drawdown</th><th>Mean cash at fills</th></tr></thead><tbody id="rankings"></tbody></table></div>
+<p id="riskNote"></p>
+<details><summary>Concentration by signal</summary>
+<p>Correlations are signed over 63 sessions. Effective holdings measure weight concentration excluding cash. Flagged means leveraged or inverse, including name signals.</p>
+<div class="scroll"><table><thead><tr><th>Signal</th><th>Largest class</th><th>Weight</th><th>Flagged</th><th>Unreviewed</th><th>Effective holdings</th><th>Mean corr.</th><th>Max corr.</th></tr></thead><tbody id="concentration"></tbody></table></div></details>
+<details><summary>Largest drawdown by fund</summary><p id="episode"></p>
+<div class="scroll"><table><thead><tr><th>Fund</th><th>Gross</th><th>Fees</th><th>Net</th><th>Peak contribution</th></tr></thead><tbody id="losses"></tbody></table></div></details>
+<details><summary>Classification evidence</summary><p>Historical labels can include later information. Name signals are estimates. Unrecognized products may escape the leveraged or inverse limit.</p>
+<div class="scroll"><table><thead><tr><th>ETF</th><th>Asset</th><th>Exposure</th><th>Source</th></tr></thead><tbody id="evidence"></tbody></table></div></details></div><details><summary>Rebalance history</summary><p id="stride"></p>
 <div class="scroll"><table><thead><tr><th>Signal</th><th>Fill</th><th>Holdings</th><th>Cash</th><th>Cost</th></tr></thead><tbody id="trades"></tbody></table></div></details>
 <details><summary>Experiment receipt</summary><p id="receipt"></p></details></section>
 <section><h2>Saved experiments</h2><p>Choose a run to verify it from its saved inputs. Change its settings to save a new comparison.</p><div id="library"></div></section>

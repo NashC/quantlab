@@ -24,7 +24,7 @@ def _fill(marked, cash, target, rate):
     return assets, residual, orders, fee, traded/gross
 
 
-def simulate(days, symbols, returns, spec, volume, benchmark, *, window=None):
+def simulate(days, symbols, returns, spec, volume, benchmark, *, window=None, adjust=None):
     """Use the prior close for entry and month-end closes for later signals."""
     opening = rotation_dates.entry(spec)
     if window is not None:
@@ -84,6 +84,8 @@ def simulate(days, symbols, returns, spec, volume, benchmark, *, window=None):
         risk = np.zeros(n)
         if len(picked):
             target[picked], risk[picked] = archive_rules.allocate(history[-spec["lookback"]:,picked],spec)
+        if adjust is not None:
+            target = adjust(history, target, picked, days[signal], days[fill])
         require(np.isfinite(target).all() and (target>=0).all()
                 and target.max() <= spec["cap_pct"]/100 + 1e-12
                 and target.sum() <= 1-spec["cash_pct"]/100 + 1e-12,

@@ -44,6 +44,35 @@ class MatrixTests(TestCase):
         return dict(name="Example",symbols=["AAA","BBB","CCC"],settings=settings,
                     matrix=self.call("qualify",**self.window)["matrix"],start="2025-03-12",end="2025-05-15")
 
+    def test_comparison_controls_replay_and_validation(self):
+        from quantlab.etf_lab import dispatch
+        def varying(source, days, emit):
+            def publish(name, rows):
+                level = 1.
+                for i, row in enumerate(rows):
+                    if i:
+                        change = float(row["total_return"]) + (.0001 if i%2 else -.0001)
+                        level *= 1 + change
+                        row.update(total_return=str(change), total_index=str(level))
+                emit(name, rows)
+            return self.qualify(source, days, publish)
+        self.build.side_effect = varying
+        plan = self.lab_plan()
+        original = dispatch(self.app, dict(action="run", plan=plan))
+        plan["risk"] = dict(asset_cap=40, flagged_cap=10, correlation=90)
+        saved = dispatch(self.app, dict(action="run", plan=plan))
+        self.assertEqual(dispatch(self.app, dict(action="replay", id=saved["id"])), saved)
+        c = saved["result"]["comparison"]
+        self.assertEqual(len(c["rankings"]), 3)
+        self.assertEqual(c["rankings"][0]["original"],original["result"]["accounts"]["strategy"])
+        self.assertEqual(c["rankings"][0]["limited"],saved["result"]["accounts"]["strategy"])
+        self.assertEqual(len(c["concentration"]),saved["result"]["fills"])
+        self.assertAlmostEqual(c["loss"]["drawdown"],saved["result"]["accounts"]["strategy"]["max_drawdown"])
+        self.assertGreaterEqual(c["rankings"][0]["mean_cash"],.6-1e-10)
+        for invalid in (dict(asset_cap=True),dict(extra=1),dict(correlation=49)):
+            with self.assertRaises(ValueError):
+                dispatch(self.app,dict(action="run",plan=dict(plan,risk=dict(plan["risk"],**invalid))))
+
     def test_lab_exact_window_and_replay(self):
         from quantlab.etf_lab import dispatch
         plan=self.lab_plan()

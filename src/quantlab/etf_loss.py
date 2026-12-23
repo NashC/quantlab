@@ -19,7 +19,7 @@ def episode(marks):
 
 
 def group(item):
-    if item["classification_review"] != "issuer_review":
+    if item.get("classification_review") != "issuer_review":
         return "other or unreviewed"
     if item["direction"] == "inverse":
         return "inverse including leveraged inverse"

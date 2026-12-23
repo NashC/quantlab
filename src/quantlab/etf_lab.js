@@ -107,7 +107,13 @@ $("whole").onclick=()=>{
  funds();stale();
 };
 $("clear").onclick=()=>{chosen.clear();funds();stale();};
+function syncLimits(){
+ const disabled=value("ranking")==="none";
+ $("compare").disabled=disabled;
+ $("limits").disabled=$("limits").hidden=disabled||!$("compare").checked;
+}
 $("experiment").oninput=e=>{
+ syncLimits();
  if(e.target.id==="search")return;
  $("top_n").disabled=value("ranking")==="none";stale();
 };
@@ -123,6 +129,7 @@ $("experiment").onsubmit=e=>{
    max_drawdown:0,cash_pct:0,min_dollar_volume:0};
   for(const n of numbers)settings[n]=+value(n);
   const plan={matrix:panel.matrix,name:value("name").trim(),start:value("start"),end:value("end"),symbols:[...chosen].sort(),settings};
+  if(top&&$("compare").checked)plan.risk={asset_cap:+value("asset_cap"),flagged_cap:+value("flagged_cap"),correlation:+value("correlation")};
   const response=await request({action:"run",plan});
   display(response);note("Saved locally. Repeating the same experiment reuses its receipt.");
   await library();
@@ -152,6 +159,38 @@ function row(id,values){
  const tr=add($(id),"tr","");
  values.forEach((v,i)=>add(tr,i?"td":"th",v));
 }
+function analysis(plan,comparison){
+ $("compare").checked=!!plan.risk;
+ for(const k of ["asset_cap","flagged_cap","correlation"])$(k).value=plan.risk?.[k]??(k==="correlation"?0:100);
+ syncLimits();
+ $("analysis").hidden=!comparison;
+ for(const k of ["rankings","concentration","losses","evidence"])$(k).replaceChildren();
+ if(!comparison)return;
+ const names={momentum:"Momentum",low_volatility:"Low volatility",risk_adjusted:"Mean / volatility"};
+ for(const r of comparison.rankings){
+  row("rankings",[names[r.ranking],pct(r.original.cagr),pct(-r.original.max_drawdown),
+      pct(r.limited.cagr),pct(-r.limited.max_drawdown),pct(r.mean_cash)]);
+ }
+ const corr=x=>x==null?"—":x.toFixed(3);
+ const signals=comparison.concentration;
+ const high=signals.filter(x=>x.max_correlation>.95).length;
+ const tags=Object.values(comparison.classification), flagged=tags.filter(x=>x.flagged);
+ text("riskNote",names[plan.settings.ranking]+" · "+high+" of "+signals.length+
+  " signals had a held pair above 0.95 correlation. "+flagged.length+" selected funds flagged, including "+
+  flagged.filter(x=>!x.reviewed).length+" based on name signals. "+tags.filter(x=>x.asset==="Unknown").length+
+  " have unknown asset class. Labels are retrospective.");
+ for(const x of signals)row("concentration",[x.decision,x.largest_asset,pct(x.asset_weight),
+   pct(x.flagged_weight),pct(x.unreviewed_weight),x.effective_count.toFixed(1),corr(x.mean_correlation),corr(x.max_correlation)]);
+ const loss=comparison.loss;
+ text("episode",!loss?"Complete holdings are unavailable for this large run.":!loss.trough?"No drawdown.":
+  loss.peak+" to "+loss.trough+" · "+money(loss.net)+" net including "+money(loss.fees)+
+  " fees · "+(loss.recovered?"Recovered "+loss.recovered:"Unrecovered at end"));
+ if(loss)for(const x of loss.funds)row("losses",[x.symbol,money(x.gross),money(x.fees),money(x.net),x.points.toFixed(2)+" pp"]);
+ for(const symbol of plan.symbols){
+  const x=comparison.classification[symbol];
+  row("evidence",[symbol,x.asset,x.exposure,x.basis]);
+ }
+}
 function display({plan,result,id,catalog,can_run}){
  const s=plan.settings;
  canRun=can_run;catalog.active=canRun;
@@ -159,6 +198,7 @@ function display({plan,result,id,catalog,can_run}){
  for(const k of [...numbers,"frequency","allocation"])$(k).value=s[k];
  $("ranking").value=s.top_n?s.ranking:"none";$("top_n").disabled=!s.top_n;$("top_n").value=s.top_n||1;
  loadPanel(catalog,plan.symbols,s.benchmark);
+ analysis(plan,result.comparison);
  text("title",plan.name);text("subtitle",(catalog.frozen?"Frozen · ":"")+plan.start+" – "+plan.end+" · "+plan.symbols.length+" funds · "+result.fills+" fills · "+s.fee_bp+" bp per side");
  const delta=result.accounts.strategy.ending_wealth-result.accounts.reset.ending_wealth;
  text("gap",money(delta)+" vs rebalanced equal weight");

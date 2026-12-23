@@ -39,7 +39,7 @@ def _catalog(packet, key):
 
 
 def _run(folder, plan, creator, *, frozen=False):
-    require(type(plan) is dict and set(plan)=={"name","matrix","symbols","start","end","settings"},
+    require(type(plan) is dict and set(plan)-{"risk"}=={"name","matrix","symbols","start","end","settings"},
             "Invalid experiment")
     name, symbols, spec = plan["name"], plan["symbols"], plan["settings"]
     require(type(name) is str and name==name.strip() and name.isprintable() and 0<len(name)<=80,
@@ -59,9 +59,15 @@ def _run(folder, plan, creator, *, frozen=False):
     require(type(plan["start"]) is str and type(plan["end"]) is str,
             "Choose start and end sessions")
     with np.errstate(over="raise",under="raise",invalid="raise",divide="raise"):
-        result = archive_strategy.simulate(days,symbols,values,spec,volume,
-                                          external[0] if external else None,
-                                          window=(plan["start"],plan["end"]))
+        def simulate(settings, adjust=None):
+            return archive_strategy.simulate(days, symbols, values, settings, volume,
+                                             external[0] if external else None,
+                                             window=(plan["start"], plan["end"]), adjust=adjust)
+        if "risk" in plan:
+            from quantlab.etf_comparison import compare
+            result = compare(plan, packet, values, simulate)
+        else:
+            result = simulate(spec)
     receipt = dict(schema=1, creator=creator, plan=plan, result=result, research_authorized=False)
     if frozen:
         receipt.update(schema=2, qualification_commit=packet["creator"]["commit"])

@@ -151,3 +151,43 @@ at review time and may contain information unavailable at the original signal.
 These are full-period drawdowns with replacement holdings. They cannot isolate
 causality. Next measure concentration across related exposures at each signal,
 starting with the two worst months and preserving unclassified holdings.
+
+### Compare rankings and inspect risk
+
+In the ETF Comparison Lab select a ranked strategy and enable **Compare three
+rankings and inspect risk**. All three use the selected lookback, top count,
+dates, fill delay, allocation and costs. Risk-adjusted ranks by mean daily
+return divided by sample volatility. A flat series can make this ranking
+undefined. The chart, holdings, concentration and drawdown attribution follow
+the selected ranking with limits. The extra table shows all three before and
+after limits. Existing experiments can replay without enabling this option.
+
+Limits apply to target weights after sizing. A zero flagged allowance removes
+flagged positions first. The correlation check keeps higher ranks in ticker
+tie order and skips flat series or pairs above the chosen positive threshold
+on the last 63 completed returns. Positive flagged and asset caps then reduce
+weights proportionally within each group. Unknown assets share one cap.
+Unused capital earns zero. Holdings drift between fills. Mean cash averages
+the target cash percentages at fills. Effective holdings use inverse squared
+weight concentration on invested capital. Signed pair correlations omit flat
+series. Loss attribution needs every fill and is omitted for sampled trade logs.
+
+The frozen 1,163-fund sample has 981 labeled asset classes at the fund level.
+61 leveraged or inverse flags came from issuer reviews and 67 from name
+signals. These retrospective estimates can miss products or reflect later
+mandates. Unflagged funds may have unknown exposures. The original momentum
+portfolio had a pair above 0.95 correlation on 59 of 60 signals.
+
+For the 2021–25 top-20 settings above, each cell reports CAGR / worst drawdown.
+These five settings were explored after observing the initial losses.
+
+| Limits | Momentum | Low volatility | Mean / volatility | Momentum mean cash |
+|---|---:|---:|---:|---:|
+| None | 16.78% / 48.89% | 3.08% / 0.86% | −0.04% / 27.54% | 0% |
+| 40% per asset class | 12.29% / 37.29% | 1.22% / 0.35% | −1.73% / 23.78% | 37.25% |
+| 10% flagged | 14.56% / 25.97% | 3.08% / 0.86% | 0.99% / 22.65% | 46.92% |
+| 0.90 correlation | 7.12% / 32.15% | 3.06% / 0.86% | 2.56% / 14.64% | 43.00% |
+| All three | 5.51% / 15.33% | 1.22% / 0.35% | 1.21% / 11.65% | 71.05% |
+
+Compare against a control with the same investment fraction before attributing
+any reduction in drawdown to improved diversification.
