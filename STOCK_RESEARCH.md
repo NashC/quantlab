@@ -20,7 +20,7 @@ On the private Studio host, run `python -IB -m quantlab.stock_sample_preview` on
 
 The first 100 by the [fixed hash rule](src/quantlab/stock_universe_pilot.py) among 1,678 candidates with no reported actions include 94 active and six delisted listings. At $10 million over 63 sessions, 39–48 passed at 21-session resets across 21 decisions. No returns were used to rank candidates. Requiring complete histories and no reported actions uses future information. This sample measures data availability and liquidity only.
 
-Run `stock_residuals.investigate(db)` immediately after `stock_archive_actions.classify(db)` in the pinned transaction. Of 4,474 flagged intervals, 46 involved cash, 12 occurred on split dates and one was at the numerical threshold. Among 4,415 remaining intervals, 3,052 were compatible with four-decimal rounding under one adjustment factor across the surrounding action-free period. The other 1,363 failed that test. Prioritize JTAI (331 such failures) and confirm provider precision before interpreting FNGR, VYNE or MOB. All flags remain open.
+Run `stock_residuals.investigate(db)` immediately after `stock_archive_actions.classify(db)` in the pinned transaction. Of 4,474 flagged intervals, 46 involved cash, 12 occurred on split dates, one followed a non-session action and one was at the numerical threshold. Among 4,414 remaining intervals, 3,052 were compatible with four-decimal rounding under one adjustment factor across the surrounding action-free period. The other 1,362 failed that test. Prioritize JTAI (331 such failures) and confirm provider precision before interpreting FNGR, VYNE or MOB. All flags remain open.
 
 ## Two-year stock screening
 
