@@ -262,3 +262,34 @@ diversified accounts. Record that account's next-year return alongside SPY.
 Each account continues its own holdings. There is no cross-strategy switching
 cost, so these annual comparisons cannot be chained into an executable strategy.
 Previously inspected periods are in-sample research even with this chronology.
+
+### Continuous walk-forward account
+
+New momentum trials include a second calculation for the complete test years.
+The first two full years rank candidates. At the first close of each later
+year the chosen strategy's target replaces the actual prior holdings. Existing
+positions earn the return through that close. Net ETF orders pay the configured
+cost at each scheduled fill. SPY enters on the same first test close. There
+is no forced exit. The annual selection table still shows separate diagnostics.
+
+Include BIL in the selected universe to invest each residual in that fund while
+holding strategy decisions fixed. BIL purchases and sales incur costs and net
+against any existing BIL allocation. This reserve can increase total fixed-income
+exposure beyond the candidate's asset cap. Excluding BIL changes the ranking
+universe. Compare the two accounts within a single run.
+
+Rolling returns use 252 complete close-to-close intervals. The longest underwater
+period counts consecutive closes below the previous peak, including any open
+drawdown. Downside capture is the ratio of mean returns on SPY down days.
+
+For the 200-session combined screen and example limits, 611 funds produced
+eight test years from 2018 through 2025. Idle cash, BIL reserve and SPY ended
+at $22,480.14, $22,517.17 and $28,753.39 per $10,000. The 1,163-fund sample
+has only three test years starting in 2023. These are retrospective simulations.
+Run `.venv/bin/python -IB scripts/verify_etf_trials.py` to check price-based
+signals, fees, annual choices, daily account values and worst rolling returns.
+
+New receipts also check 62 additional names against the June 2018 ProShares
+prospectus, starting the day after publication. Coverage at the end of 2025
+is 82 and 51 funds in the five- and ten-year samples respectively. The screen
+still uses retrospective labels. Old receipts retain their earlier evidence set.

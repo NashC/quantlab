@@ -92,7 +92,7 @@ def verify(key):
     days = p["days"]
     first = next(i for i,d in enumerate(days) if int(d[:4])==spec["start_year"])
     plan = dict(matrix=key,name="Independent check",symbols=names,start=days[first],end=days[-1],
-                settings=spec,trial=dict(rule="both",period=200,limits=dict(asset_cap=40,flagged_cap=10,correlation=90)))
+                settings=spec,trial=dict(execution=True,rule="both",period=200,limits=dict(asset_cap=40,flagged_cap=10,correlation=90)))
     result = etf_lab._run(folder,plan,p["creator"],frozen=True)[0]["result"]
     trial = result["trial"]
     orders = {i:targets(r,tags,i) for i in range(first,len(days)) if days[i][:7]!=days[i-1][:7]}
@@ -124,6 +124,22 @@ def verify(key):
         actual = [paths[k][ends[y]]/paths[k][ends[y-1]]-1 for k in (best,"benchmark")]
         np.testing.assert_allclose([scores[best],*actual],[fold[k] for k in
                                  ("training_return","test_return","benchmark_return")],rtol=0,atol=1e-9)
+    winners = {f["year"]:f["winner"] for f in folds}
+    active = {i:o[winners[int(days[i][:4])]] for i,o in orders.items() if int(days[i][:4]) in winners}
+    entry = min(active)
+    bil = names.index("BIL")
+    reserve = {}
+    for i,w in active.items():
+        reserve[i] = w.copy()
+        reserve[i][bil] = w.get(bil,0.) + max(0.,1-sum(w.values()))
+    for kind,targets_by_date in (("cash",active),("bil",reserve),("spy",{entry:{spy:1.}})):
+        path,paid = ledger(r,entry,targets_by_date)
+        account = trial["execution"]["accounts"][kind]
+        np.testing.assert_allclose(path,account["wealth"],rtol=0,atol=1e-7)
+        np.testing.assert_allclose(paid,account["cost"],rtol=0,atol=1e-7)
+        np.testing.assert_allclose(np.min(path[252:]/path[:-252]-1),account["rolling"]["worst_252"],
+                                   atol=1e-9,rtol=0)
+        print(kind,len(path),"marks",round(path[-1],2),"fees",round(paid,2))
     print(len(names),"funds",len(orders),"decisions",len(folds),"folds verified")
 
 

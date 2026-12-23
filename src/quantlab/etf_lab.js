@@ -172,7 +172,7 @@ $("experiment").onsubmit=e=>{
   for(const n of numbers)settings[n]=+value(n);
   const plan={matrix:panel.matrix,name:value("name").trim(),start:value("start"),end:value("end"),symbols:[...chosen].sort(),settings};
   const limits={asset_cap:+value("asset_cap"),flagged_cap:+value("flagged_cap"),correlation:+value("correlation")};
-  if(value("rule")!=="off")plan.trial={rule:value("rule"),period:+value("periodN"),limits};
+  if(value("rule")!=="off")plan.trial={rule:value("rule"),period:+value("periodN"),limits,execution:true};
   else if(top&&$("compare").checked)plan.risk=limits;
   const response=await request({action:"run",plan});
   display(response);note("Saved locally. Repeating the same experiment reuses its receipt.");
@@ -252,6 +252,25 @@ function showTrial(data){
  text("trialNote","Original momentum had a CAGR of "+pct(data.original.cagr)+" and a "+pct(data.original.max_drawdown)+" drawdown. The chart shows screened momentum before limits.");
  for(const [key,v] of Object.entries(data.rows))row("trialRows",[names[key],pct(v.account.cagr),pct(-v.account.max_drawdown),
   pct(v.mean_cash),v.mean_held.toFixed(1),pct(v.matched.cagr),pct(-v.matched.max_drawdown),pct(v.market.cagr),pct(-v.market.max_drawdown)]);
+ const execution=data.execution;
+ $("executionView").hidden=!execution;
+ $("executionRows").replaceChildren();$("annualRows").replaceChildren();
+ if(execution){
+  const a=execution.accounts, fmt=v=>v==null?"—":pct(v);
+  text("executionNote",execution.start+" – "+execution.end+" · "+execution.fills+
+   " scheduled fills · "+execution.switches+" strategy changes. Each account starts with $10,000 and pays trading costs."+
+   (a.bil?"":" Include BIL in the selection for a reserve comparison."));
+  for(const [k,title] of [["cash","Idle cash"],["bil","BIL reserve"],["spy","SPY"]]){
+   const v=a[k];if(!v)continue;
+   const r=v.rolling;
+   row("executionRows",[title,money(v.ending_wealth),pct(v.cagr),pct(-v.max_drawdown),money(v.cost),
+     fmt(r.worst_252),k==="spy"?"—":fmt(r.beat_rate),r.underwater_sessions+" sessions",fmt(r.downside_capture)]);
+  }
+  for(const c of execution.changes){
+   const y=c.fill.slice(0,4);
+   row("annualRows",[c.signal,c.fill,names[c.winner],pct(a.cash.annual[y]),fmt(a.bil?.annual[y]),pct(a.spy.annual[y])]);
+  }
+ }
  const better=data.walk.folds.filter(f=>f.test_return>f.benchmark_return).length;
  text("walkNote",data.walk.folds.length?better+" of "+data.walk.folds.length+
   " test years beat SPY. "+data.walk.limitations.join(" "):"Choose at least three complete calendar years.");

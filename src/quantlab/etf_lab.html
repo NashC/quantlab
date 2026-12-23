@@ -102,7 +102,15 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <p id="trialNote"></p>
 <div class="scroll"><table><thead><tr><th>Portfolio</th><th>CAGR</th><th>Drawdown</th><th>Mean cash</th><th>Mean funds</th><th>Matched momentum CAGR</th><th>Matched drawdown</th><th>Matched SPY CAGR</th><th>Matched SPY drawdown</th></tr></thead><tbody id="trialRows"></tbody></table></div>
 <p>Matched portfolios copy the invested fraction at each fill. Replacement takes the next qualifying funds in rank order. Diversification rotates through asset classes before applying the same limits. Unknown is last in each round. Labels are retrospective.</p>
-<h2>Walk-forward comparison</h2>
+<div id="executionView" hidden>
+<h2>Continuous walk-forward account</h2>
+<p id="executionNote"></p>
+<div class="scroll"><table><thead><tr><th>Account</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Trading costs</th><th>Worst 252 sessions</th><th>Windows beating SPY</th><th>Longest underwater</th><th>Downside capture</th></tr></thead><tbody id="executionRows"></tbody></table></div>
+<details><summary>Annual decisions and net returns</summary>
+<div class="scroll"><table><thead><tr><th>Decision</th><th>First fill</th><th>Strategy</th><th>Idle cash</th><th>BIL reserve</th><th>SPY</th></tr></thead><tbody id="annualRows"></tbody></table></div></details>
+<p>Each year uses the prior two complete years of net returns. Trades occur at the next close. The BIL variation invests residual cash at each fill using the same strategy choices. Rolling windows overlap. Downside capture compares average daily returns on days when SPY fell.</p>
+</div>
+<h2>Annual selection diagnostics</h2>
 <p id="walkNote"></p><div class="scroll"><table><thead><tr><th>Test year</th><th>Prior winner</th><th>2-year return</th><th>Test return</th><th>SPY</th></tr></thead><tbody id="walkRows"></tbody></table></div>
 <details><summary>Historical mandate evidence</summary><p id="datedNote"></p>
 <div class="scroll"><table><thead><tr><th>Signal</th><th>Fund</th><th>Exposure</th><th>As of</th><th>Published</th><th>Evidence</th></tr></thead><tbody id="datedRows"></tbody></table></div></details>

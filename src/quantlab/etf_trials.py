@@ -8,12 +8,16 @@ from quantlab.historian import require
 
 def run(plan, packet, returns, spy, simulate):
     spec, trial = plan["settings"], plan["trial"]
-    require("risk" not in plan and type(trial) is dict and set(trial)=={"rule","period","limits"},
+    require("risk" not in plan and type(trial) is dict and set(trial)-{"execution"}=={"rule","period","limits"} and trial.get("execution",True) is True,
             "Expected one strategy trial")
     require(spec["ranking"] == "momentum" and spec["top_n"] > 0 and spec["benchmark"] == "SPY"
             and spec["allocation"] == "equal" and spec["delay"] == 1 and spec["cap_pct"] == 100
             and not any(spec[k] for k in ("sma","positive","cash_pct","max_drawdown","max_volatility",
                                           "min_dollar_volume")), "Use equal-weight momentum, SPY and one-session delay")
+    extended = "execution" in trial
+    if extended:
+        from quantlab import etf_execution, etf_dated_extra
+    targets = {"original":{}}
     limits = trial["limits"]
     etf_comparison.validate(limits)
     names, days = plan["symbols"], packet["days"]
@@ -28,6 +32,7 @@ def run(plan, packet, returns, spy, simulate):
     screens = {}
     fills = {day:i for i,day in enumerate(base["days"])}
     for mode in ("screened","limited","replacement","diversified"):
+        targets[mode] = {}
         schedule = []
         counts = []
 
@@ -50,6 +55,10 @@ def run(plan, packet, returns, spy, simulate):
                 else:
                     choose = etf_replace.select if mode == "replacement" else etf_groups.diversify
                     out[order] = choose(history[:,order],labels,spec["top_n"],limits)
+            if extended:
+                targets[mode][fills[fill]] = out.copy()
+                if mode == "screened":
+                    targets["original"][fills[fill]] = target.copy()
             invested = min(1.,float(out.sum()))
             schedule.append((fills[fill],target.copy(),invested))
             held = np.flatnonzero(out)
@@ -57,7 +66,7 @@ def run(plan, packet, returns, spy, simulate):
             if mode == "screened":
                 documented = {}
                 for i in held:
-                    label = etf_dated.classify(items[names[i]],decision)
+                    label = (etf_dated_extra if extended else etf_dated).classify(items[names[i]],decision)
                     if label["reviewed"]:
                         documented[names[i]] = label
                 evidence.append(dict(signal=decision, held=len(held), documented=documented))
@@ -75,4 +84,8 @@ def run(plan, packet, returns, spy, simulate):
                           mean_held=float(np.mean(counts)))
     main["trial"] = dict(rows=rows, original=base["accounts"]["strategy"],
                          walk=etf_walk.evaluate(base["days"],paths), evidence=evidence)
+    if extended:
+        main["trial"]["execution"] = etf_execution.execute(
+            base["days"],returns[start:end],spy[start:end],targets,main["trial"]["walk"]["folds"],
+            spec["fee_bp"],names.index("BIL") if "BIL" in names else None)
     return main
