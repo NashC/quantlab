@@ -19,6 +19,12 @@ async function run(b,width,colorScheme){
     if(data.action==="inventory")return route.fulfill({json:{events:[{kind:"off_cycle",symbol:"XYZ",added:true,effective:"2025-07-23",announced:"2025-07-18"}],rows:[
       {effective,symbols:["KKR","GDDY","CRWD"],reasons:[],state:"COMPLETE"},
       {effective:"2025-06-23",symbols:[],reasons:["<b>Unknown</b>"],state:"BLOCKED"}]}});
+    if(data.strategy?.interval){
+      assert.deepEqual(data.strategy,{interval:5});
+      return route.fulfill({json:{receipt:"d".repeat(64),result:{days:["D","B","S"],interval:5,
+        additions:{...a,reset_fees:3,fills:[{},{execution:"2024-07-02"},{}]},buy_hold:a,
+        benchmark:a,difference:0,sensitivity:true}}});
+    }
     if(data.strategy){
       assert.deepEqual(data.strategy,{leader:5});
       assert.equal(data.holding,15);
@@ -41,6 +47,10 @@ async function run(b,width,colorScheme){
   assert.match(await p.innerText("#title"),/Prior pilot/);
   assert.match(await p.innerText("tbody"),/9,999/);
   await audit(p);
+  await p.selectOption("#interval","5");
+  await p.click("#run");
+  await p.waitForSelector("#result");
+  assert.match(await p.innerText("#resets"),/2024-07-02/);
   await p.selectOption("#allocation","custom");
   assert.equal(await p.locator("#weights input").count(),3);
   await p.locator("#weights input").first().fill("90");

@@ -80,8 +80,9 @@ class CohortTests(TestCase):
                 db.execute("ROLLBACK")
 
     def test_new_identity_coverage_and_chronology(self):
-        for day in ("2023-12-18", "2024-03-18", "2024-12-23", "2025-12-22"):
-            notice = NOTICES[day]
+        for day, notice in NOTICES.items():
+            if not notice["verified"] or day == runner.dated_additions.EFFECTIVE:
+                continue
             self.assertEqual({k for k, v in runner.IDENTITIES.items() if v[0] == day},
                              set(notice["added"]))
             for code in notice["added"]:
@@ -122,5 +123,32 @@ class CohortTests(TestCase):
             self.assertEqual(identity["name"], "Apollo Global Management, Inc.")
             self.assertEqual(identity["share_class"], "Common")
             self.assertNotEqual(identity["archive_name"], identity["name"])
-            with self.assertRaisesRegex(ValueError, "ambiguous"):
+            with self.assertRaisesRegex(ValueError, r"ambiguous.*CRH .*CRHCF \(PINK\)"):
                 runner._identity(db, "CRH", NOTICES["2025-12-22"]["announced"])
+
+    def test_palantir_exchange_transfer_not_backdated(self):
+        with duckdb.connect() as db:
+            db.execute(world_database.DDL)
+            db.execute("""INSERT INTO listings
+                (market,code,name,venue,isin,currency,asset_class,addressable) VALUES
+                ('US','PLTR','Palantir Technologies Inc.','NASDAQ','US69608A1088','USD','Common Stock',true)""")
+            announced = NOTICES["2024-09-23"]["announced"]
+            identity = runner._identity(db, "PLTR", announced)
+            self.assertEqual(identity["venue"], "NYSE")
+            self.assertEqual(identity["archive_venue"], "NASDAQ")
+            self.assertEqual(identity["transfer_session"], "2024-11-26")
+            self.assertTrue(all("pltr-20241231" not in x for x in identity["sources"]))
+            self.assertIn("pltr-20241231", identity["archive_sources"][0])
+            db.execute("UPDATE listings SET venue='PINK'")
+            with self.assertRaisesRegex(ValueError, "changed"):
+                runner._identity(db, "PLTR", announced)
+
+    def test_expand_energy_aliases_and_warrants_remain_blocked(self):
+        with duckdb.connect() as db:
+            db.execute(world_database.DDL)
+            db.execute("""INSERT INTO listings
+                (market,code,name,venue,isin,currency,asset_class,addressable)
+                SELECT 'US',unnest(['EXE','CHK','EXEEW','EXEEZ','EXEEL']),
+                       'Expand Energy Corporation','NASDAQ','US1651677353','USD','Common Stock',true""")
+            with self.assertRaisesRegex(ValueError, "ambiguous.*CHK .*EXE .*EXEEL .*EXEEW .*EXEEZ"):
+                runner._identity(db, "EXE", NOTICES["2025-03-24"]["announced"])

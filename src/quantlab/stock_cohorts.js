@@ -28,6 +28,8 @@ function configure(){
   const allocation=$("#allocation");
   allocation.querySelector('[value="leader"]').disabled=symbols.length<2;
   if(symbols.length<2 && allocation.value==="leader")allocation.value="equal";
+  $("#interval").disabled=symbols.length<2 || allocation.value==="leader";
+  if($("#interval").disabled)$("#interval").value="0";
   const max=allocation.value==="leader"?15:20;
   $("#holding").max=max;
   if($("#holding").valueAsNumber>max)$("#holding").value=max;
@@ -48,6 +50,7 @@ $("#date").onchange=$("#allocation").onchange=configure;
 $("#load").onclick=()=>{
   candidates.clear();
   $("#allocation").value="equal";
+  $("#interval").value="0";
   $("#holding").value=20;
   $("#cost").value=5;
   form.hidden=$("#changes").hidden=$("#calendar").hidden=true;
@@ -94,7 +97,18 @@ form.onsubmit=e=>{
     }
     request.strategy={weights};
   }
+  const interval=Number($("#interval").value);
+  if(interval){
+    if(request.holding<=interval){
+      $("#status").textContent="Hold longer than the rebalance interval.";
+      return;
+    }
+    request.strategy={...request.strategy,interval};
+  }
   perform(request,({receipt,result:r})=>{
+    $("#resets").textContent=r.interval?
+      "Rebalanced "+r.additions.fills.slice(1,-1).map(f=>f.execution).join(", ")+
+      " · Rebalance fees "+usd(r.additions.reset_fees)+" · Buy and hold "+pct(r.buy_hold.net_return):"";
     $("#title").textContent=(r.sensitivity?"Sensitivity":"Fixed comparison")+(effective==="2024-06-24"?" · Prior pilot":"");
     $("#baseline").textContent="";
     if(r.equal_weight){
@@ -110,6 +124,15 @@ form.onsubmit=e=>{
       for(const a of [r.additions,r.benchmark])cell(tr,"td",format(a[key]));
       $("tbody").append(tr);
     }
+    if(r.additions.ending_nav!==undefined){
+      const tr=document.createElement("tr");
+      cell(tr,"th","Final value");
+      cell(tr,"td",usd(r.additions.ending_nav));
+      cell(tr,"td",usd(r.benchmark.ending_cash));
+      $("tbody").append(tr);
+    }
+    $("#claims").textContent=(r.additions.receivables||[]).map(c=>
+      c.event.security_id+" · "+usd(c.amount)+" due "+c.event.settlement+" included in value, excluded from cash").join(" · ");
     $("#spread").textContent="Net return difference vs SPY · "+(100*r.difference).toFixed(3)+" percentage points";
     $("#receipt").textContent="Local receipt · "+receipt;
     $("#result").hidden=false;

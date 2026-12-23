@@ -35,6 +35,14 @@ def calculate(row, holding, cost, strategy=None):
             "Use 1–20 trading intervals and 0–100 whole basis points")
     symbols = row["symbols"]
     require(symbols and len(set(symbols)) == len(symbols), "Invalid candidate list")
+    interval = None
+    if isinstance(strategy,dict) and "interval" in strategy:
+        strategy = strategy.copy()
+        interval = strategy.pop("interval")
+        require(type(interval) is int and interval in (5,10) and interval < holding
+                and set(strategy) <= {"weights"} and len(symbols)>1,
+                "Rebalancing requires multiple stocks and a longer holding period")
+        strategy = strategy or None
     offset = 0
     if strategy is not None:
         require(isinstance(strategy,dict) and set(strategy) in ({"weights"},{"leader"}), "Unknown strategy")
@@ -55,21 +63,38 @@ def calculate(row, holding, cost, strategy=None):
             and "SPY" not in symbols and set(row["prices"]) == {*symbols, "SPY"}, "Incomplete cohort")
     full = {k:[Decimal(str(x)) for x in v] for k,v in row["prices"].items()}
     require(all(v.is_finite() and v>0 for path in full.values() for v in path), "Invalid candidate history")
+    from quantlab.stock_cash_events import TERMS, _event
+    expected = {(s,d) for s,d in TERMS if s in symbols and d in row["days"]}
+    events = row.get("dividends",[])
+    require(len(events)==len(expected) and {(e["symbol"],e["ex_date"]) for e in events}==expected
+            and all(e==_event(e["symbol"],e["ex_date"],row["receipts"]["div US "+e["symbol"]])
+                    for e in events),"Incomplete cash evidence")
+    events = [e for e in events if e["ex_date"] in days]
     if offset:
+        require(not any(e["ex_date"] in row["days"][:offset+1] for e in row.get("dividends",[])),
+                "Dividend in ranking window")
         score = {s:Fraction(full[s][offset])/Fraction(full[s][0]) for s in symbols}
         best = max(score.values())
         weights = {s:int(score[s]==best) for s in symbols}
     prices = {k:v[offset:offset+len(days)] for k,v in full.items()}
     fee = Decimal(cost) / 10000
-    basket = additions_pilot.account(prices, symbols, days, fee=fee)
+    from quantlab.stock_rebalance import simulate
+    stocks = {s:prices[s] for s in symbols}
+    basket = (simulate(days,stocks,dict.fromkeys(symbols,1),len(days),cost,events=events)
+              if events else additions_pilot.account(prices, symbols, days, fee=fee))
     benchmark = additions_pilot.account(prices, ["SPY"], days, fee=fee)
     extra = {}
     if strategy is not None:
         extra = dict(equal_weight=basket, allocation=weights)
-        basket = _allocate(prices,symbols,days,fee,weights)
+        basket = (simulate(days,stocks,weights,len(days),cost,events=events)
+                  if events else _allocate(prices,symbols,days,fee,weights))
+    if interval is not None:
+        target = extra.get("allocation",dict.fromkeys(symbols,1))
+        extra.update(buy_hold=basket, interval=interval)
+        basket = simulate(days,stocks,target,interval,cost,events=events)
     return dict(days=days, additions=basket, benchmark=benchmark, **extra,
                 difference=basket["net_return"]-benchmark["net_return"],
-                sensitivity=strategy is not None or (holding,cost)!=(20,5))
+                sensitivity=interval is not None or strategy is not None or (holding,cost)!=(20,5))
 
 
 def dispatch(studio, request):

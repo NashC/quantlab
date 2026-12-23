@@ -4,7 +4,7 @@
 
 In the local Studio, choose **Stock cohorts** and **Check local archive** with the default archive and a clean checkout. Select a runnable date and **Run and save**. Every saved packet in the private Studio stock-cohorts directory includes source hashes, the full price window, assumptions and both accounts. The server reads it back and recalculates it. This local check does not establish encrypted recovery.
 
-The [protocol](STOCK_COHORT_PROTOCOL.md) fixes 12 independent comparisons. The [notice inventory](src/quantlab/stock_notices.py) records 27 additions and 27 removals in 11 dated releases. The [runner](src/quantlab/stock_cohort_runner.py) requires complete identity coverage. Three quarters still need identity coverage. December 2025 is blocked by multiple listings with the same CRH identifier. June 2025 lacks verified notice coverage. No missing quarter is scored as cash.
+The [protocol](STOCK_COHORT_PROTOCOL.md) fixes 12 independent comparisons. The [notice inventory](src/quantlab/stock_notices.py) records 27 additions and 27 removals in 11 dated releases. The [runner](src/quantlab/stock_cohort_runner.py) requires complete identity coverage. March 2025 is blocked by conflicting EXE, CHK and warrant identifiers. December 2025 is blocked by multiple listings with the same CRH identifier. June 2025 lacks verified notice coverage. No missing quarter is scored as cash.
 
 | Effective date | Basket | Net return | SPY | Worst basket drawdown |
 |---|---|---:|---:|---:|
@@ -14,9 +14,17 @@ The [protocol](STOCK_COHORT_PROTOCOL.md) fixes 12 independent comparisons. The [
 | 2023-12-18 | UBER, JBL, BLDR | +1.40% | +1.50% | −6.19% |
 | 2024-03-18 | SMCI, DECK | −2.33% | −3.04% | −14.03% |
 | 2024-06-24 (prior) | CRWD, GDDY, KKR | −8.12% | −0.76% | −10.64% |
+| 2024-09-23 | PLTR, DELL, ERIE | +1.76% | +2.00% | −6.07% |
 | 2024-12-23 | APO, WDAY | −3.17% | −0.42% | −10.06% |
+| 2025-09-22 | APP, HOOD, EME | −1.30% | +1.12% | −8.72% |
 
 The initial three receipts and source evidence on revision `0c2117a` replayed from encrypted snapshot `5777f0fe80e6`. The expansion adds four dates after identity review and a change to volume checks. A zero-volume warning now requires an exact match to all flagged bars, each outside the full 22-session window. This retrospective change followed the first three results. Preserve the original three separately.
+
+Revision `d72ab87` reproduced seven baskets and twelve sensitivities from encrypted snapshot `71751ecbe528`. Two additional September baskets use [reviewed cash terms](src/quantlab/stock_cash_events.py). Opening holders accrue dividends on the ex-date. Only settled cash funds trades. End value includes unpaid claims, including $12.64 for DELL in September 2024 and $1.29 for EME in September 2025. Payment dates model availability. The four reviewed payouts are the full current dividend scope.
+
+Equal and custom weights can reset every five or ten sessions after purchase. The final sale supersedes a reset and costs apply to both sides of every trade. Compare with unchanged weights over the same window. The general engine accepts longer qualified paths. Studio remains limited to these event windows.
+
+The [SPY proxy importer](src/quantlab/stock_roster.py) checks the December 2022 schedule from March 1, 2023 onward. The rendered SEC schedule was tested after reconstructing its table. Direct SEC download was blocked, original markup remains unverified and the FMC share counts differ across filings. No proxy position establishes index membership.
 
 Custom whole-percentage portfolios and the five-session leader are exploratory sensitivities. The latter ranks each stock by its fifth close after inclusion divided by the inclusion close, splits ties equally, enters at the following close and holds for at most 15 intervals. Compare with equal weight and SPY over exactly those dates. All strategies require evidence for every member even when its weight is zero.
 

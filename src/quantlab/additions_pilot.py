@@ -42,13 +42,19 @@ def _outside_volume_flags(db, code, days, flags):
     return actual == unique == outside == count
 
 
-def _validated_prices(db, codes, days):
+def _validated_prices(db, codes, days, *, dividends=None):
     """Apply the same archive, action and path checks to a preverified cohort."""
     listing = db.execute("""SELECT code,isin,asset_class,currency FROM listings
             WHERE market='US' AND (code='SPY' OR upper(trim(isin))='US78462F1030')""").fetchall()
     require(listing==[("SPY","US78462F1030","ETF","USD")],"Different benchmark")
     require(not db.execute("SELECT 1 FROM rejects LIMIT 1").fetchone(),"Unassigned source rows")
     histories, warnings = {}, {}
+    cash = {}
+    if dividends is not None:
+        from quantlab.stock_cash_events import extract
+        require(dividends == [], "Expected empty dividend ledger")
+        dividends.extend(extract(db,codes,days))
+        cash = {(e["symbol"],e["ex_date"]):Decimal(e["amount"]) for e in dividends}
     for code in codes:
         captures = db.execute("""SELECT kind,source_rows,intake_state,issues,sha256
             FROM receipts WHERE market='US' AND code=? ORDER BY kind""",[code]).fetchall()
@@ -61,7 +67,7 @@ def _validated_prices(db, codes, days):
                 warnings[code].append([kind,json.loads(flags)])
             else:
                 require(state=="STORED" and n>0 and not json.loads(flags),"Invalid source status")
-        for table in ("distributions","splits"):
+        for table in (("distributions","splits") if dividends is None else ("splits",)):
             require(not db.execute(f"""SELECT 1 FROM {table} JOIN receipts USING(id)
                 WHERE market='US' AND code=? AND (ex_date IS NULL OR ex_date BETWEEN ? AND ?)""",
                 [code,days[0],days[-1]]).fetchone(),"Corporate action requires an event ledger")
@@ -77,10 +83,16 @@ def _validated_prices(db, codes, days):
             AND session BETWEEN ? AND ? ORDER BY session""",[code,days[0],days[-1]]).fetchall()
         require([r[0] for r in rows]==days and all(r[3] for r in rows),
                 "Missing, duplicate or invalid close. Keep all constituents.")
+        cumulative = Decimal(1)
         for a,b in zip(rows,rows[1:]):
-            for ref in (a,rows[0]):
-                require(abs(b[1]/ref[1]-b[2]/ref[2])<=Decimal("0.0001"),
-                        "Unexplained adjusted path")
+            basis = a[1]-cash.get((code,b[0]),0)
+            require(basis>0,"Dividend exceeds prior close")
+            # Vendor backward adjustment is a check only. The ledger uses raw closes.
+            factor = b[1]/basis
+            cumulative *= factor
+            require(abs(factor-b[2]/a[2])<=Decimal("0.0001")
+                    and abs(cumulative-b[2]/rows[0][2])<=Decimal("0.0001"),
+                    "Unexplained adjusted path")
         histories[code] = [r[1] for r in rows]
     return histories,warnings
 
