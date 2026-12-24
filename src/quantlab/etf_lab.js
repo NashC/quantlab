@@ -360,7 +360,7 @@ $("compareSaved").onclick=()=>task("Verifying each saved experiment…",async()=
  $("savedRows").replaceChildren();
  for(const item of data.rows){
   const a=item.account;
-  row("savedRows",[item.name+" · "+item.id.slice(0,8),item.start+" – "+item.end,item.count,item.fee+" bp / "+item.delay+"d",money(a.ending_wealth),pct(a.cagr),pct(-a.max_drawdown),money(a.cost)]);
+  row("savedRows",[item.name+" · "+item.id.slice(0,10),item.start+" – "+item.end,item.count,item.fee+" bp / "+item.delay+"d",money(a.ending_wealth),pct(a.cagr),pct(-a.max_drawdown),money(a.cost)]);
  }
  text("savedNote",data.matched?"Same dates, matrix, funds, fee and delay.":"Inputs differ. Compare dates, sample, funds and trading assumptions before interpreting results.");
  $("savedView").hidden=false;$("savedView").scrollIntoView({block:"nearest"});
@@ -375,7 +375,7 @@ async function library(){
   if(item.error){add($("library"),"p","A saved receipt needs review.");continue;}
   const pick=add($("library"),"div","");pick.className="pick";
   const check=add(pick,"input","");check.type="checkbox";check.value=item.id;
-  check.setAttribute("aria-label","Compare "+item.name+" "+item.id.slice(0,8));
+  check.setAttribute("aria-label","Compare "+item.name+" "+item.id.slice(0,10));
   check.onchange=()=>{$("savedView").hidden=true;};
   const b=add(pick,"button",item.name);
   b.disabled=busy;
