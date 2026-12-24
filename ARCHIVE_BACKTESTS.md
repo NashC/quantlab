@@ -609,3 +609,11 @@ In ETF Comparison Lab, expand **ETF strategy research · compare five universes*
 - **Calendar-year comparison** reports individual years against both benchmarks. Annual differences are percentage points. The win count includes only years with both strategy and SPY returns.
 
 The earlier sector menu covers 2001–2010. The other menus cover 2011–2020. The broad universe includes overlapping exposures, notes and trusts. The version excluding GBTC and BDCL is a post hoc sensitivity. Universe and valuation assumptions remain retrospective. No strategy is promoted by this comparison.
+
+### Replay ETF strategies with custom costs
+
+Open **Replay ETF strategies** in the Lab and select the private ETF-replay.json file. It contains the discovery returns, fallback marks, dated targets, monthly screen counts and forecast allocations from the same study. It stays in browser memory. Clear the replay when finished.
+
+Select a universe, valuation rule and cost from 0 to 100 bp per side, then recalculate. The browser replays fixed orders using prior holdings, drift and self-financing fees on each rebalance. It does not refit signals or assume that a new cost changes selection. Strict gaps block the affected model. The other valuation choices are exploratory. Inspect target changes separately from actual trades. Coverage counts are monthly, and forecast targets can differ from realized volatility.
+
+To rebuild from the frozen Worker 3 snapshot, run `python -m quantlab.etf_local_pack SNAPSHOT ETF-replay.json` where SNAPSHOT contains expanded-v1 and sector-discovery. Use a new private destination outside Git. The browser accepts the pinned file only. Run `node tests/browser/etf_local_replay.cjs ETF-replay.json ETF_COMPARISON.csv` to compare all 420 reference cases before considering a new file version.

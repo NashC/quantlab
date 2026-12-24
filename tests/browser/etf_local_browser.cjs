@@ -1,0 +1,44 @@
+"use strict";
+const {chromium}=require("playwright"),assert=require("node:assert/strict");
+(async()=>{
+ const b=await chromium.launch({channel:"chrome"});
+ try{
+  const p=await b.newPage({viewport:{width:390,height:844}});
+  const errors=[],requests=[];
+  p.on("pageerror",e=>errors.push(e.message));
+  await p.goto(process.argv[2]);
+  await p.click("#localPanel summary");
+  p.on("request",r=>requests.push(r.url()));
+  const select=(id,value)=>p.selectOption("#local"+id,value);
+  await p.setInputFiles("#localFile",process.argv[4]);
+  await p.waitForSelector("#localView",{timeout:15000});
+  await select("Universe","broad");
+  const rows=p.locator("#localRows tr");
+  assert.equal(await rows.count(),14);
+  assert.match(await rows.nth(1).innerText(),/CHIX/);
+  await select("Valuation","marked");
+  assert.match(await rows.nth(1).innerText(),/6.88%/);
+  const prior=await rows.nth(1).innerText();
+  await p.fill("#localCost","12.5");
+  assert.equal(await rows.count(),0);
+  await p.click("#localRun");
+  assert.equal(await rows.count(),14);
+  assert.notEqual(await rows.nth(1).innerText(),prior);
+  assert.match(await p.innerText("#localNote"),/12.5 bp/);
+  console.log(await p.innerText("#localStatus"),await p.innerText("#localNote"));
+  await select("Mode","orders");await select("Model","quarterly");
+  await p.selectOption("#localFill",{index:1});
+  assert.match(await p.innerText("#localNote"),/Carried target.*2010-12-31.*2011-01-03/);
+  await select("Mode","coverage");
+  assert.equal(await rows.count(),120);
+  assert.match(await rows.first().innerText(),/369.*367/);
+  await select("Mode","risk");
+  assert.equal(await rows.count(),5);
+  await p.click("#localClear");
+  assert.equal(await rows.count(),0);
+  await p.setInputFiles("#localFile",process.argv[3]+"/ETF_COMPARISON.csv");
+  await p.waitForFunction(()=>document.querySelector("#localStatus").textContent.includes("unchanged"));
+  assert.ok(await p.isHidden("#localView"));
+  assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
+ }finally{await b.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
