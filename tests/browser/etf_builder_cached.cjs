@@ -59,6 +59,28 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
                 await tr.locator("td").first().innerText());
    assert.match(await p.innerText("#sleeveRisk"),/Entry overlap/);
   }
+  await p.fill("#impactPct","20");
+  await p.click("#keepScenario");
+  await p.fill("#impactPct","40");
+  await p.click("#keepScenario");
+  await p.click("#keepScenario");
+  assert.equal(await p.locator("#scenarioTable thead th").count(),4);
+  assert.match(await p.innerText("#diversification"),/Daily correlation/);
+  await p.locator("#scenarioTable button").first().click();
+  assert.equal(await p.locator("#scenarioTable thead th").count(),3);
+  if(process.argv[4]){
+   await p.setInputFiles("#historyFiles",["LEADERBOARD.csv","classes_paths.csv"].map(s=>process.argv[4]+"/"+s));
+   await p.waitForSelector("#historyView");
+   await p.selectOption("#historyPath","Equity|equal|5|strict");
+   await p.click("#historyFund");
+   await p.waitForSelector("#historyBasis");
+   assert.match(await p.innerText("#historyBasis"),/rebased/);
+   await p.fill("#impactPct","100");
+   assert.equal(await p.locator("#impactRows tr:last-child td:last-child").innerText(),"—");
+   await p.click("#keepScenario");
+   await p.click("#historyClear");
+   assert.ok(await p.locator("#scenarioTable").isHidden());
+  }
   assert.equal(posted.length,1);
   assert.deepEqual(Object.keys(posted[0]).sort(),["action","id"]);
   assert.equal(posted[0].action,"impact");

@@ -501,3 +501,43 @@ breadth-v2 fundamentals.parquet (SHA-256
 It counts listing-months by alias, issuer_change, added and corroborated.
 Exclude issuer changes by default. This snapshot covers 2011–2020 and
 does not update when the original monthly CSVs are replaced.
+
+### Scenarios and diversification
+
+Add up to six funded allocations for one snapshot and experiment. The table
+compares each with the same hypothetical buy-and-hold portfolio. Removing
+the snapshot, switching experiments or clearing imported histories clears
+the table. Nothing is written to the research library.
+
+Correlation uses daily net returns of the standalone sleeves. The marginal
+volatility estimate differentiates the daily return of the drifting blend
+with respect to its initial allocation. It is a local estimate for a one
+percentage point weight change. The comparison with weighted standalone
+volatility uses initial weights. Drift can make the difference negative.
+Flat or short series can leave correlation or marginal volatility undefined.
+
+### Linking daily histories
+
+Choose the reviewed discovery-v2 LEADERBOARD.csv together with one or more
+matching *_paths.csv exports. File hashes, terminal growth, drawdown, exit
+gaps, dates and fees are checked. A path can fund a comparison only when
+the fee matches and every required session is present through 2020.
+At the original start, use the net series. For a later entry, purchase the
+existing strategy at that close, charging one modeled entry fee. Use subsequent
+net changes without repeating historical fees. This inherits the strategy's
+positions and does not refit or restart it. The history alone cannot establish
+overlap, individual trades, turnover, total fees or entry concentration.
+Those fields stay unavailable.
+
+### Actual account performance
+
+The personal account CSV is separate from discovery. It accepts dated
+account values and external flows, including later personal records.
+The first date has an opening value only. Report account values after
+deposits and withdrawals on each flow date and at the end. Use a single
+currency and positive amounts. Each interval return is the closing value
+less net external flows, divided by the previous post-flow value, minus one.
+The calculation assumes end-of-day flows. Buy, sell, dividend and fee entries
+are informational because they already affect account values. Drawdown uses
+observed valuations, so sparse observations can miss losses. This is measured
+from supplied records and cannot detect missing cash flows.

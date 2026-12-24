@@ -1,0 +1,12 @@
+"use strict";
+const assert=require("node:assert/strict");
+require("../../src/quantlab/etf_scenarios.js");
+const d={entry:1,days:["2020-12-28","2020-12-29","2020-12-30","2020-12-31"],fee_bp:5};
+const h={days:d.days,wealth:[9900,10500,10000,11550],fee_bp:5};
+const result=alignResearchPath(d,h);
+assert.ok(Math.abs(result.ending_wealth-11000/1.0005)<1e-8);
+assert.equal(result.strategy[0],10000);
+assert.deepEqual(alignResearchPath({...d,entry:0},h).strategy,h.wealth);
+assert.throws(()=>alignResearchPath(d,{...h,fee_bp:15}));
+assert.throws(()=>alignResearchPath(d,{...h,days:[...h.days.slice(0,2),h.days[3]],wealth:[9900,10500,11550]}));
+assert.throws(()=>alignResearchPath(d,{...h,wealth:[1,2,NaN,4]}));

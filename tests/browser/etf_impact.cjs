@@ -64,3 +64,29 @@ try{
 }finally{globalThis.atob=oldAtob;}
 assert.throws(()=>estimateImpact(snap,{...data,strategy:[10000]},.2));
 assert.throws(()=>estimateImpact(snap,{...data,turnover:[[1,100],[1,200]]},.2));
+
+// The fixed-share reference uses the initial sleeve weights only at entry.
+const basePath=sleeve.map(v=>v/(1-fraction));
+const netReturns=path=>path.slice(1).map((v,i)=>v/path[i]-1);
+const baseReturns=netReturns(basePath),stratReturns=netReturns(data.strategy);
+const baseVol=Math.sqrt(cov(baseReturns,baseReturns)),stratVol=Math.sqrt(cov(stratReturns,stratReturns));
+const independentVol=x=>{
+ const r=netReturns(basePath.map((v,i)=>(1-x)*v+x*data.strategy[i]));
+ return Math.sqrt(cov(r,r));
+};
+for(const x of [.05,.2,.5,.8,.95]){
+ const report=estimateImpact(snap,data,x),epsilon=1e-5;
+ close(report.correlation,cov(baseReturns,stratReturns)/baseVol/stratVol);
+ close(report.funded.diversification,(1-x)*baseVol+x*stratVol-independentVol(x));
+ close(report.funded.marginalRisk,(independentVol(x+epsilon)-independentVol(x-epsilon))/(2*epsilon));
+}
+for(const x of [0,1])close(estimateImpact(snap,data,x).funded.diversification,0);
+assert.equal(short.correlation,null);
+assert.equal(short.funded.marginalRisk,null);
+assert.equal(short.funded.diversification,null);
+assert.equal(cashOnly.correlation,null);
+assert.equal(estimateImpact({weights:{CASH:1}},data,0).funded.marginalRisk,null);
+const identical=estimateImpact(snap,{...data,strategy:basePath},.5);
+close(identical.correlation,1);
+close(identical.funded.marginalRisk,0);
+close(identical.funded.diversification,0);

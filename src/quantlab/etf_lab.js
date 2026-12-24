@@ -32,7 +32,7 @@ async function task(message,fn){
  finally{lock(false);}
 }
 function stale(){
- coverageSymbols=null;updateCoverage(null);
+ coverageSymbols=null;updateCoverage(null);refreshHistory();
  $("history").hidden=true;
  $("results").hidden=true;$("empty").hidden=false;series=null;
  note(canRun?"Run to save these settings.":"Check history for this period before running.");
@@ -469,13 +469,14 @@ function display({plan,result,id,catalog,can_run}){
   const funnel=counts?"First rebalance · "+counts.liquid+" liquid · "+counts.passing+" passed · "+counts.selected+" selected · "+counts.invested+" invested. ":"";
   text("builderNote",funnel+(b.limits?a.constrained+" fills constrained. ":"")+"All rebalances · "+a.filtered+" picks withheld · "+a.scaled+" volatility reductions · "+(a.mean_cash===null?"No fills":pct(a.mean_cash)+" mean target cash"));
  }
- impactData=null;
+ impactData=null;scenarios.reset();
  choices.clear();
  $("impactCandidate").replaceChildren(new Option("Saved strategy",""));
  $("impactRows").replaceChildren();
  $("impactView").hidden=$("comboView").hidden=true;
  $("impactOpen").hidden=plan.end>"2020-12-31"||result.detail_stride!==1;
  coverageSymbols=$("impactOpen").hidden?null:plan.symbols;
+ refreshHistory();
  updateCoverage(coverageSymbols);
  $("combinations").hidden=plan.end>"2020-12-31"||!s.top_n||!!(plan.portfolio||plan.trial||plan.risk);
  $("forwardGrid").hidden=plan.end>"2020-12-31"||!!(plan.portfolio||plan.trial||plan.risk)||+plan.end.slice(0,4)-+plan.start.slice(0,4)<2;
@@ -497,7 +498,7 @@ function display({plan,result,id,catalog,can_run}){
  text("stride","Every "+result.detail_stride+" fill(s) shown, including the last.");
  for(const r of result.rebalances)row("trades",[r.decision,r.fill,r.positions.filter(x=>x.weight>0).map(x=>x.symbol+" "+pct(x.weight)).join(", ")||"Cash",pct(r.cash),money(r.fee)]);
  text("receipt",id+(catalog.frozen?" · Frozen matrix ":" · Matrix ")+plan.matrix);
- $("results").hidden=false;$("empty").hidden=true;series=result;
+ $("results").hidden=false;$("empty").hidden=true;series=result;refreshHistory();
  activeId=id;activeWidth=s.lookback;$("robustView").hidden=true;$("robust").hidden=!s.benchmark;
  $("fillDate").replaceChildren(...result.rebalances.map((r,i)=>new Option(r.fill,i)));
  $("fillDate").selectedIndex=result.rebalances.length-1;
@@ -600,21 +601,41 @@ $("sectorFile").onchange=async event=>{
 };
 
 let snapshot=null,impactData=null,coverageSymbols=null;
-const choices=new Map();
+const choices=new Map(), scenarios=mountScenarios($("scenarioPanel"));
+let imported=null;
+function refreshHistory(){
+ const select=$("impactCandidate");
+ const previous=select.value;
+ for(const o of [...select.options])if(o.value==="imported")o.remove();
+ if(imported)select.add(new Option("Imported · "+imported.model,"imported"));
+ if(previous==="imported"&&imported)select.value=previous;
+ $("historyFund").hidden=!imported||!coverageSymbols||$("results").hidden;
+}
 function showImpact(){
- $("impactRows").replaceChildren();text("sleeveRisk","");
+ scenarios.select(null);
+ $("impactRows").replaceChildren();text("sleeveRisk","");text("diversification","");$("historyBasis").hidden=true;
  if(!snapshot||!impactData){text("impactNote","Open a holdings CSV below and select a saved experiment.");return;}
  try{
   const input=$("impactPct");
   if(!input.checkValidity())throw Error("Enter a whole percentage from 0 to 100.");
-  const candidate=choices.get(value("impactCandidate"));
+  const candidate=value("impactCandidate")==="imported"?alignResearchPath(impactData,imported):choices.get(value("impactCandidate"));
   if(candidate&&(candidate.entry!==impactData.entry||candidate.strategy.length!==impactData.days.length||
       candidate.strategy.at(-1)!==candidate.ending_wealth))throw Error("Candidate path differs from comparison.");
-  const {baseline:b,funded:f,overlap}=estimateImpact(snapshot,candidate?{...impactData,...candidate}:impactData,input.valueAsNumber/100);
+  const {baseline:b,funded:f,overlap,correlation}=estimateImpact(snapshot,candidate?{...impactData,...candidate}:impactData,input.valueAsNumber/100);
   const risk=x=>x==null?"—":pct(x);
-  text("sleeveRisk","Entry overlap "+pct(overlap)+" · Volatility from holdings "+risk(f.holdingsRisk)+" · From strategy "+risk(f.strategyRisk));
+  if(candidate?.imported){
+   f.cost=f.turnover=f.largest=null;
+   $("historyBasis").hidden=false;
+   text("historyBasis",(candidate.rebased?"History rebased at the entry close with one modeled entry fee. ":"Original net history from inception. ")+"Underlying trades and holdings are unavailable. Net performance includes embedded costs.");
+  }
+  scenarios.select({baseline:b,funded:f,weight:input.valueAsNumber,name:$("impactCandidate").selectedOptions[0].text});
+  const slope=f.marginalRisk==null?"—":(f.marginalRisk*(input.valueAsNumber===100?-1:1)).toFixed(3)+" pp";
+  text("diversification","Daily correlation "+(correlation==null?"—":correlation.toFixed(3))+
+       " · Weighted standalone volatility minus funded volatility "+(f.diversification==null?"—":(f.diversification*100).toFixed(2)+" pp")+
+       " · Estimated volatility change for "+(input.valueAsNumber===100?"−1":"+1")+" pp in strategy weight "+slope);
+  text("sleeveRisk","Entry overlap "+(candidate?.imported?"unavailable":pct(overlap))+" · Volatility from holdings "+risk(f.holdingsRisk)+" · From strategy "+risk(f.strategyRisk));
   for(const [name,a] of [["Holdings",b],["Funded",f]])
-   row("impactRows",[name,money(a.end),pct(a.cagr),pct(-a.drawdown),risk(a.volatility),pct(a.largest),pct(a.turnover),money(a.cost)]);
+   row("impactRows",[name,money(a.end),pct(a.cagr),pct(-a.drawdown),risk(a.volatility),risk(a.largest),risk(a.turnover),a.cost==null?"—":money(a.cost)]);
   const pp=v=>(v*100).toFixed(2)+" pp";
   text("impactNote","Snapshot "+snapshot.as_of+(snapshot.as_of>impactData.days[0]?" · Uses later holdings and can introduce hindsight bias":"")+" · Hypothetical replay only · Ending change "+money(f.end-b.end)+" · CAGR change "+pp(f.cagr-b.cagr)+" · Drawdown improvement "+pp(b.drawdown-f.drawdown)+".");
  }catch(e){text("impactNote",e.message);}
@@ -650,6 +671,8 @@ $("combinations").onclick=()=>task("Comparing strategy rules on the same session
    button.type="button";button.onclick=()=>openFunding(a.model);
   }else cell.textContent="—";
  }
+ refreshHistory();
+ if(previous==="imported"&&imported)$("impactCandidate").value=previous;
  if(choices.has(previous))$("impactCandidate").value=previous;
  if(!$("impactView").hidden)showImpact();
  text("comboNote","Same dates and fees · Strategies retain custom limits. Passive controls use their own weights. Loaded in "+d.load_seconds.toFixed(2)+" s · computed in "+d.compute_seconds.toFixed(2)+" s.");
@@ -658,7 +681,14 @@ $("combinations").onclick=()=>task("Comparing strategy rules on the same session
 globalThis.mountLeaderboard($("leaderPanel"));
 globalThis.mountBreadth($("breadthPanel"));
 const updateCoverage=globalThis.mountHoldings($("holdingsPanel"),data=>{
- snapshot=data;updateCoverage(coverageSymbols);
+ snapshot=data;scenarios.reset();updateCoverage(coverageSymbols);
  if(!data){$("impactView").hidden=true;impactData=null;}
  showImpact();
 });
+
+mountTracking($("trackingPanel"));
+mountHistories($("historiesPanel"),history=>{
+ imported=history;if(!history)scenarios.reset();refreshHistory();
+ if(!$("impactView").hidden)showImpact();
+});
+$("historyFund").onclick=()=>openFunding("imported");

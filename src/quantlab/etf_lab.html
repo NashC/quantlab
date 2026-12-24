@@ -6,6 +6,9 @@
 <script defer src="/etf_leaderboard.js"></script>
 <script defer src="/etf_holdings.js"></script>
 <script defer src="/etf_impact.js"></script>
+<script defer src="/etf_scenarios.js"></script>
+<script defer src="/etf_histories.js"></script>
+<script defer src="/etf_tracking.js"></script>
 <script defer src="/etf_lab.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f4f3;color:#162e36;font:15px/1.5 system-ui}
@@ -150,9 +153,10 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <label>Candidate<select id="impactCandidate"><option value="">Saved strategy</option></select></label>
 <label>Allocation (%)<input type="number" min="0" max="100" step="1" required value="20" id="impactPct"></label>
 <p id="impactNote"></p>
-<p id="sleeveRisk"></p>
+<p id="sleeveRisk"></p><p id="diversification"></p><p id="historyBasis" hidden></p>
 <small>Annualized volatility contributions add to funded volatility. Negative values indicate diversification. Entry overlap compares the two standalone ETF allocations and excludes cash.</small>
-<div class="scroll"><table><thead><tr><th>Portfolio</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Volatility</th><th>Largest ETF at entry</th><th>Turnover</th><th>Fees</th></tr></thead><tbody id="impactRows"></tbody></table></div></section>
+<div class="scroll"><table><thead><tr><th>Portfolio</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Volatility</th><th>Largest ETF at entry</th><th>Turnover</th><th>Fees</th></tr></thead><tbody id="impactRows"></tbody></table></div>
+<div id="scenarioPanel"></div></section>
 <section id="forwardView" hidden>
 <h2>Continuous walk-forward comparison</h2>
 <p id="forwardTime"></p><p id="switchNote"></p>
@@ -217,7 +221,9 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <div class="scroll"><table><thead><tr><th>Signal</th><th>Fill</th><th>Holdings</th><th>Cash</th><th>Cost</th></tr></thead><tbody id="trades"></tbody></table></div></details>
 <details><summary>Experiment receipt</summary><p id="receipt"></p></details></section>
 <section id="holdingsPanel"></section>
+<section id="trackingPanel"></section>
 <section id="leaderPanel"></section>
+<section><div id="historiesPanel"></div><button id="historyFund" type="button" hidden>Test this history against holdings</button></section>
 <section id="breadthPanel"></section>
 <section><h2>Sector strategy comparisons</h2>
 <label>Open a sector summary CSV<input id="sectorFile" type="file" accept=".csv"></label>

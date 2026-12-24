@@ -33,9 +33,10 @@ function replay(weights,positions,data,entryValue,cash){
 
 // Use actual drifting capital, including idle cash. Each sleeve contributes
 // annualized covariance with the portfolio divided by portfolio volatility.
-function risk(path,original,strategy,x){
+function risk(path,original,strategy,x,analytics){
  if(path.length<3)return {volatility:null,holdingsRisk:null,strategyRisk:null};
  let mean=0,means=0,sum=0,cross=0;
+ let avgH=0,avgS=0,sqH=0,sqS=0,joint=0,avgSlope=0,slopeCov=0;
  for(let i=1;i<path.length;i++){
   const s=x*(strategy[i]-strategy[i-1])/path[i-1];
   const h=(1-x)*(original[i]-original[i-1])/path[i-1];
@@ -43,8 +44,28 @@ function risk(path,original,strategy,x){
   mean+=delta/i;means+=ds/i;
   sum+=delta*(r-mean);
   cross+=ds*(r-mean);
+  if(analytics){
+   const h0=original[i-1],s0=strategy[i-1];
+   const rh=(original[i]-h0)/h0,rs=(strategy[i]-s0)/s0;
+   const dh=rh-avgH,dt=rs-avgS;
+   avgH+=dh/i;avgS+=dt/i;
+   sqH+=dh*(rh-avgH);sqS+=dt*(rs-avgS);joint+=dh*(rs-avgS);
+   // Differentiate V[i]/V[i-1] for V=(1-x)H+xS. The previous
+   // capital changes with x even if the initial cash amount is fixed.
+   const slope=(rs-rh)*(h0/path[i-1])*(s0/path[i-1]);
+   const dSlope=slope-avgSlope;
+   avgSlope+=dSlope/i;slopeCov+=dSlope*(r-mean);
+  }
  }
  const volatility=Math.sqrt(252*Math.max(0,sum)/(path.length-2));
+ if(analytics){
+  const hVol=Math.sqrt(252*Math.max(0,sqH)/(path.length-2));
+  const sVol=Math.sqrt(252*Math.max(0,sqS)/(path.length-2));
+  if(hVol>=1e-12&&sVol>=1e-12)
+   analytics.correlation=Math.max(-1,Math.min(1,joint/Math.sqrt(sqH)/Math.sqrt(sqS)));
+  analytics.diversification=(1-x)*hVol+x*sVol-volatility;
+  if(volatility>=1e-12)analytics.marginalRisk=volatility*slopeCov/sum;
+ }
  if(volatility<1e-12)return {volatility:0,holdingsRisk:0,strategyRisk:0};
  const strategyRisk=volatility*cross/sum;
  return {volatility,holdingsRisk:volatility-strategyRisk,strategyRisk};
@@ -68,7 +89,7 @@ globalThis.estimateImpact=function(snapshot, data, allocation){
  const original=replay(snapshot.weights,positions,data,entryValue,cash);
  const overlap=positions.reduce((sum,[k,w])=>k==="CASH"?sum:sum+Math.min(w,initial[k]??0),0);
  const daysElapsed=(Date.parse(days.at(-1))-Date.parse(days[0]))/86400000;
- function summary(x){
+ function summary(x,analytics){
   const path=original.map((v,i)=>(1-x)*v+x*strategy[i]);
   let peak=10000,dd=0;
   for(const v of path){
@@ -85,9 +106,13 @@ globalThis.estimateImpact=function(snapshot, data, allocation){
    const before=i===entry?10000:path[i]+x*amount*rate;
    return sum+x*amount/before;
   },baseTrade);
-  return {...risk(path,original,strategy,x),end:path.at(-1),cagr:(path.at(-1)/10000)**(365.25/daysElapsed)-1,drawdown:dd,
+  return {...risk(path,original,strategy,x,analytics),end:path.at(-1),cagr:(path.at(-1)/10000)**(365.25/daysElapsed)-1,drawdown:dd,
    largest:Math.max(0,...risky),cost:(1-x)*(10000-entryValue)+x*charges,turnover:traded};
  }
- return {overlap,baseline:summary(0),funded:summary(allocation)};
+ const stats={correlation:null,marginalRisk:null,diversification:null};
+ const baseline=summary(0),funded=summary(allocation,stats);
+ funded.marginalRisk=stats.marginalRisk;
+ funded.diversification=stats.diversification;
+ return {overlap,correlation:stats.correlation,baseline,funded};
 };
 })();
