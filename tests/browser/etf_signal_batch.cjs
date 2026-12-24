@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -55,6 +55,17 @@ assert.deepEqual(signalSectors({XLK:.5,XLE:.5}).leaders,["Technology","Energy"])
 assert.equal(signalOverlap({A:.4,B:.4,C:.2},evidence).mean,.4);
 assert.throws(()=>signalEvidence([{...snapshot,holdings:{" X":1}}]));
 assert.throws(()=>signalContributions({}, {from:1,to:4},{path:[1],fees:0},"strict"),/complete/);
+assert.equal(signalWithinCap("GDXJ",["SIL","GOEX"],5),false);
+assert.equal(signalWithinCap("EDV",["TLT","ZROZ"],5),false);
+assert.equal(signalWithinCap("XLK",["GDXJ","GOEX"],5),true);
+const wave=Array.from({length:63},(_,i)=>Math.sin(i)*.01);
+const returns={columns:{A:wave.concat(1),B:wave.concat(-1),C:wave.map(x=>-x),D:wave.map(()=>0)}};
+const allow=signalCorrelationFilter(returns,63);
+assert.ok(allow("A",[])&&!allow("B",["A"])&&allow("C",["A"])&&!allow("D",[]));
+assert.equal(signalCorrelationFilter(returns,62)("A",[]),false);
+const product=signalProductFilter("2020-04-01",evidence);
+assert.equal(product("DUST"),"excluded");
+assert.equal(product("C"),"unknown");
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){

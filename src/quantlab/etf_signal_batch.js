@@ -5,7 +5,7 @@ globalThis.mountSignalBatch=function(root,context,open){
  <label>Lookbacks in sessions<input value="63,126,252" maxlength="80"></label>
  <label>Position counts<input value="5,10" maxlength="80"></label>
  <label>Optional dated holdings and leverage JSON<input type="file" id="localEvidence" accept=".json"></label>
- <small>Use snapshots for the exact signal close. Evidence affects descriptions only. Clear replay removes the file selection.</small>
+ <small>Use snapshots for the exact signal close. Signed targets inform exclusion tests. The original strategy stays unchanged. Clear replay removes the file selection.</small>
  <button type="button">Test grid</button><p role="status"></p><div></div></details>`;
  const [looks,sizes,file]=root.querySelectorAll("input"),button=root.querySelector("button");
  const status=root.querySelector("[role=status]"),out=root.querySelector("div");
@@ -41,7 +41,8 @@ globalThis.mountSignalBatch=function(root,context,open){
     await pause();runs.push(signalTrial(p,m,s,r.valuation,r.bp,true));
    }
    status.textContent="Checking successive training windows…";
-   const folds=await signalForward(p,m,grid,r.valuation,r.bp,pause,(fold,plan)=>{
+   const folds=await signalForward(p,m,grid,r.valuation,r.bp,pause,(fold,plan,ranking)=>{
+    fold.variants=signalDiversify(p,plan,ranking,fold,evidence,r.valuation,r.bp);
     fold.contributions=signalContributions(p,plan,fold.results[0],r.valuation);
     fold.composition=Object.entries(plan.targets).map(([fill,[signal,weights]])=>{
      const data=evidence.get(signal)||new Map();
@@ -93,6 +94,14 @@ globalThis.mountSignalBatch=function(root,context,open){
    text("p",stability.changes+" changes across "+stability.adjacent+" adjacent selections · "+stability.missing+" missing winners · "+stability.single+" single-candidate windows · "+stability.blocked+" blocked tests after selection. Training winners count even if the following test is blocked.");
    const winners=table(["Sessions / positions","Times selected"]);
    for(const entry of Object.entries(stability.counts))winners(entry);
+   text("h4","Diversification against the selected strategy");
+   text("p","Each test freezes the original training winner, dates, costs and valuation. Mapped caps limit each known sector and economic family to 40% of target weight. Unmapped funds remain eligible. Correlation rejects pairs above +0.80 over 63 prior sessions and requires complete, varying returns.");
+   text("p","Known exclusions remove flagged leveraged, inverse and conflicting products. Verified only also removes unknowns. Combined applies mapped caps, correlation and known exclusions. Positive drawdown relief means a smaller loss. Coverage columns average target weights across fills. These retrospective tests follow inspection of earlier losses.");
+   const variants=table(["Test","Screen","Base CAGR","Screen CAGR","Edge (pp)","Drawdown","Relief (pp)","Changed fills","Unknown multiple","No group"]);
+   for(const f of folds){
+    if(!f.variants?.length){variants([f.test,f.reason||f.results?.[0]?.reason||"Baseline unavailable"]);continue;}
+    for(const v of f.variants)variants([f.test,v.name,fmt(f.results[0].cagr),v.reason||fmt(v.net.cagr),fmt(v.edge,""),fmt(-v.net?.drawdown),fmt(v.relief,""),v.changes??"—",fmt(v.unknown),fmt(v.unmapped)]);
+   }
    text("h4","Where the gap came from");
    text("p","Gross edge plus the difference in fee impact equals the net CAGR edge. All three use percentage points. The fixed control uses the displayed "+label(r.settings)+" settings in every test. Changing settings can reflect both the candidate grid and the selection rule.");
    const costs=table(["Test","Against","Gross edge","Strategy drag","Benchmark drag","Fee effect","Net edge"]);

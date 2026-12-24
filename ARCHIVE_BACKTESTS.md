@@ -675,3 +675,14 @@ For optional local evidence, supply a JSON array like this synthetic example. Ea
 ```
 
 Overlap sums the smaller constituent weight for each shared identifier (40% here). The table reports the largest observed pair and the number of covered pairs. A missing pair is unavailable. The report includes source labels, target tickers, weights and attribution. Constituent lists stay out of the report.
+
+### Matched diversification tests
+
+Run **Test grid** to compare the original selected strategy with five exploratory screens. Each uses the same training winner, prior-close ranks, dates, equal position weights, retention buffer, valuation and costs. The screens run only in the subsequent test window. Each screen starts fresh and retains its own qualifying incumbents first, then scans ranks until full. A failed fill blocks the window without resizing, dropping a date or replacing the training winner. The JSON report includes the successful orders.
+
+- **Mapped cap** limits each known sector and each economic family to 40% at each fill. At least three positions are required. The family map is a static snapshot of economic_groups.FAMILIES. A fund without either label is unconstrained. The reported ungrouped weight makes that limitation visible.
+- **Correlation** accepts positive correlations through 0.80, including negatively correlated pairs. It requires 63 consecutive numeric returns ending at the signal close with nonzero variation. This filter includes recent sessions even when a momentum skip is used.
+- **Known exclusions** removes known inverse, amplified or conflicting signed targets. **Verified only** also removes missing targets. Verification here means a supplied or archived multiple is available. Imported evidence requires independent source review. No other baseline or signal is affected by the file.
+- **Combined** applies mapped caps, correlation and known exclusions. Screening uses greedy rank order. An incomplete selection does not establish that no feasible basket exists.
+
+Edge is screened minus original net CAGR. Relief is original minus screened drawdown magnitude. Both display percentage points. Coverage fractions use equally weighted fill dates. The thresholds and group definitions are retrospective choices after reviewing losses. Keep comparisons within discovery through 2020.
