@@ -8,7 +8,7 @@ globalThis.mountStockStudies=function(root){
   node.textContent=value;parent.append(node);return node;
  }
  const num=x=>Number(x).toFixed(2),pct=x=>num(x*100)+"%";
- function panel(key,study,data){
+ function panel(key,study,data,reports){
   const box=document.createElement("div");
   box.id="stock_"+key;
   append(box,"h3",study.title);
@@ -39,7 +39,7 @@ globalThis.mountStockStudies=function(root){
   }
   function update(){
    scroll.scrollTop=0;body.replaceChildren();
-   summary.textContent=study.render(data,{choose,put,num,pct,search});
+   summary.textContent=study.render(data,{choose,put,num,pct,search,reports});
   }
   controls.onchange=update;update();
   return box;
@@ -53,7 +53,7 @@ globalThis.mountStockStudies=function(root){
   const id=revision;
   if(!files.length)return;
   try{
-   if(files.length>4)throw Error("Choose up to four reports.");
+   if(files.length>7)throw Error("Choose up to seven reports.");
    const found=new Map();
    for(const file of files){
     if(file.size>1000000)throw Error("Choose the original small research reports.");
@@ -62,7 +62,7 @@ globalThis.mountStockStudies=function(root){
     if(id!==revision)return;
     const key=Object.keys(stockStudies).find(k=>stockStudies[k].hash===digest);
     if(!key||found.has(key))throw Error("Duplicate or unrecognized file. Select unchanged reports from the listed versions.");
-    // Only these four byte-identical, unquoted handoff CSVs reach the parser.
+    // Only these byte-identical, unquoted handoff CSVs reach the parser.
     const [header,...lines]=new TextDecoder().decode(bytes).trim().split(/\r?\n/);
     const fields=header.split(",");
     found.set(key,lines.map(line=>{
@@ -71,9 +71,10 @@ globalThis.mountStockStudies=function(root){
      return Object.fromEntries(fields.map((field,i)=>[field,cells[i]]));
     }));
    }
-   const views=Object.entries(stockStudies).filter(([k])=>found.has(k)).map(([k,s])=>panel(k,s,found.get(k)));
+   const views=Object.entries(stockStudies).filter(([k,s])=>found.has(s.source||k))
+    .map(([k,s])=>panel(k,s,found.get(s.source||k),found));
    panels.replaceChildren(...views);
-   status.textContent=views.length+" reports matched to original files · 2011–2020 discovery only";
+   status.textContent=found.size+" reports matched to original files · 2011–2020 discovery only";
   }catch(e){if(id===revision)status.textContent=e.message;}
  };
 };

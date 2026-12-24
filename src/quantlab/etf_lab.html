@@ -22,6 +22,10 @@
 <script defer src="/etf_stock_delay.js"></script>
 <script defer src="/etf_stock_gaps.js"></script>
 <script defer src="/etf_stock_events.js"></script>
+<script defer src="/etf_stock_marks.js"></script>
+<script defer src="/etf_stock_stress.js"></script>
+<script defer src="/etf_stock_orders.js"></script>
+<script defer src="/etf_stock_queue.js"></script>
 <script defer src="/etf_stock.js"></script>
 <script defer src="/etf_lab.js"></script>
 <style>
@@ -252,7 +256,8 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <section><div id="historiesPanel"></div><button id="historyFund" type="button" hidden>Test this history against holdings</button></section>
 <section id="breadthPanel"></section>
 <section id="stockStudiesPanel"><details><summary>US stock exits and ranking sensitivity · 2011–2020</summary>
-<p>Open one or more original Worker 3 reports. Ranking, gaps and events use the 100-case review (7887f71). Delays use the earlier settlement study (406a143). These separate historical simulations do not qualify stocks for trading.</p>
+<p>Open one or more original Worker 3 reports. The valuation study (d531853) separates modeled values from trading permissions. Ranking, gaps and events use the 100-case review (7887f71). Delays use the earlier settlement study (406a143). These separate historical simulations do not qualify stocks for trading.</p>
+<p style="overflow-wrap:anywhere">STOCK_MARK_REVIEW.csv · STOCK_MARK_STRESS.csv · STOCK_MARK_QUEUE.csv</p>
 <p style="overflow-wrap:anywhere">STOCK_RANK_STRESS.csv · STOCK_PAYMENT_DELAYS.csv · STOCK_RANK_GAPS.csv · STOCK_RANK_EVENTS.csv</p>
 <label>Local study files<input id="stockFiles" type="file" multiple accept=".csv" autocomplete="off"></label>
 <button type="button" id="stockClear">Clear reports</button>
