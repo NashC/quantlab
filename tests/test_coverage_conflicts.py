@@ -34,3 +34,19 @@ class ConflictTests(TestCase):
         self.assertEqual(row["matches"],[])
         self.assertEqual(row["severity"],"over_1_to_10")
         self.assertEqual(_severity(Decimal("100.00001")),"over_100")
+
+    def test_ex_close_factor_only(self):
+        # Q/P times Q/(Q-D) = .8 times 80/72 = 8/9.
+        row, = self.inspect([100,80],[90,80],cash=8)
+        self.assertEqual(row["matches"],["ex_close_factor"])
+        self.assertEqual(row["ex_factor_gap_bp"],0)
+        self.assertLess(row["factor_gap_bp"],-1)
+
+    def test_ambiguous_and_nonpositive_bases(self):
+        row, = self.inspect([100,100],[90,100],cash=10)
+        self.assertEqual(row["matches"],["prior_close_factor","ex_close_factor"])
+        row, = self.inspect([100,10],[90,100],cash=10)
+        self.assertIsNone(row["ex_factor_gap_bp"])
+        self.assertNotIn("ex_close_factor",row["matches"])
+        row, = self.inspect([100,50],[100,50],split="2/1")
+        self.assertIsNone(row["ex_factor_gap_bp"])

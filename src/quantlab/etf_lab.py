@@ -1,5 +1,6 @@
 """Local ETF comparisons on qualified matrices, with content-addressed experiment replay."""
 import argparse
+from time import perf_counter
 import webbrowser
 import numpy as np
 
@@ -50,7 +51,7 @@ def _catalog(packet, key):
                 publication=packet["publication"],window=packet["window"])
 
 
-def _run(folder, plan, creator, *, frozen=False):
+def _run(folder, plan, creator, *, frozen=False, loaded=None):
     require(type(plan) is dict and set(plan)-{"risk","trial","portfolio","builder"}=={"name","matrix","symbols","start","end","settings"},
             "Invalid experiment")
     require(len(set(plan)&{"risk","trial","portfolio","builder"})<=1, "Choose one Lab mode")
@@ -60,7 +61,7 @@ def _run(folder, plan, creator, *, frozen=False):
     require(type(symbols) is list and type(spec) is dict and "allocation" in spec,
             "Choose funds and strategy")
     archive_engine.validate_settings(spec,len(symbols))
-    packet, values, volume, *external = matrix._load(folder,plan["matrix"],symbols,
+    packet, values, volume, *external = loaded or matrix._load(folder,plan["matrix"],symbols,
                                                     with_volume=True,benchmark=spec["benchmark"])
     require(not creator["dirty"] and not packet["creator"]["dirty"] and
             (plan["matrix"] in _samples().values() if frozen else packet["creator"]==creator) and
@@ -96,7 +97,7 @@ def _run(folder, plan, creator, *, frozen=False):
     return receipt,catalog
 
 
-def _batch(folder, cache, plan, creator, frozen):
+def _batch(folder, cache, plan, creator, frozen, loaded):
     """Keep all configurations, in design order. Reuse the original plan where possible."""
     from quantlab.etf_grid import CASES, summarize
     rows = []
@@ -108,7 +109,7 @@ def _batch(folder, cache, plan, creator, frozen):
         row = dict(lookback=width,frequency=frequency)
         require(matrix._provenance()==creator,"Code changed before batch case")
         try:
-            receipt,_ = _run(cache,variant,creator,frozen=frozen)
+            receipt,_ = _run(cache,variant,creator,frozen=frozen,loaded=loaded)
             require(len(json_bytes(receipt))<=64<<20,"Experiment exceeds replay size limit")
         except (ValueError,ArithmeticError) as error:
             row["error"] = str(error)
@@ -167,16 +168,28 @@ def dispatch(studio, request):
         if action=="forward_grid":
             require(plan["end"]<="2020-12-31","Discovery ends on 2020-12-31")
         cache = matrix._folder(studio.root/"archive-matrices")
-        receipt,_ = _run(cache,plan,saved["creator"],frozen=frozen)
+        started = perf_counter()
+        loaded = matrix._load(cache,plan["matrix"],plan["symbols"],with_volume=True,
+                              benchmark=plan["settings"]["benchmark"])
+        for column in loaded[1:]:
+            if column is not None:
+                column.setflags(write=False)
+        loaded_at = perf_counter()
+        receipt,_ = _run(cache,plan,saved["creator"],frozen=frozen,loaded=loaded)
         require(digest(json_bytes(receipt))==request["id"], "Saved strategy did not replay")
         if action in ("attribution","forward_grid"):
             from quantlab.etf_attribution import attribute
-            packet,values,volume,*external = matrix._load(cache,plan["matrix"],plan["symbols"],
-                with_volume=True,benchmark=plan["settings"]["benchmark"])
+            packet,values,volume,*external = loaded
             benchmark = external[0] if external else None
             if action=="forward_grid":
                 from quantlab.etf_forward_grid import analyze
+                from quantlab import etf_grid_account, etf_relative_risk
                 report = analyze(plan,packet,values,volume,benchmark)
+                account = etf_grid_account.run(plan,packet,values,volume,benchmark,report["folds"])
+                report.update(summary=etf_relative_risk.compare(account,plan["settings"]["fee_bp"]),
+                              switches=account["switches"],switch_fill_fees=account["switch_fill_fees"],
+                              switches_log=[r for r in account["rebalances"] if r["switched"]],
+                              load_seconds=loaded_at-started,compute_seconds=perf_counter()-loaded_at)
             else:
                 report = attribute(plan,packet,values,receipt["result"],benchmark=benchmark)
             require(matrix._provenance()==before,"Code changed during analysis")
@@ -184,7 +197,7 @@ def dispatch(studio, request):
         require((frozen and opened==plan["matrix"] and "bundle" not in studio.source)
                 or (not frozen and plan["matrix"] in studio.archive_keys and saved["creator"]==before),
                 "Reopen the original market sample before running a batch")
-        return _batch(folder,cache,plan,before,frozen)
+        return _batch(folder,cache,plan,before,frozen,loaded)
     if action=="sensitivity":
         from quantlab.etf_robustness import analyze
         require(set(request)=={"action","id"} and type(request["id"]) is str,"Expected experiment ID")

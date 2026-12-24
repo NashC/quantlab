@@ -39,11 +39,21 @@ def _intervals(days, currency, bars, dividends, splits, count):
         # Report every consistent convention; agreement cannot establish intent.
         if payment and p>payment and abs(q*a-b*(p-payment))*10000 <= a*(p-payment):
             clues.append("prior_close_factor")
+        # Compare the alternative base Q on every positive cash event. Keep
+        # both matches where the available precision cannot distinguish them.
+        ex_gap = None
+        if payment and q>payment:
+            numerator = q*q*a-b*p*(q-payment)
+            denominator = a*p*(q-payment)
+            ex_gap = numerator*10000/denominator
+            if abs(numerator)*10000 <= denominator:
+                clues.append("ex_close_factor")
         if kind != "other" and abs(q*a-b*p)*10000 <= a*p:
             clues.append("unchanged_raw_return")
         factor_gap = (q/(p-payment)-b/a)*10000 if payment and p>payment else None
         bp = delta/(p*a)
         results.append(dict(day=day,kind=kind,gap_bp=float(bp),severity=_severity(abs(bp)),matches=clues,
+                            ex_factor_gap_bp=float(ex_gap) if ex_gap is not None else None,
                             factor_gap_bp=float(factor_gap) if factor_gap is not None else None))
     require(Counter("other" if r["kind"]=="other" else "event" for r in results)==expected,
             "Mismatch with original action screen")

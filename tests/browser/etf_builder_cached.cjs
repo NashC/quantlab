@@ -11,6 +11,14 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   const errors=[],keys=[];
   p.on("pageerror",e=>errors.push(e.message));
   await p.goto(url.href);
+  if(process.argv[3]){
+   await p.setInputFiles("#sectorFile",process.argv[3]);
+   await p.waitForSelector("#sectorView");
+   assert.equal(await p.locator("#sectorRows tr").count(),5);
+   assert.equal(await p.locator("#sectorGroup option").count(),6);
+   await p.selectOption("#sectorGroup",{index:5});
+   assert.match(await p.innerText("#sectorRows"),/momentum/);
+  }
   await p.click("#ten_year");await p.click("#whole");
   await p.fill("#end","2020-12-31");
   await p.fill("#top_n","20");
@@ -35,7 +43,12 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   await p.click("#forwardGrid");
   await p.waitForSelector("#forwardView",{timeout:120000});
   assert.equal(await p.locator("#forwardRows tr").count(),3);
-  console.log(await p.innerText("#forwardRows"));
+  assert.equal(await p.locator("#continuousRows tr").count(),4);
+  assert.equal(await p.locator("#lagRows tr").count(),3);
+  assert.equal(await p.locator("#switchRows tr").count(),2);
+  const continuous=await p.innerText("#continuousRows");
+  console.log(await p.innerText("#forwardTime"),continuous);
+  assert.match(continuous,/SPY/);
   await p.click("#batch");
   await p.waitForSelector("#batchView",{timeout:120000});
   assert.match(await p.innerText("#gridSummary"),/Median CAGR/);
@@ -56,6 +69,9 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   assert.equal(await p.inputValue("#volTarget"),"15");
   await p.click("#attribute");await p.waitForSelector("#attributionView");
   assert.equal(await p.innerText("#netNote"),net);
+  await p.click("#forwardGrid");
+  await p.waitForSelector("#forwardView",{timeout:120000});
+  assert.equal(await p.innerText("#continuousRows"),continuous);
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}

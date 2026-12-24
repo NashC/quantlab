@@ -411,3 +411,28 @@ No annual results are linked. The report is recalculated from the source receipt
 Run `python -m quantlab.coverage_conflicts PATH_TO_INTLFRESH` to separate
 dividend-date adjustment conventions from unexplained intervals. See
 [issuer checks](ACTION_ISSUERS.md) for independent evidence on the Toronto subset.
+
+### Continuous discovery account
+
+For a standard or custom plan ending by December 31, 2020, select at least
+three full years and choose **Test on following years**. The continuous
+account starts from cash once, then trades from drifted holdings even when
+the annual winner changes. Switch fees include ordinary rebalancing on the
+same date. The annual table below it still uses separate, fresh accounts.
+Signal dates and trade dates are distinct. The universe is retrospective.
+
+The strategy gap compares ending wealth against each baseline. Tracking
+error is the sample standard deviation of daily net return differences
+times the square root of 252. The information ratio divides the annualized
+mean difference by tracking error and is blank for effectively zero tracking
+error. The 63-session gaps compare compounded returns across overlapping
+windows. Lab turnover sums absolute traded dollars divided by pre-trade
+wealth across fills, including initial entry.
+
+**Sector strategy comparisons** reads the eight-column Worker 3 sector
+summary locally. Choose the date and fee group before comparing against SPY
+and equal weight. The imported annual one-way turnover excludes entry and
+uses a different convention from Lab turnover.
+
+See [Canadian and Korean checks](ACTION_EXPANSION.md) and the [IVE review](IVE_ADJUSTMENT.md)
+for 2025 data quality findings outside discovery.

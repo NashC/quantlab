@@ -281,7 +281,17 @@ $("fillDate").onchange=allocations;
 $("allocations").ontoggle=()=>{if($("allocations").open)allocations();};
 $("forwardGrid").onclick=()=>task("Selecting on prior years and testing each following year…",async()=>{
  const d=await request({action:"forward_grid",id:activeId});
- $("forwardRows").replaceChildren();
+ for(const k of ["forwardRows","continuousRows","lagRows","switchRows"])$(k).replaceChildren();
+ const meta=d.summary[0];
+ text("forwardTime",meta.start+" – "+meta.end+" · "+meta.fee_bp+" bp per side · loaded in "+d.load_seconds.toFixed(2)+" s · replay and tests in "+d.compute_seconds.toFixed(2)+" s");
+ text("switchNote",d.switches+" rule changes · "+money(d.switch_fill_fees)+" total fees on those fills, including regular rebalancing.");
+ for(const a of d.summary){
+  const model=a.model==="benchmark"?value("benchmark"):labels[a.model], own=a.model==="strategy";
+  row("continuousRows",[model,pct(a.cagr),pct(-a.drawdown),pct(a.volatility),pct(a.turnover),money(a.cost),
+      own?"—":money(a.net_gap),own?"—":pct(a.tracking_error),a.information_ratio==null?"—":a.information_ratio.toFixed(2)]);
+  if(!own&&a.windows)row("lagRows",[model,a.worst_start+" – "+a.worst_end,pct(a.worst_gap),a.lagging+" / "+a.windows]);
+ }
+ for(const f of d.switches_log)row("switchRows",[f.decision,f.fill,pct(f.turnover),money(f.fee)]);
  for(const f of d.folds){
   const a=f.strategy,w=f.winner;
   row("forwardRows",[f.train_start.slice(0,4)+"–"+f.train_end.slice(0,4),w.lookback+" · "+w.frequency,pct(w.wealth/10000-1),f.year,pct(a.ending_wealth/10000-1),pct(f.baseline.ending_wealth/10000-1),pct(-a.max_drawdown),money(a.cost)]);
@@ -533,3 +543,48 @@ async function library(){
  }
 }
 library().catch(e=>note(e.message,true));
+
+// The sector handoff uses a fixed eight-column, unquoted CSV.
+$("sectorFile").onchange=async event=>{
+ const file=event.target.files[0];
+ $("sectorView").hidden=true;
+ $("sectorGroup").replaceChildren();
+ $("sectorRows").replaceChildren();
+ if(!file)return;
+ try{
+  if(file.size>1000000)throw Error("Choose a summary smaller than 1 MB.");
+  const [header,...lines]=(await file.text()).trim().split(/\r?\n/);
+  if(event.target.files[0]!==file)return;
+  if(header!=="model,start,end,fee_bp,cagr,drawdown,volatility,turnover"||!lines.length)
+   throw Error("Use the eight-column sector summary.");
+  const groups=new Map();
+  const dateOK=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+  for(const line of lines){
+   const [model,start,end,...nums]=line.split(",");
+   const [fee,cagr,dd,vol,turn]=nums.map(Number);
+   if(!/^[A-Za-z0-9_ -]{1,64}$/.test(model)||!dateOK(start)||!dateOK(end)||start>=end||end>"2020-12-31"||
+      nums.length!==5||nums.some(n=>!n.trim()||!Number.isFinite(Number(n)))||fee<0||dd<0||dd>1||vol<0||turn<0||cagr< -1)
+    throw Error("Check the dates, discovery cutoff and numeric fields.");
+   const key=start+" – "+end+" · "+fee+" bp";
+   if(!groups.has(key))groups.set(key,new Map());
+   const g=groups.get(key);
+   if(g.has(model))throw Error("Repeated model in the same comparison.");
+   g.set(model,{cagr,dd,vol,turn});
+  }
+  for(const [key,g] of groups){
+   if(!g.has("SPY")||!g.has("equal"))throw Error("Each group needs SPY and equal weight.");
+   $("sectorGroup").add(new Option(key,key));
+  }
+  const render=()=>{
+   $("sectorRows").replaceChildren();
+   const g=groups.get(value("sectorGroup"));
+   for(const [name,a] of g){
+    const gap=k=>name===k?"—":((a.cagr-g.get(k).cagr)*100).toFixed(2)+" pp";
+    row("sectorRows",[name,pct(a.cagr),gap("SPY"),gap("equal"),pct(-a.dd),pct(a.vol),pct(a.turn)]);
+   }
+  };
+  $("sectorGroup").onchange=render;render();
+  $("sectorView").hidden=false;
+  text("sectorStatus",lines.length+" imported rows · "+groups.size+" matched groups");
+ }catch(e){text("sectorStatus",e.message);}
+};

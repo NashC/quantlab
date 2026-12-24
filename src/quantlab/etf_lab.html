@@ -137,9 +137,18 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <p id="builderNote" class="callout" hidden></p>
 <div class="row"><button type="button" id="forwardGrid">Test on following years</button><button id="batch" type="button">Run and save six variations</button><button id="attribute" type="button">Explain gains and losses</button></div>
 <p><small>Batch runs pair 63, 126 and 252 sessions with monthly and quarterly rebalancing. All other inputs stay fixed. Repeated tests are exploratory.</small></p>
-<section id="forwardView" hidden><h2>Following-year tests</h2>
+<section id="forwardView" hidden>
+<h2>Continuous walk-forward comparison</h2>
+<p id="forwardTime"></p><p id="switchNote"></p>
+<div class="scroll"><table><thead><tr><th>Model</th><th>CAGR</th><th>Drawdown</th><th>Volatility</th><th>Turnover</th><th>Costs</th><th>Strategy gap</th><th>Tracking error</th><th>Information ratio</th></tr></thead><tbody id="continuousRows"></tbody></table></div>
+<p><small>Holdings drift between fills and carry into the next year. Turnover and fees cover the full test. Gaps subtract each comparison from the strategy. Tracking error and information ratio use daily net return differences, annualized over 252 sessions. Entry charges affect wealth. Risk statistics start at the first close.</small></p>
+<h3>When the strategy fell behind</h3>
+<div class="scroll"><table><thead><tr><th>Comparison</th><th>Worst 63 sessions</th><th>Return gap</th><th>Windows behind</th></tr></thead><tbody id="lagRows"></tbody></table></div>
+<p><small>Windows overlap. Their counts are descriptive.</small></p>
+<details><summary>Rule changes</summary><div class="scroll"><table><thead><tr><th>Signal</th><th>Trade</th><th>Turnover</th><th>Fees</th></tr></thead><tbody id="switchRows"></tbody></table></div></details>
+<h3>Separate annual tests</h3>
 <p>Each year starts with $10,000 in cash. The highest ending balance over the preceding two years chooses the lookback and schedule. Ties favor shorter lookbacks, then monthly trading. Each test pays entry costs and uses the saved delay. Equal weight uses the same schedule and liquidity screen.</p>
-<p>These retrospective tests reuse a fixed eligible universe. They are separate years, with no continuous account or exit charge. Do not compound them.</p>
+<p>These retrospective tests reuse a fixed eligible universe. The annual rows reset each January and omit exit charges. Use the continuous figures above for the full period.</p>
 <div class="scroll"><table><thead><tr><th>Training years</th><th>Training winner</th><th>Training return</th><th>Test year</th><th>Test return</th><th>Equal weight</th><th>Test drawdown</th><th>Costs</th></tr></thead><tbody id="forwardRows"></tbody></table></div></section>
 <section id="batchView" hidden><h2>Batch results</h2><p id="gridSummary"></p>
 <div class="scroll"><table><thead><tr><th>Lookback</th><th>Schedule</th><th>CAGR</th><th>Drawdown</th><th>Costs</th><th>Net vs equal weight</th><th>Receipt or issue</th></tr></thead><tbody id="batchRows"></tbody></table></div></section>
@@ -191,6 +200,14 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <div class="scroll"><table><thead><tr><th>ETF</th><th>Asset</th><th>Exposure</th><th>Source</th></tr></thead><tbody id="evidence"></tbody></table></div></details></div><details><summary>Rebalance history</summary><p id="stride"></p>
 <div class="scroll"><table><thead><tr><th>Signal</th><th>Fill</th><th>Holdings</th><th>Cash</th><th>Cost</th></tr></thead><tbody id="trades"></tbody></table></div></details>
 <details><summary>Experiment receipt</summary><p id="receipt"></p></details></section>
+<section><h2>Sector strategy comparisons</h2>
+<label>Open a sector summary CSV<input id="sectorFile" type="file" accept=".csv"></label>
+<p id="sectorStatus">Choose WORKER3_SECTOR_COMPARISON.csv. The file stays in this tab. Discovery ends in 2020.</p>
+<div id="sectorView" hidden>
+<label>Period and cost<select id="sectorGroup"></select></label>
+<div class="scroll"><table><thead><tr><th>Model</th><th>CAGR</th><th>vs SPY</th><th>vs equal</th><th>Drawdown</th><th>Volatility</th><th>Annual one-way turnover</th></tr></thead><tbody id="sectorRows"></tbody></table></div>
+<small>Differences compare CAGR in percentage points within one date and fee group. Turnover excludes initial purchases. Imported results are separate from Lab simulations.</small>
+</div></section>
 <section><h2>Saved experiments</h2><p>Choose a run to verify it from its saved inputs. Change its settings to save a new comparison.</p><p>Select two to four experiments to replay and compare their main strategy accounts.</p><div id="library"></div>
 <button type="button" id="compareSaved">Compare selected experiments</button>
 <div hidden id="savedView"><details><summary>Compare last target allocations</summary>
