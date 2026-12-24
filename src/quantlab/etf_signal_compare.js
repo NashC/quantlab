@@ -6,7 +6,8 @@ globalThis.compareSignals=function(panel,plan,valuation,bp){
  const sample={days,columns:panel.columns,offset:from};
  const spy={[days[0]]:[targets[days[0]][0],{SPY:1}]};
  return [targets,equal,spy].map(orders=>{
-  const net=replayTargets(sample,orders,valuation,bp);
+  const path=[],net=replayTargets(sample,orders,valuation,bp,path);
+  if(!net.reason)net.path=path;
   if(!net.reason)net.drag=bp?(net.cagr-replayTargets(sample,orders,valuation,0).cagr)*10000:0;
   return net;
  });

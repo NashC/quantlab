@@ -17,7 +17,14 @@ globalThis.mountLocalReplay=function(root,menus,models){
  <label>Rebalance calendar<select id="localFill"></select></label>
  <p class="callout" id="localNote"></p>
  <div class="scroll" style="max-height:420px"><table><thead><tr id="localHead"></tr></thead><tbody id="localRows"></tbody></table></div>
- <div hidden id="localDetail"></div></div></details>`;
+ <div hidden id="localExperiments">
+ <button type="button" id="localSave">Download experiment</button>
+ <button type="button" id="localPin">Add to comparison</button>
+ <label>Verify and reopen an experiment<input id="localRestore" type="file" accept=".json" autocomplete="off"></label>
+ <small>Files contain settings and a replay checksum only. Reopening recomputes the targets and daily paths with this dataset. A match does not verify the author.</small>
+ <p role="status" id="localMessage"></p><div id="localGraph"></div></div>
+ <div hidden id="localDetail"></div>
+ <div id="localSaved"><div id="localList"></div><div id="localOverlay"></div></div></div></details>`;
  const get=id=>root.querySelector("#local"+id),val=id=>get(id).value;
  for(const [id,values] of [["Universe",menus],["Model",models]])
   for(const [key,label] of Object.entries(values))get(id).add(new Option(label,key));
@@ -30,12 +37,47 @@ globalThis.mountLocalReplay=function(root,menus,models){
  headers.signal=headers.cost;
  let pack=null,revision=0;
  const signals=mountSignals(get("Signal"),get("Detail"),()=>{empty();get("Note").textContent="Recalculate to apply the new settings.";});
+ let current=null,action=0;
+ const graph=mountSignalChart(get("Graph"));
+ const list=mountSignalList(get("List"),openRun,mountSignalChart(get("Overlay")));
+ function openRun(r){
+  get("Universe").value=r.menu;get("Mode").value="signal";
+  get("Valuation").value=r.valuation;get("Cost").value=r.bp;
+  const menu=pack.menus[r.menu];
+  signals.reset(menu,pack.panels[menu.period]);
+  get("Fill").replaceChildren(...Object.keys(menu.counts).sort().map(day=>new Option(day,day)));
+  signals.apply(r.settings);render();
+ }
+ get("Pin").onclick=()=>{
+  try{list.add(current);get("Message").textContent="Added to the comparison below.";}
+  catch(e){get("Message").textContent=e.message;}
+ };
+ get("Save").onclick=async()=>{
+  const id=++action;
+  try{
+   const record=await signalRecord(current);
+   if(id!==action)return;
+   downloadSignal(record);get("Message").textContent="Download requested · "+record.check.slice(0,12);
+  }catch(e){if(id===action)get("Message").textContent=e.message;}
+ };
+ get("Restore").onchange=async()=>{
+  const file=get("Restore").files[0],id=++action;
+  get("Restore").value="";if(!file)return;
+  try{
+   const r=await verifySignal(file,pack);
+   if(id!==action)return;
+   openRun(r);
+   if(current)get("Message").textContent="Replay matched · settings, targets and computed results.";
+  }catch(e){if(id===action)get("Message").textContent=e.message;}
+ };
  function empty(){
+  current=null;action++;graph(null);
+  get("Save").disabled=get("Pin").disabled=true;get("Message").textContent="";
   signals.empty();
   get("Head").replaceChildren();get("Rows").replaceChildren();get("Note").textContent="";
  }
  function clear(){
-  revision++;pack=null;signals.reset();empty();get("File").value="";get("View").hidden=true;
+  revision++;pack=null;list.clear();signals.reset();empty();get("File").value="";get("View").hidden=true;
   get("Status").textContent="";get("Fill").replaceChildren();get("Cost").value="5";
   for(const id of ["Mode","Universe","Model","Valuation"])get(id).selectedIndex=0;
  }
@@ -47,7 +89,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
   empty();if(!pack)return;
   const mode=val("Mode"),menu=pack.menus[val("Universe")],panel=pack.panels[menu.period];
   get("Pricing").hidden=get("Run").hidden=mode!=="cost"&&mode!=="signal";
-  get("Signal").hidden=mode!=="signal";
+  get("Experiments").hidden=get("Saved").hidden=get("Signal").hidden=mode!=="signal";
   get("Model").parentElement.hidden=mode!=="orders";
   get("Fill").parentElement.hidden=mode==="cost"||mode==="signal";
   get("Rows").closest(".scroll").scrollTop=0;
@@ -67,12 +109,16 @@ globalThis.mountLocalReplay=function(root,menus,models){
    if(mode==="signal"){
     if(!get("Cost").checkValidity())throw Error("Choose a cost between 0 and 100 bp.");
     const start=performance.now(),bp=get("Cost").valueAsNumber;
-    const {settings,results,count}=signals.run(panel,menu,val("Valuation"),bp);
+    const run=signals.run(panel,menu,val("Valuation"),bp);
+    const {settings,results,count}=run;
     const names=[settings.rule==="momentum"?"Momentum":"Low volatility","Equal universe","SPY"];
     for(const [index,r] of results.entries()){
      if(r.reason)put(names[index],"—","—","—","—","—","—","—",r.reason);
      else put(names[index],pct(r.cagr),pct(-r.drawdown),pct(r.volatility),pct(r.turnover),money(r.nav),money(r.fees),r.drag.toFixed(2),"Available");
     }
+    current={...run,menu:val("Universe"),valuation:val("Valuation"),bp};
+    graph(run.days,results.map((r,i)=>[names[i],r]));
+    get("Save").disabled=get("Pin").disabled=false;
     const relative=results[0].reason?"Strategy blocked.":results.slice(1).map((r,i)=>
      (i?"SPY":"Equal universe")+(r.reason?" unavailable":": "+((results[0].cagr-r.cagr)*100).toFixed(2)+" pp")).join(" · ");
     get("Note").textContent=settings.start+" – "+settings.end+" · "+count+" target dates · "+bp+" bp per side · "+(performance.now()-start).toFixed(0)+" ms. Net CAGR advantage · "+relative+". Equal universe uses the same rebalance dates. SPY is held from entry. Signal returns exclude fallback marks. Fee impact compares with the same orders at zero cost.";
@@ -115,7 +161,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
    const bytes=await file.arrayBuffer();
    const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
    if(token!==revision)return;
-   if(hash!=="2d6a43d8db51275863d8c605ad01f46a0ab212424da46b32c6d21d85cd8aad47")throw Error("Use the unchanged ETF-replay.json for this discovery study.");
+   if(hash!==signalDataHash)throw Error("Use the unchanged ETF-replay.json for this discovery study.");
    pack=JSON.parse(new TextDecoder().decode(bytes));
    get("Status").textContent="Five universes loaded locally in "+((performance.now()-start)/1000).toFixed(2)+" s. Data through December 2020.";
    get("View").hidden=false;calendar();

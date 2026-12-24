@@ -225,7 +225,7 @@ $("experiment").onsubmit=e=>{
  });
 };
 let overlay=null,activeId=null,activeWidth=null;
-function plot(el,days,lines,mode,slider,readout){
+function plot(el,days,lines,mode,slider,readout,redraw=draw){
  const w=el.clientWidth,h=el.clientHeight,d=devicePixelRatio;
  if(w<90)return;
  el.width=w*d;el.height=h*d;
@@ -258,7 +258,7 @@ function plot(el,days,lines,mode,slider,readout){
  });
  el.onpointermove=e=>{
   const next=Math.max(0,Math.min(days.length-1,Math.round((e.offsetX-70)*(days.length-1)/(w-77))));
-  if(next!==pos){slider.value=next;draw();}
+  if(next!==pos){slider.value=next;redraw();}
  };
 }
 function draw(){

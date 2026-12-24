@@ -1,6 +1,6 @@
 "use strict";
 // Numeric returns are strict. A singleton contains an adjusted fallback. Null means stale.
-globalThis.replayTargets=function(panel,orders,valuation,bp){
+globalThis.replayTargets=function(panel,orders,valuation,bp,path){
  if(!Number.isFinite(bp)||bp<0||bp>100||!["strict","marked","loss"].includes(valuation))throw Error("Check valuation and cost (0–100 bp).");
  const rate=bp/10000,{days,columns,offset=0}=panel;
  let positions=[],nav=1,peak=1,drawdown=0,total=0,squares=0,turnover=0,fees=0;
@@ -41,6 +41,7 @@ globalThis.replayTargets=function(panel,orders,valuation,bp){
    positions=next;
    for(const p of positions)p.value=nav*p.weight;
   }
+  if(path)path.push(nav);
   const r=nav/prior-1;
   total+=r;squares+=r*r;peak=Math.max(peak,nav);drawdown=Math.max(drawdown,1-nav/peak);
  }

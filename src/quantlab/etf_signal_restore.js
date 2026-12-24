@@ -1,0 +1,22 @@
+"use strict";
+globalThis.verifySignal=async function(file,pack){
+ if(!file||file.size>4096)throw Error("Choose a small QuantLab experiment JSON file.");
+ let saved;
+ try{saved=JSON.parse(await file.text());}catch{throw Error("Unreadable experiment JSON.");}
+ const exact=(obj,keys)=>obj&&typeof obj==="object"&&Object.keys(obj).sort().join("|")===keys.split(" ").sort().join("|");
+ if(!exact(saved,"version data menu valuation bp settings check")||saved.version!==1||
+    saved.data!==signalDataHash||typeof saved.menu!=="string"||!Object.hasOwn(pack.menus,saved.menu)||
+    !exact(saved.settings,"rule frequency lookback skip count buffer start end"))
+  throw Error("Use a version 1 experiment for the loaded discovery file.");
+ const {menu,valuation,bp}=saved,m=pack.menus[menu],p=pack.panels[m.period];
+ const {rule,frequency,lookback,skip,count,buffer,start,end}=saved.settings;
+ const settings={rule,frequency,lookback,skip,count,buffer,start,end};
+ const last=p.days.indexOf(end);
+ if(last<0||last<p.days.length-1&&p.days[last+1].slice(0,7)===end.slice(0,7)||
+    rule==="volatility"&&skip!==0)throw Error("Invalid experiment dates or skip.");
+ const plan=signalTargets(p,m,settings);
+ const results=compareSignals(p,plan,valuation,bp);
+ const run={menu,valuation,bp,settings,targets:plan.targets,results,days:p.days.slice(plan.from,plan.to+1)};
+ if((await signalRecord(run)).check!==saved.check)throw Error("Replay mismatch. Settings or computed results changed.");
+ return run;
+};

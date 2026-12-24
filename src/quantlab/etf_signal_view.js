@@ -78,7 +78,12 @@ globalThis.mountSignals=function(form,detail,invalidate){
   for(const d of decisions)el("Inspect").add(new Option(d.fill,d.fill));
   el("Metric").textContent=settings.rule==="momentum"?"Momentum":"Annualized volatility";
   inspect();detail.hidden=false;
-  return {settings,results,count:decisions.length};
+  return {settings,results,count:decisions.length,targets:plan.targets,days:panel.days.slice(plan.from,plan.to+1)};
  }
- return {empty,reset,run};
+ function apply(s){
+  for(const [id,v] of Object.entries({Rule:s.rule,Freq:s.frequency,Look:s.lookback,Skip:s.skip,Count:s.count,Buffer:s.buffer}))el(id).value=v;
+  el("Skip").parentNode.hidden=s.rule==="volatility";
+  dates();el("Start").value=s.start;ends();el("End").value=s.end;
+ }
+ return {empty,reset,run,apply};
 };
