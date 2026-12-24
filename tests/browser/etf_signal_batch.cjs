@@ -70,6 +70,18 @@ assert.equal(signalWithinCap("XME",["GDX","SIL"],5),false);
 const summary=signalScreenSummary([{variants:[{name:"A",reason:"gap"}]},{variants:[{name:"A",edge:.1,relief:0,changes:0}]}]);
 assert.equal(summary[0].n,1);assert.equal(summary[0].edge,.1);
 assert.equal(signalCorrelationFilter({columns:{A:[-1,...wave.slice(1)]}},63)("A",[]),false);
+// Earlier holdings must not displace a higher-ranked correlated challenger at buffer zero.
+const columns={A:wave.concat(.01,.02),B:wave.concat(.01,.02),C:wave.map(x=>-x).concat(-.01,-.02)};
+const sample={days:Array.from({length:65},(_,i)=>"2019-01-01") ,columns};
+sample.days[63]="2019-04-01";sample.days[64]="2019-04-02";
+const fills=sample.days.slice(63);
+const plans={from:63,to:64,targets:Object.fromEntries(fills.map(d=>[d,["2019-03-29",{B:.5,C:.5}]]))};
+const ranks=new Map(fills.map((d,i)=>[d,(i?"ABC":"BCA").split("").map(code=>({code}))]));
+for(const buffer of [0,1]){
+ const fold={winner:{count:2,buffer},results:[{cagr:0,drawdown:0}]};
+ const corr=signalDiversify(sample,plans,ranks,fold,new Map(),"strict",0).find(v=>v.name==="Correlation");
+ assert.deepEqual(Object.keys(corr.orders[fills[1]][1]),buffer?["B","C"]:["A","C"]);
+}
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){

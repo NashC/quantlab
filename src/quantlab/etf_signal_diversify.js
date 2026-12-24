@@ -27,7 +27,7 @@ globalThis.signalDiversify=function(panel,plan,ranking,fold,evidence,valuation,b
    if(count<3&&(all||v.name==="Mapped cap")){
     v.reason="40% cap needs at least three positions";continue;
    }
-   const keep=scores.slice(0,count+buffer).filter(x=>v.last?.has(x.code));
+   const keep=buffer?scores.slice(0,count+buffer).filter(x=>v.last?.has(x.code)):[];
    const picked=[];
    for(const {code} of [...keep,...scores]){
     if(picked.includes(code))continue;
