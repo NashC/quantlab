@@ -23,3 +23,13 @@ assert.equal(signalMomentum([.25,[.4],1],2,2,0),null);
 assert.equal(signalVolatility([.25,null,1],2,2),null);
 assert.throws(()=>signalMomentum([.2],1,1,1));
 console.log(n,"prior-close selections matched");
+// On the second signal A slips to second. The fill-day crash cannot change its rank.
+const days=["2019-12-30","2019-12-31","2020-01-02","2020-01-31","2020-02-03","2020-02-28"];
+const panel={days,columns:{A:[.2,.2,.1,.1,-.7,0],B:[.1,.1,.2,.2,.9,0]}};
+const menu={counts:{[days[2]]:[2,2],[days[4]]:[2,2]},targets:{equal:{
+ [days[2]]:[days[1],{A:.5,B:.5}],[days[4]]:[days[3],{A:.5,B:.5}]}}};
+const params={rule:"momentum",frequency:"monthly",lookback:2,skip:0,count:1,buffer:1,start:days[2],end:days[5]};
+assert.deepEqual(signalTargets(panel,menu,params).targets[days[4]][1],{A:1});
+assert.deepEqual(signalTargets(panel,menu,{...params,buffer:0}).targets[days[4]][1],{B:1});
+panel.columns.A[4]=.99;
+assert.deepEqual(signalTargets(panel,menu,{...params,buffer:0}).targets[days[4]][1],{B:1});

@@ -617,3 +617,12 @@ Open **Replay ETF strategies** in the Lab and select the private ETF-replay.json
 Select a universe, valuation rule and cost from 0 to 100 bp per side, then recalculate. The browser replays fixed orders using prior holdings, drift and self-financing fees on each rebalance. It does not refit signals or assume that a new cost changes selection. Strict gaps block the affected model. The other valuation choices are exploratory. Inspect target changes separately from actual trades. Coverage counts are monthly, and forecast targets can differ from realized volatility.
 
 To rebuild from the frozen Worker 3 snapshot, run `python -m quantlab.etf_local_pack SNAPSHOT ETF-replay.json` where SNAPSHOT contains expanded-v1 and sector-discovery. Use a new private destination outside Git. The browser accepts the pinned file only. Run `node tests/browser/etf_local_replay.cjs ETF-replay.json ETF_COMPARISON.csv` to compare all 420 reference cases before considering a new file version.
+
+### Build a signal
+
+Open **Replay ETF strategies**, load the same private ETF-replay.json, and select **Build a signal**. Select a universe, first scheduled fill, final month-end close, valuation and trading cost. Click **Recalculate** after edits. Select a planned fill to inspect its signal date, scores, ranks, weights and retained positions. Results stay in this browser tab.
+
+- Momentum compounds strict returns within the lookback, dropping the most recent skip sessions. A 252-session window with 21 skipped sessions uses 231 returns. Low volatility ranks by ascending annualized sample standard deviation over the entire window.
+- The universe comes from each date’s archived equal-weight basket. Signals end at the preceding close and never use fill-day returns or fallback prices. The requested lookback must fit within the local file, which shortens the usable simulation period. Retrospective eligibility and exposure limitations still apply.
+- The retention buffer allows prior selections to stay through rank N plus the buffer. Vacancies go to the highest remaining ranks. Each run starts without incumbents. Quarterly fills use January, April, July and October. Intervening holdings drift.
+- All comparisons start together. The equal-weight benchmark resets on the strategy schedule and SPY is bought once. All use the selected fees and valuation. A blocked result can still show planned targets. These exploratory runs do not change the underlying data or create saved experiments.
