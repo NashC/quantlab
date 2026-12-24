@@ -3,9 +3,10 @@ globalThis.verifySignal=async function(file,pack){
  if(!file||file.size>4096)throw Error("Choose a small QuantLab experiment JSON file.");
  let saved;
  try{saved=JSON.parse(await file.text());}catch{throw Error("Unreadable experiment JSON.");}
- const exact=(obj,keys)=>obj&&typeof obj==="object"&&Object.keys(obj).sort().join("|")===keys.split(" ").sort().join("|");
+ const exact=(obj,keys)=>obj&&typeof obj==="object"&&!Array.isArray(obj)&&
+  Object.keys(obj).length===keys.split(" ").length&&keys.split(" ").every(k=>Object.hasOwn(obj,k));
  if(!exact(saved,"version data menu valuation bp settings check")||saved.version!==1||
-    saved.data!==signalDataHash||typeof saved.menu!=="string"||!Object.hasOwn(pack.menus,saved.menu)||
+    typeof saved.check!=="string"||!/^[a-f0-9]{64}$/.test(saved.check)||saved.data!==signalDataHash||typeof saved.menu!=="string"||!Object.hasOwn(pack.menus,saved.menu)||
     !exact(saved.settings,"rule frequency lookback skip count buffer start end"))
   throw Error("Use a version 1 experiment for the loaded discovery file.");
  const {menu,valuation,bp}=saved,m=pack.menus[menu],p=pack.panels[m.period];

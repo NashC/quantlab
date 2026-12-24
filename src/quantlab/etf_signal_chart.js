@@ -6,6 +6,7 @@ globalThis.mountSignalChart=function(root){
  const canvas=root.querySelector("canvas"),mode=root.querySelector("select"),cursor=root.querySelector("input"),values=root.querySelector("div");
  let dates=[],lines=[];
  function redraw(){
+  if(!root.hidden&&lines.length)cursor.setAttribute("aria-valuetext",dates[+cursor.value]);
   if(!root.hidden&&lines.length)plot(canvas,dates,lines,mode.value,cursor,values,redraw);
  }
  mode.onchange=cursor.oninput=redraw;
@@ -16,7 +17,7 @@ globalThis.mountSignalChart=function(root){
     name,path:r.path.map(v=>v*10000),color:["#087166","#b24b1e","#645a9e","#41627a"][i]
   }));
   root.hidden=!lines.length;
-  cursor.max=cursor.value=String(Math.max(0,dates.length-1));
+  cursor.max=String(Math.max(0,dates.length-1));cursor.value=cursor.max;
   redraw();
  };
 };

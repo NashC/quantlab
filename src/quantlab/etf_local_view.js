@@ -67,7 +67,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
    const r=await verifySignal(file,pack);
    if(id!==action)return;
    openRun(r);
-   if(current)get("Message").textContent="Replay matched · settings, targets and computed results.";
+   if(current)get("Message").textContent=current.results[0].reason?"Replay matched · strategy blocked. "+current.results[0].reason:"Replay matched · settings, targets and computed results.";
   }catch(e){if(id===action)get("Message").textContent=e.message;}
  };
  function empty(){
