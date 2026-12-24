@@ -21,10 +21,10 @@ globalThis.mountLocalReplay=function(root,menus,models){
  for(const [id,values] of [["Universe",menus],["Model",models]])
   for(const [key,label] of Object.entries(values))get(id).add(new Option(label,key));
  const headers={
-  cost:["Model","Net CAGR","Max drawdown","Volatility","Annual turnover","End per $10,000","Fees paid","Status"],
+  cost:["Model","Net CAGR","Max drawdown","Volatility","Annual turnover","End per $10,000","Fees paid","Fee impact on CAGR (bp)","Status"],
   orders:["Ticker","Target","Prior target","Change"],
-  coverage:["Rebalance","Screened","Used","Excluded","Share used"],
-  risk:["Model","Target group","Target volatility","Risky allocation","Reserve"]
+  coverage:["Rebalance","Screened","Used","Excluded","Share used","Added","Removed"],
+  risk:["Model","Target group","Target volatility","Risky allocation","Reserve allocation","Total reserve holdings"]
  };
  let pack=null,revision=0;
  function empty(){
@@ -54,6 +54,10 @@ globalThis.mountLocalReplay=function(root,menus,models){
   try{
    if(mode==="orders")note=inspectTargets(menu,val("Model"),val("Fill"),put,pct);
    if(mode==="coverage")note=inspectCoverage(menu,val("Fill"),put,pct);
+   if(mode==="coverage"){
+    const index=get("Fill").selectedIndex,selected=get("Rows").rows[index];
+    if(selected){selected.style.background="#dff4eb";get("Rows").closest(".scroll").scrollTop=selected.offsetTop-get("Rows").rows[0].offsetTop;}
+   }
    if(mode==="risk")note=inspectForecast(menu,val("Fill"),put,pct,k=>models[k]);
    if(mode==="cost"){
     if(!get("Cost").checkValidity())throw Error("Choose a cost between 0 and 100 bp.");
@@ -61,10 +65,13 @@ globalThis.mountLocalReplay=function(root,menus,models){
     let blocked=0;
     for(const [key,label] of Object.entries(models)){
      const result=replayTargets(panel,menu.targets[key],val("Valuation"),bp);
-     if(result.reason){blocked++;put(label,"—","—","—","—","—","—",result.reason);}
-     else put(label,pct(result.cagr),pct(-result.drawdown),pct(result.volatility),pct(result.turnover),money(result.nav),money(result.fees),"Available");
+     if(result.reason){blocked++;put(label,"—","—","—","—","—","—","—",result.reason);}
+     else {
+      const gross=bp?replayTargets(panel,menu.targets[key],val("Valuation"),0):result;
+      put(label,pct(result.cagr),pct(-result.drawdown),pct(result.volatility),pct(result.turnover),money(result.nav),money(result.fees),((result.cagr-gross.cagr)*10000).toFixed(2),"Available");
+     }
     }
-    note=bp+" bp per side · "+blocked+" blocked · "+(performance.now()-start).toFixed(0)+" ms. Fees include entry. Annual one-way turnover excludes entry. Marked valuations can use adjusted returns and carry stale prices. Loss writes off stale exits.";
+    note=bp+" bp per side · "+blocked+" blocked · "+(performance.now()-start).toFixed(0)+" ms. Fee impact is net CAGR minus the zero-cost replay. Fees include entry. Annual one-way turnover excludes entry. Marked valuations can use adjusted returns and carry stale prices. Loss writes off stale exits.";
    }
    get("Note").textContent=panel.days[0]+" – "+panel.days.at(-1)+" · "+note;
   }catch(e){empty();get("Note").textContent=e.message;}
