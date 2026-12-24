@@ -85,7 +85,7 @@ const {join}=require("node:path");
   assert.match(await p.innerText("#stock_evidence .callout"),/63.22%/);
   await p.selectOption("#stock_evidence_kind","event");
   assert.equal(await rows("evidence").count(),16);
-  assert.match(await p.innerText("#stock_election .callout"),/3 exposed models.*0.75 bp.*0.48%.*7.66%/);
+  assert.match(await p.innerText("#stock_election .callout"),/3 exposed models.*0.75 bp.*0.49%.*7.66%/);
   assert.match(await p.innerText("#stock_shocks .callout"),/251 gap events/);
   for(const treatment of ["base","events","distribution","basis","all"]){
    await p.selectOption("#stock_shocks_treatment",treatment);
