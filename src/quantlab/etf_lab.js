@@ -779,6 +779,7 @@ $("combinations").onclick=()=>task("Comparing strategy rules on the same session
  text("comboNote","Same dates and fees · Strategies retain custom limits. Passive controls use their own weights. Loaded in "+d.load_seconds.toFixed(2)+" s · computed in "+d.compute_seconds.toFixed(2)+" s.");
  $("comboView").hidden=false;note("Historical comparisons complete.");
 });
+mountMenuStudy($("menuPanel"));
 globalThis.mountLeaderboard($("leaderPanel"));
 mountStockStudies($("stockStudiesPanel"));
 globalThis.mountBreadth($("breadthPanel"));
