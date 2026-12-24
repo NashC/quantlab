@@ -21,7 +21,8 @@ function lock(state){
  busy=state;
  $("period").disabled=state;$("setup").disabled=state||!panel;
  $("run").disabled=state||!canRun;
- for(const b of $("library").querySelectorAll("button"))b.disabled=state;
+ $("compareSaved").disabled=state;
+ for(const b of $("library").querySelectorAll("button,input"))b.disabled=state;
 }
 async function task(message,fn){
  if(busy)return;
@@ -56,6 +57,11 @@ function funds(){
  count();
 }
 function coverage(data){
+ const e=data.eligibility;
+ text("eligibility",!e?"":e.excluded.toLocaleString()+" excluded. "+
+   (e.former==null?"Former listing status unverified.":e.former.toLocaleString()+
+    " marked delisted in the directory, including "+e.former_eligible+" eligible funds"+
+    (e.former_symbols.length?" ("+e.former_symbols.join(", ")+")":"")+". "+e.caveat));
  text("coverage",(data.frozen?"Frozen · ":"")+data.funds.length.toLocaleString()+" eligible ETFs · "+
   data.publication.warnings+" with warnings · "+(data.publication.responses??"unknown").toLocaleString()+" receipts · "+data.publication.vintage);
 }
@@ -75,7 +81,7 @@ function loadPanel(data,symbols,benchmark){
 }
 $("period").oninput=()=>{
  canRun=!!panel&&value("start")<value("end")&&panel.dates.includes(value("start"))&&panel.dates.includes(value("end"))&&panel.window.start_year===+value("start").slice(0,4)&&panel.window.end_year===+value("end").slice(0,4)&&panel.active;
- if(!canRun)text("coverage","Use ordered trading dates within the window or recheck history.");
+ if(!canRun){text("eligibility","");text("coverage","Use ordered trading dates within the window or recheck history.");}
  else coverage(panel);
  stale();lock(false);
 };
@@ -83,7 +89,7 @@ function openSample(action){return task("Verifying cached ETF returns, volume an
  canRun=false;
  if(panel)panel.active=false;
  $("results").hidden=true;$("history").hidden=true;$("empty").hidden=false;
- text("coverage","");series=null;
+ text("coverage","");text("eligibility","");series=null;
  const reply=await request({action});
  $("start").value=reply.dates[0];$("end").value=reply.dates.at(-1);
  reply.active=true;canRun=true;
@@ -138,12 +144,17 @@ for(let n=99;n>=50;n--){
   $("correlation").add(new Option((n/100).toFixed(2),String(n)),100-n);
 }
 function syncLimits(){
+ const mix=value("coreMethod")!=="off";
+ $("mixFields").disabled=$("mixFields").hidden=!mix;
+ $("rule").disabled=mix;
+ if(mix){$("rule").value="off";$("compare").checked=false;$("cap_pct").value=100;}
  const trial=value("rule")!=="off";
  $("trialSettings").hidden=!trial;
  $("periodN").disabled=!trial||value("rule")==="none";
  for(const k of ["ranking","allocation","delay","benchmark","cap_pct"])$(k).disabled=trial;
  if(trial)$("compare").checked=false;
- const disabled=value("ranking")==="none"||trial;
+ $("cap_pct").disabled=trial||mix;
+ const disabled=value("ranking")==="none"||trial||mix;
  $("compare").disabled=disabled;
  $("limits").disabled=$("limits").hidden=!trial&&(disabled||!$("compare").checked);
 }
@@ -174,6 +185,16 @@ $("experiment").onsubmit=e=>{
   const limits={asset_cap:+value("asset_cap"),flagged_cap:+value("flagged_cap"),correlation:+value("correlation")};
   if(value("rule")!=="off")plan.trial={rule:value("rule"),period:+value("periodN"),limits,execution:true};
   else if(top&&$("compare").checked)plan.risk=limits;
+  if(value("coreMethod")!=="off"){
+   const weights=Object.create(null);
+   for(const item of value("coreWeights").split(",")){
+    const [symbol,w,...extra]=item.trim().toUpperCase().split(/\s+/);
+    if(!chosen.has(symbol)||symbol in weights||!/^\d+$/.test(w)||extra.length)
+      throw Error("Use distinct selected tickers and percentages, for example SPY 50, TLT 30, GLD 20.");
+    weights[symbol]=Number(w);
+   }
+   plan.portfolio={weights,method:value("coreMethod"),tactical_pct:+value("mixPct")};
+  }
   const response=await request({action:"run",plan});
   display(response);note("Saved locally. Repeating the same experiment reuses its receipt.");
   await library();
@@ -300,6 +321,18 @@ function display({plan,result,id,catalog,can_run}){
  for(const k of [...numbers,"frequency","allocation"])$(k).value=s[k];
  $("ranking").value=s.top_n?s.ranking:"none";$("top_n").disabled=!s.top_n;$("top_n").value=s.top_n||1;
  loadPanel(catalog,plan.symbols,s.benchmark);
+ $("coreMethod").value=plan.portfolio?.method??"off";
+ $("mixView").hidden=!result.portfolio;
+ if(result.portfolio){
+  const mix=plan.portfolio,stats=result.portfolio;
+  $("coreWeights").value=Object.entries(mix.weights).map(([s,w])=>s+" "+w).join(", ");
+  $("mixPct").value=mix.tactical_pct;
+  const overlap=stats.signals.reduce((sum,s)=>sum+s.overlap,0)/stats.signals.length;
+  text("mixNote",(100-mix.tactical_pct)+"% core · "+mix.tactical_pct+"% ranked · "+pct(overlap)+" mean overlap before blending. Components show separate $10,000 accounts.");
+  $("mixRows").replaceChildren();
+  for(const [label,a] of [["Core",stats.core],["Ranked",stats.tactical],["Combined",result.accounts.strategy]])
+   row("mixRows",[label,money(a.ending_wealth),pct(a.cagr),pct(-a.max_drawdown),money(a.cost)]);
+ }
  analysis(plan,result.comparison);showTrial(result.trial);
  text("title",plan.name);text("subtitle",(catalog.frozen?"Frozen · ":"")+plan.start+" – "+plan.end+" · "+plan.symbols.length+" funds · "+result.fills+" fills · "+s.fee_bp+" bp per side");
  const delta=result.accounts.strategy.ending_wealth-result.accounts.reset.ending_wealth;
@@ -319,13 +352,32 @@ function display({plan,result,id,catalog,can_run}){
  $("results").hidden=false;$("empty").hidden=true;series=result;draw();
  $("results").scrollIntoView({block:"nearest"});
 }
+$("compareSaved").onclick=()=>task("Verifying each saved experiment…",async()=>{
+ $("savedView").hidden=true;
+ const ids=[...$("library").querySelectorAll("input:checked")].map(x=>x.value);
+ if(ids.length<2||ids.length>4)throw Error("Select two to four saved experiments.");
+ const data=await request({action:"compare_saved",ids});
+ $("savedRows").replaceChildren();
+ for(const item of data.rows){
+  const a=item.account;
+  row("savedRows",[item.name+" · "+item.id.slice(0,8),item.start+" – "+item.end,item.count,item.fee+" bp / "+item.delay+"d",money(a.ending_wealth),pct(a.cagr),pct(-a.max_drawdown),money(a.cost)]);
+ }
+ text("savedNote",data.matched?"Same dates, matrix, funds, fee and delay.":"Inputs differ. Compare dates, sample, funds and trading assumptions before interpreting results.");
+ $("savedView").hidden=false;$("savedView").scrollIntoView({block:"nearest"});
+ note("Verified "+ids.length+" saved experiments.");
+});
 async function library(){
+ $("savedView").hidden=true;
  const {items}=await request({action:"list"});
  $("library").replaceChildren();
  if(!items.length)text("library","No experiments yet.");
  for(const item of items){
   if(item.error){add($("library"),"p","A saved receipt needs review.");continue;}
-  const b=add($("library"),"button",item.name);
+  const pick=add($("library"),"div","");pick.className="pick";
+  const check=add(pick,"input","");check.type="checkbox";check.value=item.id;
+  check.setAttribute("aria-label","Compare "+item.name+" "+item.id.slice(0,8));
+  check.onchange=()=>{$("savedView").hidden=true;};
+  const b=add(pick,"button",item.name);
   b.disabled=busy;
   add(b,"small",item.start+" – "+item.end+" · "+item.count+" funds · "+item.id.slice(0,10));
   b.onclick=()=>task("Replaying saved inputs…",async()=>{

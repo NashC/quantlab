@@ -45,12 +45,13 @@ def _catalog(packet, key):
     funds = [dict(code=r["code"], name=r.get("name") or "", venue=r.get("venue") or "",
                   warnings=r.get("warnings") or [], exposure=r.get("exposure") or "")
              for r in packet["instruments"] if r["grade"]=="C"]
-    return dict(matrix=key, frozen=key in _samples().values(), funds=funds, dates=packet["days"][start:],
+    from quantlab.etf_former import summary
+    return dict(eligibility=summary(packet), matrix=key, frozen=key in _samples().values(), funds=funds, dates=packet["days"][start:],
                 publication=packet["publication"],window=packet["window"])
 
 
 def _run(folder, plan, creator, *, frozen=False):
-    require(type(plan) is dict and set(plan)-{"risk","trial"}=={"name","matrix","symbols","start","end","settings"},
+    require(type(plan) is dict and set(plan)-{"risk","trial","portfolio"}=={"name","matrix","symbols","start","end","settings"},
             "Invalid experiment")
     name, symbols, spec = plan["name"], plan["symbols"], plan["settings"]
     require(type(name) is str and name==name.strip() and name.isprintable() and 0<len(name)<=80,
@@ -74,7 +75,10 @@ def _run(folder, plan, creator, *, frozen=False):
             return archive_strategy.simulate(days, symbols, values, settings, volume,
                                              external[0] if external else None,
                                              window=(plan["start"], plan["end"]), adjust=adjust)
-        if "trial" in plan:
+        if "portfolio" in plan:
+            from quantlab.etf_portfolios import run
+            result = run(plan,simulate)
+        elif "trial" in plan:
             from quantlab.etf_trials import run
             result = run(plan,packet,values,external[0] if external else None,simulate)
         elif "risk" in plan:
@@ -127,6 +131,26 @@ def dispatch(studio, request):
         if not hasattr(studio, "history_reader"):
             studio.history_reader = Reader()
         return studio.history_reader.inspect(packet, request)
+    if action=="compare_saved":
+        keys = request.get("ids")
+        require(set(request)=={"action","ids"} and type(keys) is list and 2<=len(keys)<=4 and
+                all(type(k) is str for k in keys) and len(set(keys))==len(keys),
+                "Choose two to four distinct experiments")
+        rows = []
+        for key in keys:
+            saved = matrix._get(folder,key)
+            plan = saved["plan"]
+            replay,_ = _run(matrix._folder(studio.root/"archive-matrices"),plan,saved["creator"],
+                            frozen=saved["schema"]==2)
+            require(digest(json_bytes(replay))==key,"Comparison replay mismatch")
+            result = replay["result"]
+            rows.append(dict(id=key, name=plan["name"], matrix=plan["matrix"], start=plan["start"],
+                             end=plan["end"], count=len(plan["symbols"]), fee=plan["settings"]["fee_bp"],
+                             delay=plan["settings"]["delay"], universe=digest(json_bytes(plan["symbols"])),
+                             account=result["accounts"]["strategy"]))
+        require(matrix._provenance()==before,"Code changed during comparison")
+        return dict(rows=rows, matched=all(len({r[k] for r in rows})==1 for k in
+                    ("start","end","matrix","universe","fee","delay")))
     if action=="replay":
         require(set(request)=={"action","id"} and type(request["id"]) is str,"Expected a receipt")
         saved = matrix._get(folder,request["id"])

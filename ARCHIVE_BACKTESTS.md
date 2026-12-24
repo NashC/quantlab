@@ -293,3 +293,27 @@ New receipts also check 62 additional names against the June 2018 ProShares
 prospectus, starting the day after publication. Coverage at the end of 2025
 is 82 and 51 funds in the five- and ten-year samples respectively. The screen
 still uses retrospective labels. Old receipts retain their earlier evidence set.
+
+### Multi-asset core and experiment dashboard
+
+Open any of the four cached samples. Select both the core funds and the
+candidate universe for the ranked strategy. Under Portfolio construction
+choose fixed weights, a 200-session moving average filter or weights tilted
+by inverse 63-session volatility. Enter distinct tickers with whole weights
+adding to 100. A ranked share of zero runs the core alone. A share of 100
+runs the ranked strategy alone. Both components are calculated on the same
+dates. The combined account trades the net target once per rebalance. Idle
+cash earns zero. Component results are standalone comparisons.
+
+Check two to four library entries and choose Compare selected experiments.
+The Lab replays each receipt and compares its main strategy account. Different
+universes, fees, delays, dates or matrices trigger a warning. Annual selection
+diagnostics and continuous accounts remain in their individual reports.
+
+The historical screen reconciles exclusions against each immutable matrix.
+The five- and ten-year panels were joined by code, name and venue to the
+9,045-row directory at checkpoint 304,038. Its 3,079 delisted designations
+include later changes and renames. Four five-year candidates and zero
+ten-year candidates carry that status. NIB, RUSL and SLY have documented
+exit terms but lack the required return columns. No eligibility was relaxed.
+The other two panels display unknown former status pending verification.

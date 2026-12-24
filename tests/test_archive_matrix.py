@@ -378,3 +378,27 @@ class MatrixTests(TestCase):
                 self.assertTrue(panel["frozen"])
                 result = lab.dispatch(self.app,dict(action="run",plan=plan))
                 self.assertEqual(result,lab.dispatch(self.app,dict(action="replay",id=result["id"])))
+
+    def test_blend_endpoints_and_independent_comparison(self):
+        from quantlab.etf_lab import dispatch
+        plan = self.lab_plan()
+        def run(pct):
+            mix = dict(weights={"AAA":60,"BBB":40},method="fixed",tactical_pct=pct)
+            return dispatch(self.app,dict(action="run",plan=dict(plan,portfolio=mix)))
+        zero, half, full = run(0),run(50),run(100)
+        first = half["result"]["rebalances"][0]
+        self.assertEqual({p["symbol"]:p["weight"] for p in first["positions"]},
+                         dict(AAA=.3,BBB=.2,CCC=.5))
+        self.assertEqual(first["counts"]["invested"],3)
+        self.assertAlmostEqual(first["fee"],10000*.0005/1.0005)
+        self.assertEqual(zero["result"]["accounts"]["strategy"],half["result"]["portfolio"]["core"])
+        self.assertEqual(full["result"]["accounts"]["strategy"],half["result"]["portfolio"]["tactical"])
+        ids = [x["id"] for x in (half,zero,full)]
+        diff = dispatch(self.app,dict(action="compare_saved",ids=ids))
+        self.assertTrue(diff["matched"])
+        self.assertEqual([r["id"] for r in diff["rows"]],ids)
+        with self.assertRaises(ValueError):
+            dispatch(self.app,dict(action="compare_saved",ids=ids[:1]*2))
+        (self.app.root/"etf-experiments"/(ids[1]+".json")).write_text("{}")
+        with self.assertRaisesRegex(ValueError,"checksum"):
+            dispatch(self.app,dict(action="compare_saved",ids=ids))
