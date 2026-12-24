@@ -141,13 +141,13 @@ globalThis.mountSignalBatch=function(root,context,open){
     };
     selector.onchange();
    }
-   text("p","Leveraged and inverse weights may overlap. A dash means no evidence. Holdings overlap is the largest shared constituent weight among matched pairs. Imported snapshots are user supplied.");
-   const exposure=table(["Fill","Largest mapped sector","Weight","Unmapped","Leveraged","Inverse","Target unknown","Flags","Pairs covered","Most overlap"]);
+   text("p","Leveraged and inverse weights may overlap. A dash means no evidence. Mean and largest shared constituent weights use only covered pairs. Conflicting leverage evidence counts as unknown. Imported snapshots are user supplied.");
+   const exposure=table(["Fill","Largest mapped sector","Weight","Unmapped","Leveraged","Inverse","Target unknown","Flags","Pairs covered","Mean covered","Most overlap"]);
    for(const f of folds)for(const x of f.composition||[]){
     const {sectors:s,gearing:g,overlap:o}=x,h=o.highest;
-    exposure([x.fill,s.top??"—",fmt(s.weight),fmt(s.unknown),g.unknown>=1-1e-10?"—":fmt(g.leveraged),
-     g.unknown>=1-1e-10?"—":fmt(g.inverse),fmt(g.unknown),g.flags.map(y=>y.code+" "+y.multiple+"×").join(", ")||"—",
-     o.matched+" / "+o.possible,h?h.a+" + "+h.b+" "+fmt(h.shared):"—"]);
+    exposure([x.fill,s.leaders.join(" / ")||"—",fmt(s.weight),fmt(s.unknown),g.unknown>=1-1e-10?"—":fmt(g.leveraged),
+     g.unknown>=1-1e-10?"—":fmt(g.inverse),fmt(g.unknown),g.flags.map(y=>y.code+" "+y.multiple+"×").concat(g.conflicts.map(y=>y.code+" conflict")).join(", ")||"—",
+     o.matched+" / "+o.possible,fmt(o.mean),h?h.a+" + "+h.b+" "+fmt(h.shared):"—"]);
    }
    text("h4","Training and test details");
    const line=table(["Training","Valid trials","Sessions / positions","Train CAGR","Lead over second (pp)","Test","Test CAGR","Drawdown","Equal CAGR","SPY CAGR"]);

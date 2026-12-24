@@ -665,7 +665,7 @@ The month selector opens at the largest deterioration against SPY across the ind
 
 Scheduled target weights are shown even for blocked valuations. Sector groups are a limited retrospective screen based on economic_groups.py, with gold and silver miners grouped under Materials. They do not measure underlying issuer exposures. Signed target flags use the dated subset in etf_dated.py and mandate_history.py through 2020. A negative multiple below −1 counts in both inverse and leveraged weights. Unknown exposure is never inferred to be ordinary long exposure.
 
-For optional local evidence, supply a JSON array like this synthetic example. Each row refers to the signal close, with availability by that close. Use consistent security identifiers across funds. For each fund include a signed daily multiple, complete long-only constituent weights summing to one, or both. Imported multiples take precedence for that signal. The importer checks structure and dates. It cannot verify the source or the time of day. Never use a later snapshot to fill an earlier gap.
+For optional local evidence, supply a JSON array like this synthetic example. Each row refers to the signal close, with availability by that close. Use consistent security identifiers across funds. For each fund include a signed daily multiple, complete long-only constituent weights summing to one, or both. Conflicting imported and archived multiples are flagged and counted as unknown. The importer checks structure and dates. It cannot verify the source or the time of day. Never use a later snapshot to fill an earlier gap.
 
 ```json
 [

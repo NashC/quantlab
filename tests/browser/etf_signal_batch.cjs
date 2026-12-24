@@ -50,6 +50,11 @@ assert.equal(signalGearing("2019-01-02",{DUST:1},new Map()).unknown,1);
 const flags=signalGearing("2020-04-01",{DUST:1},new Map());
 assert.equal(flags.inverse,1);assert.equal(flags.leveraged,1);
 assert.equal(signalSectors({GDXJ:.5,SIL:.5}).weight,1);
+assert.equal(signalGearing("2020-04-01",{DUST:1},new Map([["DUST",{multiple:1}]])).unknown,1);
+assert.deepEqual(signalSectors({XLK:.5,XLE:.5}).leaders,["Technology","Energy"]);
+assert.equal(signalOverlap({A:.4,B:.4,C:.2},evidence).mean,.4);
+assert.throws(()=>signalEvidence([{...snapshot,holdings:{" X":1}}]));
+assert.throws(()=>signalContributions({}, {from:1,to:4},{path:[1],fees:0},"strict"),/complete/);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){

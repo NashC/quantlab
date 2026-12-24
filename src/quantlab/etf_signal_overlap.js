@@ -10,7 +10,7 @@ globalThis.signalEvidence=function(rows){
    throw Error("Check signal date, availability, source, fund and signed target.");
   if(r.holdings!=null){
    const h=r.holdings,v=Object.values(h);
-   if(typeof h!=="object"||Array.isArray(h)||Object.keys(h).some(k=>!k.trim())||
+   if(typeof h!=="object"||Array.isArray(h)||Object.keys(h).some(k=>!k.trim()||k.trim()!==k)||
       v.some(x=>!Number.isFinite(x)||x<0)||Math.abs(v.reduce((a,b)=>a+b,0)-1)>1e-8)
     throw Error("Each long-only holdings map must sum to one.");
   }
@@ -31,9 +31,10 @@ globalThis.signalOverlap=function(weights,evidence){
    if(!y)continue;
    let shared=0;
    for(const [key,w] of Object.entries(x))if(Object.hasOwn(y,key))shared+=Math.min(w,y[key]);
-   pairs.push({a,b,shared});
+   pairs.push({a,b,shared:Math.min(1,shared)});
   }
  }
  return {possible:codes.length*(codes.length-1)/2,matched:pairs.length,
+  mean:pairs.length?pairs.reduce((sum,p)=>sum+p.shared,0)/pairs.length:null,
   highest:pairs.sort((a,b)=>b.shared-a.shared)[0]??null};
 };

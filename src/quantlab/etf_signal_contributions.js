@@ -2,6 +2,8 @@
 // Apply returns to prior closing holdings before each fill. Separate actual fees.
 globalThis.signalContributions=function(panel,plan,result,valuation){
  if(!result?.path)return null;
+ if(result.path.length!==plan.to-plan.from+1||!result.path.every(Number.isFinite)||!Number.isFinite(result.fees))
+  throw Error("Expected a complete net path and fees.");
  const months=new Map(),positions=new Map();
  let fees=0,prior=1;
  for(let i=plan.from;i<=plan.to;i++){
@@ -28,5 +30,10 @@ globalThis.signalContributions=function(panel,plan,result,valuation){
   prior=row.closing=nav;
  }
  if(!Number.isFinite(fees)||Math.abs(fees-result.fees)>1e-9)throw Error("Attribution fees differ from replay.");
+ for(const r of months.values()){
+  const pnl=Array.from(r.byFund.values()).reduce((a,b)=>a+b,0);
+  if(!Number.isFinite(pnl)||Math.abs(r.closing-r.opening-pnl+r.fees)>1e-9)
+   throw Error("Monthly contributions do not reconcile.");
+ }
  return Array.from(months.values(),r=>({...r,byFund:Object.fromEntries(r.byFund)}));
 };
