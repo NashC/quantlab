@@ -22,7 +22,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
  <button type="button" id="localPin">Add to comparison</button>
  <label>Verify and reopen an experiment<input id="localRestore" type="file" accept=".json" autocomplete="off"></label>
  <small>Files contain settings and a replay checksum only. Reopening recomputes the targets and daily paths with this dataset. A match does not verify the author.</small>
- <p role="status" id="localMessage"></p><div id="localGraph"></div></div>
+ <p role="status" id="localMessage"></p><div id="localBatch"></div><div id="localGraph"></div></div>
  <div hidden id="localDetail"></div>
  <div id="localSaved"><div id="localList"></div><div id="localOverlay"></div></div></div></details>`;
  const get=id=>root.querySelector("#local"+id),val=id=>get(id).value;
@@ -38,6 +38,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
  let pack=null,revision=0;
  const signals=mountSignals(get("Signal"),get("Detail"),()=>{empty();get("Note").textContent="Recalculate to apply the new settings.";});
  let current=null,action=0;
+ const clearBatch=mountSignalBatch(get("Batch"),()=>({pack,current}),openRun);
  const graph=mountSignalChart(get("Graph"));
  const list=mountSignalList(get("List"),openRun,mountSignalChart(get("Overlay")));
  function openRun(r){
@@ -71,7 +72,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
   }catch(e){if(id===action)get("Message").textContent=e.message;}
  };
  function empty(){
-  current=null;action++;graph(null);
+  clearBatch();current=null;action++;graph(null);
   get("Save").disabled=get("Pin").disabled=true;get("Message").textContent="";
   signals.empty();
   get("Head").replaceChildren();get("Rows").replaceChildren();get("Note").textContent="";
