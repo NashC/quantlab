@@ -17,6 +17,7 @@ class ConflictTests(TestCase):
         self.assertEqual(row["matches"],["prior_close_factor"])
         self.assertEqual(row["kind"],"cash")
         self.assertEqual(row["gap_bp"],-100)
+        self.assertEqual(row["factor_gap_bp"],0)
         self.assertEqual(row["severity"],"over_10_to_100")
 
     def test_split_without_adjustment(self):

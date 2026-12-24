@@ -56,8 +56,8 @@ def run(plan, simulate, packet=None):
             passed &= drawdown.round(12) < rules["exit_drawdown"] / 100
         filtered += int(np.count_nonzero(~passed))
         out[picked[~passed]] = 0.
-        if controls is not None and passed.any():
-            indices = picked[passed]
+        if controls is not None and np.any(out>0):
+            indices = picked[passed & (out[picked]>0)]
             if controls["correlation"]:
                 # Selection can skip sorting when the requested count fits every fund.
                 indices = np.sort(indices)

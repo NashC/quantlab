@@ -84,7 +84,7 @@ function loadPanel(data,symbols,benchmark){
  funds();
 }
 $("period").oninput=()=>{
- canRun=!!panel&&value("start")<value("end")&&panel.dates.includes(value("start"))&&panel.dates.includes(value("end"))&&panel.window.start_year===+value("start").slice(0,4)&&panel.window.end_year===+value("end").slice(0,4)&&panel.active;
+ canRun=!!panel&&value("start")<value("end")&&panel.dates.includes(value("start"))&&panel.dates.includes(value("end"))&&panel.active;
  if(!canRun){text("eligibility","");$("exclusions").hidden=true;text("coverage","Use ordered trading dates within the window or recheck history.");}
  else coverage(panel);
  stale();lock(false);
@@ -458,7 +458,7 @@ function display({plan,result,id,catalog,can_run}){
   const funnel=counts?"First rebalance · "+counts.liquid+" liquid · "+counts.passing+" passed · "+counts.selected+" selected · "+counts.invested+" invested. ":"";
   text("builderNote",funnel+(b.limits?a.constrained+" fills constrained. ":"")+"All rebalances · "+a.filtered+" picks withheld · "+a.scaled+" volatility reductions · "+(a.mean_cash===null?"No fills":pct(a.mean_cash)+" mean target cash"));
  }
- $("forwardGrid").hidden=!!(plan.portfolio||plan.trial||plan.risk)||+plan.end.slice(0,4)-+plan.start.slice(0,4)<2;
+ $("forwardGrid").hidden=plan.end>"2020-12-31"||!!(plan.portfolio||plan.trial||plan.risk)||+plan.end.slice(0,4)-+plan.start.slice(0,4)<2;
  $("forwardView").hidden=$("batchView").hidden=$("attributionView").hidden=true;
  $("batch").hidden=!can_run;$("attribute").hidden=result.detail_stride!==1;
  analysis(plan,result.comparison);showTrial(result.trial);

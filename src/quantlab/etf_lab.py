@@ -164,6 +164,8 @@ def dispatch(studio, request):
         saved = matrix._get(folder,request["id"])
         plan = saved["plan"]
         frozen = saved["schema"]==2
+        if action=="forward_grid":
+            require(plan["end"]<="2020-12-31","Discovery ends on 2020-12-31")
         cache = matrix._folder(studio.root/"archive-matrices")
         receipt,_ = _run(cache,plan,saved["creator"],frozen=frozen)
         require(digest(json_bytes(receipt))==request["id"], "Saved strategy did not replay")

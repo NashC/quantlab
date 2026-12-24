@@ -14,6 +14,10 @@
 
 **VEQT, VMO and VVL** each have one archived 2025 cash event and annual issuer frequency. Their per-unit amounts of CAD 0.76018, 0.66661 and 1.16491 agree. The issuer's release establishes the record and payment dates only. Verify ex-dates, splits, noncash events and full-year completeness separately. Do not infer historical membership from the active directory or treat final amounts as available on the earlier estimate date.
 
+The exact comparison covers one cash distribution per listing. It does not
+resolve the other events for those funds. A one-basis-point consistency test
+cannot certify an individual cash amount. Keep the VDY discrepancy open.
+
 ## Reproduction scope
 
 Use the frozen panel pinned by quantlab.coverage_gaps.PANEL and the adjacent Wave 21 archive. Restrict quantlab.coverage_actions output to the Toronto listings above, then join each original dividend response by its cache reference and date 2025-12-30. Compare decimal amounts exactly. The hash-verified active TO directory is row 9, SHA-256 `18384d8f18b865e98c81ec31cf75db4f647d581328e0bcf4b87dc1866fdd174b`. The VDY dividend response is row 110851, SHA-256 `75160cdbaf168e0a0eca72f18750a65291145f476022d624b76894e507d5dcc3`.

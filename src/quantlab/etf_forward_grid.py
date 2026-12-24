@@ -6,6 +6,7 @@ from quantlab.historian import require
 
 
 def evaluate(days, run):
+    require(len(days)>1 and days[0]<days[-1], "Expected ordered days")
     years = defaultdict(list)
     first, last = int(days[0][:4]), int(days[-1][:4])
     calendar = etf_walk._calendar(first,last)
@@ -21,6 +22,7 @@ def evaluate(days, run):
         for width,schedule in etf_grid.CASES:
             a = run(start,end,width,schedule)["strategy"]
             trials.append(dict(lookback=width, frequency=schedule, wealth=a["ending_wealth"]))
+        require(all(t["wealth"]>0 and t["wealth"]<float("inf") for t in trials), "Invalid training wealth")
         best = max(trials,key=lambda t:t["wealth"])
         accounts = run(years[y][0],years[y][-1],best["lookback"],best["frequency"])
         folds.append(dict(year=y,train_start=start,train_end=end,test_start=years[y][0],
@@ -32,6 +34,7 @@ def evaluate(days, run):
 
 def analyze(plan,packet,values,volume,benchmark):
     require(not {"portfolio","trial","risk"}.intersection(plan),"Use a standard or custom strategy")
+    require(plan["end"]<="2020-12-31","Discovery ends on 2020-12-31")
     days = packet["days"]
     def run(start,end,width,schedule):
         settings = dict(plan["settings"],lookback=width,frequency=schedule)
