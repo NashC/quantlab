@@ -9,6 +9,7 @@ globalThis.rollingConsistency=function({days,baseline,funded},growth,drawdown,de
  for(let end=days.length-1;end>=252;end-=21){
   const start=end-252;
   const years=(Date.parse(days[end])-Date.parse(days[start]))/31557600000;
+  if(!(years>0))throw Error("Invalid rolling window dates.");
   function stats(path){
    let peak=path[start],loss=0;
    for(let i=start+1;i<=end;i++){

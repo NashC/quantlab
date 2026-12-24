@@ -8,8 +8,15 @@ globalThis.allocationFrontier=function(items){
   return a.cagr>=b.cagr-eps&&a.drawdown<=b.drawdown+eps&&
    (a.cagr>b.cagr+eps||a.drawdown<b.drawdown-eps);
  }
+ if(options.some(p=>![p.cagr,p.drawdown].every(Number.isFinite)||p.drawdown<0||p.drawdown>1))
+  throw Error("Check the growth and drawdown values before comparing allocations.");
+ const efficient=options.map(p=>!options.some(other=>dominates(other,p)));
  return items.map(item=>{
-  const index=options.findIndex(p=>dominates(p,item.funded));
+  // Prefer a non-dominated alternative, independent of how limits sort the table.
+  const candidates=options.map((p,i)=>i).filter(i=>dominates(options[i],item.funded));
+  candidates.sort((i,j)=>Number(efficient[j])-Number(efficient[i])||
+   options[i].drawdown-options[j].drawdown||options[j].cagr-options[i].cagr);
+  const index=candidates[0]??-1;
   return {...item,dominatedBy:index===-1?null:index===0?"Original holdings":
     items[index-1].name+" · "+items[index-1].weight+"%"};
  });

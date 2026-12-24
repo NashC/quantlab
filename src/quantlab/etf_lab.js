@@ -524,12 +524,18 @@ function inspectAllocation(item){
  text("evidenceName",item.name+" · "+item.weight+"% initial allocation");
  text("frontierNote",item.dominatedBy?"Better growth or drawdown without sacrificing the other measure · "+item.dominatedBy:"On the growth and drawdown frontier.");
  text("riskSplit",risk?"Annualized volatility "+pct(risk.total)+" · Holdings contribution "+pp(100*risk.holdings)+" · Strategy contribution "+pp(100*risk.strategy)+
-   " · Daily return correlation "+(risk.correlation==null?"unavailable":risk.correlation.toFixed(3))+" · ETF overlap at entry "+pct(risk.overlap)+". A negative contribution offsets portfolio risk.":"Insufficient return history for risk attribution.");
- for(const r of passive)row("passiveRows",[r.label,pp(100*r.cagr),pp(100*r.drawdown)]);
- if(!passive.length)row("passiveRows",["Unavailable","—","—"]);
+   " · Daily return correlation "+(risk.correlation==null?"unavailable":risk.correlation.toFixed(3))+" · ETF overlap at entry "+pct(risk.overlap)+" (shared ticker weights, cash excluded). A negative contribution offsets portfolio risk.":"Insufficient return history for risk attribution.");
+ for(const r of passive)row("passiveRows",[r.label,pct(r.growth),pct(-r.loss),pp(100*r.cagr),pp(100*r.drawdown)]);
+ if(!passive.length)row("passiveRows",["Unavailable","—","—","—","—"]);
  const active=Number.isFinite(growth)||Number.isFinite(loss);
+ const breakdown=periods.reduce((a,r)=>{
+  if(r.growthMiss&&r.lossMiss)a[2]++;
+  else if(r.growthMiss)a[0]++;
+  else if(r.lossMiss)a[1]++;
+  return a;
+ },[0,0,0]);
  const missed=periods.filter(r=>r.growthMiss||r.lossMiss);
- text("missSummary",!periods.length?"Fewer than 252 return intervals.":active?missed.length+" of "+periods.length+" windows missed at least one entered growth or drawdown limit. Worst growth changes first.":"No growth or drawdown limits set. Worst growth changes first.");
+ text("missSummary",!periods.length?"Fewer than 252 return intervals.":active?missed.length+" of "+periods.length+" windows missed a limit · "+breakdown[0]+" growth only · "+breakdown[1]+" drawdown only · "+breakdown[2]+" both. Worst growth changes first.":"No growth or drawdown limits set. Worst growth changes first.");
  for(const r of periods.sort((a,b)=>a.change-b.change)){
   row("missRows",[r.start+" – "+r.end,pp(r.change),pp(r.improvement),[r.growthMiss?"Growth":"",r.lossMiss?"Drawdown":""].filter(Boolean).join(" + ")||"—"]);
  }
