@@ -36,6 +36,8 @@
     const date=new Date(day+"T00:00:00Z");
     return date.getUTCDay()>=1 && date.getUTCDay()<=5 && date.toISOString().startsWith(day);
   }
+  globalThis.discoverySessions=days=>days.length>1 && days.every((day,i)=>
+    validDay(day) && (!i || adjacent(days[i-1],day)));
   function drawdown(path,days,start,end) {
     let peak=start,high=start,trough=start,loss=0;
     for(let i=start+1;i<=end;i++) {

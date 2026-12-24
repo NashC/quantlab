@@ -509,11 +509,11 @@ function display({plan,result,id,catalog,can_run}){
  $("cursor").value=$("cursor").max;draw();
  $("results").scrollIntoView({block:"nearest"});
 }
-let matchedRows=null,matchedInputs=null;
+let matchedRows=null,matchedInputs=null,matchedCache=null;
 mountRankLimits($("matchedLimits"));
 function resetMatched(clear=false){
  if(clear)matchedRows=null;
- matchedInputs=null;
+ matchedInputs=null;matchedCache=null;
  $("matchedPanel").hidden=!matchedRows;
  $("matchedControls").hidden=true;
  $("matchedRows").replaceChildren();
@@ -524,16 +524,22 @@ function renderMatched(){
  if(!snapshot||!matchedInputs)return;
  try{
   const weights=value("matchedWeights").split(",").map(x=>/^\d+$/.test(x.trim())?Number(x):NaN);
-  const ranked=rankAllocations(sweepAllocations(matchedInputs,snapshot,weights));
+  const key=value("matchedWeights");
+  if(matchedCache?.key!==key){
+   const started=performance.now();
+   const items=sweepAllocations(matchedInputs,snapshot,weights);
+   matchedCache={key,items,elapsed:performance.now()-started};
+  }
+  const ranked=rankAllocations(matchedCache.items);
   const pp=x=>(x*100).toFixed(2)+" pp";
   const b=ranked[0].baseline;
-  text("matchedSummary","Snapshot "+snapshot.as_of+" · Original CAGR "+pct(b.cagr)+" · Drawdown "+pct(-b.drawdown)+" · "+ranked.length+" hypothetical allocations");
+  text("matchedSummary","Snapshot "+snapshot.as_of+" · Original CAGR "+pct(b.cagr)+" · Drawdown "+pct(-b.drawdown)+" · "+ranked.length+" hypothetical allocations · "+matchedCache.elapsed.toFixed(1)+" ms for allocation calculations"+(snapshot.as_of>matchedRows[0].start?" · Snapshot postdates the start. Hindsight risk.":""));
   for(const item of ranked){
    const f=item.funded;
    const roll=rollingConsistency(item.paths,$("rankGrowth").valueAsNumber,$("rankDrawdown").valueAsNumber);
    row("matchedRows",[item.name,item.weight+"%",item.incomplete?"Incomplete":item.checked?item.met+"/"+item.checked:"—",
-    pp(f.cagr-b.cagr),pp(b.drawdown-f.drawdown),pct(f.volatility),pct(f.turnover),money(f.cost),pct(f.largest),
-    roll?roll.passed+"/"+roll.count:"—",roll?roll.worst.toFixed(2)+" pp":"—"]);
+    pp(f.cagr-b.cagr),pp(b.drawdown-f.drawdown),f.volatility==null?"—":pct(f.volatility),pct(f.turnover),money(f.cost),pct(f.largest),
+    roll?.passed!=null?roll.passed+"/"+roll.count:"—",roll?roll.worst.toFixed(2)+" pp":"—"]);
   }
  }catch(e){$("matchedRows").replaceChildren();text("matchedSummary",e.message);}
 }

@@ -46,7 +46,7 @@ globalThis.rankAllocations=function(items){
     incomplete:results.includes("Unavailable")};
  });
  return scored.sort((a,b)=>Number(a.incomplete)-Number(b.incomplete)||b.met-a.met||
-  a.funded.drawdown-b.funded.drawdown||b.funded.cagr-a.funded.cagr);
+  a.funded.drawdown-b.funded.drawdown||b.funded.cagr-a.funded.cagr||a.weight-b.weight||(a.name<b.name?-1:a.name>b.name?1:0));
 };
 function display(n,unit){
  if(!Number.isFinite(n))return "Unavailable";
