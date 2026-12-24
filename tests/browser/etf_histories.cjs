@@ -28,6 +28,9 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),fs=r
    await p.selectOption("#historyPath","Equity|equal|5|strict");
    const result=await p.evaluate(()=>window.picked);
    assert.equal(result.fee_bp,5);
+   assert.equal(result.includeEntry,true);
+   await p.selectOption("#historyPath","20% BIL|efficiency|5|marked");
+   assert.equal(await p.evaluate(()=>window.picked.includeEntry),false);
    assert.equal(result.days.length,2517);
    assert.equal(result.days.at(-1),"2020-12-31");
    assert.ok(Math.abs(result.wealth[0]-10000/1.0005)<1e-7);

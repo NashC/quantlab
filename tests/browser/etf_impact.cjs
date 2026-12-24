@@ -90,3 +90,13 @@ const identical=estimateImpact(snap,{...data,strategy:basePath},.5);
 close(identical.correlation,1);
 close(identical.funded.marginalRisk,0);
 close(identical.funded.diversification,0);
+// Verify the marginal slope by repricing the actual drifting blend, including endpoints.
+for(const x of [0,.1,.25,.9,1]){
+ const step=1e-6;
+ const report=estimateImpact(snap,data,x);
+ const v=independentVol(x);
+ const slope=x===0?(-3*v+4*independentVol(step)-independentVol(2*step))/(2*step):
+             x===1?(3*v-4*independentVol(1-step)+independentVol(1-2*step))/(2*step):
+             (independentVol(x+step)-independentVol(x-step))/(2*step);
+ assert.ok(Math.abs(report.funded.marginalRisk-slope)<1e-7);
+}

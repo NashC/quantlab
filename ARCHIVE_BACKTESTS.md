@@ -541,3 +541,9 @@ The calculation assumes end-of-day flows. Buy, sell, dividend and fee entries
 are informational because they already affect account values. Drawdown uses
 observed valuations, so sparse observations can miss losses. This is measured
 from supplied records and cannot detect missing cash flows.
+
+For the discovery-v2 import the volatility check follows each export's
+definition. The mixes file uses close-to-close daily returns. The other
+verified histories also include the entry return from initial capital.
+Both use annualized sample standard deviation. The allocation comparison
+uses matched close-to-close returns for both sleeves.

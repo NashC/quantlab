@@ -37,7 +37,7 @@
       file.keys.forEach((key,i)=>{
         if(!i)return;
         if(paths.has(key))throw Error("Duplicate daily series.");
-        paths.set(key,{days,levels:rows.map(row=>Number(row[i]))});
+        paths.set(key,{days,includeEntry:file.name!=="mixes_paths.csv",levels:rows.map(row=>Number(row[i]))});
       });
     }
     let gaps=0,missing=0;
@@ -46,7 +46,7 @@
       const r=Object.fromEntries(board.keys.map((k,i)=>[k,fields[i]]));
       if(Number(r.gaps)!==0||Number(r.peer_gaps)!==0){gaps++;continue;}
       if(!paths.has(r.path)){missing++;continue;}
-      const {days,levels}=paths.get(r.path);
+      const {days,levels,includeEntry}=paths.get(r.path);
       const fee=Number(r.fee_bp);
       if(days[0]!==r.start||days.at(-1)!==r.end||!Number.isFinite(fee)||fee!==Number(r.path.split("|")[2]))
         throw Error("Inconsistent dates or costs.");
@@ -59,7 +59,18 @@
       }
       if(!(Math.abs(loss-r.drawdown)<=1e-8&&Math.abs(levels.at(-1)**(1/years)-1-r.cagr)<=1e-8))
         throw Error("Daily returns and leaderboard disagree for "+r.path);
-      if(!verified.has(r.path))verified.set(r.path,{model:r.path,days,wealth:levels.map(v=>10000*v),fee_bp:fee});
+      // Mix exports start their sample at the first close. Others include entry costs.
+      let previous=includeEntry?1:null,mean=0,m2=0,n=0;
+      for(const v of levels){
+        if(previous!==null){
+          const daily=v/previous-1,diff=daily-mean;
+          mean+=diff/++n;m2+=diff*(daily-mean);
+        }
+        previous=v;
+      }
+      if(!(n>1&&Math.abs(Math.sqrt(252*m2/(n-1))-Number(r.volatility))<1e-8))
+        throw Error("Reported volatility disagrees with the daily history.");
+      if(!verified.has(r.path))verified.set(r.path,{model:r.path,days,includeEntry,wealth:levels.map(v=>10000*v),fee_bp:fee});
     }
     return {verified,gaps,missing};
   }
@@ -69,7 +80,7 @@
       <small>Select LEADERBOARD.csv and one or more *_paths.csv files. Only the reviewed discovery-v2 exports are accepted. Files stay in this tab.</small>
       <p id="historyStatus" role="status"></p>
       <div hidden id="historyView"><label>Research path<select id="historyPath"></select></label>
-      <p>Paths already include trading costs. Matching the source confirms arithmetic, not future performance.</p></div>
+      <p>Daily paths include costs. Source volatility includes entry except for mixed portfolios. Funded comparisons always measure volatility from the first close.</p></div>
       <button id="historyClear" type="button">Clear histories</button>`;
     const el=id=>root.querySelector("#history"+id);
     const file=el("Files"),choice=el("Path"),status=el("Status"),view=el("View");

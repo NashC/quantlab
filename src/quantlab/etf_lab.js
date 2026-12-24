@@ -624,7 +624,7 @@ function showImpact(){
   const {baseline:b,funded:f,overlap,correlation}=estimateImpact(snapshot,candidate?{...impactData,...candidate}:impactData,input.valueAsNumber/100);
   const risk=x=>x==null?"—":pct(x);
   if(candidate?.imported){
-   f.cost=f.turnover=f.largest=null;
+   if(input.valueAsNumber>0)f.cost=f.turnover=f.largest=null;
    $("historyBasis").hidden=false;
    text("historyBasis",(candidate.rebased?"History rebased at the entry close with one modeled entry fee. ":"Original net history from inception. ")+"Underlying trades and holdings are unavailable. Net performance includes embedded costs.");
   }

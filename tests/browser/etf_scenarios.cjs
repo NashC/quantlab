@@ -10,3 +10,5 @@ assert.deepEqual(alignResearchPath({...d,entry:0},h).strategy,h.wealth);
 assert.throws(()=>alignResearchPath(d,{...h,fee_bp:15}));
 assert.throws(()=>alignResearchPath(d,{...h,days:[...h.days.slice(0,2),h.days[3]],wealth:[9900,10500,11550]}));
 assert.throws(()=>alignResearchPath(d,{...h,wealth:[1,2,NaN,4]}));
+assert.throws(()=>alignResearchPath({...d,entry:3},h));
+assert.throws(()=>alignResearchPath({...d,days:[...d.days].reverse()},h));

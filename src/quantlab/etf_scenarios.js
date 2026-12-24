@@ -4,6 +4,9 @@
   globalThis.alignResearchPath = function(data, candidate) {
     const {days,entry,fee_bp}=data;
     if(!candidate||candidate.fee_bp!==fee_bp)throw Error("Choose a research history with the same fee rate.");
+    if(!Number.isInteger(entry)||entry<0||entry>=days.length-1||
+       !Number.isFinite(fee_bp)||fee_bp<0||!days.every((d,i)=>!i||d>days[i-1]))
+      throw Error("Invalid experiment dates or entry.");
     const start=candidate.days.indexOf(days[entry]);
     if(start<0||days.at(-1)>"2020-12-31"||candidate.days.length!==candidate.wealth.length||
        !days.slice(entry).every((d,i)=>candidate.days[start+i]===d))
@@ -46,11 +49,13 @@
       for(const [label,k,format] of [["Ending value","end",money],["Change in value","net",money],
           ["CAGR","cagr",pct],["Drawdown","drawdown",n=>pct(-n)],["Drawdown improvement","improvement",pp],
           ["Volatility","volatility",pct],["Strategy risk contribution","strategyRisk",pct],
+          ["Holdings risk contribution","holdingsRisk",pct],
+          ["Diversification difference","diversification",pp],
           ["Largest ETF at entry","largest",pct],["Turnover","turnover",pct],["Fees","cost",money]]){
         const tr=body.insertRow();
         tr.insertCell().textContent=label;
         for(const a of [baseline,...items.map(x=>x.funded)]){
-          const v=k==="net"?a.end-baseline.end:k==="improvement"?baseline.drawdown-a.drawdown:a[k];
+          const v=k==="diversification"&&a===baseline?0:k==="net"?a.end-baseline.end:k==="improvement"?baseline.drawdown-a.drawdown:a[k];
           tr.insertCell().textContent=v==null?"—":format(v);
         }
       }

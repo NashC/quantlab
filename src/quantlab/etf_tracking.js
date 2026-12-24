@@ -61,9 +61,11 @@
       prev=d;
     }
     const net=(prev.value-opening-flows)/opening;
+    const span=(Date.parse(prev.day)-Date.parse(days[0].day))/86400000;
+    const longest=Math.max(...rows.map((r,i)=>(Date.parse(r.day)-Date.parse(i?rows[i-1].day:days[0].day))/86400000));
     if (![net,flows/opening,fees/opening,activity/opening].every(v=>Number.isFinite(100*v)))
       throw Error("Totals exceed the supported range.");
-    return {rows,summary:days[0].day+" – "+prev.day+" · Time-weighted return "+pct(wealth-1)+
+    return {rows,span,longest,summary:days[0].day+" – "+prev.day+" · Time-weighted return "+pct(wealth-1)+
       " · Largest observed drawdown "+pct(-loss)+" · Investment gain / opening value "+pct(net)+
       " · Net deposits / opening value "+pct(flows/opening)+" · Reported fees / opening value "+
       (fees?pct(fees/opening):"unknown")};
@@ -113,7 +115,7 @@
           const tr=rows.insertRow();
           for(const v of [r.day,...r.metrics.map(pct)])tr.insertCell().textContent=v;
         }
-        status.textContent=result.rows.length+" valuation intervals. External flows removed from returns.";
+        status.textContent=result.rows.length+" valuation intervals over "+result.span+" days. Longest gap "+result.longest+" days. External flows removed from returns.";
         view.hidden=false;
       }catch(e){
         if(id===revision)status.textContent=e.message;

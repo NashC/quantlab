@@ -20,6 +20,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    "2020-01-06,withdrawal,200","2020-01-06,sell,300","2020-01-06,dividend,30"];
   await load(valid.slice().reverse());
   // 1.1 * .9 = .99. Net investment gain is 1240 - 1000 - 300.
+  assert.match(await page.textContent("#trackingStatus"),/Longest gap 3 days/);
   assert.match(await page.textContent("#trackingSummary"),/return -1\.00%.*drawdown -10\.00%.*-6\.00%.*30\.00%.*1\.00%/);
   assert.deepEqual(await page.locator("#trackingRows tr").first().locator("td").allTextContents(),
     ["2020-01-03","50.00%","20.00%","0.00%","1.00%","10.00%","10.00%"]);
