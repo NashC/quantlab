@@ -4,6 +4,7 @@ from math import fsum
 
 from quantlab.etf_rolling import summarize
 from quantlab.etf_walk import _calendar
+from quantlab.historian import require
 
 
 def analyze(days, wealth, benchmark):
@@ -12,8 +13,13 @@ def analyze(days, wealth, benchmark):
     strategy = list(map(float, wealth))
     market = list(map(float, benchmark))
     dates = list(days)
+    calendar = _calendar(int(dates[0][:4]), int(dates[-1][:4]))
+    offsets = {day:i for i,day in enumerate(calendar)}
+    require(all(day in offsets for day in dates), "Unexpected exchange session")
     groups = {"Up or flat": [], "Down": []}
     for i in range(64, len(dates)):
+        if offsets[dates[i]]-offsets[dates[i-64]] != 64:
+            continue
         label = "Up or flat" if market[i-1] >= market[i-64] else "Down"
         groups[label].append(i)
 
@@ -24,7 +30,6 @@ def analyze(days, wealth, benchmark):
 
     regimes = [dict(label=label, sessions=len(indices), strategy=average(strategy, indices),
                     benchmark=average(market, indices)) for label, indices in groups.items()]
-    calendar = _calendar(int(dates[0][:4]), int(dates[-1][:4]))
     expected = {year:list(rows) for year, rows in groupby(calendar, key=lambda d: d[:4])}
     years = []
     start = 0

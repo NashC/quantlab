@@ -74,6 +74,7 @@ def _screen(market, segment, verified):
 def _exclusions(path, markets):
     """Recount distinct rejects. Multiple hold reasons can affect the same instrument."""
     require(path.is_file() and not path.is_symlink(), "Expected local price cache")
+    accepted = {m:{row["code"]:row for row in segment["items"]} for m,segment in markets.items()}
     rejected = {m:set() for m in markets}
     seen = {m:set() for m in markets}
     reasons = {m:Counter() for m in markets}
@@ -84,6 +85,10 @@ def _exclusions(path, markets):
             _, market, code = row["refs"][0][1].split(" ",2)
             require(market in markets and code not in seen[market], "Mixed cache versions")
             seen[market].add(code)
+            if not row["holds"]:
+                item = accepted[market].get(code)
+                require(item is not None and all(row.get(field)==item[field]
+                        for field in ("refs","closes","actions")), "Price cache differs from source panel")
             if row["holds"]:
                 rejected[market].add(code)
                 reasons[market].update(row["holds"].keys())

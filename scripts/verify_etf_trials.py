@@ -110,14 +110,32 @@ def verify(key):
     paths["original"] = check({i:o["original"] for i,o in orders.items()},trial["original"])
     # Rebuild each core directly from index levels, independent of Lab sizing.
     base = {names.index(s):w for s,w in (("SPY",.5),("TLT",.3),("GLD",.2))}
-    for method in ("fixed","trend","inverse_volatility"):
+    from quantlab import etf_robustness
+    for method in ("fixed","trend","inverse_volatility","min_variance","risk_parity"):
         mix = dict(method=method, weights={"SPY":50,"TLT":30,"GLD":20}, tactical_pct=30)
+        if method in ("min_variance","risk_parity"):
+            mix = dict(method=method,symbols=["GLD","SPY","TLT"],cap=60,tactical_pct=30)
         config = dict(plan,portfolio=mix)
         del config["trial"]
         test = etf_lab._run(folder,config,p["creator"],frozen=True)[0]["result"]
         core, combined = {}, {}
-        for i,o in orders.items():
+        for (i,o),fill in zip(orders.items(),test["rebalances"],strict=True):
             weights = base.copy()
+            if "cap" in mix:
+                # Recover the core from actual combined targets. Verify optimality
+                # over all feasible directions without calling the sizing solver.
+                target = {names.index(x["symbol"]):x["weight"] for x in fill["positions"]}
+                w = np.array([(target.get(j,0)-.3*o["original"].get(j,0))/.7 for j in base])
+                require(abs(w.sum()-1)<1e-10 and w.min()>=-1e-10 and w.max()<=.6+1e-10,
+                        "Infeasible optimized weights")
+                cov = np.cov(r[i-253:i-1,list(base)].T)
+                cov = .8*cov+.2*np.diag(cov.diagonal())
+                g = cov@w/(w@cov@w)
+                if method=="risk_parity":
+                    g -= 1/(len(w)*w)
+                # Minimum linear objective over the 60%-capped 3-asset simplex.
+                require(abs(g@w-np.sort(g)@np.array([.6,.4,0]))<1e-7,"Optimality gap")
+                weights = dict(zip(base,w))
             if method=="trend":
                 for j in base:
                     levels = np.cumprod(1+r[i-201:i-1,j])
@@ -134,6 +152,15 @@ def verify(key):
         check({i:o["original"] for i,o in orders.items()},test["portfolio"]["tactical"])
         rebuilt = check(combined,test["accounts"]["strategy"])
         np.testing.assert_allclose(rebuilt,test["wealth"]["strategy"],rtol=0,atol=1e-7)
+        report = etf_robustness.analyze(days[first:],rebuilt,paths["benchmark"])
+        market = paths["benchmark"]
+        daily = np.diff(rebuilt)/rebuilt[:-1]
+        up = market[63:-1]>=market[:-64]
+        for row,mask in zip(report["regimes"],(up,~up),strict=True):
+            require(row["sessions"]==mask.sum(),"Regime count")
+            np.testing.assert_allclose(row["strategy"],daily[63:][mask].mean(),rtol=0,atol=1e-10)
+        np.testing.assert_allclose(np.prod([1+x["strategy"] for x in report["years"]]),
+                                   rebuilt[-1]/10000,rtol=0,atol=1e-10)
         print(method,len(rebuilt),"daily values",round(rebuilt[-1],2))
     for key,row in trial["rows"].items():
         paths[key] = check({i:o[key] for i,o in orders.items()},row["account"])

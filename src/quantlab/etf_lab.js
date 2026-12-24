@@ -216,6 +216,7 @@ function plot(el,days,lines,mode,slider,readout){
  el.width=w*d;el.height=h*d;
  const ctx=el.getContext("2d");ctx.scale(d,d);ctx.font="11px system-ui";
  const falling=mode==="drawdown",fmt=falling?pct:money;
+ el.setAttribute("aria-label",falling?"Drawdown from peak":"Daily net wealth in dollars");
  const curves=lines.map(line=>{
   let peak=10000;
   return falling?line.path.map(v=>{peak=Math.max(peak,v);return v/peak-1;}):line.path;
@@ -440,8 +441,9 @@ $("compareSaved").onclick=()=>task("Verifying each saved experiment…",async()=
  syms.sort((a,b)=>biggest(b)-biggest(a)||a.localeCompare(b));
  for(const s of syms)row("allocRows",[s,...columns.map(c=>pct(c[s]??0))]);
  row("allocRows",["Idle cash",...data.rows.map(r=>pct(r.cash))]);
- overlay=data.rows.every(r=>r.start===data.rows[0].start&&r.end===data.rows[0].end&&r.days.length===data.rows[0].days.length)?data.rows:null;
+ overlay=data.rows.every(r=>r.start===data.rows[0].start&&r.end===data.rows[0].end&&r.days.length===data.rows[0].days.length&&r.days.every((day,i)=>day===data.rows[0].days[i]))?data.rows:null;
  $("overlay").hidden=!overlay;
+ if(!overlay)$("savedNote").textContent+=" Chart hidden because trading dates differ.";
  if(overlay){$("savedCursor").max=overlay[0].days.length-1;$("savedCursor").value=$("savedCursor").max;}
  $("savedView").hidden=false;draw();$("savedView").scrollIntoView({block:"nearest"});
  note("Verified "+ids.length+" saved experiments.");

@@ -48,13 +48,17 @@ class MarketEligibilityTests(TestCase):
             try:
                 db.execute("CREATE TABLE panels(key TEXT,payload BLOB,sha TEXT)")
                 for code,holds in (("ABNB",{}),("XYZ",{"invalid bar":5,"calendar mismatch":1})):
-                    data = zlib.compress(json_bytes(dict(refs=[[1,f"eod US {code}",""]],holds=holds)))
+                    data = zlib.compress(json_bytes(self.row if not holds else dict(refs=[[1,f"eod US {code}",""]],holds=holds)))
                     db.execute("INSERT INTO panels VALUES(?,?,?)",(code,data,digest(code.encode()+data)))
                 db.commit()
             finally:
                 db.close()
             self.segment["holds"]={"identifier":3,"invalid bar":1,"calendar mismatch":1}
             self.assertEqual(market._exclusions(path,{"US":self.segment}),{"US":4})
+            self.row["closes"][1]="3"
+            with self.assertRaisesRegex(ValueError,"Price cache"):
+                market._exclusions(path,{"US":self.segment})
+            self.row["closes"][1]="2"
             self.segment["holds"]={}
             with self.assertRaises(ValueError):
                 market._exclusions(path,{"US":self.segment})

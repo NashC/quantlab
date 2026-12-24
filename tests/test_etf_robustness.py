@@ -51,3 +51,9 @@ class RobustnessTests(TestCase):
         self.assertTrue(analyze(days,values,values)["years"][0]["partial"])
         with self.assertRaises(ValueError):
             analyze(days,values,values[:-1])
+
+    def test_regime_never_bridges_a_gap(self):
+        days = self.days[:30]+self.days[31:90]
+        values = [10000.]*len(days)
+        report = analyze(days,values,values)
+        self.assertEqual(sum(r["sessions"] for r in report["regimes"]),0)

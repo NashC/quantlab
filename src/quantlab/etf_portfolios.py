@@ -23,15 +23,19 @@ def run(plan, simulate):
                 "Choose 2–30 distinct selected ETFs for optimization")
         columns = [names.index(s) for s in codes]
 
-    def core(history):
+    cached = {}
+
+    def core(history,signal):
         if optimized:
             out = np.zeros(len(names))
-            out[columns] = optimize(history[:,columns],mix["method"],mix["cap"])
+            if signal not in cached:
+                cached[signal] = optimize(history[:,columns],mix["method"],mix["cap"])
+            out[columns] = cached[signal]
             return out
         return etf_multiasset.allocate(names, history, mix["weights"], mix["method"])
 
     def adjust(history, target, picked, signal, fill):
-        anchor = core(history)
+        anchor = core(history,signal)
         diagnostics.append(dict(signal=signal,fill=fill,
                                 **etf_blend.diagnostics(anchor,target,mix["tactical_pct"])))
         return etf_blend.combine(anchor,target,mix["tactical_pct"])
@@ -43,7 +47,7 @@ def run(plan, simulate):
         for position in row["positions"]:
             position["risk"] = None
     tactical = simulate(spec)
-    static = simulate(spec,lambda history,*_:core(history))
+    static = simulate(spec,lambda history,target,picked,signal,fill:core(history,signal))
     for sleeve in (tactical,static):
         require(result["days"]==sleeve["days"], "Mismatched portfolio dates")
     for pct,sleeve in ((0,static),(100,tactical)):
