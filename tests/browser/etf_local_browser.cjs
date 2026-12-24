@@ -60,6 +60,14 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    for(const row of f.contributions){
     assert.ok(Math.abs(Object.values(row.byFund).reduce((a,b)=>a+b,0)-row.fees-row.closing+row.opening)<1e-10);
    }
+   assert.equal(f.ladder.length,24);
+   for(const x of f.ladder){
+    assert.ok(x.net, x.reason);
+    if(x.target===.10&&x.reserve==="Idle"&&x.name!=="SPY target"){
+     const rule=x.name==="Selected"?"10% target":"Correlation + inverse + target";
+     assert.ok(Math.abs(x.net.nav-f.riskTests.find(y=>y.name===rule&&y.bp===5).net.nav)<1e-10);
+    }
+   }
    assert.equal(f.riskTests.length,21);
    const standard=f.riskTests.find(x=>x.name==="63 sessions · 0.80");
    assert.deepEqual(standard.orders,f.variants.find(x=>x.name==="Correlation").orders);

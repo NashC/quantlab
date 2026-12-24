@@ -44,6 +44,7 @@ globalThis.mountSignalBatch=function(root,context,open){
    const folds=await signalForward(p,m,grid,r.valuation,r.bp,pause,(fold,plan,ranking)=>{
     fold.riskTests=signalRiskTests(p,plan,ranking,fold,r.valuation,r.bp);
     fold.variants=signalDiversify(p,plan,ranking,fold,evidence,r.valuation,r.bp);
+    fold.ladder=signalTargetLadder(p,m,plan,fold,r.valuation,r.bp);
     fold.contributions=signalContributions(p,plan,fold.results[0],r.valuation);
     fold.composition=Object.entries(plan.targets).map(([fill,[signal,weights]])=>{
      const data=evidence.get(signal)||new Map();
@@ -130,6 +131,27 @@ globalThis.mountSignalBatch=function(root,context,open){
    for(const f of folds)for(const x of f.riskTests||[])trial([f.test,x.name,x.bp,fmt(x.control?.cagr),
     x.reason||fmt(x.net.cagr),fmt(-x.net?.drawdown),fmt(x.net?.turnover),fmt(x.meanCash),
     x.net?x.scaled+" / "+x.fills:"—",x.net?(x.net.fees*10000).toFixed(2):"—",x.control?(x.control.fees*10000).toFixed(2):"—"]);
+   text("h4","Matched volatility targets");
+   text("p","Selected uses the training winner. Combined applies the 63-session, +0.80 filter and inverse volatility. Each portfolio aims for the same annual risk before reserve returns, without borrowing. Realized volatility can differ. Exposure SPY mirrors the strategy’s invested weight at each fill.");
+   text("p","Idle earns zero. BIL invests the reserve in the ETF with trading costs, subject to eligibility and strict returns. Edges compare net CAGR against SPY with the same reserve treatment. Ratios use a zero hurdle. Recovery counts sessions from the deepest trough back to its peak.");
+   const select=document.createElement("select");select.setAttribute("aria-label","Risk comparison window");
+   for(const f of folds)select.add(new Option(f.test+" – "+f.last));
+   out.append(select);
+   const results=document.createElement("div");out.append(results);
+   const ratio=x=>Number.isFinite(x)?x.toFixed(2):"—";
+   select.onchange=()=>{
+    results.replaceChildren();
+    const f=folds[select.selectedIndex];
+    if(!f.ladder?.length){results.textContent=f.reason||f.results?.[0]?.reason||"Unavailable";return;}
+    const line=table(["Target","Reserve","Rule","Net CAGR","Realized vol","Drawdown","Mean reserve","vs target SPY (pp)","vs exposure SPY (pp)","Sharpe","Sortino","Calmar","Recovery"],results);
+    for(const x of f.ladder){
+     const n=x.net;
+     line([fmt(x.target),x.reserve,x.name,x.reason||fmt(n?.cagr),fmt(n?.volatility),fmt(-n?.drawdown),fmt(x.meanReserve),
+      fmt(x.targetEdge,""),x.exposureReason||fmt(x.exposureEdge,""),ratio(n?.sharpe),ratio(n?.sortino),ratio(n?.calmar),
+      !n?"—":n.recovery??("Open · "+n.elapsed+" elapsed")]);
+    }
+   };
+   select.onchange();
    text("h4","Where the gap came from");
    text("p","Gross edge plus the difference in fee impact equals the net CAGR edge. All three use percentage points. The fixed control uses the displayed "+label(r.settings)+" settings in every test. Changing settings can reflect both the candidate grid and the selection rule.");
    const costs=table(["Test","Against","Gross edge","Strategy drag","Benchmark drag","Fee effect","Net edge"]);

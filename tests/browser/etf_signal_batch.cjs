@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -98,6 +98,18 @@ assert.throws(()=>signalVolTarget(market,63,{A:1.2,B:-.2}));
 assert.equal(signalVolTarget({columns:{A:wave.map(x=>x/10)}},63,{A:1}).cash,0);
 const liquidate={...cashPlan,"2019-01-03":["2019-01-02",{}]};
 assert.ok(Math.abs(replayTargets(cashPanel,liquidate,"strict",10,undefined,true).nav-(1.05-.00055)/1.0005)<1e-12);
+assert.equal(signalRatios([1,1.2,.8,1,1.2],.2).recovery,2);
+assert.equal(signalRatios([.9,.8,.95],-.05).recovery,null);
+assert.equal(signalRatios([1,1],0).sharpe,null);
+assert.equal(signalRatios([1,1.1],.1).sortino,null);
+assert.equal(signalRatios([1,1.1],.1).calmar,null);
+assert.ok(Math.abs(signalVolTarget(market,63,iw,.08).weights.A/target.weights.A-.8)<1e-12);
+assert.equal(signalExposureSpy(cashPlan)["2019-01-02"][1].SPY,.5);
+const bm={targets:{equal:{d:["s",{BIL:1}]}}},bpnl={columns:{BIL:[0,.01]}},range={from:0,to:1},bo={d:["s",{A:.6,BIL:.2}]};
+const merged=signalBillOrders(bpnl,bm,range,bo);
+assert.ok(Math.abs(merged.d[1].BIL-.4)<1e-12);assert.equal(bo.d[1].BIL,.2);
+assert.throws(()=>signalBillOrders(bpnl,{targets:{equal:{}}},range,bo),/outside/);
+assert.throws(()=>signalBillOrders({days:["d","e"],columns:{BIL:[0,[.01]]}},bm,range,bo),/strict/);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){
