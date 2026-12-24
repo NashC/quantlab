@@ -37,6 +37,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   await p.selectOption("#chartMode","drawdown");
   assert.match(await p.innerText("#values"),/%/);
   await p.click("#allocations summary");
+  await p.waitForSelector("#bars div:nth-child(3)");
   assert.ok(await p.locator("#bars div").count()>2);
   await p.click("#robust");
   await p.waitForSelector("#robustView");
