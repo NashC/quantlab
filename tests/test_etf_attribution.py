@@ -51,6 +51,12 @@ class AttributionTests(TestCase):
         self.assertAlmostEqual(report["components"]["core"],expected)
         self.assertAlmostEqual(report["components"]["tactical"],1.1*self.switch-10000-expected)
 
+    def test_duplicate_position_rejected(self):
+        positions = self.result["rebalances"][0]["positions"]
+        positions.append(positions[0])
+        with self.assertRaises(ValueError):
+            self.run_report()
+
     def test_incomplete_or_inconsistent_records_fail(self):
         self.result["detail_stride"] = 2
         with self.assertRaisesRegex(ValueError,"every fill"):

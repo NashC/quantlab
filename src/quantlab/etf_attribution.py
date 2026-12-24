@@ -58,6 +58,9 @@ def attribute(plan, packet, values, result):
         if day in fills:
             row = fills[day]
             orders, weights = np.zeros((2,len(names)))
+            traded = [p["symbol"] for p in row["positions"]]
+            require(len(set(traded)) == len(traded) and set(traded) <= index.keys(),
+                    "Unknown or duplicate ETF in fill")
             for position in row["positions"]:
                 j = index[position["symbol"]]
                 orders[j], weights[j] = position["trade"], position["weight"]

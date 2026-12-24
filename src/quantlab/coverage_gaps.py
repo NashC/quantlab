@@ -97,6 +97,7 @@ def summary(directory, *, verify_studies=False):
     results = {}
     for market, p in markets.items():
         if market in _EXTRA:
+            market_eligibility._validate_rows(market, p)
             currency, exchange = _EXTRA[market]
             cal = xc.get_calendar(exchange)
             sessions = cal.sessions_in_range("2025-01-01","2025-12-31")

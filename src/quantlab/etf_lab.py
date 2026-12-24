@@ -106,6 +106,7 @@ def _batch(folder, cache, plan, creator, frozen):
             name = plan["name"] if settings==plan["settings"] else plan["name"][:80-len(suffix)]+suffix
             variant = dict(plan,name=name,settings=settings)
             row = dict(lookback=width,frequency=frequency)
+            require(matrix._provenance()==creator,"Code changed before batch case")
             try:
                 receipt,_ = _run(cache,variant,creator,frozen=frozen)
                 require(len(json_bytes(receipt))<=64<<20,"Experiment exceeds replay size limit")

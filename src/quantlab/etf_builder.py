@@ -46,6 +46,7 @@ def run(plan, simulate):
         out[picked[~passed]] = 0.
         if rules["volatility_target"] and passed.any():
             portfolio = recent @ out[picked]
+            # Center before computing dispersion to keep constant paths exactly flat.
             sigma = float((portfolio - portfolio[0]).std(ddof=1) * np.sqrt(252))
             require(np.isfinite(sigma), "Invalid ETF portfolio volatility")
             limit = rules["volatility_target"] / 100

@@ -32,13 +32,10 @@ def _sessions(market):
     return [d.date().isoformat() for d in dates[first-1:]]
 
 
-def _screen(market, segment, verified):
+def _validate_rows(market, segment):
     days, rows = segment["days"], segment["items"]
-    require(segment["currency"] == _MARKETS[market][0] and days == _sessions(market),
-            "Incorrect currency or calendar")
     require(len(rows) == len({r["code"] for r in rows}) == len({r["isin"] for r in rows}),
             "Ambiguous listing")
-    admitted = []
     for row in rows:
         code = row["code"]
         require(code and valid_isin(row["isin"]) and row["population"] in ("active", "delisted")
@@ -50,6 +47,16 @@ def _screen(market, segment, verified):
                 [f"{kind} {market} {code}" for kind in ("eod","div","splits")]
                 and all(0 < i <= segment["checkpoint"] and re.fullmatch("[0-9a-f]{64}",sha)
                         for i,_,sha in row["refs"]), "Invalid original receipts")
+
+
+def _screen(market, segment, verified):
+    days, rows = segment["days"], segment["items"]
+    require(segment["currency"] == _MARKETS[market][0] and days == _sessions(market),
+            "Incorrect currency or calendar")
+    _validate_rows(market, segment)
+    admitted = []
+    for row in rows:
+        code = row["code"]
         if verified is not None and market == "US" and code in stock_multiyear.NAMES:
             require(row["isin"] == stock_long_actions.ISINS[code] and row["population"] == "active"
                     and days == verified["days"] and segment["checkpoint"] == pilot_projection.COUNT
