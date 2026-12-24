@@ -52,7 +52,7 @@ close(cashOnly.funded.holdingsRisk,0);
 const hedge=estimateImpact(snap,{...data,strategy:[10000,10000,9900,10100]},.1);
 assert.ok(hedge.funded.strategyRisk<0);
 close(hedge.funded.holdingsRisk+hedge.funded.strategyRisk,hedge.funded.volatility);
-const short=estimateImpact({weights:{CASH:1}},{...data,days:data.days.slice(0,2),turnover:[]},0);
+const short=estimateImpact({weights:{CASH:1}},{...data,days:data.days.slice(0,2),strategy:data.strategy.slice(0,2),turnover:[]},0);
 assert.equal(short.baseline.volatility,null);
 const updated={...data,columns:[Buffer.alloc(16).toString("base64")]};
 close(estimateImpact(snap,updated,.3).baseline.end,gross);
@@ -62,3 +62,5 @@ try{
  globalThis.atob=()=>assert.fail("Slider adjustment re-decoded cached prices");
  close(estimateImpact(snap,data,.7).baseline.end,end);
 }finally{globalThis.atob=oldAtob;}
+assert.throws(()=>estimateImpact(snap,{...data,strategy:[10000]},.2));
+assert.throws(()=>estimateImpact(snap,{...data,turnover:[[1,100],[1,200]]},.2));

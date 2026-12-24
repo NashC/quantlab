@@ -10,6 +10,14 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),path
   await p.setContent("<section></section>");
   await p.addScriptTag({path:path.resolve(__dirname,"../../src/quantlab/etf_breadth.js")});
   await p.evaluate(()=>mountBreadth(document.querySelector("section")));
+  assert.match(await p.textContent("#issuerCounts"),/150,387.*148,857/);
+  await p.click("details summary");
+  await p.selectOption("#aliasFilter","yes",{force:true});
+  assert.match(await p.textContent("#issuerCounts"),/3,398/);
+  await p.selectOption("#issuerFilter","yes",{force:true});
+  assert.match(await p.textContent("#issuerCounts"),/^0 linked/);
+  await p.selectOption("#aliasFilter","any",{force:true});
+  assert.match(await p.textContent("#issuerCounts"),/^140 linked/);
   const keys="eligible,added,member,fundamental,has_roa,has_efficiency,exact_efficiency,base_efficiency,new_efficiency".split(",");
   const values=[[1,0,1,1,1,1,1,1,0],[1,1,2,2,2,2,1,1,1]];
   const monthly=["signal,fill,population,"+keys.join(",")],coverage=["start,stage,rows,listings,delisted"];

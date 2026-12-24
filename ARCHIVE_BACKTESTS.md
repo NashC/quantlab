@@ -494,3 +494,10 @@ STOCK_BREADTH_COVERAGE.csv. Compare the original and experimentally added
 populations separately from the evidence filter. Corroboration requires
 both name and ticker evidence. The files contain separate aggregates and
 cannot establish the intersection. Coverage is not a trading authorization.
+
+The issuer identity view uses a separate frozen aggregate from Worker 3's
+breadth-v2 fundamentals.parquet (SHA-256
+`b724f78624016b9b27dd1ae0a82642b87af94ed1e14cab1e30c1f635ffffa91d`).
+It counts listing-months by alias, issuer_change, added and corroborated.
+Exclude issuer changes by default. This snapshot covers 2011–2020 and
+does not update when the original monthly CSVs are replaced.

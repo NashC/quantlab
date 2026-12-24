@@ -608,7 +608,8 @@ function showImpact(){
   const input=$("impactPct");
   if(!input.checkValidity())throw Error("Enter a whole percentage from 0 to 100.");
   const candidate=choices.get(value("impactCandidate"));
-  if(candidate&&candidate.entry!==impactData.entry)throw Error("Mismatched entry dates.");
+  if(candidate&&(candidate.entry!==impactData.entry||candidate.strategy.length!==impactData.days.length||
+      candidate.strategy.at(-1)!==candidate.ending_wealth))throw Error("Candidate path differs from comparison.");
   const {baseline:b,funded:f,overlap}=estimateImpact(snapshot,candidate?{...impactData,...candidate}:impactData,input.valueAsNumber/100);
   const risk=x=>x==null?"—":pct(x);
   text("sleeveRisk","Entry overlap "+pct(overlap)+" · Volatility from holdings "+risk(f.holdingsRisk)+" · From strategy "+risk(f.strategyRisk));
@@ -643,9 +644,9 @@ $("combinations").onclick=()=>task("Comparing strategy rules on the same session
   row("comboRows",a.error?[a.model,a.error]:[a.model,money(a.ending_wealth),a.vs_reset==null?"—":money(a.vs_reset),pct(a.cagr),pct(-a.drawdown),pct(a.volatility),pct(a.turnover),money(a.cost)]);
   const cell=$("comboRows").lastElementChild.insertCell();
   if(a.funding&&coverageSymbols){
-   choices.set(a.model,a.funding);
+   choices.set(a.model,{...a.funding,ending_wealth:a.ending_wealth});
    $("impactCandidate").add(new Option(a.model,a.model));
-   const button=add(cell,"button","Test allocation");
+   const button=add(cell,"button","Test allocation");button.setAttribute("aria-label","Test allocation for "+a.model);
    button.type="button";button.onclick=()=>openFunding(a.model);
   }else cell.textContent="—";
  }

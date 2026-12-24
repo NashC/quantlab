@@ -79,7 +79,8 @@
       const covered = funds.reduce((sum,[s,w]) => universe.has(s) ? sum+w : sum,0);
       const count = funds.length-missing.length;
       coverage.textContent = count+" of "+funds.length+" invested tickers matched · "+
-        pct(covered)+" of portfolio weight matched, excluding cash. "+
+        pct(covered)+" matched ETFs · "+pct(holdings.find(([s])=>s==="CASH")?.[1]??0)+" cash · "+
+        pct(missing.reduce((sum,[,w])=>sum+w,0))+" missing. "+
         (missing.length ? "Allocation unavailable. Add "+missing.map(([s]) => s).join(", ")+
            " to the experiment and rerun. No holdings were dropped."
          : "Ready to test a funded allocation.");

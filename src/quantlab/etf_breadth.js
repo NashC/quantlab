@@ -80,6 +80,24 @@
       <p id="breadthSummary" class="callout"></p>
       <small>Added listings require identity and exit review. Delisted counts use retrospective labels. Each listing can appear in multiple months.</small>
       <div class="scroll" style="max-height:360px"><table><thead><tr><th>Signal</th><th>Fill</th><th>Membership</th><th>Of which delisted</th><th>Evidence</th><th>Of which delisted</th></tr></thead><tbody id="breadthRows"></tbody></table></div></div>`;
+    // Separate Worker 3 breadth-v2 snapshot, never inferred from the v1 CSVs.
+    // Rows contain alias, issuer_change, added, corroborated, listing-months and usable income/assets.
+    const identityCounts=[[false, false, false, false, 6674, 6601], [false, false, false, true, 128854, 127624], [false, false, true, true, 11461, 11246], [false, true, false, false, 9, 0], [false, true, false, true, 131, 131], [true, false, false, false, 3398, 3386]];
+    const panel=document.createElement("details");
+    panel.innerHTML=`<summary>Issuer identity review · frozen 2011–2020 snapshot</summary>
+      <p>Separate from imported monthly totals. Counts are listing-months. Aliases are experimental. A changed SEC identifier requires identity review.</p>
+      <div class="grid"><label>Ticker alias<select id="aliasFilter"><option value="any">Include aliases</option><option value="yes">Aliases only</option><option value="no">Exclude aliases</option></select></label>
+      <label>Issuer change<select id="issuerFilter"><option value="no">Exclude changes</option><option value="yes">Changes only</option><option value="any">All records</option></select></label></div>
+      <p id="issuerCounts" role="status"></p></details>`;
+    root.append(panel);
+    const aliases=panel.querySelector("#aliasFilter"), changes=panel.querySelector("#issuerFilter");
+    const matches=(mode,v)=>mode==="any"||(mode==="yes")===v;
+    function showEvidence(){
+      const subset=identityCounts.filter(([alias,change])=>matches(aliases.value,alias)&&matches(changes.value,change));
+      const sum=i=>subset.reduce((n,r)=>n+r[i],0).toLocaleString("en-US");
+      panel.querySelector("#issuerCounts").textContent=sum(4)+" linked listing-months · "+sum(5)+" with income / average assets";
+    }
+    aliases.onchange=changes.onchange=showEvidence;showEvidence();
     const el=k=>root.querySelector("#breadth"+k);
     const file=el("Files"),view=el("View"),status=el("Status"),period=el("Period"),
       membership=el("Membership"),evidence=el("Evidence"),body=el("Rows"),summary=el("Summary");

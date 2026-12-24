@@ -21,7 +21,9 @@ function replay(weights,positions,data,entryValue,cash){
   let value=entryValue*w;
   original[entry]+=value;
   for(let i=entry+1;i<n;i++){
-   value*=1+v.getFloat64((i-entry-1)*8,true);
+   const change=v.getFloat64((i-entry-1)*8,true);
+   if(!Number.isFinite(change)||change<=-1)throw Error("Invalid holding return.");
+   value*=1+change;
    original[i]+=value;
   }
  }
@@ -51,6 +53,11 @@ function risk(path,original,strategy,x){
 globalThis.estimateImpact=function(snapshot, data, allocation){
  if(!Number.isFinite(allocation)||allocation<0||allocation>1)throw Error("Choose an allocation from 0 to 100%.");
  const {days,symbols,fee_bp,entry,strategy,charges,turnover,initial}=data;
+ if(days.length<2||days.length!==strategy.length||entry<0||entry>=days.length||
+    !Number.isInteger(entry)||!Number.isFinite(charges)||charges<0||
+    !strategy.every(v=>Number.isFinite(v)&&v>0)||!turnover.every(([i,v],j)=>Number.isInteger(i)&&
+       (j===0?i===entry:i>turnover[j-1][0])&&i<days.length&&Number.isFinite(v)&&v>=0))
+  throw Error("Check strategy dates, values and trades.");
  const positions=Object.entries(snapshot.weights);
  const missing=positions.filter(([k])=>k!=="CASH"&&!symbols.includes(k));
  if(missing.length)throw Error("No matching history in the selected experiment for "+missing.map(([s])=>s).join(", ")+". No positions were dropped.");
