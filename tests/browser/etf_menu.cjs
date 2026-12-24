@@ -27,8 +27,17 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),fs=r
     const group=data.filter(r=>[r.menu,r.start,r.end].join("|")===menu&&r.fee_bp===f&&r.valuation===v);
     const display=await contents();
     assert.equal(display.length,14);
+    const spy=group.find(r=>r.model==="SPY");
     const equal=group.find(r=>r.model==="equal");
-    for(const row of display){
+    const keys=await p.locator("#menuModel option").evaluateAll(os=>os.map(o=>o.value));
+    for(const [index,row] of display.entries()){
+     const actual=group.find(r=>r.model===keys[index]);
+     assert.equal(row[7],actual.reason||"Available");
+     if(!actual.reason){
+      assert.equal(row[1],(100*actual.cagr).toFixed(2)+"%");
+      assert.equal(row[2],((actual.cagr-spy.cagr)*100).toFixed(2)+" pp");
+     }
+     if(keys[index]==="mix_risk")assert.equal(row[8],"SPY at combined risk");
      seen++;
      if(row[7]!=="Available"){
       blocked++;assert.ok(group.some(r=>r.reason===row[7]));
@@ -53,6 +62,8 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),fs=r
   assert.ok((await contents()).every(r=>r[1]==="—"&&r[4]==="—"));
   await select("Universe",menus.find(x=>x.startsWith("earlier|")));
   assert.equal((await contents())[0][0],"2001");
+  await select("Model","SPY");
+  assert.match(await p.innerText("#menuNote"),/10 tied.*Equal weight/);
   assert.ok(!JSON.stringify(await contents()).includes("NaN"));
   await p.setInputFiles("#menuFile",{name:"bad.csv",mimeType:"text/csv",buffer:Buffer.from("bad")});
   await p.waitForFunction(()=>document.querySelector("#menuStatus").textContent.includes("unchanged"));
