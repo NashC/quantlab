@@ -53,10 +53,14 @@ const {join}=require("node:path");
   await p.fill("#stock_marks input","CEMI");
   assert.match(await rows("marks").first().innerText(),/-60.83%.*None/);
   assert.match(await p.innerText("#stock_orders .callout"),/503 → 279.*332/);
+  assert.match(await p.innerText("#stock_orders .callout"),/vs 162/);
   await p.selectOption("#stock_orders_case","extremes");
   assert.match(await p.innerText("#stock_orders .callout"),/503 → 162.*341/);
   assert.match(await rows("stress").nth(1).innerText(),/14.01%.*13.30%/);
   for(const t of ["0.0","0.5","0.9","1.0"])for(const o of ["0.0","1.0"]){
+   await p.selectOption("#stock_orders_terminal",t);
+   await p.selectOption("#stock_orders_other",o);
+   assert.equal(await rows("orders").count(),4);
    await p.selectOption("#stock_stress_terminal",t);
    await p.selectOption("#stock_stress_other",o);
    assert.equal(await rows("stress").count(),4);
