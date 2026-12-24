@@ -6,7 +6,7 @@ globalThis.signalCorrelationFilter=function(panel,index){
   if(cache.has(k))return cache.get(k);
   if(index<63)return null;
   const x=panel.columns[k].slice(index-63,index);
-  if(x.length!==63||!x.every(Number.isFinite))return null;
+  if(x.length!==63||!x.every(r=>Number.isFinite(r)&&r> -1))return null;
   const mean=x.reduce((a,b)=>a+b,0)/63;
   const dev=x.map(v=>v-mean),norm=Math.hypot(...dev);
   if(norm<=1e-14)return null;

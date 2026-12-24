@@ -66,6 +66,10 @@ assert.equal(signalCorrelationFilter(returns,62)("A",[]),false);
 const product=signalProductFilter("2020-04-01",evidence);
 assert.equal(product("DUST"),"excluded");
 assert.equal(product("C"),"unknown");
+assert.equal(signalWithinCap("XME",["GDX","SIL"],5),false);
+const summary=signalScreenSummary([{variants:[{name:"A",reason:"gap"}]},{variants:[{name:"A",edge:.1,relief:0,changes:0}]}]);
+assert.equal(summary[0].n,1);assert.equal(summary[0].edge,.1);
+assert.equal(signalCorrelationFilter({columns:{A:[-1,...wave.slice(1)]}},63)("A",[]),false);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){

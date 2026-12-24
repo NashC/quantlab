@@ -63,7 +63,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    assert.equal(f.variants.length,5);
    const known=f.variants.find(v=>v.name==="Known exclusions");
    assert.equal(known.changes,0);assert.ok(Math.abs(known.edge)<1e-12);
-   assert.ok(f.variants.find(v=>v.name==="Verified only").reason);
+   assert.ok(f.variants.find(v=>v.name==="Known multiples only").reason);
    const d=f.diagnostics,gap=f.results[0].nav-f.results[2].nav;
    assert.ok(Math.abs(Object.values(d.direction).reduce((a,b)=>a+b)-gap)<1e-10);
    assert.equal(d.monthly.months.length,12);
