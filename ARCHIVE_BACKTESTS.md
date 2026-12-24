@@ -567,3 +567,14 @@ Limits in this table are independent of the single-allocation panel. Rankings co
 Choose **Inspect** in a matched row. The passive comparison replaces only the strategy portion with each available costed alternative at the same initial percentage. The risk breakdown attributes annualized volatility to the two sleeves. A negative contribution offsets risk. ETF overlap measures shared ticker weights at entry and does not detect underlying securities held by different funds.
 
 The growth and drawdown frontier includes unchanged holdings and all tested allocations. A row is on the frontier when no alternative improves one of those measures without worsening the other. This comparison ignores fees as a separate criterion, turnover and other limits, although the growth paths already reflect modeled fees. Rolling details show the worst growth differences first, with missed growth and drawdown limits indicated separately.
+
+### US stock exits and ranking sensitivity
+
+In the Lab, expand **US stock exits and ranking sensitivity** and select any of the four original CSVs. The browser checks the exact file contents locally. Revised files need a fresh review before their checksums are updated. Clearing the reports removes the tables. The four displays summarize existing simulations and do not run new stock backtests.
+
+- **STOCK_RANK_STRESS.csv** compares eight recovery assumptions before and after the 100-case review. Select terminal and other recovery independently. Efficiency uses a different eligible population.
+- **STOCK_PAYMENT_DELAYS.csv** uses an earlier set of 59 estimates. Compare modeled trading-session delays against immediate availability within the same recovery setting. These dates cannot establish actual settlement.
+- **STOCK_RANK_GAPS.csv** orders gaps by the four-model mean exposure or a selected model. Exposures across dates cannot be interpreted as losses.
+- **STOCK_RANK_EVENTS.csv** starts with unresolved cases. Only estimated rows display terms. Even those require independent checks of identity, election, timing and proceeds.
+
+The ranking, gaps and exit reports come from Worker 3 revision 7887f71. The delay report comes from 406a143. Do not combine their counts or use these retrospective diagnostics as trading signals.
