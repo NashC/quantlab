@@ -18,6 +18,11 @@
 <script defer src="/etf_frontier.js"></script>
 <script defer src="/etf_passive.js"></script>
 <script defer src="/etf_risk_split.js"></script>
+<script defer src="/etf_stock_rank.js"></script>
+<script defer src="/etf_stock_delay.js"></script>
+<script defer src="/etf_stock_gaps.js"></script>
+<script defer src="/etf_stock_events.js"></script>
+<script defer src="/etf_stock.js"></script>
 <script defer src="/etf_lab.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f4f3;color:#162e36;font:15px/1.5 system-ui}
@@ -246,6 +251,12 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <section id="leaderPanel"></section>
 <section><div id="historiesPanel"></div><button id="historyFund" type="button" hidden>Test this history against holdings</button></section>
 <section id="breadthPanel"></section>
+<section id="stockStudiesPanel"><details><summary>US stock exits and ranking sensitivity · 2011–2020</summary>
+<p>Open one or more original Worker 3 reports. Ranking, gaps and events use the 100-case review (7887f71). Delays use the earlier settlement study (406a143). These separate historical simulations do not qualify stocks for trading.</p>
+<p style="overflow-wrap:anywhere">STOCK_RANK_STRESS.csv · STOCK_PAYMENT_DELAYS.csv · STOCK_RANK_GAPS.csv · STOCK_RANK_EVENTS.csv</p>
+<label>Local study files<input id="stockFiles" type="file" multiple accept=".csv" autocomplete="off"></label>
+<button type="button" id="stockClear">Clear reports</button>
+<p role="status" id="stockStatus"></p><article></article></details></section>
 <section><h2>Sector strategy comparisons</h2>
 <label>Open a sector summary CSV<input id="sectorFile" type="file" accept=".csv"></label>
 <p id="sectorStatus">Choose WORKER3_SECTOR_COMPARISON.csv. The file stays in this tab. Discovery ends in 2020.</p>

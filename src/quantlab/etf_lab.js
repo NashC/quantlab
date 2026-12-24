@@ -780,6 +780,7 @@ $("combinations").onclick=()=>task("Comparing strategy rules on the same session
  $("comboView").hidden=false;note("Historical comparisons complete.");
 });
 globalThis.mountLeaderboard($("leaderPanel"));
+mountStockStudies($("stockStudiesPanel"));
 globalThis.mountBreadth($("breadthPanel"));
 const updateCoverage=globalThis.mountHoldings($("holdingsPanel"),data=>{
  text("snapshotHeadline",data?Object.keys(data.weights).filter(k=>k!=="CASH").length+" positions · "+pct(data.weights.CASH||0)+" cash":"Open a snapshot");
