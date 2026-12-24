@@ -160,12 +160,12 @@ def dispatch(studio, request):
         if not hasattr(studio, "history_reader"):
             studio.history_reader = Reader()
         return studio.history_reader.inspect(packet, request)
-    if action in ("batch","attribution","forward_grid"):
+    if action in ("batch","attribution","forward_grid","combinations","impact"):
         require(set(request)=={"action","id"} and type(request["id"]) is str, "Expected saved experiment")
         saved = matrix._get(folder,request["id"])
         plan = saved["plan"]
         frozen = saved["schema"]==2
-        if action=="forward_grid":
+        if action in ("forward_grid","combinations","impact"):
             require(plan["end"]<="2020-12-31","Discovery ends on 2020-12-31")
         cache = matrix._folder(studio.root/"archive-matrices")
         started = perf_counter()
@@ -177,11 +177,18 @@ def dispatch(studio, request):
         loaded_at = perf_counter()
         receipt,_ = _run(cache,plan,saved["creator"],frozen=frozen,loaded=loaded)
         require(digest(json_bytes(receipt))==request["id"], "Saved strategy did not replay")
-        if action in ("attribution","forward_grid"):
+        if action!="batch":
             from quantlab.etf_attribution import attribute
             packet,values,volume,*external = loaded
             benchmark = external[0] if external else None
-            if action=="forward_grid":
+            if action=="impact":
+                from quantlab.etf_impact import inputs
+                report = inputs(plan,packet,values,receipt["result"])
+            elif action=="combinations":
+                from quantlab.etf_combinations import analyze
+                report = analyze(plan,packet,values,volume,benchmark)
+                report.update(load_seconds=loaded_at-started,compute_seconds=perf_counter()-loaded_at)
+            elif action=="forward_grid":
                 from quantlab.etf_forward_grid import analyze
                 from quantlab import etf_grid_account, etf_relative_risk
                 report = analyze(plan,packet,values,volume,benchmark)

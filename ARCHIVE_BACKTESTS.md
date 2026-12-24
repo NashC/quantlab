@@ -436,3 +436,30 @@ uses a different convention from Lab turnover.
 
 See [Canadian and Korean checks](ACTION_EXPANSION.md) and the [IVE review](IVE_ADJUSTMENT.md)
 for 2025 data quality findings outside discovery.
+
+### Portfolio impact in the ETF Comparison Lab
+
+- Open the Worker 3 LEADERBOARD.csv locally. Compare rows with the same
+  menu, dates, fees and case. Strategy and peer exit gaps stay visible.
+- Choose a ranked standard or custom experiment ending by December 31, 2020.
+  **Compare rankings and sizing** runs three rankings with equal and inverse
+  volatility weights. Select both SPY and TLT for the additional fixed 60/40
+  benchmark. Its weights ignore active screens. All runs use the saved costs,
+  schedule and delay.
+- Import a single dated holdings CSV with columns `as_of,symbol,market_value`.
+  Include one row per ticker and use CASH for uninvested funds. Use one currency
+  throughout. File contents and weights stay in the tab. Clear the snapshot
+  when finished. Imported holdings never enter saved receipts.
+- **Test a funded allocation** requests the saved experiment's selected
+  histories using only its receipt ID. Missing tickers block the calculation.
+  Change the percentage locally to compare a buy-and-hold replay against a
+  pro-rata allocation at entry. The two sleeves drift separately after launch.
+  The strategy sleeve follows the saved path net of its ongoing fees. The
+  baseline buys each ETF at the strategy's first fill and pays the same fee rate.
+  Turnover includes entry and uses the combined portfolio value before each trade.
+  Concentration is the largest ETF at entry after combining overlapping positions.
+
+Results are normalized to $10,000. Replaying current weights over historical
+prices can introduce hindsight bias. This is a hypothetical allocation test.
+It cannot measure realized performance, transfer costs, taxes or savings from
+netting offsetting trades with an existing account.

@@ -34,6 +34,25 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   await p.click("#run");
   await p.waitForSelector("#builderNote");
   const key=(await p.textContent("#receipt")).slice(0,10);
+  await p.click("#combinations");await p.waitForSelector("#comboView");
+  assert.equal(await p.locator("#comboRows tr").count(),10);
+  assert.match(await p.innerText("#comboRows"),/60% SPY/);
+  const posted=[];
+  p.on("request",r=>{if(r.method()==="POST")posted.push(r.postDataJSON());});
+  await p.setInputFiles("#holdingsFile",{name:"private.csv",mimeType:"text/csv",
+   buffer:Buffer.from("as_of,symbol,market_value\n2020-12-31,SPY,4567.89\n2020-12-31,CASH,100")});
+  await p.waitForSelector("#holdingsView");
+  await p.click("#impactOpen");await p.waitForSelector("#impactRows tr");
+  await p.fill("#impactPct","0");
+  assert.match(await p.innerText("#impactNote"),/Ending change .0.00/);
+  await p.fill("#impactPct","100");
+  assert.equal(await p.locator("#impactRows tr:last-child td:nth-child(2)").innerText(),
+               await p.locator("#metrics tr:first-child td:nth-child(2)").innerText());
+  assert.equal(posted.length,1);
+  assert.deepEqual(Object.keys(posted[0]).sort(),["action","id"]);
+  assert.equal(posted[0].action,"impact");
+  await p.click("#holdingsClear");
+  assert.equal(await p.locator("#impactRows tr").count(),0);
   await p.click("#attribute");await p.waitForSelector("#attributionView");
   assert.ok(await p.locator("#fundRows tr").count()>20);
   await p.click("#relativeView summary");

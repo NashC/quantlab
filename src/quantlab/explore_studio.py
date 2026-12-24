@@ -253,7 +253,8 @@ def server(studio, port=0):
     assets["/stock-cohorts"] = ((ASSETS / "stock_cohorts.html").read_text().replace("__SESSION_TOKEN__", token).encode(), "text/html")
     assets["/stock_cohorts.js"] = ((ASSETS / "stock_cohorts.js").read_bytes(), "application/javascript")
     assets["/etf-lab"] = ((ASSETS / "etf_lab.html").read_text().replace("__SESSION_TOKEN__",token).encode(), "text/html")
-    assets["/etf_lab.js"] = ((ASSETS / "etf_lab.js").read_bytes(), "application/javascript")
+    for script_name in ("etf_lab.js","etf_leaderboard.js","etf_holdings.js","etf_impact.js"):
+        assets["/"+script_name] = ((ASSETS / script_name).read_bytes(), "application/javascript")
     assets["/archive"] = ((ASSETS / "archive.html").read_text().replace("__SESSION_TOKEN__",token).encode(), "text/html")
     for script_name in ("archive.js","archive_dashboard.js"):
         assets["/"+script_name] = ((ASSETS / script_name).read_bytes(), "text/javascript")

@@ -19,7 +19,7 @@ async function request(body){
  return data;
 }
 function lock(state){
- busy=state; $("forwardGrid").disabled=state;$("batch").disabled=$("attribute").disabled=state;
+ busy=state;$("combinations").disabled=$("impactOpen").disabled=state; $("forwardGrid").disabled=state;$("batch").disabled=$("attribute").disabled=state;
  $("period").disabled=state;$("setup").disabled=state||!panel;
  $("run").disabled=state||!canRun;
  $("compareSaved").disabled=state;$("robust").disabled=state;
@@ -468,6 +468,11 @@ function display({plan,result,id,catalog,can_run}){
   const funnel=counts?"First rebalance · "+counts.liquid+" liquid · "+counts.passing+" passed · "+counts.selected+" selected · "+counts.invested+" invested. ":"";
   text("builderNote",funnel+(b.limits?a.constrained+" fills constrained. ":"")+"All rebalances · "+a.filtered+" picks withheld · "+a.scaled+" volatility reductions · "+(a.mean_cash===null?"No fills":pct(a.mean_cash)+" mean target cash"));
  }
+ impactData=null;
+ $("impactRows").replaceChildren();
+ $("impactView").hidden=$("comboView").hidden=true;
+ $("impactOpen").hidden=plan.end>"2020-12-31"||result.detail_stride!==1;
+ $("combinations").hidden=plan.end>"2020-12-31"||!s.top_n||!!(plan.portfolio||plan.trial||plan.risk);
  $("forwardGrid").hidden=plan.end>"2020-12-31"||!!(plan.portfolio||plan.trial||plan.risk)||+plan.end.slice(0,4)-+plan.start.slice(0,4)<2;
  $("forwardView").hidden=$("batchView").hidden=$("attributionView").hidden=true;
  $("batch").hidden=!can_run;$("attribute").hidden=result.detail_stride!==1;
@@ -588,3 +593,37 @@ $("sectorFile").onchange=async event=>{
   text("sectorStatus",lines.length+" imported rows · "+groups.size+" matched groups");
  }catch(e){text("sectorStatus",e.message);}
 };
+
+let snapshot=null,impactData=null;
+function showImpact(){
+ $("impactRows").replaceChildren();
+ if(!snapshot||!impactData){text("impactNote","Open a holdings CSV below and select a saved experiment.");return;}
+ try{
+  const input=$("impactPct");
+  if(!input.checkValidity())throw Error("Enter a whole percentage from 0 to 100.");
+  const {baseline:b,funded:f}=estimateImpact(snapshot,impactData,input.valueAsNumber/100);
+  for(const [name,a] of [["Holdings",b],["Funded",f]])
+   row("impactRows",[name,money(a.end),pct(a.cagr),pct(-a.drawdown),pct(a.largest),pct(a.turnover),money(a.cost)]);
+  const pp=v=>(v*100).toFixed(2)+" pp";
+  text("impactNote","Snapshot "+snapshot.as_of+" · Hypothetical replay only · Ending change "+money(f.end-b.end)+" · CAGR change "+pp(f.cagr-b.cagr)+" · Drawdown improvement "+pp(b.drawdown-f.drawdown)+".");
+ }catch(e){text("impactNote",e.message);}
+}
+$("impactPct").oninput=showImpact;
+$("impactOpen").onclick=()=>task("Loading experiment returns for local comparison…",async()=>{
+ if(!snapshot){$("holdingsPanel").scrollIntoView();note("Choose a holdings CSV, then test an allocation.");return;}
+ if(!impactData)impactData=await request({action:"impact",id:activeId});
+ $("impactView").hidden=false;showImpact();note("Snapshot processed in this tab only.");
+});
+$("combinations").onclick=()=>task("Comparing strategy rules on the same sessions…",async()=>{
+ const d=await request({action:"combinations",id:activeId});
+ $("comboRows").replaceChildren();
+ for(const a of d.rows)row("comboRows",a.error?[a.model,a.error]:[a.model,money(a.ending_wealth),pct(a.cagr),pct(-a.drawdown),pct(a.volatility),pct(a.turnover),money(a.cost)]);
+ text("comboNote","Same dates and fees · Strategies retain custom limits. Passive controls use their own weights. Loaded in "+d.load_seconds.toFixed(2)+" s · computed in "+d.compute_seconds.toFixed(2)+" s.");
+ $("comboView").hidden=false;note("Historical comparisons complete.");
+});
+globalThis.mountLeaderboard($("leaderPanel"));
+globalThis.mountHoldings($("holdingsPanel"),data=>{
+ snapshot=data;
+ if(!data){$("impactView").hidden=true;impactData=null;}
+ showImpact();
+});
