@@ -285,7 +285,7 @@ $("batch").onclick=()=>task("Running six variations and saving successful experi
 });
 $("attribute").onclick=()=>task("Reconciling daily positions and trading costs…",async()=>{
  const d=await request({action:"attribution",id:activeId});
- text("netNote",money(d.gross)+" gross less "+money(d.fees)+" costs = "+money(d.net)+" net. Components and asset classes each explain the same total. "+d.fee_policy);
+ text("netNote",money(d.gross)+" gross · "+money(d.fees)+" costs · "+money(d.net)+" net. Amounts are rounded independently. Components and asset classes each explain the same total. "+d.fee_policy);
  $("groupRows").replaceChildren();$("fundRows").replaceChildren();
  for(const [label,group] of [["Component",d.components],["Asset",d.assets]])
   for(const [key,n] of Object.entries(group))row("groupRows",[label+" · "+key,money(n)]);
