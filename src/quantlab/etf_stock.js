@@ -2,6 +2,7 @@
 globalThis.mountStockStudies=function(root){
  const container=root.querySelector("details");
  const input=root.querySelector("input"),panels=root.querySelector("article"),status=root.querySelector("p[role]");
+ const jump=root.querySelector("#stockJump");
  let revision=0;
  function append(parent,tag,value=""){
   const node=document.createElement(tag);
@@ -45,7 +46,7 @@ globalThis.mountStockStudies=function(root){
   return box;
  }
  function clear(){
-  revision++;input.value="";status.textContent="";panels.replaceChildren();
+  revision++;input.value="";status.textContent="";jump.replaceChildren();panels.replaceChildren();
  }
  container.querySelector("button").onclick=clear;
  input.onchange=async()=>{
@@ -53,7 +54,7 @@ globalThis.mountStockStudies=function(root){
   const id=revision;
   if(!files.length)return;
   try{
-   if(files.length>7)throw Error("Choose up to seven reports.");
+   if(files.length>10)throw Error("Choose up to ten reports.");
    const found=new Map();
    for(const file of files){
     if(file.size>1000000)throw Error("Choose the original small research reports.");
@@ -74,6 +75,10 @@ globalThis.mountStockStudies=function(root){
    const views=Object.entries(stockStudies).filter(([k,s])=>found.has(s.source||k))
     .map(([k,s])=>panel(k,s,found.get(s.source||k),found));
    panels.replaceChildren(...views);
+   if(views.length>1)for(const box of views){
+    const button=append(jump,"button",box.querySelector("h3").textContent);
+    button.type="button";button.onclick=()=>{box.tabIndex=-1;box.focus();box.scrollIntoView({block:"start"});};
+   }
    status.textContent=found.size+" reports matched to original files · 2011–2020 discovery only";
   }catch(e){if(id===revision)status.textContent=e.message;}
  };

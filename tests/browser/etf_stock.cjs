@@ -66,6 +66,26 @@ const {join}=require("node:path");
    assert.equal(await rows("stress").count(),4);
    assert.match(await p.innerText("#stock_stress .callout"),/0 models changed rank/);
   }
+  const shocks=["IMPACT","REVIEW","STRESS"].map(s=>join(process.argv[3],"STOCK_SHOCK_"+s+".csv"));
+  await p.setInputFiles("#stockFiles",[shocks[0]]);
+  await p.waitForSelector("#stock_impacts");
+  assert.match(await rows("impacts").first().innerText(),/MDGL.*14.89.*—/);
+  await p.setInputFiles("#stockFiles",files.concat(marks,shocks));
+  await p.waitForSelector("#stock_shocks");
+  assert.equal(await p.locator("#stockJump button").count(),12);
+  await p.locator("#stockJump button").first().click();
+  assert.equal(await rows("impacts").count(),32);
+  assert.match(await rows("impacts").first().innerText(),/MDGL.*14.89.*13.68%.*13.53%/);
+  assert.match(await p.innerText("#stock_evidence .callout"),/63.22%/);
+  await p.selectOption("#stock_evidence_kind","event");
+  assert.equal(await rows("evidence").count(),16);
+  assert.match(await p.innerText("#stock_election .callout"),/3 exposed models.*0.75 bp/);
+  assert.match(await p.innerText("#stock_shocks .callout"),/251 gap events/);
+  for(const treatment of ["base","events","distribution","basis","all"]){
+   await p.selectOption("#stock_shocks_treatment",treatment);
+   assert.equal(await rows("shocks").count(),4);
+   assert.match(await rows("shocks").first().innerText(),/efficiency/);
+  }
   await p.setInputFiles("#stockFiles",[files[0],files[0]]);
   await p.waitForFunction(()=>document.getElementById("stockStatus").textContent.includes("Duplicate"));
   assert.equal(await rows("rank").count(),0);
@@ -75,6 +95,6 @@ const {join}=require("node:path");
   await p.click("#stockClear");
   assert.equal(await rows("events").count(),0);
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
-  console.log("All seven Worker 3 reports passed mobile Chrome with no requests during import.");
+  console.log("All ten Worker 3 reports passed mobile Chrome with no requests during import.");
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
