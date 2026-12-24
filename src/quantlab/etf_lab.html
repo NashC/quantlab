@@ -9,6 +9,9 @@
 <script defer src="/etf_scenarios.js"></script>
 <script defer src="/etf_histories.js"></script>
 <script defer src="/etf_tracking.js"></script>
+<script defer src="/etf_stress.js"></script>
+<script defer src="/etf_decision.js"></script>
+<script defer src="/etf_broker.js"></script>
 <script defer src="/etf_lab.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f4f3;color:#162e36;font:15px/1.5 system-ui}
@@ -47,10 +50,21 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 #bars{max-height:300px;overflow:auto}#bars div{display:grid;grid-template-columns:5em 1fr 5em;align-items:center;gap:6px;margin-bottom:6px;font-variant-numeric:tabular-nums}
 #bars i{height:11px;background:#087166;border-radius:3px}#bars span{text-align:right}
 #savedValues{overflow-wrap:anywhere}#widthRows .current{background:#dff4eb}#robust{margin:10px 0}
+#decisionRows input{min-width:7em}
+#overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin-bottom:20px}
+#overview a{padding:14px;background:white;color:#12313a;border-radius:10px;text-decoration:none;border:1px solid #d6dede;overflow-wrap:anywhere}
+#overview a:hover{border-color:#086657}#overview strong{display:block;color:#086657;font-size:17px;font-variant-numeric:tabular-nums}
+#overview small{display:block}#overview a:last-child{background:#e3efea}
 </style></head><body>
 <header><strong>QuantLab</strong><a href="/archive">Data explorer ↗</a><a href="/">Studio</a></header>
 <main><h1>ETF comparison lab</h1><p>US ETFs · EODHD · Retrospective research · $10,000 per portfolio</p>
 <div id="status" role="status">Open the cached universe, check live history or replay an experiment.</div>
+<nav id="overview" aria-label="Portfolio overview">
+<a href="#holdingsPanel">Holdings ↘<strong id="snapshotHeadline">Open a snapshot</strong><small id="snapshotCaption">Current weights and cash</small></a>
+<a href="#trackingPanel">Account performance ↘<strong id="accountHeadline">Open valuations</strong><small id="accountCaption">Time-weighted return and observed loss</small></a>
+<a href="#period" id="simulationLink">Historical simulation ↘<strong id="simulationHeadline">Choose an experiment</strong><small id="simulationCaption">Compare a strategy with your holdings</small></a>
+<a href="#brokerPanel">Local files ↘<strong>Map CSV columns</strong><small>USD holdings or account history · this tab only</small></a>
+</nav>
 <div class="layout"><aside>
 <section><h2>1 · Check history</h2>
 <fieldset id="period">
@@ -156,7 +170,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <p id="sleeveRisk"></p><p id="diversification"></p><p id="historyBasis" hidden></p>
 <small>Annualized volatility contributions add to funded volatility. Negative values indicate diversification. Entry overlap compares the two standalone ETF allocations and excludes cash.</small>
 <div class="scroll"><table><thead><tr><th>Portfolio</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Volatility</th><th>Largest ETF at entry</th><th>Turnover</th><th>Fees</th></tr></thead><tbody id="impactRows"></tbody></table></div>
-<div id="scenarioPanel"></div></section>
+<div id="decisionPanel"></div><div id="stressPanel"></div><div id="scenarioPanel"></div></section>
 <section id="forwardView" hidden>
 <h2>Continuous walk-forward comparison</h2>
 <p id="forwardTime"></p><p id="switchNote"></p>
@@ -220,6 +234,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <div class="scroll"><table><thead><tr><th>ETF</th><th>Asset</th><th>Exposure</th><th>Source</th></tr></thead><tbody id="evidence"></tbody></table></div></details></div><details><summary>Rebalance history</summary><p id="stride"></p>
 <div class="scroll"><table><thead><tr><th>Signal</th><th>Fill</th><th>Holdings</th><th>Cash</th><th>Cost</th></tr></thead><tbody id="trades"></tbody></table></div></details>
 <details><summary>Experiment receipt</summary><p id="receipt"></p></details></section>
+<section id="brokerPanel"></section>
 <section id="holdingsPanel"></section>
 <section id="trackingPanel"></section>
 <section id="leaderPanel"></section>

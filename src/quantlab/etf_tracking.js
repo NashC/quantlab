@@ -65,13 +65,13 @@
     const longest=Math.max(...rows.map((r,i)=>(Date.parse(r.day)-Date.parse(i?rows[i-1].day:days[0].day))/86400000));
     if (![net,flows/opening,fees/opening,activity/opening].every(v=>Number.isFinite(100*v)))
       throw Error("Totals exceed the supported range.");
-    return {rows,span,longest,summary:days[0].day+" – "+prev.day+" · Time-weighted return "+pct(wealth-1)+
+    return {rows,span,longest,overview:{start:days[0].day,end:prev.day,twr:wealth-1,drawdown:loss},summary:days[0].day+" – "+prev.day+" · Time-weighted return "+pct(wealth-1)+
       " · Largest observed drawdown "+pct(-loss)+" · Investment gain / opening value "+pct(net)+
       " · Net deposits / opening value "+pct(flows/opening)+" · Reported fees / opening value "+
       (fees?pct(fees/opening):"unknown")};
   }
 
-  globalThis.mountTracking = root => {
+  globalThis.mountTracking = (root,onChange=()=>{}) => {
     root.innerHTML = `<h2>Historical account performance</h2>
       <p>Import account values and transactions in one currency. Personal records are independent of strategy discovery and never enter the backtest. The CSV stays in this tab. This uses recorded values and depends on complete cash flows.</p>
       <p><a id="trackingTemplate" download="example-account.csv">Download example CSV</a> · Header <code>date,type,amount</code></p>
@@ -92,14 +92,15 @@
     function reset(){
       revision++;
       input.value="";
+      onChange(null);
       clear.disabled=true;
       view.hidden=true;
       summary.textContent=status.textContent="";
       rows.replaceChildren();
     }
     clear.onclick=reset;
-    input.onchange=async()=>{
-      const file=input.files[0];
+    input.onchange=()=>read(input.files[0]);
+    async function read(file){
       reset();
       if(!file)return;
       const id=revision;
@@ -111,6 +112,7 @@
         if(id!==revision)return;
         const result=calculate(readLedger(text));
         summary.textContent=result.summary;
+        onChange(result.overview);
         for(const r of result.rows){
           const tr=rows.insertRow();
           for(const v of [r.day,...r.metrics.map(pct)])tr.insertCell().textContent=v;
@@ -120,6 +122,7 @@
       }catch(e){
         if(id===revision)status.textContent=e.message;
       }
-    };
+    }
+    return csv=>read(new Blob([csv]));
   };
 })();

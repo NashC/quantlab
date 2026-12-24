@@ -32,6 +32,7 @@ async function task(message,fn){
  finally{lock(false);}
 }
 function stale(){
+ clearFunding();
  coverageSymbols=null;updateCoverage(null);refreshHistory();
  $("history").hidden=true;
  $("results").hidden=true;$("empty").hidden=false;series=null;
@@ -93,6 +94,7 @@ $("period").oninput=()=>{
 function openSample(action){return task("Verifying cached ETF returns, volume and eligibility…",async()=>{
  canRun=false;
  if(panel)panel.active=false;
+ clearFunding();
  $("results").hidden=true;$("history").hidden=true;$("empty").hidden=false;
  text("coverage","");text("eligibility","");$("exclusions").hidden=true;series=null;
  const reply=await request({action});
@@ -469,7 +471,7 @@ function display({plan,result,id,catalog,can_run}){
   const funnel=counts?"First rebalance · "+counts.liquid+" liquid · "+counts.passing+" passed · "+counts.selected+" selected · "+counts.invested+" invested. ":"";
   text("builderNote",funnel+(b.limits?a.constrained+" fills constrained. ":"")+"All rebalances · "+a.filtered+" picks withheld · "+a.scaled+" volatility reductions · "+(a.mean_cash===null?"No fills":pct(a.mean_cash)+" mean target cash"));
  }
- impactData=null;scenarios.reset();
+ clearFunding();
  choices.clear();
  $("impactCandidate").replaceChildren(new Option("Saved strategy",""));
  $("impactRows").replaceChildren();
@@ -611,8 +613,17 @@ function refreshHistory(){
  if(previous==="imported"&&imported)select.value=previous;
  $("historyFund").hidden=!imported||!coverageSymbols||$("results").hidden;
 }
+const showDecision=mountDecision($("decisionPanel")), showStress=mountStress($("stressPanel"));
+function clearFunding(){
+ impactData=null;scenarios.reset();$("impactView").hidden=true;clearSummary();
+}
+function clearSummary(){
+ scenarios.select(null);showDecision(null);showStress(null);
+ $("simulationLink").href="#period";
+ text("simulationHeadline","Choose an experiment");text("simulationCaption","Compare a strategy with your holdings");
+}
 function showImpact(){
- scenarios.select(null);
+ clearSummary();
  $("impactRows").replaceChildren();text("sleeveRisk","");text("diversification","");$("historyBasis").hidden=true;
  if(!snapshot||!impactData){text("impactNote","Open a holdings CSV below and select a saved experiment.");return;}
  try{
@@ -621,14 +632,19 @@ function showImpact(){
   const candidate=value("impactCandidate")==="imported"?alignResearchPath(impactData,imported):choices.get(value("impactCandidate"));
   if(candidate&&(candidate.entry!==impactData.entry||candidate.strategy.length!==impactData.days.length||
       candidate.strategy.at(-1)!==candidate.ending_wealth))throw Error("Candidate path differs from comparison.");
-  const {baseline:b,funded:f,overlap,correlation}=estimateImpact(snapshot,candidate?{...impactData,...candidate}:impactData,input.valueAsNumber/100);
+  let paths;
+  const {baseline:b,funded:f,overlap,correlation}=estimateImpact(snapshot,candidate?{...impactData,...candidate}:impactData,input.valueAsNumber/100,v=>{paths=v;});
   const risk=x=>x==null?"—":pct(x);
   if(candidate?.imported){
    if(input.valueAsNumber>0)f.cost=f.turnover=f.largest=null;
    $("historyBasis").hidden=false;
    text("historyBasis",(candidate.rebased?"History rebased at the entry close with one modeled entry fee. ":"Original net history from inception. ")+"Underlying trades and holdings are unavailable. Net performance includes embedded costs.");
   }
-  scenarios.select({baseline:b,funded:f,weight:input.valueAsNumber,name:$("impactCandidate").selectedOptions[0].text});
+  const item={baseline:b,funded:f,weight:input.valueAsNumber,name:$("impactCandidate").selectedOptions[0].text};
+  showStress(paths);showDecision(item);scenarios.select(item);
+  $("simulationLink").href="#impactView";
+  text("simulationHeadline",item.weight+"% allocation · "+((f.cagr-b.cagr)*100).toFixed(2)+" pp CAGR");
+  text("simulationCaption",item.name+" · "+((b.drawdown-f.drawdown)*100).toFixed(2)+" pp drawdown reduction vs original");
   const slope=f.marginalRisk==null?"—":(f.marginalRisk*(input.valueAsNumber===100?-1:1)).toFixed(3)+" pp";
   text("diversification","Daily correlation "+(correlation==null?"—":correlation.toFixed(3))+
        " · Weighted standalone volatility minus funded volatility "+(f.diversification==null?"—":(f.diversification*100).toFixed(2)+" pp")+
@@ -681,12 +697,18 @@ $("combinations").onclick=()=>task("Comparing strategy rules on the same session
 globalThis.mountLeaderboard($("leaderPanel"));
 globalThis.mountBreadth($("breadthPanel"));
 const updateCoverage=globalThis.mountHoldings($("holdingsPanel"),data=>{
+ text("snapshotHeadline",data?Object.keys(data.weights).filter(k=>k!=="CASH").length+" positions · "+pct(data.weights.CASH||0)+" cash":"Open a snapshot");
+ text("snapshotCaption",data?"As of "+data.as_of:"Current weights and cash");
  snapshot=data;scenarios.reset();updateCoverage(coverageSymbols);
  if(!data){$("impactView").hidden=true;impactData=null;}
  showImpact();
 });
 
-mountTracking($("trackingPanel"));
+const importLedger=mountTracking($("trackingPanel"),v=>{
+ text("accountHeadline",v?pct(v.twr)+" time-weighted":"Open valuations");
+ text("accountCaption",v?v.start+" – "+v.end+" · "+pct(-v.drawdown)+" observed drawdown":"Time-weighted return and observed loss");
+});
+mountBroker($("brokerPanel"),updateCoverage.importCSV,importLedger);
 mountHistories($("historiesPanel"),history=>{
  imported=history;if(!history)scenarios.reset();refreshHistory();
  if(!$("impactView").hidden)showImpact();

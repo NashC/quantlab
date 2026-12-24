@@ -71,7 +71,7 @@ function risk(path,original,strategy,x,analytics){
  return {volatility,holdingsRisk:volatility-strategyRisk,strategyRisk};
 }
 
-globalThis.estimateImpact=function(snapshot, data, allocation){
+globalThis.estimateImpact=function(snapshot, data, allocation, onPaths){
  if(!Number.isFinite(allocation)||allocation<0||allocation>1)throw Error("Choose an allocation from 0 to 100%.");
  const {days,symbols,fee_bp,entry,strategy,charges,turnover,initial}=data;
  if(days.length<2||days.length!==strategy.length||entry<0||entry>=days.length||
@@ -96,6 +96,7 @@ globalThis.estimateImpact=function(snapshot, data, allocation){
    if(!Number.isFinite(v)||v<=0)throw Error("Invalid net path.");
    peak=Math.max(peak,v);dd=Math.max(dd,1-v/peak);
   }
+  if(analytics && onPaths)onPaths({days:days.slice(entry),baseline:Array.from(original.slice(entry)),funded:Array.from(path.slice(entry))});
   const cap=new Map();
   for(const [k,w] of positions)cap.set(k,(1-x)*entryValue*w);
   for(const [k,w] of Object.entries(initial))cap.set(k,(cap.get(k)||0)+x*strategy[entry]*w);

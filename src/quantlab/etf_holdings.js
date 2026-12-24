@@ -98,8 +98,8 @@
       onChange(null);
     }
     clear.onclick = reset;
-    input.onchange = async () => {
-      const file = input.files[0];
+    input.onchange = () => read(input.files[0]);
+    async function read(file) {
       reset();
       if (!file) return;
       const request = version;
@@ -133,8 +133,10 @@
         reset();
         status.textContent = error.message;
       }
-    };
-    return function updateCoverage(symbols) {
+    }
+    updateCoverage.importCSV = csv => read(new Blob([csv]));
+    return updateCoverage;
+    function updateCoverage(symbols) {
       const selected = new Set(symbols);
       universe = selected.size ? selected : null;
       return renderCoverage();

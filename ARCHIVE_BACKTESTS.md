@@ -547,3 +547,11 @@ definition. The mixes file uses close-to-close daily returns. The other
 verified histories also include the entry return from initial capital.
 Both use annualized sample standard deviation. The allocation comparison
 uses matched close-to-close returns for both sleeves.
+
+### Portfolio overview and historical allocation checks
+
+Open the ETF Lab and use **Map CSV columns** for a single USD account. Select the date, ticker and market value columns for one snapshot, or date, activity type and amount for account history. Inspect the result below the mapper. Unsupported events, multiple currencies and missing post-flow valuations require correcting the input. Clear the source file and clear the applied snapshot or account history separately. Closing the tab discards the imported data.
+
+The overview separates observed time-weighted returns from hypothetical changes in annualized growth and maximum drawdown. Sparse valuations can hide losses. The snapshot weights are applied retrospectively, even when the snapshot is more recent than the simulated period.
+
+After funding a strategy, set any of six optional limits. Missing trades in imported histories leave affected checks unresolved. Stress comparisons start at the entry close and exclude the initial trade from subsequent close-to-close returns. The worst 63-session interval is chosen from the original portfolio alone. Named periods need matching endpoints and session counts. Use daily histories ending by 2020-12-31 for discovery. Stress episodes and adjustable limits are descriptive and cannot establish prospective performance.
