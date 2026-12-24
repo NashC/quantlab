@@ -644,7 +644,7 @@ function showImpact(){
   showStress(paths);showDecision(item);scenarios.select(item);
   $("simulationLink").href="#impactView";
   text("simulationHeadline",item.weight+"% allocation · "+((f.cagr-b.cagr)*100).toFixed(2)+" pp CAGR");
-  text("simulationCaption",item.name+" · "+((b.drawdown-f.drawdown)*100).toFixed(2)+" pp drawdown reduction vs original");
+  text("simulationCaption",item.name+" · "+((b.drawdown-f.drawdown)*100).toFixed(2)+" pp drawdown reduction vs original · "+impactData.days[0]+" – "+paths.days.at(-1));
   const slope=f.marginalRisk==null?"—":(f.marginalRisk*(input.valueAsNumber===100?-1:1)).toFixed(3)+" pp";
   text("diversification","Daily correlation "+(correlation==null?"—":correlation.toFixed(3))+
        " · Weighted standalone volatility minus funded volatility "+(f.diversification==null?"—":(f.diversification*100).toFixed(2)+" pp")+
@@ -706,7 +706,7 @@ const updateCoverage=globalThis.mountHoldings($("holdingsPanel"),data=>{
 
 const importLedger=mountTracking($("trackingPanel"),v=>{
  text("accountHeadline",v?pct(v.twr)+" time-weighted":"Open valuations");
- text("accountCaption",v?v.start+" – "+v.end+" · "+pct(-v.drawdown)+" observed drawdown":"Time-weighted return and observed loss");
+ text("accountCaption",v?v.start+" – "+v.end+" · "+pct(-v.drawdown)+" observed drawdown · longest gap "+v.longest+" days":"Time-weighted return and observed loss");
 });
 mountBroker($("brokerPanel"),updateCoverage.importCSV,importLedger);
 mountHistories($("historiesPanel"),history=>{

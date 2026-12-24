@@ -131,7 +131,7 @@
       } catch (error) {
         if (version !== request) return;
         reset();
-        status.textContent = error.message;
+        return status.textContent = error.message;
       }
     }
     updateCoverage.importCSV = csv => read(new Blob([csv]));

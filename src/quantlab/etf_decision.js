@@ -19,7 +19,7 @@ globalThis.mountDecision=function(root){
  <div class="scroll"><table>
  <thead><tr><th>Measure</th><th>Original</th><th>Funded</th><th>Test value</th><th>Your limit</th><th>Result</th></tr></thead>
  <tbody id="decisionRows"></tbody></table></div>
- <p>Leave a limit blank to skip it. Checks use unrounded values. These historical comparisons are hypothetical.</p>
+ <p>Leave a limit blank to skip it. Limits carry over when you switch allocations in this tab. Checks use unrounded values. These historical comparisons are hypothetical.</p>
  <p id="decisionStatus" role="status"></p>
  <button type="button" id="decisionReset">Clear limits</button>`;
  const rows=criteria.map(([id,label,key,direction])=>{
@@ -62,7 +62,7 @@ globalThis.mountDecision=function(root){
    cells[5].textContent=result;
   }
   root.querySelector("#decisionStatus").textContent=!current?"":
-   met+miss+unknown+invalid?`${met} met · ${miss} outside limit · ${unknown} unavailable · ${invalid} invalid`:
+   met+miss+unknown+invalid?`${met} met · ${miss} outside limit · ${unknown} unavailable · ${invalid} invalid · ${6-met-miss-unknown-invalid} skipped`:
    "Set your own limits to compare this allocation.";
  }
  root.querySelector("#decisionReset").onclick=()=>{

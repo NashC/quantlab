@@ -41,6 +41,12 @@
     const header=rows[0].map(normalize);
     if (header.some(h=>!h) || new Set(header).size!==header.length ||
         rows.some(r=>r.length!==header.length)) throw Error("Use distinct headers and consistent column counts.");
+    for (const [i,h] of header.entries()) {
+      if (["account","account name","account number","account #","account id","account no"].includes(h)) {
+        const ids=new Set(rows.slice(1).map(r=>r[i]));
+        if(ids.size!==1 || ids.has("")) throw Error("Use one account with a consistent identifier.");
+      }
+    }
     return rows;
   }
 
@@ -126,14 +132,15 @@
         map();
       } catch(e) { if (token===version) status.textContent=e.message; }
     };
-    get("Apply").onclick=()=>{
+    get("Apply").onclick=async()=>{
+      const token=version;
       try {
         const ledger=account(), totals=new Map();
         const columns=["Date","Key","Amount"].map(id=>get(id).value);
         const [d,k,a]=columns;
         if (!k || !a || (!d && (ledger || !manual.value)) || new Set(columns).size!==3)
           throw Error("Choose distinct columns and a date.");
-        const currency=rows[0].map(normalize).flatMap((h,i)=>["currency","currency code"].includes(h)?[i]:[]);
+        const currency=rows[0].map(normalize).flatMap((h,i)=>["currency","currency code","currency symbol","local currency","base currency","settlement currency"].includes(h)?[i]:[]);
         let first;
         for (let i=1;i<rows.length;i++) {
           const row=rows[i];
@@ -152,7 +159,9 @@
         }
         const lines=[ledger?"date,type,amount":"as_of,symbol,market_value"];
         for (const id of [...totals.keys()].sort()) lines.push(id+","+decimal(totals.get(id)));
-        (ledger?onAccount:onHoldings)(lines.join("\n"));
+        const error=await (ledger?onAccount:onHoldings)(lines.join("\n"));
+        if(token!==version)return;
+        if(typeof error==="string")throw Error(error);
         status.textContent=(rows.length-1)+" rows mapped. Check the "+(ledger?"account":"holdings")+" result below.";
       } catch(e) { status.textContent=e.message; }
     };

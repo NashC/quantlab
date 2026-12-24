@@ -31,6 +31,10 @@ const {chromium}=require("playwright");
       await apply();
       assert.match(await status(),expected);
     }
+    await page.setInputFiles("#brokerFile",{name:"multiple.csv",mimeType:"text/csv",
+      buffer:Buffer.from("Account Number,Ticker,Current Value\n123,SPY,100\n456,QQQ,200")});
+    await page.waitForFunction(()=>document.querySelector("#brokerStatus").textContent.includes("one account"));
+    assert.ok(await page.isDisabled("#brokerApply"));
     await page.click("#brokerClear");
     assert.equal(await page.inputValue("#brokerFile"),"");
     assert.deepEqual(await page.evaluate(()=>results),[

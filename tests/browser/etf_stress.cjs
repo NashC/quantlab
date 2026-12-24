@@ -29,7 +29,10 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     assert.deepEqual(rolling.slice(1,4),["-50.00%","-12.50%","37.50 pp"]);
     assert.match(rolling[5],/open$/);
     const less=Object.fromEntries(Object.entries(data).map(([k,a])=>[k,a.filter((_,i)=>i!==10)]));
-    assert.equal((await rows(less)).length,1);
+    assert.equal((await rows(less)).length,0);
+    const holiday=days.slice();
+    holiday[holiday.indexOf("2020-04-09")]="2020-04-10";
+    assert.deepEqual(await rows({...data,days:holiday}),[]);
     for(const invalid of [{...data,days:[...days.slice(0,-1),"2021-01-04"]},
         {...data,baseline:baseline.slice(1)},{...data,funded:[0,...funded.slice(1)]},null])
       assert.deepEqual(await rows(invalid),[]);
