@@ -41,9 +41,10 @@ globalThis.mountSignalBatch=function(root,context,open){
    status.textContent=grid.length+" combinations · "+runs.filter(x=>x.net.reason).length+" blocked · "+cells.filter(x=>x.rank).length+" ranked · "+folds.length+" test windows.";
    text("h3","Sensitivity and robustness");
    text("p","Neighbor changes show the lowest and highest change in net CAGR for one step along either axis. Rank uses the worst CAGR at "+Math.min(100,r.bp+10)+" bp per side across the setting and its immediate neighbors. Incomplete neighborhoods stay unranked. Open a row to inspect or save it.");
-   const add=table(["Rank","Sessions / positions","Net CAGR","Drawdown","Neighbors","Low Δ (pp)","High Δ (pp)","Cost floor","Inspect"]);
+   if(r.bp===100)text("p","At the 100 bp limit there is no higher cost to test. Rankings are disabled.");
+   const add=table(["Rank","Sessions / positions","Net CAGR","Drawdown","Neighbors","Low Δ (pp)","High Δ (pp)","Stressed CAGR","Worst stressed CAGR","Inspect"]);
    for(const c of cells){
-    const row=add([c.rank??"—",label(c.s),c.net.reason||fmt(c.net.cagr),fmt(-c.net.drawdown),c.coverage,fmt(c.minChange,""),fmt(c.maxChange,""),fmt(c.floor)]);
+    const row=add([c.rank??"—",label(c.s),c.net.reason||fmt(c.net.cagr),fmt(-c.net.drawdown),c.coverage,fmt(c.minChange,""),fmt(c.maxChange,""),c.high?.reason||fmt(c.high?.cagr),fmt(c.floor)]);
     const cell=row.insertCell();
     if(!c.net.reason){
      const b=document.createElement("button");b.type="button";b.textContent="Open";
@@ -56,7 +57,7 @@ globalThis.mountSignalBatch=function(root,context,open){
    const line=table(["Training","Valid trials","Sessions / positions","Train CAGR","Test","Test CAGR","Drawdown","Equal CAGR","SPY CAGR"]);
    for(const f of folds){
     const [a,e,b]=f.results||[];
-    line([f.train+" – "+f.cut,f.valid,f.winner?label(f.winner):"—",fmt(f.score),f.test+" – "+f.last,
+    line([f.train+" – "+f.cut,f.valid+"/"+grid.length,f.winner?label(f.winner):"—",fmt(f.score),f.test+" – "+f.last,
      f.reason||a?.reason||fmt(a?.cagr),fmt(-a?.drawdown),e?.reason||fmt(e?.cagr),b?.reason||fmt(b?.cagr)]);
    }
   }catch(e){if(id===generation)status.textContent=e.message;}

@@ -14,6 +14,7 @@ assert.equal(cells[0].maxChange,-1);
 assert.equal(cells[0].minChange,-2);
 runs[0].net={reason:"blocked"};
 assert.equal(signalRanking(signalNeighbors(runs)).filter(x=>x.rank).length,1);
+assert.throws(()=>signalGrid({...base,skip:3},"3,5","1"),/skipped/);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){
@@ -27,6 +28,12 @@ async function check(){
  const panel={days,columns:{SPY:days.map(()=>.001),B:days.map(()=>0)}};
  const models=grid.map(s=>({...s,start:days[3],end:days.at(-1)}));
  const run=async()=> (await signalForward(panel,menu,models,"strict",0))[0];
+ await assert.rejects(signalForward(panel,menu,models.map(s=>({...s,end:days.at(-2)})),"marked",0),/complete/);
+ const counts={...menu.counts};delete counts[days[6]];
+ await assert.rejects(signalForward(panel,{...menu,counts},models,"marked",0),/consecutive/);
+ const capped=models.map(s=>signalTrial(panel,menu,s,"marked",100,true));
+ assert.ok(capped.every(x=>Number.isFinite(x.net.cagr)&&x.high===null));
+ assert.ok(signalRanking(signalNeighbors(capped)).every(x=>x.rank===null));
  const a=await run();
  assert.equal(a.winner.count,1);assert.equal(a.winner.lookback,2);
  assert.equal(a.cut,days[74]);assert.equal(a.test,days[75]);
