@@ -132,7 +132,7 @@ globalThis.mountSignalBatch=function(root,context,open){
     x.reason||fmt(x.net.cagr),fmt(-x.net?.drawdown),fmt(x.net?.turnover),fmt(x.meanCash),
     x.net?x.scaled+" / "+x.fills:"—",x.net?(x.net.fees*10000).toFixed(2):"—",x.control?(x.control.fees*10000).toFixed(2):"—"]);
    text("h4","Matched volatility targets");
-   text("p","Selected uses the training winner. Combined applies the 63-session, +0.80 filter and inverse volatility. Each portfolio aims for the same annual risk before reserve returns, without borrowing. Realized volatility can differ. Exposure SPY mirrors the strategy’s invested weight at each fill.");
+   text("p","Selected uses the training winner. Combined applies the 63-session, +0.80 filter and inverse volatility. Each portfolio aims for the same annual risk before reserve returns, without borrowing. Realized volatility can differ. Exposure SPY matches the weight outside the reserve at each fill. Total reserve includes BIL selected by the rule when BIL is the reserve.");
    text("p","Idle earns zero. BIL invests the reserve in the ETF with trading costs, subject to eligibility and strict returns. Edges compare net CAGR against SPY with the same reserve treatment. Ratios use a zero hurdle. Recovery counts sessions from the deepest trough back to its peak.");
    const select=document.createElement("select");select.setAttribute("aria-label","Risk comparison window");
    for(const f of folds)select.add(new Option(f.test+" – "+f.last));
@@ -143,12 +143,12 @@ globalThis.mountSignalBatch=function(root,context,open){
     results.replaceChildren();
     const f=folds[select.selectedIndex];
     if(!f.ladder?.length){results.textContent=f.reason||f.results?.[0]?.reason||"Unavailable";return;}
-    const line=table(["Target","Reserve","Rule","Net CAGR","Realized vol","Drawdown","Mean reserve","vs target SPY (pp)","vs exposure SPY (pp)","Sharpe","Sortino","Calmar","Recovery"],results);
+    const line=table(["Target","Reserve","Rule","Net CAGR","Realized vol","Drawdown","Mean total reserve","Vol gap vs SPY (pp)","vs target SPY (pp)","vs exposure SPY (pp)","Sharpe","Sortino","Calmar","Recovery","Peak to recovery or end"],results);
     for(const x of f.ladder){
      const n=x.net;
-     line([fmt(x.target),x.reserve,x.name,x.reason||fmt(n?.cagr),fmt(n?.volatility),fmt(-n?.drawdown),fmt(x.meanReserve),
+     line([fmt(x.target),x.reserve,x.name,x.reason||fmt(n?.cagr),fmt(n?.volatility),fmt(-n?.drawdown),fmt(x.totalReserve),fmt(x.volGap,""),
       fmt(x.targetEdge,""),x.exposureReason||fmt(x.exposureEdge,""),ratio(n?.sharpe),ratio(n?.sortino),ratio(n?.calmar),
-      !n?"—":n.recovery??("Open · "+n.elapsed+" elapsed")]);
+      !n?"—":n.recovery??("Open · "+n.elapsed+" elapsed"),n?.underwater??"—"]);
     }
    };
    select.onchange();

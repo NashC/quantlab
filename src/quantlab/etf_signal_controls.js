@@ -15,7 +15,9 @@ globalThis.signalControlOrders=function(panel,plan,fold){
  return [{name:"SPY target",orders:spy},{name:"Selected",orders:plan.targets},
   {name:"Combined",orders:reason?null:combined,reason}];
 };
-globalThis.signalExposureSpy=function(orders){
- return Object.fromEntries(Object.entries(orders).map(([fill,[signal,w]])=>
-  [fill,[signal,{SPY:Math.min(1,Object.values(w).reduce((a,b)=>a+b,0))}]]));
+globalThis.signalExposureSpy=function(orders,reserve="Idle"){
+ return Object.fromEntries(Object.entries(orders).map(([fill,[signal,w]])=>{
+  const invested=Object.entries(w).reduce((sum,[code,v])=>sum+(code===reserve?0:v),0);
+  return [fill,[signal,invested>0?{SPY:Math.min(1,invested)}:{}]];
+ }));
 };

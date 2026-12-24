@@ -110,6 +110,12 @@ const merged=signalBillOrders(bpnl,bm,range,bo);
 assert.ok(Math.abs(merged.d[1].BIL-.4)<1e-12);assert.equal(bo.d[1].BIL,.2);
 assert.throws(()=>signalBillOrders(bpnl,{targets:{equal:{}}},range,bo),/outside/);
 assert.throws(()=>signalBillOrders({days:["d","e"],columns:{BIL:[0,[.01]]}},bm,range,bo),/strict/);
+assert.equal(signalExposureSpy(bo,"BIL").d[1].SPY,.6);
+assert.deepEqual(signalExposureSpy({d:["s",{BIL:.8}]},"BIL").d[1],{});
+assert.throws(()=>signalBillOrders(bpnl,bm,range,{d:["s",{A:-.1}]}),/weight/);
+assert.equal(signalRatios([1,1.2,.8,1,1.2],.2).underwater,3);
+assert.equal(signalRatios([.9,.8,.95],-.05).underwater,3);
+assert.throws(()=>signalRatios([1,1],NaN));
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){

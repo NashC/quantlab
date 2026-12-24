@@ -10,7 +10,7 @@ globalThis.signalBillOrders=function(panel,menu,plan,orders){
   const eligible=menu.targets.equal[fill];
   if(!eligible||eligible[0]!==signal||!(eligible[1].BIL>0))throw Error("BIL outside universe on "+fill);
   const spare=1-Object.values(w).reduce((a,b)=>a+b,0);
-  if(!Number.isFinite(spare)||spare< -1e-12)throw Error("Invalid reserve weight.");
+  if(Object.values(w).some(x=>!Number.isFinite(x)||x<0)||!Number.isFinite(spare)||spare< -1e-12)throw Error("Invalid reserve weight.");
   const weights={...w};
   if(spare>1e-12)weights.BIL=(weights.BIL||0)+spare;
   output[fill]=[signal,weights];

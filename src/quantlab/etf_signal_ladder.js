@@ -27,12 +27,13 @@ globalThis.signalTargetLadder=function(panel,menu,plan,fold,valuation,bp){
     try{
      row.net=replay(orders,reserve);row.meanReserve=cash/Object.keys(orders).length;
     }catch(e){row.reason=e.message;continue;}
+    row.totalReserve=row.meanReserve+(reserve==="BIL"?Object.values(orders).reduce((sum,[,w])=>sum+(w.BIL||0),0)/Object.keys(orders).length:0);
     if(input.name==="SPY target"){controls.set(reserve,row.net);continue;}
     const spy=controls.get(reserve);
     row.targetEdge=spy?row.net.cagr-spy.cagr:null;
     row.volGap=spy?row.net.volatility-spy.volatility:null;
     try{
-     row.exposureSpy=replay(signalExposureSpy(orders),reserve);
+     row.exposureSpy=replay(signalExposureSpy(orders,reserve),reserve);
      row.exposureEdge=row.net.cagr-row.exposureSpy.cagr;
     }catch(e){row.exposureReason=e.message;}
    }

@@ -2,7 +2,7 @@
 globalThis.signalReport=function(run,cells,folds,matched,stability){
  const {menu,bp,valuation}=run;
  return {format:"quantlab-grid-v1",data:signalDataHash,menu,bp,valuation,
-  ladderSettings:{targets:[.08,.10,.12,.15],reserve:["Idle","BIL"],hurdle:0,annualSessions:252,recovery:"Sessions from deepest trough, null if unrecovered",exposureSpy:"SPY with same risky allocation at each fill"},
+  ladderSettings:{targets:[.08,.10,.12,.15],reserve:["Idle","BIL"],hurdle:0,annualSessions:252,recovery:"Sessions from deepest trough, null if unrecovered",exposureSpy:"SPY matches weight outside the reserve at each fill, including signal-held BIL in a BIL reserve"},
   riskControls:{sessions:63,annualTarget:.10,annualCashReturn:0,maxInvested:1,orders:"Stored once at the selected cost. Other costs use identical targets."},
   screenSummary:signalScreenSummary(folds),
   diversification:{cap:.4,priorSessions:63,maximumCorrelation:.8,baseline:"Selected test strategy",combined:"Mapped cap, correlation, known exclusions",relief:"Baseline minus screened drawdown, fractional"},
