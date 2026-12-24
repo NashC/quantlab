@@ -317,3 +317,29 @@ include later changes and renames. Four five-year candidates and zero
 ten-year candidates carry that status. NIB, RUSL and SLY have documented
 exit terms but lack the required return columns. No eligibility was relaxed.
 The other two panels display unknown former status pending verification.
+
+### Optimized cores, robustness and visual comparisons
+
+Select 2–30 core tickers from the selected universe. Minimum variance and
+risk parity use 252 completed daily returns with 20% diagonal covariance
+shrinkage. The optimizer requires positive variance and a feasible long-only
+weight cap. The maximum applies to each core ETF before blending. Binding
+caps can prevent equality of risk contributions. Results are retrospective.
+
+Use the daily slider or pointer to inspect wealth and drawdowns. Allocation
+bars show target weights on reported fill dates. The library overlays up to
+four replayed strategy paths when dates agree. Its holdings table uses the
+last reported fill for each account, which can differ from final holdings.
+
+The sensitivity button replays the saved ranked lookback and computes the two
+alternatives among 63, 126 and 252 sessions without saving extra experiments.
+The trend grouping uses the benchmark's change over the preceding 63 sessions.
+Calendar returns mark partial years. Overlapping rolling windows are descriptive.
+
+Run `.venv/bin/python -IB -m quantlab.market_eligibility PANEL --cache CACHE --verify-stock`
+on the pinned Wave 20 price panel and neighboring panels.sqlite. The screen
+checks instrument identity, original references and the existing fixed US
+study separately from price coverage. Four of 1,678 US price candidates
+match that study. The other 1,674 stocks, 15 Toronto ETFs and 340 Xetra
+ETFs remain price-only. Historical identity, exits and corporate actions
+require review. Cross-currency comparisons also require FX evidence.

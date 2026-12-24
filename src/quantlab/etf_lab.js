@@ -21,7 +21,7 @@ function lock(state){
  busy=state;
  $("period").disabled=state;$("setup").disabled=state||!panel;
  $("run").disabled=state||!canRun;
- $("compareSaved").disabled=state;
+ $("compareSaved").disabled=state;$("robust").disabled=state;
  for(const b of $("library").querySelectorAll("button,input"))b.disabled=state;
 }
 async function task(message,fn){
@@ -148,6 +148,9 @@ for(let n=99;n>=50;n--){
 }
 function syncLimits(){
  const mix=value("coreMethod")!=="off";
+ const optimized=["min_variance","risk_parity"].includes(value("coreMethod"));
+ $("optimizer").disabled=$("optimizer").hidden=!optimized;
+ $("fixedInputs").hidden=$("coreWeights").disabled=optimized;
  $("mixFields").disabled=$("mixFields").hidden=!mix;
  $("rule").disabled=mix;
  if(mix){$("rule").value="off";$("compare").checked=false;$("cap_pct").value=100;}
@@ -188,7 +191,10 @@ $("experiment").onsubmit=e=>{
   const limits={asset_cap:+value("asset_cap"),flagged_cap:+value("flagged_cap"),correlation:+value("correlation")};
   if(value("rule")!=="off")plan.trial={rule:value("rule"),period:+value("periodN"),limits,execution:true};
   else if(top&&$("compare").checked)plan.risk=limits;
-  if(value("coreMethod")!=="off"){
+  if(["min_variance","risk_parity"].includes(value("coreMethod"))){
+   const symbols=value("optSymbols").split(",").map(x=>x.trim().toUpperCase()).sort();
+   plan.portfolio={method:value("coreMethod"),symbols,cap:+value("optCap"),tactical_pct:+value("mixPct")};
+  }else if(value("coreMethod")!=="off"){
    const weights=Object.create(null);
    for(const item of value("coreWeights").split(",")){
     const [symbol,w,...extra]=item.trim().toUpperCase().split(/\s+/);
@@ -203,26 +209,77 @@ $("experiment").onsubmit=e=>{
   await library();
  });
 };
-function draw(){
- if(!series||$("results").hidden)return;
- const el=$("chart"),w=el.clientWidth,h=el.clientHeight,d=devicePixelRatio;
+let overlay=null,activeId=null,activeWidth=null;
+function plot(el,days,lines,mode,slider,readout){
+ const w=el.clientWidth,h=el.clientHeight,d=devicePixelRatio;
+ if(w<90)return;
  el.width=w*d;el.height=h*d;
  const ctx=el.getContext("2d");ctx.scale(d,d);ctx.font="11px system-ui";
- const values=Object.values(series.wealth).flat(),low=Math.min(10000,...values)-1,high=Math.max(10000,...values)+1;
- const y=v=>14+(high-v)/(high-low)*(h-46);
+ const falling=mode==="drawdown",fmt=falling?pct:money;
+ const curves=lines.map(line=>{
+  let peak=10000;
+  return falling?line.path.map(v=>{peak=Math.max(peak,v);return v/peak-1;}):line.path;
+ });
+ const vals=curves.flat(),low=falling?Math.min(-.01,...vals):Math.min(10000,...vals)-1;
+ const high=falling?0:Math.max(10000,...vals)+1;
+ const y=v=>14+(high-v)/(high-low)*(h-46),x=i=>70+i*(w-77)/(days.length-1);
+ const pos=Number(slider.value);
  for(let i=0;i<=4;i++){
   const v=low+i*(high-low)/4;
-  ctx.fillStyle="#445962";ctx.fillText("$"+Math.round(v).toLocaleString("en-US"),0,y(v)+4);
+  ctx.fillStyle="#445962";ctx.fillText(falling?pct(v):"$"+Math.round(v).toLocaleString("en-US"),0,y(v)+4);
   ctx.strokeStyle="#d7e3e1";ctx.beginPath();ctx.moveTo(70,y(v));ctx.lineTo(w,y(v));ctx.stroke();
  }
- ctx.fillText(series.days[0],70,h-6);ctx.fillText(series.days.at(-1),w-66,h-6);
- for(const [k,path] of Object.entries(series.wealth).reverse()){
-  ctx.strokeStyle=colors[k];ctx.lineWidth=k==="strategy"?2.5:1.5;
-  ctx.setLineDash({strategy:[],reset:[6,3],hold:[2,3],benchmark:[9,3,2,3]}[k]);
-  ctx.beginPath();path.forEach((v,i)=>ctx.lineTo(70+i*(w-71)/(path.length-1),y(v)));ctx.stroke();
- }
+ ctx.fillText(days[0],70,h-6);ctx.fillText(days.at(-1),w-66,h-6);
+ ctx.strokeStyle="#789";ctx.beginPath();ctx.moveTo(x(pos),10);ctx.lineTo(x(pos),h-25);ctx.stroke();
+ readout.replaceChildren();add(readout,"strong",days[pos]);
+ lines.forEach((line,j)=>{
+  const path=curves[j];
+  ctx.strokeStyle=ctx.fillStyle=line.color;ctx.lineWidth=j?1.6:2.5;
+  ctx.setLineDash([[],[6,3],[2,3],[9,3,2,3]][j]);
+  ctx.beginPath();path.forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.stroke();
+  ctx.beginPath();ctx.arc(x(pos),y(path[pos]),3,0,2*Math.PI);ctx.fill();
+  add(readout,"div",line.name+" · "+fmt(path[pos])).style.color=line.color;
+ });
+ el.onpointermove=e=>{
+  const next=Math.max(0,Math.min(days.length-1,Math.round((e.offsetX-70)*(days.length-1)/(w-77))));
+  if(next!==pos){slider.value=next;draw();}
+ };
+}
+function draw(){
+ if(series&&!$("results").hidden)plot($("chart"),series.days,Object.entries(series.wealth).map(([k,path])=>({
+  path,color:colors[k],name:k==="benchmark"?value("benchmark"):labels[k]})),value("chartMode"),$("cursor"),$("values"));
+ if(overlay&&!$("savedView").hidden)plot($("savedChart"),overlay[0].days,overlay.map((r,i)=>({
+  path:r.wealth,name:r.name+" · "+r.id.slice(0,6),color:Object.values(colors)[i]})),value("savedMode"),$("savedCursor"),$("savedValues"));
 }
 window.onresize=draw;
+for(const k of ["cursor","chartMode","savedCursor","savedMode"])$(k).oninput=draw;
+function allocations(){
+ const fill=series?.rebalances[+value("fillDate")];
+ $("bars").replaceChildren();if(!fill)return;
+ const holdings=fill.positions.filter(p=>p.weight>0).sort((a,b)=>b.weight-a.weight);
+ holdings.push({symbol:"Cash",weight:fill.cash});
+ for(const p of holdings){
+  const bar=add($("bars"),"div","");
+  add(bar,"strong",p.symbol);
+  add(bar,"i","").style.width=pct(p.weight);add(bar,"span",pct(p.weight));
+ }
+}
+$("fillDate").onchange=allocations;
+$("allocations").ontoggle=()=>{if($("allocations").open)allocations();};
+$("robust").onclick=()=>task("Replaying the saved plan at three lookbacks…",async()=>{
+ const report=await request({action:"sensitivity",id:activeId});
+ for(const id of ["widthRows","regimeRows","yearRows"])$(id).replaceChildren();
+ for(const [n,a] of Object.entries(report.lookbacks)){
+  row("widthRows",[n,pct(a.cagr),pct(-a.max_drawdown),money(a.cost)]);
+  if(+n===activeWidth)$("widthRows").lastChild.className="current";
+ }
+ const fmt=x=>x==null?"—":pct(x);
+ for(const x of report.regimes)row("regimeRows",[x.label,x.sessions,fmt(x.strategy),fmt(x.benchmark)]);
+ for(const x of report.years)row("yearRows",[x.year+(x.partial?" (partial)":""),pct(x.strategy),pct(x.benchmark)]);
+ const r=report.rolling;
+ text("rollingNote",r.window_count?"Worst 252 sessions "+fmt(r.worst_252)+" · Beat benchmark in "+fmt(r.beat_rate)+" of "+r.window_count+" overlapping windows.":"Insufficient sessions for 252-day windows.");
+ $("robustView").hidden=false;note("Sensitivity complete. Saved inputs unchanged.");
+});
 function row(id,values){
  const tr=add($(id),"tr","");
  values.forEach((v,i)=>add(tr,i?"td":"th",v));
@@ -328,7 +385,8 @@ function display({plan,result,id,catalog,can_run}){
  $("mixView").hidden=!result.portfolio;
  if(result.portfolio){
   const mix=plan.portfolio,stats=result.portfolio;
-  $("coreWeights").value=Object.entries(mix.weights).map(([s,w])=>s+" "+w).join(", ");
+  if(mix.symbols){$("optSymbols").value=mix.symbols.join(", ");$("optCap").value=mix.cap;}
+  else $("coreWeights").value=Object.entries(mix.weights).map(([s,w])=>s+" "+w).join(", ");
   $("mixPct").value=mix.tactical_pct;
   const overlap=stats.signals.reduce((sum,s)=>sum+s.overlap,0)/stats.signals.length;
   const meanCash=1-stats.signals.reduce((sum,x)=>sum+x.invested,0)/stats.signals.length;
@@ -354,7 +412,13 @@ function display({plan,result,id,catalog,can_run}){
  text("stride","Every "+result.detail_stride+" fill(s) shown, including the last.");
  for(const r of result.rebalances)row("trades",[r.decision,r.fill,r.positions.filter(x=>x.weight>0).map(x=>x.symbol+" "+pct(x.weight)).join(", ")||"Cash",pct(r.cash),money(r.fee)]);
  text("receipt",id+(catalog.frozen?" · Frozen matrix ":" · Matrix ")+plan.matrix);
- $("results").hidden=false;$("empty").hidden=true;series=result;draw();
+ $("results").hidden=false;$("empty").hidden=true;series=result;
+ activeId=id;activeWidth=s.lookback;$("robustView").hidden=true;$("robust").hidden=!s.benchmark;
+ $("fillDate").replaceChildren(...result.rebalances.map((r,i)=>new Option(r.fill,i)));
+ $("fillDate").selectedIndex=result.rebalances.length-1;
+ if($("allocations").open)allocations();
+ $("cursor").max=result.days.length-1;
+ $("cursor").value=$("cursor").max;draw();
  $("results").scrollIntoView({block:"nearest"});
 }
 $("compareSaved").onclick=()=>task("Verifying each saved experiment…",async()=>{
@@ -368,7 +432,18 @@ $("compareSaved").onclick=()=>task("Verifying each saved experiment…",async()=
   row("savedRows",[item.name+" · "+item.id.slice(0,10),item.start+" – "+item.end,item.count,item.frequency+" / "+(item.benchmark||"none"),item.fee+" bp / "+item.delay+"d",money(a.ending_wealth),pct(a.cagr),pct(-a.max_drawdown),money(a.cost)]);
  }
  text("savedNote",data.matched?"Same dates, matrix, funds, fee, delay, frequency and benchmark.":"Different inputs · "+data.differences.join(", ")+". Interpret results separately.");
- $("savedView").hidden=false;$("savedView").scrollIntoView({block:"nearest"});
+ $("allocRows").replaceChildren();$("allocHead").replaceChildren();
+ const columns=data.rows.map(r=>r.allocation);
+ row("allocHead",["ETF",...data.rows.map(r=>r.id.slice(0,10)+" · "+r.fill)]);
+ const syms=[...new Set(columns.flatMap(c=>Object.keys(c)))];
+ const biggest=s=>Math.max(...columns.map(c=>c[s]??0));
+ syms.sort((a,b)=>biggest(b)-biggest(a)||a.localeCompare(b));
+ for(const s of syms)row("allocRows",[s,...columns.map(c=>pct(c[s]??0))]);
+ row("allocRows",["Idle cash",...data.rows.map(r=>pct(r.cash))]);
+ overlay=data.rows.every(r=>r.start===data.rows[0].start&&r.end===data.rows[0].end&&r.days.length===data.rows[0].days.length)?data.rows:null;
+ $("overlay").hidden=!overlay;
+ if(overlay){$("savedCursor").max=overlay[0].days.length-1;$("savedCursor").value=$("savedCursor").max;}
+ $("savedView").hidden=false;draw();$("savedView").scrollIntoView({block:"nearest"});
  note("Verified "+ids.length+" saved experiments.");
 });
 async function library(){

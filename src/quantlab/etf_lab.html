@@ -36,6 +36,10 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 #library .pick{display:flex;align-items:center;gap:10px}#library .pick input{width:18px;flex:none;height:18px;margin:0;accent-color:#086657}
 .pick button{min-width:0}#mixFields{padding:12px;background:#edf7f6;border-radius:10px;margin-bottom:12px}
 #savedRows th{white-space:normal;min-width:140px;overflow-wrap:anywhere}
+#savedChart{display:block;width:100%;height:260px}input[type=range]{accent-color:#087166;padding:0}
+#bars{max-height:300px;overflow:auto}#bars div{display:grid;grid-template-columns:5em 1fr 5em;align-items:center;gap:6px;margin-bottom:6px;font-variant-numeric:tabular-nums}
+#bars i{height:11px;background:#087166;border-radius:3px}#bars span{text-align:right}
+#savedValues{overflow-wrap:anywhere}#widthRows .current{background:#dff4eb}#robust{margin:10px 0}
 </style></head><body>
 <header><strong>QuantLab</strong><a href="/archive">Data explorer ↗</a><a href="/">Studio</a></header>
 <main><h1>ETF comparison lab</h1><p>US ETFs · EODHD · Retrospective research · $10,000 per portfolio</p>
@@ -71,11 +75,15 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <label>Cost per side (bp)<input id="fee_bp" required type="number" min="0" max="100" value="5"></label>
 <label>Delay (sessions)<input id="delay" type="number" min="1" max="5" required value="1"></label>
 <label>Per-fund cap (%)<input id="cap_pct" type="number" min="1" max="100" required value="100"></label></div>
-<label>Portfolio construction<select id="coreMethod"><option value="off">Ranked strategy only</option><option value="fixed">Fixed multi-asset core</option><option value="trend">Core with 200-session trend filter</option><option value="inverse_volatility">Core tilted by inverse volatility</option></select></label>
+<label>Portfolio construction<select id="coreMethod"><option value="off">Ranked strategy only</option><option value="fixed">Fixed multi-asset core</option><option value="trend">Core with 200-session trend filter</option><option value="inverse_volatility">Core tilted by inverse volatility</option><option value="min_variance">Minimum variance core</option><option value="risk_parity">Risk parity core</option></select></label>
 <fieldset id="mixFields" hidden disabled>
-<label>Core weights (%)<input id="coreWeights" value="SPY 50, TLT 30, GLD 20" required></label>
+<fieldset id="optimizer" hidden disabled>
+<label>Core ETFs<input id="optSymbols" required value="SPY, TLT, GLD"></label>
+<label>Maximum core weight per ETF (%)<input id="optCap" type="number" required min="1" max="100" value="60"></label>
+<small>2–30 selected ETFs · 252 prior sessions · covariance shrunk 20% toward the diagonal. The cap applies to the core before blending. Binding caps can change risk contributions.</small></fieldset>
+<label id="fixedInputs">Core weights (%)<input id="coreWeights" value="SPY 50, TLT 30, GLD 20" required></label>
 <label>Ranked strategy share (%)<input type="number" id="mixPct" min="0" max="100" required value="30"></label>
-<p><small>Use selected ETFs and whole percentages totaling 100. The balance goes to the core. Trend leaves failed weights in cash. Inverse volatility divides each core weight by 63-session volatility, then rescales to 100%. Only net orders incur fees.</small></p>
+<p><small>Use selected ETFs. Manual core weights must total 100%. The balance goes to the core. Trend leaves failed weights in cash. Inverse volatility divides each core weight by 63-session volatility, then rescales to 100%. Only net orders incur fees.</small></p>
 </fieldset>
 <label>Momentum research<select id="rule">
 <option value="off">Standard comparison</option><option value="none">Compare replacements · no filter</option>
@@ -103,9 +111,20 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <p>See your strategy alongside a rebalanced equal-weight portfolio, a buy-and-hold basket and an optional ETF benchmark. All pay the same cost per dollar traded.</p>
 <p>Signals use the previous close. The first date starts the execution window. Results include entry costs and mark holdings at the final close without selling.</p></section>
 <section id="results" hidden><h2 id="title"></h2><p id="subtitle"></p><p id="gap"></p>
-<div id="legend"></div><canvas id="chart" role="img" aria-label="Daily net portfolio values in dollars"></canvas>
+<label>Chart<select id="chartMode"><option value="wealth">Portfolio wealth</option><option value="drawdown">Drawdown from peak</option></select></label>
+<div id="legend"></div><canvas id="chart" role="img" aria-label="Daily net portfolio values in dollars"></canvas><input type="range" id="cursor" min="0" aria-label="Inspect daily balances"><p class="callout" id="values"></p>
 <div class="scroll"><table><thead><tr><th>Portfolio</th><th>Ending value</th><th>Return</th><th>CAGR</th><th>Drawdown</th><th>Costs</th><th>Turnover</th></tr></thead><tbody id="metrics"></tbody></table></div>
 <p id="warnings"></p>
+<details id="allocations"><summary>Allocation at each reported fill</summary>
+<label>Execution date<select id="fillDate"></select></label><div id="bars"></div></details>
+<button type="button" id="robust">Check lookbacks and market regimes</button>
+<section id="robustView" hidden><h2>Parameter sensitivity</h2>
+<p>Only the ranked strategy lookback changes. Core estimation and filter periods stay fixed. The highlighted row is the saved setting.</p>
+<div class="scroll"><table><thead><tr><th>Sessions</th><th>CAGR</th><th>Drawdown</th><th>Costs</th></tr></thead><tbody id="widthRows"></tbody></table></div>
+<p id="rollingNote"></p><h2>Benchmark regimes</h2>
+<p>Mean daily returns grouped by the benchmark’s prior 63-session trend. Initial dates without sufficient history are skipped.</p>
+<div class="scroll"><table><thead><tr><th>Trend</th><th>Days</th><th>Strategy</th><th>Benchmark</th></tr></thead><tbody id="regimeRows"></tbody></table></div>
+<details><summary>Calendar returns</summary><div class="scroll"><table><thead><tr><th>Year</th><th>Strategy</th><th>Benchmark</th></tr></thead><tbody id="yearRows"></tbody></table></div></details></section>
 <section id="mixView" hidden><h2>Portfolio components</h2><p id="mixNote"></p>
 <div class="scroll"><table><thead><tr><th>Component</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Costs</th></tr></thead><tbody id="mixRows"></tbody></table></div></section>
 <section id="trialView" hidden>
@@ -143,7 +162,11 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <details><summary>Experiment receipt</summary><p id="receipt"></p></details></section>
 <section><h2>Saved experiments</h2><p>Choose a run to verify it from its saved inputs. Change its settings to save a new comparison.</p><p>Select two to four experiments to replay and compare their main strategy accounts.</p><div id="library"></div>
 <button type="button" id="compareSaved">Compare selected experiments</button>
-<div hidden id="savedView"><p class="callout" id="savedNote"></p><div class="scroll"><table><thead><tr><th>Experiment</th><th>Dates</th><th>Funds</th><th>Rebalance / benchmark</th><th>Cost / delay</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Costs</th></tr></thead><tbody id="savedRows"></tbody></table></div></div></section>
+<div hidden id="savedView"><details><summary>Compare last target allocations</summary>
+<div class="scroll" style="max-height:320px"><table><thead id="allocHead"></thead><tbody id="allocRows"></tbody></table></div></details><p class="callout" id="savedNote"></p>
+<div id="overlay" hidden><label>Compare<select id="savedMode"><option value="wealth">Wealth</option><option value="drawdown">Drawdowns</option></select></label>
+<canvas id="savedChart" role="img" aria-label="Saved portfolios on common dates"></canvas>
+<input type="range" id="savedCursor" min="0" aria-label="Inspect saved portfolios"><p id="savedValues"></p></div><div class="scroll"><table><thead><tr><th>Experiment</th><th>Dates</th><th>Funds</th><th>Rebalance / benchmark</th><th>Cost / delay</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Costs</th></tr></thead><tbody id="savedRows"></tbody></table></div></div></section>
 <section><h2>How to read the comparison</h2><p>Equal weight resets all selected funds at each rebalance. Buy and hold splits equally at entry. The optional benchmark is held from the same entry close. Uninvested cash earns zero.</p>
 <p>After the initial signal, monthly or quarterly signals use period-end closes. Signals before the prior fill and fills beyond the end date are skipped. Delay applies to every portfolio.</p>
 <p>These results use a fixed historical sample. They do not establish what was investable in real time.</p></section></article></div>

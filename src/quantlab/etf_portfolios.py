@@ -7,13 +7,27 @@ from quantlab.historian import require
 
 def run(plan, simulate):
     spec, mix = plan["settings"], plan["portfolio"]
-    require(type(mix) is dict and set(mix)=={"method","weights","tactical_pct"}
+    optimized = type(mix) is dict and mix.get("method") in ("min_variance","risk_parity")
+    expected = {"method","symbols","cap","tactical_pct"} if optimized else {"method","weights","tactical_pct"}
+    require(type(mix) is dict and set(mix)==expected
             and not {"risk","trial"}.intersection(plan), "Choose a single portfolio configuration")
     require(spec["cap_pct"]==100 and spec["cash_pct"]==0, "Use uncapped sizing for a portfolio mix")
     names = plan["symbols"]
     diagnostics = []
 
+    if optimized:
+        from quantlab.etf_optimize import optimize
+        codes = mix["symbols"]
+        require(type(codes) is list and 2<=len(codes)<=30 and all(type(s) is str for s in codes)
+                and sorted(set(codes))==codes and set(codes)<=set(names),
+                "Choose 2–30 distinct selected ETFs for optimization")
+        columns = [names.index(s) for s in codes]
+
     def core(history):
+        if optimized:
+            out = np.zeros(len(names))
+            out[columns] = optimize(history[:,columns],mix["method"],mix["cap"])
+            return out
         return etf_multiasset.allocate(names, history, mix["weights"], mix["method"])
 
     def adjust(history, target, picked, signal, fill):

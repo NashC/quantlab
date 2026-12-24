@@ -131,6 +131,26 @@ def dispatch(studio, request):
         if not hasattr(studio, "history_reader"):
             studio.history_reader = Reader()
         return studio.history_reader.inspect(packet, request)
+    if action=="sensitivity":
+        from quantlab.etf_robustness import analyze
+        require(set(request)=={"action","id"} and type(request["id"]) is str,"Expected experiment ID")
+        saved = matrix._get(folder,request["id"])
+        plan = saved["plan"]
+        require(plan["settings"]["benchmark"],"Choose a benchmark for regime comparisons")
+        def variant(width):
+            alternative = dict(plan,settings=dict(plan["settings"],lookback=width))
+            receipt,_ = _run(matrix._folder(studio.root/"archive-matrices"),alternative,
+                             saved["creator"],frozen=saved["schema"]==2)
+            return receipt
+        width = plan["settings"]["lookback"]
+        original = variant(width)
+        require(digest(json_bytes(original))==request["id"],"Original replay mismatch")
+        result = original["result"]
+        report = analyze(result["days"],result["wealth"]["strategy"],result["wealth"]["benchmark"])
+        report["lookbacks"] = {str(n):(result if width==n else variant(n)["result"])["accounts"]["strategy"]
+                                for n in (63,126,252)}
+        require(matrix._provenance()==before,"Code changed during sensitivity check")
+        return report
     if action=="compare_saved":
         keys = request.get("ids")
         require(set(request)=={"action","ids"} and type(keys) is list and 2<=len(keys)<=4 and
@@ -144,10 +164,14 @@ def dispatch(studio, request):
                             frozen=saved["schema"]==2)
             require(digest(json_bytes(replay))==key,"Comparison replay mismatch")
             result = replay["result"]
-            rows.append(dict(id=key, name=plan["name"], matrix=plan["matrix"], start=plan["start"],
+            last = result["rebalances"][-1]
+            allocation = {p["symbol"]:p["weight"] for p in last["positions"] if p["weight"]>0}
+            rows.append(dict(allocation=allocation,cash=last["cash"],fill=last["fill"],
+                             id=key, name=plan["name"], matrix=plan["matrix"], start=plan["start"],
                              end=plan["end"], count=len(plan["symbols"]), fee=plan["settings"]["fee_bp"],
                              delay=plan["settings"]["delay"], frequency=plan["settings"]["frequency"],
                              benchmark=plan["settings"]["benchmark"], universe=digest(json_bytes(plan["symbols"])),
+                             days=result["days"], wealth=result["wealth"]["strategy"],
                              account=result["accounts"]["strategy"]))
         require(matrix._provenance()==before,"Code changed during comparison")
         differences = [k for k in ("start","end","matrix","universe","fee","delay","frequency","benchmark")
