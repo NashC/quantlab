@@ -392,3 +392,22 @@ interval against the same provider's adjusted returns, with a one basis point
 tolerance. It excludes events on the starting close. A matching series still
 requires independent action evidence, identity and exit checks, and currency
 treatment before general backtesting. No market sample is modified.
+
+### Combined constraints and following-year tests
+
+With custom rules enabled, optionally limit asset classes, flagged exposures
+and pair correlations after filtering. Correlation requires a ranking. These
+limits can reduce invested capital before volatility targeting. Classification
+uses the frozen metadata and can miss historical changes in fund mandates.
+
+For a standard or custom plan, **Test on following years** compares the six
+lookback and schedule combinations on two complete XNYS calendar years.
+The next year starts a separate account from cash using the winner and the
+same fee and execution delay. Only complete test years appear. The automatic
+tie order is 63, 126, 252 sessions and monthly before quarterly within each.
+The fixed universe and prior inspection of the period make this retrospective.
+No annual results are linked. The report is recalculated from the source receipt.
+
+Run `python -m quantlab.coverage_conflicts PATH_TO_INTLFRESH` to separate
+dividend-date adjustment conventions from unexplained intervals. See
+[issuer checks](ACTION_ISSUERS.md) for independent evidence on the Toronto subset.

@@ -1,13 +1,16 @@
 """Optional entry, exit and exposure rules for ranked ETF targets."""
 import numpy as np
 
-from quantlab import etf_signals
+from quantlab import etf_comparison, etf_exposures, etf_limits, etf_signals
+from quantlab.archive_engine import _scores
 from quantlab.historian import require
 
 
 def validate(builder):
-    require(type(builder) is dict and set(builder) ==
+    require(type(builder) is dict and set(builder) - {"limits"} ==
             {"entry", "period", "exit_drawdown", "volatility_target"}, "Invalid builder controls")
+    if "limits" in builder:
+        etf_comparison.validate(builder["limits"])
     require(type(builder["entry"]) is str and builder["entry"] in etf_signals.RULES,
             "Invalid entry rule")
     require(type(builder["period"]) is int and builder["period"] in etf_signals.PERIODS,
@@ -16,7 +19,7 @@ def validate(builder):
         require(type(builder[field]) is int and 0 <= builder[field] <= maximum, f"Invalid {field}")
 
 
-def run(plan, simulate):
+def run(plan, simulate, packet=None):
     """Screen already sized picks at each decision close. Withhold failed slots.
 
     Exit compares the current level against the high through 63 returns,
@@ -28,11 +31,20 @@ def run(plan, simulate):
             "Use builder rules separately from other comparison modes")
     rules = plan["builder"]
     validate(rules)
+    controls = rules.get("limits")
+    if controls is not None:
+        require(packet is not None and "symbols" in plan, "Choose the qualified ETF sample")
+        require(not controls["correlation"] or plan["settings"]["top_n"] > 0,
+                "Choose a ranking and top funds for the correlation screen")
+        items = {r["code"]:r for r in packet["instruments"]}
+        require(all(s in items for s in plan["symbols"]), "Missing ETF classification inputs")
+        labels = [etf_exposures.classify(items[s]) for s in plan["symbols"]]
+    constrained = 0
     cash = []
     filtered = scaled = 0
 
     def adjust(history, target, picked, decision, fill):
-        nonlocal filtered, scaled
+        nonlocal filtered, scaled, constrained
         out = target.copy()
         window = history[:, picked]
         passed = etf_signals.eligible(window, rules["entry"], rules["period"])
@@ -44,6 +56,20 @@ def run(plan, simulate):
             passed &= drawdown.round(12) < rules["exit_drawdown"] / 100
         filtered += int(np.count_nonzero(~passed))
         out[picked[~passed]] = 0.
+        if controls is not None and passed.any():
+            indices = picked[passed]
+            if controls["correlation"]:
+                # Selection can skip sorting when the requested count fits every fund.
+                indices = np.sort(indices)
+                settings = plan["settings"]
+                scores = _scores(history[-settings["lookback"]:, indices], settings["ranking"])
+                indices = indices[np.argsort(-scores.round(12), kind="stable")]
+            prior = out[indices]
+            reduced = etf_limits.constrain(history[:, indices], prior,
+                                           [labels[j] for j in indices], controls)
+            require(np.all(reduced <= prior), "Limits increased an allocation")
+            constrained += int(np.any(reduced < prior))
+            out[indices] = reduced
         if rules["volatility_target"] and passed.any():
             portfolio = recent @ out[picked]
             # Center before computing dispersion to keep constant paths exactly flat.
@@ -59,4 +85,6 @@ def run(plan, simulate):
     result = simulate(plan["settings"], adjust)
     result["builder"] = dict(mean_cash=float(np.mean(cash)) if cash else None,
                              filtered=filtered, scaled=scaled)
+    if controls is not None:
+        result["builder"]["constrained"] = constrained
     return result

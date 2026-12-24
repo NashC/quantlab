@@ -78,7 +78,7 @@ def _run(folder, plan, creator, *, frozen=False):
                                              window=(plan["start"], plan["end"]), adjust=adjust)
         if "builder" in plan:
             from quantlab.etf_builder import run
-            result = run(plan,simulate)
+            result = run(plan,simulate,packet)
         elif "portfolio" in plan:
             from quantlab.etf_portfolios import run
             result = run(plan,simulate)
@@ -159,7 +159,7 @@ def dispatch(studio, request):
         if not hasattr(studio, "history_reader"):
             studio.history_reader = Reader()
         return studio.history_reader.inspect(packet, request)
-    if action in ("batch","attribution"):
+    if action in ("batch","attribution","forward_grid"):
         require(set(request)=={"action","id"} and type(request["id"]) is str, "Expected saved experiment")
         saved = matrix._get(folder,request["id"])
         plan = saved["plan"]
@@ -167,12 +167,17 @@ def dispatch(studio, request):
         cache = matrix._folder(studio.root/"archive-matrices")
         receipt,_ = _run(cache,plan,saved["creator"],frozen=frozen)
         require(digest(json_bytes(receipt))==request["id"], "Saved strategy did not replay")
-        if action=="attribution":
+        if action in ("attribution","forward_grid"):
             from quantlab.etf_attribution import attribute
-            packet,values,_,*external = matrix._load(cache,plan["matrix"],plan["symbols"],
+            packet,values,volume,*external = matrix._load(cache,plan["matrix"],plan["symbols"],
                 with_volume=True,benchmark=plan["settings"]["benchmark"])
-            report = attribute(plan,packet,values,receipt["result"],benchmark=external[0] if external else None)
-            require(matrix._provenance()==before,"Code changed during attribution")
+            benchmark = external[0] if external else None
+            if action=="forward_grid":
+                from quantlab.etf_forward_grid import analyze
+                report = analyze(plan,packet,values,volume,benchmark)
+            else:
+                report = attribute(plan,packet,values,receipt["result"],benchmark=benchmark)
+            require(matrix._provenance()==before,"Code changed during analysis")
             return report
         require((frozen and opened==plan["matrix"] and "bundle" not in studio.source)
                 or (not frozen and plan["matrix"] in studio.archive_keys and saved["creator"]==before),

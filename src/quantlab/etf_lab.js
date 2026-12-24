@@ -19,7 +19,7 @@ async function request(body){
  return data;
 }
 function lock(state){
- busy=state; $("batch").disabled=$("attribute").disabled=state;
+ busy=state; $("forwardGrid").disabled=state;$("batch").disabled=$("attribute").disabled=state;
  $("period").disabled=state;$("setup").disabled=state||!panel;
  $("run").disabled=state||!canRun;
  $("compareSaved").disabled=state;$("robust").disabled=state;
@@ -167,7 +167,8 @@ function syncLimits(){
  $("cap_pct").disabled=trial||mix;
  const disabled=value("ranking")==="none"||trial||mix||builder;
  $("compare").disabled=disabled;
- $("limits").disabled=$("limits").hidden=!trial&&(disabled||!$("compare").checked);
+ $("capsLabel").hidden=!builder;
+ $("limits").disabled=$("limits").hidden=builder?!$("useCaps").checked:!trial&&(disabled||!$("compare").checked);
 }
 $("exampleLimits").onclick=()=>{
  $("asset_cap").value=40;$("flagged_cap").value=10;$("correlation").value=90;stale();
@@ -211,6 +212,10 @@ $("experiment").onsubmit=e=>{
   }
   if($("build").checked)for(const k of screens)settings[k]=+value(k);
   if($("build").checked)plan.builder={entry:value("entryRule"),period:+value("entryPeriod"),exit_drawdown:+value("exitDD"),volatility_target:+value("volTarget")};
+  if(plan.builder&&$("useCaps").checked){
+   if(!top&&limits.correlation)throw Error("Choose ranked funds for correlation limits.");
+   plan.builder.limits=limits;
+  }
   const response=await request({action:"run",plan});
   display(response);note("Saved locally. Repeating the same experiment reuses its receipt.");
   await library();
@@ -274,6 +279,15 @@ function allocations(){
 }
 $("fillDate").onchange=allocations;
 $("allocations").ontoggle=()=>{if($("allocations").open)allocations();};
+$("forwardGrid").onclick=()=>task("Selecting on prior years and testing each following year…",async()=>{
+ const d=await request({action:"forward_grid",id:activeId});
+ $("forwardRows").replaceChildren();
+ for(const f of d.folds){
+  const a=f.strategy,w=f.winner;
+  row("forwardRows",[f.train_start.slice(0,4)+"–"+f.train_end.slice(0,4),w.lookback+" · "+w.frequency,pct(w.wealth/10000-1),f.year,pct(a.ending_wealth/10000-1),pct(f.baseline.ending_wealth/10000-1),pct(-a.max_drawdown),money(a.cost)]);
+ }
+ $("forwardView").hidden=false;note(d.folds.length+" separate test years completed.");
+});
 $("batch").onclick=()=>task("Running six variations and saving successful experiments…",async()=>{
  const d=await request({action:"batch",id:activeId});
  $("batchRows").replaceChildren();
@@ -324,8 +338,9 @@ function row(id,values){
 function analysis(plan,comparison){
  $("rule").value=plan.trial?.rule??"off";
  $("periodN").value=plan.trial?.period??200;
+ $("useCaps").checked=!!plan.builder?.limits;
  $("compare").checked=!!plan.risk;
- for(const k of ["asset_cap","flagged_cap","correlation"])$(k).value=(plan.risk??plan.trial?.limits)?.[k]??(k==="correlation"?0:100);
+ for(const k of ["asset_cap","flagged_cap","correlation"])$(k).value=(plan.risk??plan.trial?.limits??plan.builder?.limits)?.[k]??(k==="correlation"?0:100);
  syncLimits();
  $("analysis").hidden=!comparison;
  for(const k of ["rankings","concentration","losses","months","evidence"])$(k).replaceChildren();
@@ -441,9 +456,10 @@ function display({plan,result,id,catalog,can_run}){
   $("entryRule").value=b.entry;$("entryPeriod").value=b.period;$("exitDD").value=b.exit_drawdown;$("volTarget").value=b.volatility_target;
   const counts=result.rebalances[0]?.counts;
   const funnel=counts?"First rebalance · "+counts.liquid+" liquid · "+counts.passing+" passed · "+counts.selected+" selected · "+counts.invested+" invested. ":"";
-  text("builderNote",funnel+"All rebalances · "+a.filtered+" picks withheld · "+a.scaled+" volatility reductions · "+(a.mean_cash===null?"No fills":pct(a.mean_cash)+" mean target cash"));
+  text("builderNote",funnel+(b.limits?a.constrained+" fills constrained. ":"")+"All rebalances · "+a.filtered+" picks withheld · "+a.scaled+" volatility reductions · "+(a.mean_cash===null?"No fills":pct(a.mean_cash)+" mean target cash"));
  }
- $("batchView").hidden=$("attributionView").hidden=true;
+ $("forwardGrid").hidden=!!(plan.portfolio||plan.trial||plan.risk)||+plan.end.slice(0,4)-+plan.start.slice(0,4)<2;
+ $("forwardView").hidden=$("batchView").hidden=$("attributionView").hidden=true;
  $("batch").hidden=!can_run;$("attribute").hidden=result.detail_stride!==1;
  analysis(plan,result.comparison);showTrial(result.trial);
  text("title",plan.name);text("subtitle",(catalog.frozen?"Frozen · ":"")+plan.start+" – "+plan.end+" · "+plan.symbols.length+" funds · "+result.fills+" fills · "+s.fee_bp+" bp per side");

@@ -30,7 +30,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 #trades td:nth-child(3){white-space:normal;min-width:130px;text-align:left}summary{cursor:pointer;font-weight:600;margin:.75em 0}
 #gap{font-size:21px;letter-spacing:-.02em;font-weight:650;color:#143b43}#empty{padding:28px;background:#143b43;color:white}#empty p{color:#d3e3e5}
 @media(max-width:850px){.layout{display:flex;flex-direction:column;gap:0}section{padding:14px}#chart{height:230px}header{font-size:13px}input,select{padding:8px 4px}}
-#rules{padding:10px;background:#edf7f6}#compare,#build{width:auto;margin-right:7px}#analysis{border-top:1px solid #d6dede;padding-top:14px}
+#rules{padding:10px;background:#edf7f6}#compare,#build,#useCaps{width:auto;margin-right:7px}#analysis{border-top:1px solid #d6dede;padding-top:14px}
 .callout{padding:12px;background:#edf7f6;border-left:4px solid #168274;color:#12313a}#analysis details{margin:12px 0}#analysis summary{font-weight:600;cursor:pointer}
 #analysis .scroll{max-height:360px}#limits{padding:12px;background:#edf7f6;margin-bottom:10px;border-radius:10px}
 #library .pick{display:flex;align-items:center;gap:10px}#library .pick input{width:18px;flex:none;height:18px;margin:0;accent-color:#086657}
@@ -110,11 +110,12 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <p><small>Uses equal-weight momentum, next-close execution and SPY. The chart follows the original top picks that pass the filter. Failed slots stay in cash. Limits below apply to the additional portfolios.</small></p>
 <button id="exampleLimits" type="button">Use 40% asset · 10% flagged · 0.90 correlation</button></div>
 <label><input type="checkbox" id="compare">Compare three rankings and inspect risk</label>
+<label id="capsLabel" hidden><input type="checkbox" id="useCaps">Apply exposure and correlation limits after entry filters</label>
 <fieldset id="limits" hidden disabled>
 <label>Maximum per asset class (%)<input type="number" required id="asset_cap" min="1" max="100" value="100"></label>
 <label>Leveraged or inverse combined (%)<input type="number" required id="flagged_cap" min="0" max="100" value="100"></label>
 <label>Maximum pair correlation<select id="correlation"><option value="0">Off</option><option value="95">0.95</option><option value="90">0.90</option><option value="85">0.85</option><option value="80">0.80</option><option value="70">0.70</option><option value="50">0.50</option></select></label>
-<small>Limits apply at each fill after sizing. Removed weights stay in cash. Unknown assets share one cap. Correlation uses the prior 63 sessions and keeps higher ranks first. Flat series drop when enabled.</small>
+<small>Limits apply at each fill after sizing. Removed weights stay in cash. Unknown assets share one cap. Correlation requires ranked picks in custom mode. Correlation uses the prior 63 sessions and keeps higher ranks first. Flat series drop when enabled.</small>
 </fieldset>
 <label>Experiment name<input id="name" required maxlength="80" value="Monthly momentum"></label>
 <button id="run" class="primary">Run and save locally</button>
@@ -134,8 +135,12 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <details id="allocations"><summary>Allocation at each reported fill</summary>
 <label>Execution date<select id="fillDate"></select></label><div id="bars"></div></details>
 <p id="builderNote" class="callout" hidden></p>
-<div class="row"><button id="batch" type="button">Run and save six variations</button><button id="attribute" type="button">Explain gains and losses</button></div>
+<div class="row"><button type="button" id="forwardGrid">Test on following years</button><button id="batch" type="button">Run and save six variations</button><button id="attribute" type="button">Explain gains and losses</button></div>
 <p><small>Batch runs pair 63, 126 and 252 sessions with monthly and quarterly rebalancing. All other inputs stay fixed. Repeated tests are exploratory.</small></p>
+<section id="forwardView" hidden><h2>Following-year tests</h2>
+<p>Each year starts with $10,000 in cash. The highest ending balance over the preceding two years chooses the lookback and schedule. Ties favor shorter lookbacks, then monthly trading. Each test pays entry costs and uses the saved delay. Equal weight uses the same schedule and liquidity screen.</p>
+<p>These retrospective tests reuse a fixed eligible universe. They are separate years, with no continuous account or exit charge. Do not compound them.</p>
+<div class="scroll"><table><thead><tr><th>Training years</th><th>Training winner</th><th>Training return</th><th>Test year</th><th>Test return</th><th>Equal weight</th><th>Test drawdown</th><th>Costs</th></tr></thead><tbody id="forwardRows"></tbody></table></div></section>
 <section id="batchView" hidden><h2>Batch results</h2><p id="gridSummary"></p>
 <div class="scroll"><table><thead><tr><th>Lookback</th><th>Schedule</th><th>CAGR</th><th>Drawdown</th><th>Costs</th><th>Net vs equal weight</th><th>Receipt or issue</th></tr></thead><tbody id="batchRows"></tbody></table></div></section>
 <section id="attributionView" hidden><h2>Full-period contributions</h2>

@@ -57,6 +57,39 @@ class BuilderTests(TestCase):
         result = run(dict(settings={}, builder=rules), simulate)
         self.assertEqual(result["builder"], dict(filtered=3, scaled=1, mean_cash=.9375))
 
+    def limited(self, asset=100, flagged=100, corr=0, top=2, **rules):
+        packet = dict(instruments=[dict(code="C",asset_class="Equity",direction="inverse"),
+                                   dict(code="B"),dict(code="A",asset_class="Equity")])
+        limits = dict(asset_cap=asset, flagged_cap=flagged, correlation=corr)
+        plan = dict(settings=dict(top_n=top,lookback=63,ranking="momentum"),
+                    symbols=["A","B","C"],builder=dict(self.rules,limits=limits,**rules))
+        def simulate(settings, adjust):
+            return dict(weights=adjust(self.history, self.target, self.picked, "signal", "fill"))
+        return run(plan, simulate, packet)
+
+    def test_caps_apply_to_survivors_before_volatility(self):
+        self.history[-1] = [.4, 0., -.2]
+        result = self.limited(asset=10,entry="absolute",volatility_target=10)
+        # The remaining 10% position has annual volatility 8%, so no further cut.
+        np.testing.assert_allclose(result["weights"], [.1,0,0])
+        self.assertEqual(result["builder"],dict(filtered=1,constrained=1,scaled=0,mean_cash=.9))
+        np.testing.assert_allclose(self.limited(flagged=10)["weights"], [.25,0,.1])
+        np.testing.assert_allclose(self.limited(asset=30, top=0)["weights"], [.1,0,.2])
+        self.assertEqual(self.limited()["builder"]["constrained"],0)
+
+    def test_correlation_prefers_higher_rank_even_when_all_fit(self):
+        self.history[-1] = [.4, 0., .2]
+        np.testing.assert_allclose(self.limited(corr=90)["weights"], [.25,0,0])
+        self.history[-1] = [.1, 0., .2]
+        np.testing.assert_allclose(self.limited(corr=90)["weights"], [0,0,.5])
+        np.testing.assert_allclose(self.limited(corr=90,flagged=0)["weights"], [.25,0,0])
+        with self.assertRaises(ValueError):
+            self.limited(corr=90,top=0)
+        with self.assertRaises(ValueError):
+            self.limited(corr=100)
+        with self.assertRaises(ValueError):
+            self.apply(limits=None)
+
     def test_reject_invalid_and_mixed_controls(self):
         for invalid in (dict(period=63), dict(period=50.), dict(entry="all"), dict(exit_drawdown=91),
                         dict(volatility_target=True), dict(volatility_target=101), dict(extra=True)):
