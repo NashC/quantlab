@@ -33,6 +33,7 @@ class AttributionTests(TestCase):
 
     def test_closed_position_keeps_loss_and_exit_fee(self):
         report = self.run_report()
+        self.assertNotIn("relative",report)
         json.dumps(report,allow_nan=False)
         win, loss = report["funds"]
         self.assertAlmostEqual(win["gross"],.1*(self.entry+self.switch))
@@ -41,6 +42,39 @@ class AttributionTests(TestCase):
         self.assertAlmostEqual(report["assets"]["Equity"],1.1*self.switch-10000)
         self.assertAlmostEqual(report["components"]["strategy"],report["net"])
         self.assertAlmostEqual(report["fees"],self.fees)
+
+    def set_benchmark(self, ticker):
+        self.plan["settings"]["benchmark"] = ticker
+        self.result["wealth"]["benchmark"] = [self.entry, 1.2*self.entry, 1.32*self.entry]
+        self.result["accounts"]["benchmark"] = dict(cost=10000-self.entry,ending_wealth=1.32*self.entry)
+
+    def test_held_benchmark_subtracted_once(self):
+        self.set_benchmark("AAA")
+        report = self.run_report()
+        relative = report["relative"]
+        self.assertEqual(len(relative["funds"]),2)
+        gains = {r["symbol"]:r["net"] for r in relative["funds"]}
+        self.assertAlmostEqual(gains["AAA"],report["funds"][0]["net"]-(1.32*self.entry-10000))
+        self.assertAlmostEqual(relative["fee_gap"],self.entry-self.switch)
+        self.assertAlmostEqual(relative["net_gap"],1.1*self.switch-1.32*self.entry)
+        self.assertAlmostEqual(relative["gross_gap"]-relative["fee_gap"],sum(gains.values()))
+
+    def test_external_benchmark_with_delayed_entry(self):
+        self.set_benchmark("CCC")
+        self.result["days"].insert(0,252)
+        for path in self.result["wealth"].values():
+            path.insert(0,10000.)
+        with self.assertRaisesRegex(ValueError,"benchmark returns"):
+            self.run_report()
+        def run():
+            return attribute(self.plan,self.packet,self.values,self.result,benchmark=self.values[:,0])
+        relative = run()["relative"]
+        self.assertEqual(len(relative["funds"]),3)
+        self.assertAlmostEqual(relative["funds"][-1]["net"],10000-1.32*self.entry)
+        self.assertAlmostEqual(sum(row["net"] for row in relative["funds"]),relative["net_gap"])
+        self.result["wealth"]["benchmark"][-2] += .01
+        with self.assertRaises(ValueError):
+            run()
 
     def test_core_sale_offsets_tactical_purchase(self):
         self.plan["portfolio"] = dict(method="fixed",weights={"AAA":100},tactical_pct=50)

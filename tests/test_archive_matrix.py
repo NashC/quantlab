@@ -82,7 +82,11 @@ class MatrixTests(TestCase):
             return dispatch(self.app,dict(action=action,id=saved["id"]))
         report=fetch("attribution")
         self.assertAlmostEqual(report["net"]+10000,saved["result"]["accounts"]["strategy"]["ending_wealth"])
-        rows=fetch("batch")["rows"]
+        self.assertAlmostEqual(report["relative"]["net_gap"],saved["result"]["accounts"]["strategy"]["ending_wealth"]
+                               -saved["result"]["accounts"]["benchmark"]["ending_wealth"])
+        batch=fetch("batch")
+        self.assertTrue(batch["summary"]["complete"])
+        rows=batch["rows"]
         self.assertEqual(rows,fetch("batch")["rows"])
         self.assertEqual(len({r["id"] for r in rows}),6)
         for r in rows:

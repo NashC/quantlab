@@ -8,6 +8,7 @@ const chosen=new Set();
 let panel=null,canRun=false,series=null,busy=false;
 const labels={strategy:"Strategy",reset:"Equal weight",hold:"Buy and hold",benchmark:"Benchmark"};
 const colors={strategy:"#087166",reset:"#b24b1e",hold:"#645a9e",benchmark:"#41627a"};
+const screens=["min_dollar_volume","max_volatility","cash_pct"];
 const numbers=["lookback","delay","fee_bp","cap_pct"];
 function note(message,bad=false){text("status",message);$("status").classList.toggle("bad",bad);}
 async function request(body){
@@ -208,6 +209,7 @@ $("experiment").onsubmit=e=>{
    }
    plan.portfolio={weights,method:value("coreMethod"),tactical_pct:+value("mixPct")};
   }
+  if($("build").checked)for(const k of screens)settings[k]=+value(k);
   if($("build").checked)plan.builder={entry:value("entryRule"),period:+value("entryPeriod"),exit_drawdown:+value("exitDD"),volatility_target:+value("volTarget")};
   const response=await request({action:"run",plan});
   display(response);note("Saved locally. Repeating the same experiment reuses its receipt.");
@@ -279,6 +281,8 @@ $("batch").onclick=()=>task("Running six variations and saving successful experi
   const a=r.account;
   row("batchRows",[r.lookback,r.frequency,a?pct(a.cagr):"—",a?pct(-a.max_drawdown):"—",a?money(a.cost):"—",r.error||r.id.slice(0,10)]);
  }
+ const g=d.summary;
+ text("gridSummary",g.complete?g.wins+" of six finished ahead of rebalanced equal weight on their own schedule. Median CAGR "+pct(g.median_cagr)+" (range "+pct(g.min_cagr)+" to "+pct(g.max_cagr)+"). Worst drawdown "+pct(-g.worst_drawdown)+". The six runs share dates and funds.":g.count+" of six completed. Summary withheld until all variations succeed.");
  $("batchView").hidden=false;
  await library();
  note(d.rows.filter(r=>r.id).length+" of six variations saved or reused. These tests share the same history.");
@@ -290,6 +294,13 @@ $("attribute").onclick=()=>task("Reconciling daily positions and trading costs�
  for(const [label,group] of [["Component",d.components],["Asset",d.assets]])
   for(const [key,n] of Object.entries(group))row("groupRows",[label+" · "+key,money(n)]);
  for(const f of d.funds)row("fundRows",[f.symbol,f.asset,money(f.gross),money(f.fees),money(f.net)]);
+ $("relativeView").hidden=!d.relative;
+ $("relativeRows").replaceChildren();
+ if(d.relative){
+  const r=d.relative;
+  text("relativeNote","Strategy minus "+r.benchmark+" · "+money(r.net_gap)+" net difference · "+money(r.gross_gap)+" gross difference · "+money(r.fee_gap)+" additional costs. Each row subtracts the benchmark position in that ETF.");
+  for(const f of r.funds)row("relativeRows",[f.symbol,money(f.net)]);
+ }
  $("attributionView").hidden=false;note("Contributions reconciled to saved wealth and fees.");
 });
 $("robust").onclick=()=>task("Replaying the saved plan at three lookbacks…",async()=>{
@@ -422,12 +433,15 @@ function display({plan,result,id,catalog,can_run}){
   for(const [label,a] of [["Core",stats.core],["Ranked",stats.tactical],["Combined",result.accounts.strategy]])
    row("mixRows",[label,money(a.ending_wealth),pct(a.cagr),pct(-a.max_drawdown),money(a.cost)]);
  }
+ for(const k of screens)$(k).value=s[k]??0;
  $("build").checked=!!plan.builder;
  $("builderNote").hidden=!plan.builder;
  if(plan.builder){
   const b=plan.builder,a=result.builder;
   $("entryRule").value=b.entry;$("entryPeriod").value=b.period;$("exitDD").value=b.exit_drawdown;$("volTarget").value=b.volatility_target;
-  text("builderNote",a.filtered+" picks withheld · "+a.scaled+" volatility reductions · "+(a.mean_cash===null?"No fills":pct(a.mean_cash)+" mean target cash"));
+  const counts=result.rebalances[0]?.counts;
+  const funnel=counts?"First rebalance · "+counts.liquid+" liquid · "+counts.passing+" passed · "+counts.selected+" selected · "+counts.invested+" invested. ":"";
+  text("builderNote",funnel+"All rebalances · "+a.filtered+" picks withheld · "+a.scaled+" volatility reductions · "+(a.mean_cash===null?"No fills":pct(a.mean_cash)+" mean target cash"));
  }
  $("batchView").hidden=$("attributionView").hidden=true;
  $("batch").hidden=!can_run;$("attribute").hidden=result.detail_stride!==1;

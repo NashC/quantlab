@@ -362,3 +362,31 @@ Explain gains and losses requires every fill. It reconciles daily dollar gains
 and net trading charges to the strategy account. Sleeve and asset breakdowns
 each sum to the same net gain. Rounding can affect displayed totals. Asset
 labels are descriptive and do not establish historical leverage or exposure.
+
+### Choosing a tradable subset and checking sensitivity
+
+The custom builder can screen funds before ranking using average dollar volume
+over 63 sessions and annualized sample volatility over the ranking window.
+Passing funds compete for slots. The minimum cash percentage reduces the
+investment budget before the entry and exit rules apply. Cash can drift below
+the target between rebalances and earns zero. The first fill shows the count
+after each filter. The equal-weight baseline still holds the original basket.
+
+The six-run summary compares each strategy with equal weighting rebalanced
+on its own schedule. Ties do not count as wins. If any run fails, individual
+results remain visible and the aggregate is withheld. Selecting the best
+historical combination introduces selection bias.
+
+For a selected benchmark, contributions subtract the return in dollars on a
+single buy-and-hold benchmark position after delay and entry costs. If the
+strategy owns that ETF, its row shows the net difference. This accounting
+does not separate factor exposure from manager skill.
+
+### International action review
+
+Run `python -m quantlab.coverage_actions PATH_TO_INTLFRESH` against the frozen
+Wave 21 directory with its adjacent archive. The screen checks every daily
+interval against the same provider's adjusted returns, with a one basis point
+tolerance. It excludes events on the starting close. A matching series still
+requires independent action evidence, identity and exit checks, and currency
+treatment before general backtesting. No market sample is modified.

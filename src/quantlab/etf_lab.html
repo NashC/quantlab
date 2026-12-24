@@ -77,6 +77,14 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <label>Per-fund cap (%)<input id="cap_pct" type="number" min="1" max="100" required value="100"></label></div>
 <label><input type="checkbox" id="build">Customize entry, exit and volatility</label>
 <fieldset hidden disabled id="rules">
+<strong>Before ranking</strong>
+<div class="grid">
+<label>Minimum daily dollar volume<input type="number" id="min_dollar_volume" required min="0" max="1000000000000" value="0"></label>
+<label>Maximum ETF volatility (%)<input type="number" id="max_volatility" required min="0" max="500" value="0"></label>
+<label>Minimum cash at rebalance (%)<input type="number" id="cash_pct" required min="0" max="100" value="0"></label>
+</div>
+<small>Liquidity uses the prior 63 sessions. Annualized ETF volatility uses the ranking window. Zero disables a limit. The cash reserve applies when sizing the surviving picks.</small>
+<p><strong>After selection</strong></p>
 <div class="grid"><label>Entry filter<select id="entryRule"><option value="none">None</option><option value="trend">Trend</option><option value="absolute">Positive return</option><option value="both">Both</option></select></label>
 <label>Filter sessions<select id="entryPeriod"><option>50</option><option>100</option><option selected>200</option><option>252</option></select></label>
 <label>Exit drawdown (%)<input id="exitDD" type="number" value="0" min="0" max="90" required></label>
@@ -128,10 +136,12 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <p id="builderNote" class="callout" hidden></p>
 <div class="row"><button id="batch" type="button">Run and save six variations</button><button id="attribute" type="button">Explain gains and losses</button></div>
 <p><small>Batch runs pair 63, 126 and 252 sessions with monthly and quarterly rebalancing. All other inputs stay fixed. Repeated tests are exploratory.</small></p>
-<section id="batchView" hidden><h2>Batch results</h2>
+<section id="batchView" hidden><h2>Batch results</h2><p id="gridSummary"></p>
 <div class="scroll"><table><thead><tr><th>Lookback</th><th>Schedule</th><th>CAGR</th><th>Drawdown</th><th>Costs</th><th>Receipt or issue</th></tr></thead><tbody id="batchRows"></tbody></table></div></section>
 <section id="attributionView" hidden><h2>Full-period contributions</h2>
-<p id="netNote"></p><div class="scroll"><table><thead><tr><th>Component or asset class</th><th>Net contribution</th></tr></thead><tbody id="groupRows"></tbody></table></div>
+<p id="netNote"></p>
+<details id="relativeView" hidden><summary>Against the benchmark</summary><p id="relativeNote"></p>
+<div class="scroll" style="max-height:300px"><table><thead><tr><th>ETF</th><th>Net difference</th></tr></thead><tbody id="relativeRows"></tbody></table></div></details><div class="scroll"><table><thead><tr><th>Component or asset class</th><th>Net contribution</th></tr></thead><tbody id="groupRows"></tbody></table></div>
 <details><summary>By fund</summary><div class="scroll" style="max-height:360px"><table><thead><tr><th>ETF</th><th>Asset class</th><th>Gross</th><th>Costs</th><th>Net</th></tr></thead><tbody id="fundRows"></tbody></table></div></details></section>
 <button type="button" id="robust">Check lookbacks and market regimes</button>
 <section id="robustView" hidden><h2>Parameter sensitivity</h2>

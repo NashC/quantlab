@@ -98,25 +98,26 @@ def _run(folder, plan, creator, *, frozen=False):
 
 def _batch(folder, cache, plan, creator, frozen):
     """Keep all configurations, in design order. Reuse the original plan where possible."""
+    from quantlab.etf_grid import CASES, summarize
     rows = []
-    for width in (63,126,252):
-        for frequency in ("monthly","quarterly"):
-            settings = dict(plan["settings"],lookback=width,frequency=frequency)
-            suffix = f" · {width} {frequency}"
-            name = plan["name"] if settings==plan["settings"] else plan["name"][:80-len(suffix)]+suffix
-            variant = dict(plan,name=name,settings=settings)
-            row = dict(lookback=width,frequency=frequency)
-            require(matrix._provenance()==creator,"Code changed before batch case")
-            try:
-                receipt,_ = _run(cache,variant,creator,frozen=frozen)
-                require(len(json_bytes(receipt))<=64<<20,"Experiment exceeds replay size limit")
-            except (ValueError,ArithmeticError) as error:
-                row["error"] = str(error)
-            else:
-                require(matrix._provenance()==creator,"Code changed during batch")
-                row.update(id=matrix._put(folder,receipt),account=receipt["result"]["accounts"]["strategy"])
-            rows.append(row)
-    return dict(rows=rows,retrospective=True,research_authorized=False)
+    for width, frequency in CASES:
+        settings = dict(plan["settings"],lookback=width,frequency=frequency)
+        suffix = f" · {width} {frequency}"
+        name = plan["name"] if settings==plan["settings"] else plan["name"][:80-len(suffix)]+suffix
+        variant = dict(plan,name=name,settings=settings)
+        row = dict(lookback=width,frequency=frequency)
+        require(matrix._provenance()==creator,"Code changed before batch case")
+        try:
+            receipt,_ = _run(cache,variant,creator,frozen=frozen)
+            require(len(json_bytes(receipt))<=64<<20,"Experiment exceeds replay size limit")
+        except (ValueError,ArithmeticError) as error:
+            row["error"] = str(error)
+        else:
+            require(matrix._provenance()==creator,"Code changed during batch")
+            accounts = receipt["result"]["accounts"]
+            row.update(id=matrix._put(folder,receipt),account=accounts["strategy"],baseline=accounts["reset"])
+        rows.append(row)
+    return dict(rows=rows,summary=summarize(rows),retrospective=True,research_authorized=False)
 
 
 def dispatch(studio, request):
@@ -168,8 +169,9 @@ def dispatch(studio, request):
         require(digest(json_bytes(receipt))==request["id"], "Saved strategy did not replay")
         if action=="attribution":
             from quantlab.etf_attribution import attribute
-            packet,values = matrix._load(cache,plan["matrix"],plan["symbols"])
-            report = attribute(plan,packet,values,receipt["result"])
+            packet,values,_,*external = matrix._load(cache,plan["matrix"],plan["symbols"],
+                with_volume=True,benchmark=plan["settings"]["benchmark"])
+            report = attribute(plan,packet,values,receipt["result"],benchmark=external[0] if external else None)
             require(matrix._provenance()==before,"Code changed during attribution")
             return report
         require((frozen and opened==plan["matrix"] and "bundle" not in studio.source)

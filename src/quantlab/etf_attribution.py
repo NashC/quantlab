@@ -22,7 +22,37 @@ def _close(actual, expected):
             "ETF contributions differ from the saved account")
 
 
-def attribute(plan, packet, values, result):
+def _relative(symbol, returns, start, fill, rate, result, report):
+    """Subtract the buy-and-hold benchmark once, even if held by both accounts."""
+    path = result["wealth"]["benchmark"]
+    account = result["accounts"]["benchmark"]
+    stop = start + len(result["days"]) - 1
+    require(len(path) == len(result["days"]) and start <= fill < stop
+            and returns is not None and returns.ndim == 1 and len(returns) >= stop,
+            "Expected aligned benchmark returns")
+    # Cash is idle through the delay. The initial charge reduces invested capital.
+    principal = 10000. / (1. + rate)
+    cost = principal * rate
+    _close(cost, account["cost"])
+    _close(path[:fill-start], 10000.)
+    _close(path[fill-start], principal)
+    _close(path[fill-start+1:], principal * np.cumprod(1. + returns[fill:stop]))
+    _close(path[-1], account["ending_wealth"])
+    net = path[-1] - 10000.
+    gross_gap = report["gross"] - (net + cost)
+    fee_gap = report["fees"] - cost
+    net_gap = result["accounts"]["strategy"]["ending_wealth"] - path[-1]
+    _close(gross_gap - fee_gap, net_gap)
+    by_symbol = {r["symbol"]: r["net"] for r in report["funds"]}
+    by_symbol[symbol] = by_symbol.get(symbol, 0.) - net
+    _close(sum(by_symbol.values()), net_gap)
+    funds = [dict(symbol=k, net=v) for k,v in by_symbol.items()]
+    funds.sort(key=lambda r: (-r["net"], r["symbol"]))
+    return dict(benchmark=symbol, benchmark_net=net, gross_gap=gross_gap,
+                fee_gap=fee_gap, net_gap=net_gap, funds=funds)
+
+
+def attribute(plan, packet, values, result, *, benchmark=None):
     """Reconstruct trades from the complete log. Cash earns zero.
 
     The portfolio receipt stores the combined target. Recreate the core from
@@ -103,5 +133,13 @@ def attribute(plan, packet, values, result):
     funds.sort(key=lambda r:(-r["net"],r["symbol"]))
     _close(sum(assets.values()),net)
     components = dict(core=core_net,tactical=net-core_net) if mix else dict(strategy=net)
-    return dict(funds=funds,assets=dict(assets),components=components,gross=gross,fees=paid,net=net,
+    report = dict(funds=funds,assets=dict(assets),components=components,gross=gross,fees=paid,net=net,
                 fee_policy="Fees follow each net ETF trade, shared in proportion to same-direction sleeve orders.")
+    symbol = plan["settings"].get("benchmark")
+    if symbol:
+        require(rows, "Expected a benchmark entry date")
+        if symbol in index:
+            benchmark = values[:,index[symbol]]
+        report["relative"] = _relative(symbol, benchmark, start, min(calendar[d] for d in fills),
+                                       rate, result, report)
+    return report
