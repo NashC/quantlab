@@ -584,7 +584,7 @@ The ranking, gaps and exit reports come from Worker 3 revision 7887f71. The dela
 Open these files together in the same panel for four additional views. They cover 2011–2020 only.
 
 - **STOCK_MARK_REVIEW.csv** shows how the original 443 ticker-dates were treated. A modeled return of zero differs from a missing value. No estimate creates trading permission.
-- **STOCK_MARK_STRESS.csv** compares four valuation methods under eight recovery combinations. The provisional extreme scenario uses returns that lack independent corroboration. A second view counts blocked orders separately from missing position values at full assumed recovery. These are counts across models and can repeat a ticker-date.
-- **STOCK_MARK_QUEUE.csv** orders unresolved observations by exposure. With the review file loaded, the Lab compares exact ticker and session pairs. Of 242 remaining pairs, 215 recur and 27 are newly exposed. An earlier gap dropping out of the queue can reflect a change in timing or valuation assumptions.
+- **STOCK_MARK_STRESS.csv** compares four valuation methods under eight recovery combinations. The provisional extreme scenario uses returns that lack independent corroboration. A second view counts requested buys and sells with zero capacity separately from missing position values. Both recovery controls default to full recovery. These are counts across models and can repeat a ticker-date.
+- **STOCK_MARK_QUEUE.csv** orders unresolved observations by exposure. With the review file loaded, the Lab compares exact ticker and session pairs. Of 242 remaining pairs, 215 recur and 27 are newly exposed dates for previously seen tickers. An earlier gap dropping out of the queue can reflect a change in timing or valuation assumptions.
 
 The ranking snapshot predates this study. Keep estimates from different revisions separate, especially for merger cases that were reviewed again.
