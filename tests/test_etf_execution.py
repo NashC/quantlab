@@ -40,3 +40,16 @@ class ExecutionTests(TestCase):
             self.run_case()
         self.folds = []
         self.assertIsNone(self.run_case())
+
+    def test_reject_partial_ledger_and_misaligned_dates(self):
+        self.orders["A"][2] = self.orders["A"][1]
+        with self.assertRaisesRegex(ValueError,"Inconsistent"):
+            self.run_case()
+        del self.orders["A"][2]
+        self.folds.append(dict(year=2024,winner="A"))
+        with self.assertRaisesRegex(ValueError,"Missing annual"):
+            self.run_case()
+        self.folds.pop()
+        self.returns = self.returns[:-1]
+        with self.assertRaisesRegex(ValueError,"Misaligned"):
+            self.run_case()

@@ -132,6 +132,8 @@ def verify(key):
     for i,w in active.items():
         reserve[i] = w.copy()
         reserve[i][bil] = w.get(bil,0.) + max(0.,1-sum(w.values()))
+    market,_ = ledger(r,entry,{entry:{spy:1.}})
+    down = np.diff(market)<0
     for kind,targets_by_date in (("cash",active),("bil",reserve),("spy",{entry:{spy:1.}})):
         path,paid = ledger(r,entry,targets_by_date)
         account = trial["execution"]["accounts"][kind]
@@ -139,6 +141,18 @@ def verify(key):
         np.testing.assert_allclose(paid,account["cost"],rtol=0,atol=1e-7)
         np.testing.assert_allclose(np.min(path[252:]/path[:-252]-1),account["rolling"]["worst_252"],
                                    atol=1e-9,rtol=0)
+        risk = account["rolling"]
+        windows = path[252:]/path[:-252]
+        market_windows = market[252:]/market[:-252]
+        ratio = np.mean((np.diff(path)/path[:-1])[down])/np.mean((np.diff(market)/market[:-1])[down])
+        peaks = np.maximum.accumulate(np.r_[10000., path])[1:]
+        highs = np.flatnonzero(path>=peaks)
+        underwater = np.diff(np.r_[-1,highs,len(path)])-1
+        require(int(underwater.max())==risk["underwater_sessions"],"Underwater duration differs")
+        annual = np.prod([1+x for x in account["annual"].values()])
+        np.testing.assert_allclose([annual,ratio,np.mean(windows>market_windows),np.max(1-path/peaks)],
+                                   [path[-1]/10000,risk["downside_capture"],risk["beat_rate"],
+                                    account["max_drawdown"]],atol=1e-8,rtol=0)
         print(kind,len(path),"marks",round(path[-1],2),"fees",round(paid,2))
     print(len(names),"funds",len(orders),"decisions",len(folds),"folds verified")
 

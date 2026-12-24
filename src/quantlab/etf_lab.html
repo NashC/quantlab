@@ -108,7 +108,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <div class="scroll"><table><thead><tr><th>Account</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Trading costs</th><th>Worst 252 sessions</th><th>Windows beating SPY</th><th>Longest underwater</th><th>Downside capture</th></tr></thead><tbody id="executionRows"></tbody></table></div>
 <details><summary>Annual decisions and net returns</summary>
 <div class="scroll"><table><thead><tr><th>Decision</th><th>First fill</th><th>Strategy</th><th>Idle cash</th><th>BIL reserve</th><th>SPY</th></tr></thead><tbody id="annualRows"></tbody></table></div></details>
-<p>Each year uses the prior two complete years of net returns. Trades occur at the next close. The BIL variation invests residual cash at each fill using the same strategy choices. Rolling windows overlap. Downside capture compares average daily returns on days when SPY fell.</p>
+<p>Each year uses the prior two complete years of net returns. Trades occur at the next close. The BIL variation invests residual cash at each fill using the same strategy choices. BIL trades incur fees and can raise total fixed-income exposure above the strategy cap. Rolling windows overlap. Downside capture compares average daily returns on days when SPY fell.</p>
 </div>
 <h2>Annual selection diagnostics</h2>
 <p id="walkNote"></p><div class="scroll"><table><thead><tr><th>Test year</th><th>Prior winner</th><th>2-year return</th><th>Test return</th><th>SPY</th></tr></thead><tbody id="walkRows"></tbody></table></div>

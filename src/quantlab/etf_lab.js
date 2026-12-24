@@ -266,6 +266,8 @@ function showTrial(data){
    row("executionRows",[title,money(v.ending_wealth),pct(v.cagr),pct(-v.max_drawdown),money(v.cost),
      fmt(r.worst_252),k==="spy"?"—":fmt(r.beat_rate),r.underwater_sessions+" sessions",fmt(r.downside_capture)]);
   }
+  if(a.bil)text("executionNote",$("executionNote").textContent+" BIL changed ending wealth by "+
+    money(a.bil.ending_wealth-a.cash.ending_wealth)+" after trading costs.");
   for(const c of execution.changes){
    const y=c.fill.slice(0,4);
    row("annualRows",[c.signal,c.fill,names[c.winner],pct(a.cash.annual[y]),fmt(a.bil?.annual[y]),pct(a.spy.annual[y])]);
@@ -281,7 +283,8 @@ function showTrial(data){
   held+=d.held;
   for(const [symbol,v] of Object.entries(d.documented)){
    documented++;unique.add(symbol);
-   row("datedRows",[d.signal,symbol,v.exposure,v.effective,v.available]);
+   const age=Math.floor((Date.parse(d.signal)-Date.parse(v.available))/86400000);
+   row("datedRows",[d.signal,symbol,v.exposure,v.effective,v.available+" · "+age+" days earlier"]);
    const cell=$("datedRows").lastElementChild.insertCell();
    if(v.source?.startsWith("https://")){
     const a=add(cell,"a","Source");a.href=v.source;a.target="_blank";a.rel="noopener noreferrer";

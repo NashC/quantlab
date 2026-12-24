@@ -18,6 +18,13 @@ def execute(days, returns, spy, targets, folds, fee_bp, bil):
     require(len(winners)==len(folds) and sorted(winners)==list(range(min(winners),max(winners)+1)),
             "Need consecutive annual choices")
     positions = [i for i,d in enumerate(days) if int(d[:4]) in winners]
+    require({int(days[i][:4]) for i in positions} == set(winners), "Missing annual price window")
+    require(returns.ndim == 2 and len(returns)==len(days)-1 and spy.shape==(len(days)-1,),
+            "Misaligned comparison returns")
+    require(all(k in targets for k in winners.values()), "Missing candidate schedule")
+    reference = set(targets[next(iter(winners.values()))])
+    require(all(set(targets[k])==reference for k in set(winners.values())),
+            "Inconsistent strategy fill dates")
     first, last = positions[0],positions[-1]
     dates = days[first:last+1]
     selected = {}
