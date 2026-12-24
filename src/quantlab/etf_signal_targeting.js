@@ -2,6 +2,9 @@
 // Realized volatility of the NEW weight vector on the preceding 63 sessions.
 globalThis.signalVolTarget=function(panel,i,weights){
  if(i<63)throw Error("Need 63 prior sessions.");
+ const values=Object.values(weights);
+ if(values.some(w=>!Number.isFinite(w)||w<0)||Math.abs(values.reduce((a,b)=>a+b,0)-1)>1e-10)
+  throw Error("Risk weights must be long-only and sum to one.");
  const history=new Array(63).fill(0);
  for(const [k,w] of Object.entries(weights)){
   for(let j=0;j<63;j++){

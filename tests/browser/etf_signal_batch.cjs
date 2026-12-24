@@ -92,6 +92,12 @@ const cashPlan={"2019-01-02":["2018-12-31",{A:.5}]};
 assert.ok(Math.abs(replayTargets(cashPanel,cashPlan,"strict",10,undefined,true).nav-1.05/1.0005)<1e-12);
 assert.throws(()=>signalInverseWeights(market,62,{A:1}));
 assert.throws(()=>signalVolTarget({columns:{A:wave.map(()=>null)}},63,{A:1}));
+assert.throws(()=>signalCorrelationFilter(market,63,1,.8));
+assert.throws(()=>signalInverseWeights(market,63,{}));
+assert.throws(()=>signalVolTarget(market,63,{A:1.2,B:-.2}));
+assert.equal(signalVolTarget({columns:{A:wave.map(x=>x/10)}},63,{A:1}).cash,0);
+const liquidate={...cashPlan,"2019-01-03":["2019-01-02",{}]};
+assert.ok(Math.abs(replayTargets(cashPanel,liquidate,"strict",10,undefined,true).nav-(1.05-.00055)/1.0005)<1e-12);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){

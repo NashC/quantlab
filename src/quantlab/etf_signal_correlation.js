@@ -1,6 +1,8 @@
 "use strict";
 // Center and normalize the strict returns immediately before the fill.
 globalThis.signalCorrelationFilter=function(panel,index,sessions=63,limit=.8){
+ if(!Number.isInteger(sessions)||sessions<2||!Number.isFinite(limit)||limit< -1||limit>1)
+  throw Error("Invalid correlation settings.");
  const cache=new Map();
  function vector(k){
   if(cache.has(k))return cache.get(k);

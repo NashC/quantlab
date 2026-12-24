@@ -108,7 +108,7 @@ globalThis.mountSignalBatch=function(root,context,open){
    text("h4","Correlation and risk controls");
    text("p","The nine correlation tests change the trailing window and maximum correlation. Sizing and the 10% annual volatility target use 63 prior sessions. The target leaves excess capital in zero-return cash without borrowing. Combined sizing starts from the 63-session, +0.80 screen.");
    text("p","Each row compares the same test windows and fees against the original selected strategy. Medians exclude blocked pairs. Cash is averaged at fills within each window. Costs do not change training winners or target orders.");
-   const risk=table(["Rule","bp","Matched / total","Wins","Median edge (pp)","Median relief (pp)","Median realized vol","Median cash"]);
+   const risk=table(["Rule","bp","Matched / total","Wins","Median edge (pp)","Median relief (pp)","Median realized vol","Median cash","Peak ETF weight"]);
    const grouped=new Map();
    for(const f of folds)for(const x of f.riskTests||[]){
     const key=x.name+"|"+x.bp;
@@ -122,13 +122,14 @@ globalThis.mountSignalBatch=function(root,context,open){
      return n?(v[Math.floor(n/2)]+v[Math.floor((n-1)/2)])/2:null;
     };
     risk([name,bp,valid.length+" / "+folds.length,valid.filter(x=>x.edge>1e-12).length,
-     fmt(median(x=>x.edge),""),fmt(median(x=>x.relief),""),fmt(median(x=>x.net.volatility)),fmt(median(x=>x.meanCash))]);
+     fmt(median(x=>x.edge),""),fmt(median(x=>x.relief),""),fmt(median(x=>x.net.volatility)),fmt(median(x=>x.meanCash)),fmt(Math.max(...valid.map(x=>x.maxWeight)))]);
    }
    const tests=document.createElement("details"),title=document.createElement("summary");
    title.textContent="Risk results and blocked tests by window";tests.append(title);out.append(tests);
-   const trial=table(["Test","Rule","bp","Base CAGR","Net CAGR","Drawdown","Turnover","Cash"],tests);
+   const trial=table(["Test","Rule","bp","Base CAGR","Net CAGR","Drawdown","Turnover","Cash","Scaled fills","Fees per $10k","Base fees per $10k"],tests);
    for(const f of folds)for(const x of f.riskTests||[])trial([f.test,x.name,x.bp,fmt(x.control?.cagr),
-    x.reason||fmt(x.net.cagr),fmt(-x.net?.drawdown),fmt(x.net?.turnover),fmt(x.meanCash)]);
+    x.reason||fmt(x.net.cagr),fmt(-x.net?.drawdown),fmt(x.net?.turnover),fmt(x.meanCash),
+    x.net?x.scaled+" / "+x.fills:"—",x.net?(x.net.fees*10000).toFixed(2):"—",x.control?(x.control.fees*10000).toFixed(2):"—"]);
    text("h4","Where the gap came from");
    text("p","Gross edge plus the difference in fee impact equals the net CAGR edge. All three use percentage points. The fixed control uses the displayed "+label(r.settings)+" settings in every test. Changing settings can reflect both the candidate grid and the selection rule.");
    const costs=table(["Test","Against","Gross edge","Strategy drag","Benchmark drag","Fee effect","Net edge"]);

@@ -7,5 +7,6 @@ globalThis.signalInverseWeights=function(panel,i,weights){
   if(!(vol>1e-12))throw Error("Missing or constant returns for "+k+" at "+panel.days[i]);
   raw[k]=1/vol;sum+=raw[k];
  }
+ if(!(sum>0&&Number.isFinite(sum)))throw Error("Invalid inverse volatility allocation.");
  return Object.fromEntries(Object.entries(raw).map(([k,x])=>[k,x/sum]));
 };
