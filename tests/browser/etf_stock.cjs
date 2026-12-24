@@ -71,6 +71,6 @@ const {join}=require("node:path");
   await p.click("#stockClear");
   assert.equal(await rows("events").count(),0);
   assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
-  console.log("All four Worker 3 reports passed mobile Chrome with no requests during import.");
+  console.log("All seven Worker 3 reports passed mobile Chrome with no requests during import.");
  }finally{await b.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
