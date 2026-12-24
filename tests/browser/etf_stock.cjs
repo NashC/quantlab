@@ -76,14 +76,21 @@ const {join}=require("node:path");
   await p.locator("#stockJump button").first().click();
   assert.equal(await rows("impacts").count(),32);
   assert.match(await rows("impacts").first().innerText(),/MDGL.*14.89.*13.68%.*13.53%/);
+  await p.selectOption("#stock_impacts_side","Decrease");
+  assert.match(await rows("impacts").first().innerText(),/TTPH.*-10.87/);
+  await p.fill("#stock_evidence input","DS");
+  await p.selectOption("#stock_evidence_kind","distribution");
+  assert.match(await rows("evidence").first().innerText(),/2013-05-16.*-53.60%/);
+  await p.fill("#stock_evidence input","");
   assert.match(await p.innerText("#stock_evidence .callout"),/63.22%/);
   await p.selectOption("#stock_evidence_kind","event");
   assert.equal(await rows("evidence").count(),16);
-  assert.match(await p.innerText("#stock_election .callout"),/3 exposed models.*0.75 bp/);
+  assert.match(await p.innerText("#stock_election .callout"),/3 exposed models.*0.75 bp.*0.48%.*7.66%/);
   assert.match(await p.innerText("#stock_shocks .callout"),/251 gap events/);
   for(const treatment of ["base","events","distribution","basis","all"]){
    await p.selectOption("#stock_shocks_treatment",treatment);
    assert.equal(await rows("shocks").count(),4);
+   if(treatment==="base")assert.equal(await rows("shocks").first().locator("td").nth(4).innerText(),"—");
    assert.match(await rows("shocks").first().innerText(),/efficiency/);
   }
   await p.setInputFiles("#stockFiles",[files[0],files[0]]);
