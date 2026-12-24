@@ -626,3 +626,11 @@ Open **Replay ETF strategies**, load the same private ETF-replay.json, and selec
 - The universe comes from each date’s archived equal-weight basket. Signals end at the preceding close and never use fill-day returns or fallback prices. The requested lookback must fit within the local file, which shortens the usable simulation period. Retrospective eligibility and exposure limitations still apply.
 - The retention buffer allows prior selections to stay through rank N plus the buffer. Vacancies go to the highest remaining ranks. Each run starts without incumbents. Quarterly fills use January, April, July and October. Intervening holdings drift.
 - All comparisons start together. The equal-weight benchmark resets on the strategy schedule and SPY is bought once. All use the selected fees and valuation. A blocked result can still show planned targets. These exploratory runs do not change the underlying data or create saved experiments.
+
+### Save, reopen and compare local signal experiments
+
+In **Build a signal**, select **Download experiment** after a calculation. The small JSON file contains the universe, rule, parameters, evaluation dates, trading assumptions, data version and replay checksum. It contains no raw ETF history or personal holdings. Keep the original ETF-replay.json separately.
+
+Load the matching discovery file, choose **Build a signal**, then **Verify and reopen an experiment**. The Lab recomputes targets and results, including available daily paths, before replacing the controls. It checks numeric outputs rounded to ten decimal places. A match demonstrates reproducibility under this calculation version. It cannot establish authorship or validate the historical data. Blocked cases reproduce their stop reason.
+
+**Add to comparison** holds up to four strategies in this tab. Universe, dates, frequency, cost and valuation must agree. Rankings, lookbacks, skips, portfolio sizes and retention buffers can differ. The current chart includes available benchmarks, while the comparison chart includes only selected strategies. Both support wealth per $10,000 and drawdown from the running peak including starting capital. Use the date slider for precise values. Clearing the replay removes the in-memory comparison. Downloaded files remain on disk.
