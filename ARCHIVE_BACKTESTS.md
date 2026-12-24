@@ -598,3 +598,14 @@ Open all three shock reports together to see the event details beside each omiss
 - **STOCK_SHOCK_IMPACT.csv** reports 32 individual omission effects. Subtracting the reported effect from the included CAGR gives the implied CAGR without that observation. Later trading decisions may differ, so individual effects cannot be summed. Missing model-event combinations remain unavailable.
 
 The distribution and scale scenarios are hypotheses for retrospective valuation only. They do not alter source data, trading permissions or eligibility. No new study is run when these reports are opened.
+
+### Compare five ETF universes
+
+In ETF Comparison Lab, expand **ETF strategy research · compare five universes** and select Worker 3’s original ETF_COMPARISON.csv from revision 36e328f. The browser reads the 420 saved results locally. This view does not run a new backtest or qualify additional securities.
+
+- **Matched benchmarks** compares 14 models against SPY and equal weighting within the same universe, dates, cost and valuation. Blocked references leave differences blank.
+- **Trading cost sensitivity** varies cost per side from 5 to 15 bp and holds valuation fixed. Costs include initial deployment. Annual one-way turnover excludes initial deployment.
+- **Valuation sensitivity** compares strict prices, estimated marks and a write-off at a stale sale for the same model and fee. Marked results cannot resolve a strict pricing failure.
+- **Calendar-year comparison** reports individual years against both benchmarks. Annual differences are percentage points. The win count includes only years with both strategy and SPY returns.
+
+The earlier sector menu covers 2001–2010. The other menus cover 2011–2020. The broad universe includes overlapping exposures, notes and trusts. The version excluding GBTC and BDCL is a post hoc sensitivity. Universe and valuation assumptions remain retrospective. No strategy is promoted by this comparison.
