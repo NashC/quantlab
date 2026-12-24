@@ -73,7 +73,9 @@ globalThis.mountLocalReplay=function(root,menus,models){
      if(r.reason)put(names[index],"—","—","—","—","—","—","—",r.reason);
      else put(names[index],pct(r.cagr),pct(-r.drawdown),pct(r.volatility),pct(r.turnover),money(r.nav),money(r.fees),r.drag.toFixed(2),"Available");
     }
-    get("Note").textContent=settings.start+" – "+settings.end+" · "+count+" target dates · "+bp+" bp per side · "+(performance.now()-start).toFixed(0)+" ms. Equal universe uses the same rebalance dates. SPY is held from entry. Signal returns exclude fallback marks. Fee impact compares with the same orders at zero cost.";
+    const relative=results[0].reason?"Strategy blocked.":results.slice(1).map((r,i)=>
+     (i?"SPY":"Equal universe")+(r.reason?" unavailable":": "+((results[0].cagr-r.cagr)*100).toFixed(2)+" pp")).join(" · ");
+    get("Note").textContent=settings.start+" – "+settings.end+" · "+count+" target dates · "+bp+" bp per side · "+(performance.now()-start).toFixed(0)+" ms. Net CAGR advantage · "+relative+". Equal universe uses the same rebalance dates. SPY is held from entry. Signal returns exclude fallback marks. Fee impact compares with the same orders at zero cost.";
     return;
    }
    if(mode==="cost"){

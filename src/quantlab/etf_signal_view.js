@@ -18,26 +18,42 @@ globalThis.mountSignals=function(form,detail,invalidate){
   detail.hidden=true;decisions=[];
   el("Inspect").replaceChildren();el("Rows").replaceChildren();el("Note").textContent="";
  }
+ function ends(){
+  const previous=el("End").value;
+  el("End").replaceChildren();
+  for(let i=0;i<days.length;i++)if(days[i]>el("Start").value&&
+    (i===days.length-1||days[i].slice(0,7)!==days[i+1].slice(0,7)))
+   el("End").add(new Option(days[i],days[i]));
+  el("End").value=previous>el("Start").value?previous:days.at(-1);
+ }
  function dates(){
   const prior=el("Start").value,quarter=el("Freq").value==="quarterly";
   el("Start").replaceChildren();
-  for(const d of calendar)if(days.indexOf(d)>=el("Look").valueAsNumber&&(!quarter||["01","04","07","10"].includes(d.slice(5,7))))
+  for(const d of calendar)if(d<days.at(-1)&&days.indexOf(d)>=el("Look").valueAsNumber&&(!quarter||["01","04","07","10"].includes(d.slice(5,7))))
    el("Start").add(new Option(d,d));
-  if([...el("Start").options].some(o=>o.value===prior))el("Start").value=prior;
+  if(prior){
+   const next=[...el("Start").options].find(o=>o.value>=prior);
+   if(next)el("Start").value=next.value;
+   else el("Start").selectedIndex=el("Start").options.length-1;
+  }
+  ends();
  }
  function reset(menu,panel){
   empty();calendar=menu?Object.keys(menu.counts).sort():[];days=panel?.days||[];
   el("Start").replaceChildren();el("End").replaceChildren();
-  if(!menu)return;
+  if(!menu){
+   el("Look").value="252";el("Skip").value="21";el("Buffer").value="0";
+   el("Rule").value="momentum";el("Freq").value="monthly";el("Skip").parentNode.hidden=false;
+   return;
+  }
   el("Count").value=menu.counts[calendar[0]][1]===9?3:10;
   dates();
-  for(let i=0;i<days.length;i++)if(i===days.length-1||days[i].slice(0,7)!==days[i+1].slice(0,7))
-   el("End").add(new Option(days[i],days[i]));
-  el("End").value=days.at(-1);
+
  }
  form.oninput=e=>{
   if(e.target===el("Rule"))el("Skip").parentNode.hidden=el("Rule").value==="volatility";
-  if(e.target===el("Look")||e.target===el("Freq"))dates();
+  if(e.target===el("Start"))ends();
+  if(e.target===el("Freq")||(e.target===el("Look")&&el("Look").valueAsNumber>=2&&el("Look").checkValidity()))dates();
   invalidate();
  };
  function inspect(){
@@ -47,14 +63,14 @@ globalThis.mountSignals=function(form,detail,invalidate){
   el("Rows").replaceChildren();
   for(const r of d.selected){
    const tr=el("Rows").insertRow();
-   for(const value of [r.code,r.rank,(100*r.score).toFixed(2)+"%",(100/d.selected.length).toFixed(2)+"%",r.held?"Retained":"New"])
+   for(const value of [r.code,r.rank,(100*r.score).toFixed(2)+"%",(100/d.selected.length).toFixed(2)+"%",r.held?(r.rank>d.selected.length?"Buffer retained":"Retained"):"New"])
     tr.insertCell().textContent=value;
   }
  }
  el("Inspect").onchange=inspect;
  function run(panel,menu,valuation,bp){
   const settings={rule:el("Rule").value,frequency:el("Freq").value,lookback:el("Look").valueAsNumber,
-   skip:el("Skip").valueAsNumber,count:el("Count").valueAsNumber,buffer:el("Buffer").valueAsNumber,
+   skip:el("Rule").value==="momentum"?el("Skip").valueAsNumber:0,count:el("Count").valueAsNumber,buffer:el("Buffer").valueAsNumber,
    start:el("Start").value,end:el("End").value};
   const plan=signalTargets(panel,menu,settings);
   const results=compareSignals(panel,plan,valuation,bp);

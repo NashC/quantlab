@@ -2,7 +2,7 @@
 // Numeric returns are strict. A singleton contains an adjusted fallback. Null means stale.
 globalThis.replayTargets=function(panel,orders,valuation,bp){
  if(!Number.isFinite(bp)||bp<0||bp>100||!["strict","marked","loss"].includes(valuation))throw Error("Check valuation and cost (0–100 bp).");
- const rate=bp/10000,{days,columns}=panel;
+ const rate=bp/10000,{days,columns,offset=0}=panel;
  let positions=[],nav=1,peak=1,drawdown=0,total=0,squares=0,turnover=0,fees=0;
  if(!orders[days[0]])throw Error("Missing initial target.");
  for(let i=0;i<days.length;i++){
@@ -10,7 +10,7 @@ globalThis.replayTargets=function(panel,orders,valuation,bp){
   if(i){
    nav=0;
    for(const position of positions){
-    const r=position.column[i];
+    const r=position.column[i+offset];
     if(typeof r!=="number"&&valuation==="strict")return {reason:position.code+" "+days[i]+" unpriced holding"};
     const change=typeof r==="number"?r:r!==null?r[0]:valuation==="loss"&&target&&!Object.hasOwn(target,position.code)?-1:0;
     position.value*=1+change;nav+=position.value;
@@ -22,7 +22,7 @@ globalThis.replayTargets=function(panel,orders,valuation,bp){
    const next=[];
    for(const [code,weight] of Object.entries(target)){
     const column=columns[code];
-    if(column[i]===null||valuation==="strict"&&typeof column[i]!=="number")return {reason:code+" "+days[i]+" missing execution mark"};
+    if(column[i+offset]===null||valuation==="strict"&&typeof column[i+offset]!=="number")return {reason:code+" "+days[i]+" missing execution mark"};
     next.push({code,column,weight,old:previous.get(code)||0});
     previous.delete(code);
    }

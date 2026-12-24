@@ -5,6 +5,7 @@ globalThis.signalTargets=function(panel,menu,settings){
  if(!integer(lookback,2,252)||!integer(count,1,100)||!integer(buffer,0,100)||
     !["momentum","volatility"].includes(rule)||!["monthly","quarterly"].includes(frequency))
   throw Error("Check the signal, lookback, position count and retention buffer.");
+ if(rule==="momentum"&&!integer(skip,0,lookback-1))throw Error("Choose a whole skip smaller than the lookback.");
  const from=panel.days.indexOf(start),to=panel.days.indexOf(end);
  if(from<lookback||to<=from||end>"2020-12-31"||!menu.counts[start])
   throw Error("Select a scheduled start after the lookback and a later end date.");
@@ -34,7 +35,7 @@ globalThis.signalTargets=function(panel,menu,settings){
   const weights=Object.fromEntries(selected.map(r=>[r.code,1/count]));
   targets[fill]=[signal,weights];equal[fill]=[signal,members];
   decisions.push({signal,fill,eligible:Object.keys(members).length,valid:scored.length,
-   selected:selected.map(r=>({...r,held:prior.has(r.code)}))});
+   selected:selected.sort((a,b)=>a.rank-b.rank).map(r=>({...r,held:prior.has(r.code)}))});
   prior=new Set(Object.keys(weights));
  }
  if(!Object.hasOwn(targets,start))throw Error("Quarterly starts must be in January, April, July or October.");
