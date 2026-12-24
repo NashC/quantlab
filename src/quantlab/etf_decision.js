@@ -8,6 +8,46 @@ const criteria=[
  ["Fees","Period fees per $10,000","cost",0],
  ["Largest","Largest ETF at entry","largest",0],
 ];
+function judge(current,{input,key,direction,unit}){
+   const scale=unit==="$"?1:100;
+   const value=obj=>Number.isFinite(obj?.[key])?obj[key]*scale:NaN;
+   const a=value(current?.baseline),b=value(current?.funded);
+   const test=direction?direction*(b-a):b;
+   const threshold=input.valueAsNumber;
+   let result="Skipped";
+   if(!input.validity.valid){result="Invalid limit";}
+   else if(input.value!==""){
+    if(!Number.isFinite(test)){result="Unavailable";}
+    else {
+     const margin=direction?test-threshold:threshold-test;
+     const tolerance=16*Number.EPSILON*Math.max(1,direction?Math.abs(a):0,Math.abs(b));
+     if(margin>=-tolerance){result="Met";}
+     else {result="Outside limit";}
+    }
+   }
+   return {a,b,test,result};
+}
+// Reuse the exact single-allocation limits and numerical boundary convention.
+globalThis.mountRankLimits=function(root){
+ for(const [id,name,key,direction] of criteria){
+  const label=document.createElement("label"),input=document.createElement("input");
+  label.textContent=direction?(direction>0?"Minimum CAGR change (pp)":"Minimum drawdown reduction (pp)"):"Maximum "+name+(key==="cost"?"":" (%)");
+  input.id="rank"+id;input.type="number";input.step="any";
+  if(!direction)input.min="0";
+  root.append(label);label.append(input);
+ }
+};
+globalThis.rankAllocations=function(items){
+ const tests=criteria.map(([id,,key,direction])=>({key,direction,unit:key==="cost"?"$":"%",input:document.getElementById("rank"+id)}));
+ if(tests.some(t=>!t.input.validity.valid))throw Error("Check invalid allocation limits.");
+ const scored=items.map(item=>{
+  const results=tests.map(t=>judge(item,t).result).filter(x=>x!=="Skipped");
+  return {...item,checked:results.length,met:results.filter(v=>v==="Met").length,
+    incomplete:results.includes("Unavailable")};
+ });
+ return scored.sort((a,b)=>Number(a.incomplete)-Number(b.incomplete)||b.met-a.met||
+  a.funded.drawdown-b.funded.drawdown||b.funded.cagr-a.funded.cagr);
+};
 function display(n,unit){
  if(!Number.isFinite(n))return "Unavailable";
  return unit==="$"?"$"+n.toFixed(3):n.toFixed(3)+unit;
@@ -40,25 +80,14 @@ globalThis.mountDecision=function(root){
    current.name+" · "+current.weight+"% initial allocation":"";
   let met=0,miss=0,unknown=0,invalid=0;
   for(const {input,key,direction,unit,cells} of rows){
-   const scale=unit==="$"?1:100;
-   const value=obj=>Number.isFinite(obj?.[key])?obj[key]*scale:NaN;
-   const a=value(current?.baseline),b=value(current?.funded);
-   const test=direction?direction*(b-a):b;
+   const {a,b,test,result}=judge(current,{input,key,direction,unit});
+   if(result==="Met")met++;
+   if(result==="Invalid limit")invalid++;
+   if(result==="Unavailable")unknown++;
+   if(result==="Outside limit")miss++;
    cells[1].textContent=display(a,unit);
    cells[2].textContent=display(b,unit);
    cells[3].textContent=display(test,direction?" pp":unit);
-   const threshold=input.valueAsNumber;
-   let result="Skipped";
-   if(!input.validity.valid){invalid++;result="Invalid limit";}
-   else if(input.value!==""){
-    if(!Number.isFinite(test)){unknown++;result="Unavailable";}
-    else {
-     const margin=direction?test-threshold:threshold-test;
-     const tolerance=16*Number.EPSILON*Math.max(1,direction?Math.abs(a):0,Math.abs(b));
-     if(margin>=-tolerance){met++;result="Met";}
-     else {miss++;result="Outside limit";}
-    }
-   }
    cells[5].textContent=result;
   }
   root.querySelector("#decisionStatus").textContent=!current?"":

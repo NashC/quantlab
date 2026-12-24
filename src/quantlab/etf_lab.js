@@ -22,7 +22,7 @@ function lock(state){
  busy=state;$("combinations").disabled=$("impactOpen").disabled=state; $("forwardGrid").disabled=state;$("batch").disabled=$("attribute").disabled=state;
  $("period").disabled=state;$("setup").disabled=state||!panel;
  $("run").disabled=state||!canRun;
- $("compareSaved").disabled=state;$("robust").disabled=state;
+ $("matchedLoad").disabled=state;$("compareSaved").disabled=state;$("robust").disabled=state;
  for(const b of $("library").querySelectorAll("button,input"))b.disabled=state;
 }
 async function task(message,fn){
@@ -509,11 +509,53 @@ function display({plan,result,id,catalog,can_run}){
  $("cursor").value=$("cursor").max;draw();
  $("results").scrollIntoView({block:"nearest"});
 }
+let matchedRows=null,matchedInputs=null;
+mountRankLimits($("matchedLimits"));
+function resetMatched(clear=false){
+ if(clear)matchedRows=null;
+ matchedInputs=null;
+ $("matchedPanel").hidden=!matchedRows;
+ $("matchedControls").hidden=true;
+ $("matchedRows").replaceChildren();
+ text("matchedSummary","");text("matchedStatus","");
+}
+function renderMatched(){
+ $("matchedRows").replaceChildren();text("matchedSummary","");
+ if(!snapshot||!matchedInputs)return;
+ try{
+  const weights=value("matchedWeights").split(",").map(x=>/^\d+$/.test(x.trim())?Number(x):NaN);
+  const ranked=rankAllocations(sweepAllocations(matchedInputs,snapshot,weights));
+  const pp=x=>(x*100).toFixed(2)+" pp";
+  const b=ranked[0].baseline;
+  text("matchedSummary","Snapshot "+snapshot.as_of+" · Original CAGR "+pct(b.cagr)+" · Drawdown "+pct(-b.drawdown)+" · "+ranked.length+" hypothetical allocations");
+  for(const item of ranked){
+   const f=item.funded;
+   const roll=rollingConsistency(item.paths,$("rankGrowth").valueAsNumber,$("rankDrawdown").valueAsNumber);
+   row("matchedRows",[item.name,item.weight+"%",item.incomplete?"Incomplete":item.checked?item.met+"/"+item.checked:"—",
+    pp(f.cagr-b.cagr),pp(b.drawdown-f.drawdown),pct(f.volatility),pct(f.turnover),money(f.cost),pct(f.largest),
+    roll?roll.passed+"/"+roll.count:"—",roll?roll.worst.toFixed(2)+" pp":"—"]);
+  }
+ }catch(e){$("matchedRows").replaceChildren();text("matchedSummary",e.message);}
+}
+$("matchedControls").oninput=renderMatched;
+$("matchedLoad").onclick=()=>task("Verifying matched histories…",async()=>{
+ const current=snapshot,rows=matchedRows;
+ if(!current||!rows)throw Error("Open a holdings snapshot and compare matched experiments first.");
+ resetMatched();
+ const inputs=await loadMatched(rows,request);
+ if(current!==snapshot||rows!==matchedRows)throw Error("Inputs changed. Compare again.");
+ matchedInputs=inputs;$("matchedControls").hidden=false;
+ text("matchedStatus","Verified "+inputs.length+" experiments · "+rows[0].start+" – "+rows[0].end);
+ renderMatched();note("Verified histories. Weight and limit changes run in this tab.");
+});
 $("compareSaved").onclick=()=>task("Verifying each saved experiment…",async()=>{
- $("savedView").hidden=true;
+ resetMatched(true);$("savedView").hidden=true;
  const ids=[...$("library").querySelectorAll("input:checked")].map(x=>x.value);
  if(ids.length<2||ids.length>4)throw Error("Select two to four saved experiments.");
  const data=await request({action:"compare_saved",ids});
+ if(data.matched&&data.rows.every(r=>r.end<="2020-12-31")){
+  matchedRows=data.rows;$("matchedPanel").hidden=false;
+ }
  $("savedRows").replaceChildren();
  for(const item of data.rows){
   const a=item.account;
@@ -536,7 +578,7 @@ $("compareSaved").onclick=()=>task("Verifying each saved experiment…",async()=
  note("Verified "+ids.length+" saved experiments.");
 });
 async function library(){
- $("savedView").hidden=true;
+ resetMatched(true);$("savedView").hidden=true;
  const {items}=await request({action:"list"});
  $("library").replaceChildren();
  if(!items.length)text("library","No experiments yet.");
@@ -545,7 +587,7 @@ async function library(){
   const pick=add($("library"),"div","");pick.className="pick";
   const check=add(pick,"input","");check.type="checkbox";check.value=item.id;
   check.setAttribute("aria-label","Compare "+item.name+" "+item.id.slice(0,10));
-  check.onchange=()=>{$("savedView").hidden=true;};
+  check.onchange=()=>{resetMatched(true);$("savedView").hidden=true;};
   const b=add(pick,"button",item.name);
   b.disabled=busy;
   add(b,"small",item.start+" – "+item.end+" · "+item.count+" funds · "+item.id.slice(0,10));
@@ -699,7 +741,7 @@ globalThis.mountBreadth($("breadthPanel"));
 const updateCoverage=globalThis.mountHoldings($("holdingsPanel"),data=>{
  text("snapshotHeadline",data?Object.keys(data.weights).filter(k=>k!=="CASH").length+" positions · "+pct(data.weights.CASH||0)+" cash":"Open a snapshot");
  text("snapshotCaption",data?"As of "+data.as_of:"Current weights and cash");
- snapshot=data;scenarios.reset();updateCoverage(coverageSymbols);
+ resetMatched();snapshot=data;scenarios.reset();updateCoverage(coverageSymbols);
  if(!data){$("impactView").hidden=true;impactData=null;}
  showImpact();
 });

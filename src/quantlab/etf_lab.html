@@ -12,6 +12,9 @@
 <script defer src="/etf_stress.js"></script>
 <script defer src="/etf_decision.js"></script>
 <script defer src="/etf_broker.js"></script>
+<script defer src="/etf_matched.js"></script>
+<script defer src="/etf_sweep.js"></script>
+<script defer src="/etf_consistency.js"></script>
 <script defer src="/etf_lab.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f4f3;color:#162e36;font:15px/1.5 system-ui}
@@ -252,6 +255,19 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <button type="button" id="compareSaved">Compare selected experiments</button>
 <div hidden id="savedView"><details><summary>Compare last target allocations</summary>
 <div class="scroll" style="max-height:320px"><table><thead id="allocHead"></thead><tbody id="allocRows"></tbody></table></div></details><p class="callout" id="savedNote"></p>
+<div id="matchedPanel" hidden>
+<h3>Compare funding from one snapshot</h3>
+<p>Load holdings, then verify two to four matched experiments. Only experiment IDs leave this tab. The same snapshot funds each initial allocation. Applying later holdings to earlier dates can introduce hindsight bias.</p>
+<button id="matchedLoad" type="button">Test against holdings</button>
+<p id="matchedStatus" role="status"></p>
+<div id="matchedControls" hidden>
+<label>Strategy weights (%) · up to ten, comma separated<input id="matchedWeights" value="10, 20, 40"></label>
+<div class="grid" id="matchedLimits"></div>
+<p>Blank limits are skipped. These limits apply only here. Ranked by number met, then smaller drawdown and higher CAGR. Incomplete comparisons come last.</p>
+<p id="matchedSummary" class="callout"></p>
+<div class="scroll"><table><thead><tr><th>Experiment</th><th>Weight</th><th>Limits met</th><th>CAGR change</th><th>Drawdown reduction</th><th>Volatility</th><th>Turnover</th><th>Fees</th><th>Largest ETF</th><th>Windows passed</th><th>Worst CAGR change</th></tr></thead><tbody id="matchedRows"></tbody></table></div>
+<small>Enter both minimum changes to count rolling passes. Each overlapping 252-session window tests only growth and drawdown, every 21 sessions back from the last close. Existing positions drift from entry. These windows share observations and cannot establish out-of-sample performance.</small>
+</div></div>
 <div id="overlay" hidden><label>Compare<select id="savedMode"><option value="wealth">Wealth</option><option value="drawdown">Drawdowns</option></select></label>
 <canvas id="savedChart" role="img" aria-label="Saved portfolios on common dates"></canvas>
 <input type="range" id="savedCursor" min="0" aria-label="Inspect saved portfolios"><p id="savedValues"></p></div><div class="scroll"><table><thead><tr><th>Experiment</th><th>Dates</th><th>Funds</th><th>Rebalance / benchmark</th><th>Cost / delay</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Costs</th></tr></thead><tbody id="savedRows"></tbody></table></div></div></section>

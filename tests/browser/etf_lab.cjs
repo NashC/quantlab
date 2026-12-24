@@ -13,7 +13,7 @@ async function run(b,width){
  await p.route("**/*",async r=>{
   const url=new URL(r.request().url()).pathname;
   if(url!=="/api/etf-lab"){
-   const file={"/etf_stress.js":"etf_stress.js","/etf_decision.js":"etf_decision.js","/etf_broker.js":"etf_broker.js","/etf_scenarios.js":"etf_scenarios.js","/etf_histories.js":"etf_histories.js","/etf_tracking.js":"etf_tracking.js","/etf-lab":"etf_lab.html","/etf_lab.js":"etf_lab.js","/etf_holdings.js":"etf_holdings.js","/etf_leaderboard.js":"etf_leaderboard.js","/etf_impact.js":"etf_impact.js","/etf_breadth.js":"etf_breadth.js"}[url];
+   const file={"/etf_matched.js":"etf_matched.js","/etf_sweep.js":"etf_sweep.js","/etf_consistency.js":"etf_consistency.js","/etf_stress.js":"etf_stress.js","/etf_decision.js":"etf_decision.js","/etf_broker.js":"etf_broker.js","/etf_scenarios.js":"etf_scenarios.js","/etf_histories.js":"etf_histories.js","/etf_tracking.js":"etf_tracking.js","/etf-lab":"etf_lab.html","/etf_lab.js":"etf_lab.js","/etf_holdings.js":"etf_holdings.js","/etf_leaderboard.js":"etf_leaderboard.js","/etf_impact.js":"etf_impact.js","/etf_breadth.js":"etf_breadth.js"}[url];
    return file?r.fulfill({path:path.resolve(__dirname,"../../src/quantlab/"+file)}):r.abort();
   }
   assert.equal(r.request().headers()["x-quantlab-token"],"__SESSION_TOKEN__");
