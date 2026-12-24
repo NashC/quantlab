@@ -8,6 +8,8 @@ def compare(account, fee_bp):
     days = account["days"]
     require(len(days)>2 and days==sorted(set(days)) and days[-1]<="2020-12-31",
             "Expected ordered discovery sessions through 2020")
+    require("strategy" in account["accounts"] and account["accounts"].keys()==account["wealth"].keys(),
+            "Missing or unmatched comparison account")
     rows, paths = [], {}
     for model,a in account["accounts"].items():
         path = np.asarray(account["wealth"][model],dtype=float)
@@ -24,6 +26,7 @@ def compare(account, fee_bp):
         active = strategy[1:]/strategy[:-1]-base[1:]/base[:-1]
         tracking = float(active.std(ddof=1)*np.sqrt(252))
         row.update(tracking_error=tracking,net_gap=float(strategy[-1]-base[-1]),
+                   fee_gap=account["accounts"]["strategy"]["cost"]-row["cost"],
                    information_ratio=float(active.mean()*252/tracking) if tracking>1e-12 else None)
         if len(days)>63:
             gaps = strategy[63:]/strategy[:-63]-base[63:]/base[:-63]

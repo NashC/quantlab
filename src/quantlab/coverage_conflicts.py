@@ -94,9 +94,11 @@ def summary(directory):
                 "other_only" if "other" in reference["failures"] else "event_only")
             buckets[category]+=1
             listings.append(dict(market=market,code=code,category=category,
+                                 ambiguous_intervals=sum(len(e["matches"])>1 for e in errors),
                                  peak_abs_bp=abs(peak["gap_bp"]),intervals=errors))
     require(not pending and len(listings)==original["totals"]["conflicts"], "Missing conflict details")
     return dict(panel=original["panel"],new_general_admissions=0,research_authorized=False,
+                ambiguous_intervals=sum(r["ambiguous_intervals"] for r in listings),
                 markets=dict(counts),listing_types=dict(buckets),listing_peak_bp=dict(severities),
                 interval_types=dict(kinds),interval_matches=dict(patterns),
                 policy="Local gross minus adjusted in bp. Alternative conventions within 1 bp are hypotheses only.",

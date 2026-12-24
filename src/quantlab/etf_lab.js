@@ -288,7 +288,7 @@ $("forwardGrid").onclick=()=>task("Selecting on prior years and testing each fol
  for(const a of d.summary){
   const model=a.model==="benchmark"?value("benchmark"):labels[a.model], own=a.model==="strategy";
   row("continuousRows",[model,pct(a.cagr),pct(-a.drawdown),pct(a.volatility),pct(a.turnover),money(a.cost),
-      own?"—":money(a.net_gap),own?"—":pct(a.tracking_error),a.information_ratio==null?"—":a.information_ratio.toFixed(2)]);
+      own?"—":money(a.net_gap),own?"—":money(a.fee_gap),own?"—":pct(a.tracking_error),a.information_ratio==null?"—":a.information_ratio.toFixed(2)]);
   if(!own&&a.windows)row("lagRows",[model,a.worst_start+" – "+a.worst_end,pct(a.worst_gap),a.lagging+" / "+a.windows]);
  }
  for(const f of d.switches_log)row("switchRows",[f.decision,f.fill,pct(f.turnover),money(f.fee)]);

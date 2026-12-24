@@ -30,6 +30,13 @@ Samsung’s linked factsheets list cash in KRW per unit by distribution record d
 
 A dash means no comparison. The Korean factsheets establish code and amount. Historical identity, absence of other events, split histories and the timing of public availability remain open.
 
+## Independent archive recheck
+
+The ten frozen dividend response hashes were rechecked against the original
+bytes. All 14 transcribed archive values agreed. The five Canadian differences
+remain open at issuer precision. A matching month and amount in Korea cannot
+verify the ex-date or the day on which cash was available.
+
 ## Reproduction
 
 Use the private Wave 21 snapshot only. Filter the frozen panel cache to listings held solely for action terms. Resolve each dividend reference against the adjacent immutable archive by row, job and digest. Verify SHA-256 on the decompressed response before comparing currency and unadjustedValue. The active directory rows are 9 for Toronto and 35 for Korea. These checks use the event dates above and do not establish historical membership.

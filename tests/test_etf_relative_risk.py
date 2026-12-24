@@ -11,6 +11,14 @@ class RelativeRiskTests(TestCase):
         return dict(days=days,wealth=wealth,accounts={k:dict(ending_wealth=v[-1],cagr=0,
                     max_drawdown=0,cost=0,turnover=0) for k,v in wealth.items()})
 
+    def test_unmatched_baselines_and_signed_fees(self):
+        account=self.account([10000,11000,11000])
+        account["accounts"]["reset"]["cost"]=4.
+        self.assertEqual(compare(account,5)[1]["fee_gap"],-4.)
+        del account["wealth"]["reset"]
+        with self.assertRaises(ValueError):
+            compare(account,5)
+
     def test_active_sample_volatility_and_ratio(self):
         strategy,reset = compare(self.account([10000,11000,11000]),5)
         self.assertIsNone(strategy["information_ratio"])

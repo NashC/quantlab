@@ -3,7 +3,7 @@ from datetime import date
 
 import numpy as np
 
-from quantlab import archive_rules, archive_strategy, etf_builder, etf_grid, etf_walk
+from quantlab import archive_strategy, etf_builder, etf_grid, etf_walk
 from quantlab.historian import require
 
 
@@ -39,8 +39,9 @@ def _targets(plan, packet, values, volume, benchmark, folds):
                 if adjust is not None:
                     target = adjust(history,target,picked,decision,fill)
                 signal = positions[decision]
-                recent = None if volume is None else volume[signal-252:signal]
-                liquid,_ = archive_rules.select(history,recent,spec)
+                minimum = spec["min_dollar_volume"]
+                liquid = (np.flatnonzero(volume[signal-63:signal].mean(axis=0,dtype=np.float64)>=minimum)
+                          if minimum else np.arange(len(names)))
                 equal = np.zeros(len(names))
                 if len(liquid):
                     equal[liquid] = 1/len(liquid)
@@ -63,6 +64,9 @@ def run(plan, packet, values, volume, benchmark, folds):
     days = packet["days"]
     first, last = days.index(folds[0]["test_start"]),days.index(folds[-1]["test_end"])
     orders = _targets(plan,packet,values,volume,benchmark,folds)
+    require(orders and all(s < f <= last and f-s == plan["settings"]["delay"]
+                           for s,f,*_ in orders) and all(a[1] <= b[0] for a,b in zip(orders,orders[1:])),
+            "Overlapping signals or invalid fill delay")
     rate = plan["settings"]["fee_bp"]/10000
     labels = ["strategy","reset","hold"]
     assets = np.zeros((3,len(plan["symbols"])))

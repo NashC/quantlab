@@ -140,8 +140,8 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <section id="forwardView" hidden>
 <h2>Continuous walk-forward comparison</h2>
 <p id="forwardTime"></p><p id="switchNote"></p>
-<div class="scroll"><table><thead><tr><th>Model</th><th>CAGR</th><th>Drawdown</th><th>Volatility</th><th>Turnover</th><th>Costs</th><th>Strategy gap</th><th>Tracking error</th><th>Information ratio</th></tr></thead><tbody id="continuousRows"></tbody></table></div>
-<p><small>Holdings drift between fills and carry into the next year. Turnover and fees cover the full test. Gaps subtract each comparison from the strategy. Tracking error and information ratio use daily net return differences, annualized over 252 sessions. Entry charges affect wealth. Risk statistics start at the first close.</small></p>
+<div class="scroll"><table><thead><tr><th>Model</th><th>CAGR</th><th>Drawdown</th><th>Volatility</th><th>Turnover</th><th>Costs</th><th>Net gap</th><th>Fee difference</th><th>Tracking error</th><th>Information ratio</th></tr></thead><tbody id="continuousRows"></tbody></table></div>
+<p><small>Holdings drift between fills and carry into the next year. Turnover and fees cover the full test. Net gaps and fees subtract each comparison from the strategy. Net gaps already include fees. Tracking error and information ratio use daily net return differences, annualized over 252 sessions. Entry charges affect wealth. Risk statistics start at the first close.</small></p>
 <h3>When the strategy fell behind</h3>
 <div class="scroll"><table><thead><tr><th>Comparison</th><th>Worst 63 sessions</th><th>Return gap</th><th>Windows behind</th></tr></thead><tbody id="lagRows"></tbody></table></div>
 <p><small>Windows overlap. Their counts are descriptive.</small></p>
