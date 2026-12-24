@@ -18,6 +18,7 @@ globalThis.mountMenuStudy=function(root){
  const el=k=>root.querySelector("#menu"+k);
  const models={SPY:"SPY",equal:"Equal weight",momentum:"Monthly momentum",buffer:"Buffered monthly",quarterly:"Quarterly momentum",quarter_buffer:"Buffered quarterly",low_vol:"Low volatility",risk_low:"Matched low volatility",risk_spy:"Matched SPY",risk_equal:"Matched equal weight",combined:"Combined",balanced:"Half SPY and reserve",mix_risk:"Combined at matched risk",mix_passive:"SPY at combined risk"};
  const menus={sectors:"Nine sectors",earlier:"Earlier sectors",liquid:"Liquid 100",broad:"Broad basket",exposure_check:"Broad without GBTC and BDCL · post hoc"};
+ mountLocalReplay(document.getElementById("localPanel"),menus,models);
  const label=k=>models[k];
  for(const [k,v] of Object.entries(menuStudies))el("Question").add(new Option(v.title,k));
  for(const [k,v] of Object.entries(models))el("Model").add(new Option(v,k));

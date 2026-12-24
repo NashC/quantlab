@@ -1,0 +1,97 @@
+"use strict";
+globalThis.mountLocalReplay=function(root,menus,models){
+ root.innerHTML=`<details><summary>Replay ETF strategies · custom costs and targets</summary>
+ <p>Load ETF-replay.json once. Compare the 14 archived strategies at your own cost per side. Their selections and target dates stay fixed. These retrospective universes may contain overlapping and leveraged exposures.</p>
+ <label>Private discovery file<input type="file" id="localFile" accept=".json" autocomplete="off"></label>
+ <button id="localClear" type="button">Clear replay</button>
+ <p role="status" id="localStatus"></p>
+ <div id="localView" hidden>
+ <label>Universe<select id="localUniverse"></select></label>
+ <label>View<select id="localMode"><option value="cost">Net results at custom cost</option><option value="orders">Signal and target history</option><option value="coverage">Monthly coverage</option><option value="risk">Forecast risk and scaling</option></select></label>
+ <div class="grid" id="localPricing">
+ <label>Cost per side (bp)<input id="localCost" type="number" required min="0" max="100" step="any" value="5"></label>
+ <label>Valuation<select id="localValuation"><option value="strict">Strict</option><option value="marked">Marked</option><option value="loss">Stale exit loss</option></select></label></div>
+ <button class="primary" type="button" id="localRun">Recalculate</button>
+ <label>Strategy<select id="localModel"></select></label>
+ <label>Rebalance calendar<select id="localFill"></select></label>
+ <p class="callout" id="localNote"></p>
+ <div class="scroll" style="max-height:420px"><table><thead><tr id="localHead"></tr></thead><tbody id="localRows"></tbody></table></div>
+ </div></details>`;
+ const get=id=>root.querySelector("#local"+id),val=id=>get(id).value;
+ for(const [id,values] of [["Universe",menus],["Model",models]])
+  for(const [key,label] of Object.entries(values))get(id).add(new Option(label,key));
+ const headers={
+  cost:["Model","Net CAGR","Max drawdown","Volatility","Annual turnover","End per $10,000","Fees paid","Status"],
+  orders:["Ticker","Target","Prior target","Change"],
+  coverage:["Rebalance","Screened","Used","Excluded","Share used"],
+  risk:["Model","Target group","Target volatility","Risky allocation","Reserve"]
+ };
+ let pack=null,revision=0;
+ function empty(){
+  get("Head").replaceChildren();get("Rows").replaceChildren();get("Note").textContent="";
+ }
+ function clear(){
+  revision++;pack=null;empty();get("File").value="";get("View").hidden=true;
+  get("Status").textContent="";get("Fill").replaceChildren();get("Cost").value="5";
+  for(const id of ["Mode","Universe","Model","Valuation"])get(id).selectedIndex=0;
+ }
+ function put(...values){
+  const row=get("Rows").insertRow();
+  for(const v of values)row.insertCell().textContent=v;
+ }
+ function render(){
+  empty();if(!pack)return;
+  const mode=val("Mode"),menu=pack.menus[val("Universe")],panel=pack.panels[menu.period];
+  get("Pricing").hidden=get("Run").hidden=mode!=="cost";
+  get("Model").parentElement.hidden=mode!=="orders";
+  get("Fill").parentElement.hidden=mode==="cost";
+  get("Rows").closest(".scroll").scrollTop=0;
+  const pct=x=>(100*x).toFixed(2)+"%",money=x=>"$"+(10000*x).toFixed(2);
+  for(const title of headers[mode]){
+   const th=document.createElement("th");th.textContent=title;get("Head").append(th);
+  }
+  let note;
+  try{
+   if(mode==="orders")note=inspectTargets(menu,val("Model"),val("Fill"),put,pct);
+   if(mode==="coverage")note=inspectCoverage(menu,val("Fill"),put,pct);
+   if(mode==="risk")note=inspectForecast(menu,val("Fill"),put,pct,k=>models[k]);
+   if(mode==="cost"){
+    if(!get("Cost").checkValidity())throw Error("Choose a cost between 0 and 100 bp.");
+    const start=performance.now(),bp=get("Cost").valueAsNumber;
+    let blocked=0;
+    for(const [key,label] of Object.entries(models)){
+     const result=replayTargets(panel,menu.targets[key],val("Valuation"),bp);
+     if(result.reason){blocked++;put(label,"—","—","—","—","—","—",result.reason);}
+     else put(label,pct(result.cagr),pct(-result.drawdown),pct(result.volatility),pct(result.turnover),money(result.nav),money(result.fees),"Available");
+    }
+    note=bp+" bp per side · "+blocked+" blocked · "+(performance.now()-start).toFixed(0)+" ms. Fees include entry. Annual one-way turnover excludes entry. Marked valuations can use adjusted returns and carry stale prices. Loss writes off stale exits.";
+   }
+   get("Note").textContent=panel.days[0]+" – "+panel.days.at(-1)+" · "+note;
+  }catch(e){empty();get("Note").textContent=e.message;}
+ }
+ function calendar(){
+  get("Fill").replaceChildren();
+  for(const day of Object.keys(pack.menus[val("Universe")].counts).sort())get("Fill").add(new Option(day,day));
+  render();
+ }
+ get("Universe").onchange=calendar;
+ for(const id of ["Mode","Model","Valuation","Fill"])get(id).onchange=render;
+ get("Cost").oninput=()=>{empty();get("Note").textContent="Recalculate to apply the new cost.";};
+ get("Run").onclick=render;
+ get("Clear").onclick=clear;
+ get("File").onchange=async()=>{
+  const file=get("File").files[0];clear();if(!file)return;
+  const token=revision,start=performance.now();
+  try{
+   if(file.size>70000000)throw Error("Choose the original ETF replay file.");
+   get("Status").textContent="Checking discovery data…";
+   const bytes=await file.arrayBuffer();
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+   if(token!==revision)return;
+   if(hash!=="2d6a43d8db51275863d8c605ad01f46a0ab212424da46b32c6d21d85cd8aad47")throw Error("Use the unchanged ETF-replay.json for this discovery study.");
+   pack=JSON.parse(new TextDecoder().decode(bytes));
+   get("Status").textContent="Five universes loaded locally in "+((performance.now()-start)/1000).toFixed(2)+" s. Data through December 2020.";
+   get("View").hidden=false;calendar();
+  }catch(e){if(token===revision){clear();get("Status").textContent=e.message;}}
+ };
+};
