@@ -343,3 +343,22 @@ study separately from price coverage. Four of 1,678 US price candidates
 match that study. The other 1,674 stocks, 15 Toronto ETFs and 340 Xetra
 ETFs remain price-only. Historical identity, exits and corporate actions
 require review. Cross-currency comparisons also require FX evidence.
+
+### Custom rules, batches and contributions
+
+Customize entry, exit and volatility applies after selection and sizing. At each
+rebalance the entry test and drawdown threshold withhold failed positions in cash.
+Drawdown uses the latest 63 returns through the decision close. The annualized
+sample volatility of surviving positions over those returns can reduce exposure.
+There is no intraperiod stop or leverage increase. Zero disables either limit.
+
+Run and save six variations starts from the displayed receipt. The grid crosses
+63, 126 and 252 ranking sessions with monthly and quarterly trading. The entry
+filter period stays fixed. Successful runs get individual receipts. Errors stay
+visible in the table. Overlapping retrospective tests provide sensitivity evidence
+only. Some strategies ignore ranking lookback and may have identical results.
+
+Explain gains and losses requires every fill. It reconciles daily dollar gains
+and net trading charges to the strategy account. Sleeve and asset breakdowns
+each sum to the same net gain. Rounding can affect displayed totals. Asset
+labels are descriptive and do not establish historical leverage or exposure.

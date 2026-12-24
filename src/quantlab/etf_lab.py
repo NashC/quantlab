@@ -51,8 +51,9 @@ def _catalog(packet, key):
 
 
 def _run(folder, plan, creator, *, frozen=False):
-    require(type(plan) is dict and set(plan)-{"risk","trial","portfolio"}=={"name","matrix","symbols","start","end","settings"},
+    require(type(plan) is dict and set(plan)-{"risk","trial","portfolio","builder"}=={"name","matrix","symbols","start","end","settings"},
             "Invalid experiment")
+    require(len(set(plan)&{"risk","trial","portfolio","builder"})<=1, "Choose one Lab mode")
     name, symbols, spec = plan["name"], plan["symbols"], plan["settings"]
     require(type(name) is str and name==name.strip() and name.isprintable() and 0<len(name)<=80,
             "Name the experiment using 1–80 printable characters")
@@ -75,7 +76,10 @@ def _run(folder, plan, creator, *, frozen=False):
             return archive_strategy.simulate(days, symbols, values, settings, volume,
                                              external[0] if external else None,
                                              window=(plan["start"], plan["end"]), adjust=adjust)
-        if "portfolio" in plan:
+        if "builder" in plan:
+            from quantlab.etf_builder import run
+            result = run(plan,simulate)
+        elif "portfolio" in plan:
             from quantlab.etf_portfolios import run
             result = run(plan,simulate)
         elif "trial" in plan:
@@ -90,6 +94,28 @@ def _run(folder, plan, creator, *, frozen=False):
     if frozen:
         receipt.update(schema=2, qualification_commit=packet["creator"]["commit"])
     return receipt,catalog
+
+
+def _batch(folder, cache, plan, creator, frozen):
+    """Keep all configurations, in design order. Reuse the original plan where possible."""
+    rows = []
+    for width in (63,126,252):
+        for frequency in ("monthly","quarterly"):
+            settings = dict(plan["settings"],lookback=width,frequency=frequency)
+            suffix = f" · {width} {frequency}"
+            name = plan["name"] if settings==plan["settings"] else plan["name"][:80-len(suffix)]+suffix
+            variant = dict(plan,name=name,settings=settings)
+            row = dict(lookback=width,frequency=frequency)
+            try:
+                receipt,_ = _run(cache,variant,creator,frozen=frozen)
+                require(len(json_bytes(receipt))<=64<<20,"Experiment exceeds replay size limit")
+            except (ValueError,ArithmeticError) as error:
+                row["error"] = str(error)
+            else:
+                require(matrix._provenance()==creator,"Code changed during batch")
+                row.update(id=matrix._put(folder,receipt),account=receipt["result"]["accounts"]["strategy"])
+            rows.append(row)
+    return dict(rows=rows,retrospective=True,research_authorized=False)
 
 
 def dispatch(studio, request):
@@ -131,6 +157,24 @@ def dispatch(studio, request):
         if not hasattr(studio, "history_reader"):
             studio.history_reader = Reader()
         return studio.history_reader.inspect(packet, request)
+    if action in ("batch","attribution"):
+        require(set(request)=={"action","id"} and type(request["id"]) is str, "Expected saved experiment")
+        saved = matrix._get(folder,request["id"])
+        plan = saved["plan"]
+        frozen = saved["schema"]==2
+        cache = matrix._folder(studio.root/"archive-matrices")
+        receipt,_ = _run(cache,plan,saved["creator"],frozen=frozen)
+        require(digest(json_bytes(receipt))==request["id"], "Saved strategy did not replay")
+        if action=="attribution":
+            from quantlab.etf_attribution import attribute
+            packet,values = matrix._load(cache,plan["matrix"],plan["symbols"])
+            report = attribute(plan,packet,values,receipt["result"])
+            require(matrix._provenance()==before,"Code changed during attribution")
+            return report
+        require((frozen and opened==plan["matrix"] and "bundle" not in studio.source)
+                or (not frozen and plan["matrix"] in studio.archive_keys and saved["creator"]==before),
+                "Reopen the original market sample before running a batch")
+        return _batch(folder,cache,plan,before,frozen)
     if action=="sensitivity":
         from quantlab.etf_robustness import analyze
         require(set(request)=={"action","id"} and type(request["id"]) is str,"Expected experiment ID")

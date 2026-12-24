@@ -30,7 +30,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 #trades td:nth-child(3){white-space:normal;min-width:130px;text-align:left}summary{cursor:pointer;font-weight:600;margin:.75em 0}
 #gap{font-size:21px;letter-spacing:-.02em;font-weight:650;color:#143b43}#empty{padding:28px;background:#143b43;color:white}#empty p{color:#d3e3e5}
 @media(max-width:850px){.layout{display:flex;flex-direction:column;gap:0}section{padding:14px}#chart{height:230px}header{font-size:13px}input,select{padding:8px 4px}}
-#compare{width:auto;margin-right:7px}#analysis{border-top:1px solid #d6dede;padding-top:14px}
+#rules{padding:10px;background:#edf7f6}#compare,#build{width:auto;margin-right:7px}#analysis{border-top:1px solid #d6dede;padding-top:14px}
 .callout{padding:12px;background:#edf7f6;border-left:4px solid #168274;color:#12313a}#analysis details{margin:12px 0}#analysis summary{font-weight:600;cursor:pointer}
 #analysis .scroll{max-height:360px}#limits{padding:12px;background:#edf7f6;margin-bottom:10px;border-radius:10px}
 #library .pick{display:flex;align-items:center;gap:10px}#library .pick input{width:18px;flex:none;height:18px;margin:0;accent-color:#086657}
@@ -75,6 +75,14 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <label>Cost per side (bp)<input id="fee_bp" required type="number" min="0" max="100" value="5"></label>
 <label>Delay (sessions)<input id="delay" type="number" min="1" max="5" required value="1"></label>
 <label>Per-fund cap (%)<input id="cap_pct" type="number" min="1" max="100" required value="100"></label></div>
+<label><input type="checkbox" id="build">Customize entry, exit and volatility</label>
+<fieldset hidden disabled id="rules">
+<div class="grid"><label>Entry filter<select id="entryRule"><option value="none">None</option><option value="trend">Trend</option><option value="absolute">Positive return</option><option value="both">Both</option></select></label>
+<label>Filter sessions<select id="entryPeriod"><option>50</option><option>100</option><option selected>200</option><option>252</option></select></label>
+<label>Exit drawdown (%)<input id="exitDD" type="number" value="0" min="0" max="90" required></label>
+<label>Volatility target (%)<input id="volTarget" type="number" value="0" min="0" max="100" required></label></div>
+<small>Filters apply to ranked picks at each rebalance. Trend uses a moving average. Exit at the chosen loss from the prior 63-session high, including the signal close. The volatility limit scales down using 63 daily returns. Zero disables either limit. Removed weight stays in cash.</small>
+</fieldset>
 <label>Portfolio construction<select id="coreMethod"><option value="off">Ranked strategy only</option><option value="fixed">Fixed multi-asset core</option><option value="trend">Core with 200-session trend filter</option><option value="inverse_volatility">Core tilted by inverse volatility</option><option value="min_variance">Minimum variance core</option><option value="risk_parity">Risk parity core</option></select></label>
 <fieldset id="mixFields" hidden disabled>
 <fieldset id="optimizer" hidden disabled>
@@ -117,6 +125,14 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <p id="warnings"></p>
 <details id="allocations"><summary>Allocation at each reported fill</summary>
 <label>Execution date<select id="fillDate"></select></label><div id="bars"></div></details>
+<p id="builderNote" class="callout" hidden></p>
+<div class="row"><button id="batch" type="button">Run and save six variations</button><button id="attribute" type="button">Explain gains and losses</button></div>
+<p><small>Batch runs pair 63, 126 and 252 sessions with monthly and quarterly rebalancing. All other inputs stay fixed. Repeated tests are exploratory.</small></p>
+<section id="batchView" hidden><h2>Batch results</h2>
+<div class="scroll"><table><thead><tr><th>Lookback</th><th>Schedule</th><th>CAGR</th><th>Drawdown</th><th>Costs</th><th>Receipt or issue</th></tr></thead><tbody id="batchRows"></tbody></table></div></section>
+<section id="attributionView" hidden><h2>Full-period contributions</h2>
+<p id="netNote"></p><div class="scroll"><table><thead><tr><th>Component or asset class</th><th>Net contribution</th></tr></thead><tbody id="groupRows"></tbody></table></div>
+<details><summary>By fund</summary><div class="scroll" style="max-height:360px"><table><thead><tr><th>ETF</th><th>Asset class</th><th>Gross</th><th>Costs</th><th>Net</th></tr></thead><tbody id="fundRows"></tbody></table></div></details></section>
 <button type="button" id="robust">Check lookbacks and market regimes</button>
 <section id="robustView" hidden><h2>Parameter sensitivity</h2>
 <p>Only the ranked strategy lookback changes. Core estimation and filter periods stay fixed. The highlighted row is the saved setting.</p>

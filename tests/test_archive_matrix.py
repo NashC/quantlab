@@ -73,6 +73,23 @@ class MatrixTests(TestCase):
             with self.assertRaises(ValueError):
                 dispatch(self.app,dict(action="run",plan=dict(plan,risk=dict(plan["risk"],**invalid))))
 
+    def test_saved_batch_and_contributions(self):
+        from quantlab.etf_lab import dispatch
+        plan=self.lab_plan()
+        plan["builder"]=dict(entry="none",period=200,exit_drawdown=0,volatility_target=0)
+        saved=dispatch(self.app,dict(action="run",plan=plan))
+        def fetch(action):
+            return dispatch(self.app,dict(action=action,id=saved["id"]))
+        report=fetch("attribution")
+        self.assertAlmostEqual(report["net"]+10000,saved["result"]["accounts"]["strategy"]["ending_wealth"])
+        rows=fetch("batch")["rows"]
+        self.assertEqual(rows,fetch("batch")["rows"])
+        self.assertEqual(len({r["id"] for r in rows}),6)
+        for r in rows:
+            self.assertEqual(dispatch(self.app,dict(action="replay",id=r["id"]))["result"]["accounts"]["strategy"],r["account"])
+        with self.assertRaises(ValueError):
+            dispatch(self.app,dict(action="run",plan=dict(plan,trial={})))
+
     def test_lab_exact_window_and_replay(self):
         from quantlab.etf_lab import dispatch
         plan=self.lab_plan()
