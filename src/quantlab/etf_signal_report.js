@@ -2,6 +2,7 @@
 globalThis.signalReport=function(run,cells,folds,matched,stability){
  const {menu,bp,valuation}=run;
  return {format:"quantlab-grid-v1",data:signalDataHash,menu,bp,valuation,
+  riskControls:{sessions:63,annualTarget:.10,annualCashReturn:0,maxInvested:1,orders:"Stored once at the selected cost. Other costs use identical targets."},
   screenSummary:signalScreenSummary(folds),
   diversification:{cap:.4,priorSessions:63,maximumCorrelation:.8,baseline:"Selected test strategy",combined:"Mapped cap, correlation, known exclusions",relief:"Baseline minus screened drawdown, fractional"},
   fixedSettings:run.settings,diagnosticUnits:"Fixed and friction edges are fractional CAGR differences. Direction and monthly gaps are wealth differences per initial unit versus SPY.",

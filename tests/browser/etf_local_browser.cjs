@@ -60,6 +60,10 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    for(const row of f.contributions){
     assert.ok(Math.abs(Object.values(row.byFund).reduce((a,b)=>a+b,0)-row.fees-row.closing+row.opening)<1e-10);
    }
+   assert.equal(f.riskTests.length,21);
+   const standard=f.riskTests.find(x=>x.name==="63 sessions · 0.80");
+   assert.deepEqual(standard.orders,f.variants.find(x=>x.name==="Correlation").orders);
+   assert.equal(standard.net.nav,f.variants.find(x=>x.name==="Correlation").net.nav);
    assert.equal(f.variants.length,5);
    const known=f.variants.find(v=>v.name==="Known exclusions");
    assert.equal(known.changes,0);assert.ok(Math.abs(known.edge)<1e-12);

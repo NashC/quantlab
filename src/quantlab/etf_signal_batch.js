@@ -42,6 +42,7 @@ globalThis.mountSignalBatch=function(root,context,open){
    }
    status.textContent="Checking successive training windows…";
    const folds=await signalForward(p,m,grid,r.valuation,r.bp,pause,(fold,plan,ranking)=>{
+    fold.riskTests=signalRiskTests(p,plan,ranking,fold,r.valuation,r.bp);
     fold.variants=signalDiversify(p,plan,ranking,fold,evidence,r.valuation,r.bp);
     fold.contributions=signalContributions(p,plan,fold.results[0],r.valuation);
     fold.composition=Object.entries(plan.targets).map(([fill,[signal,weights]])=>{
@@ -104,6 +105,30 @@ globalThis.mountSignalBatch=function(root,context,open){
     if(!f.variants?.length){variants([f.test,f.reason||f.results?.[0]?.reason||"Baseline unavailable"]);continue;}
     for(const v of f.variants)variants([f.test,v.name,fmt(f.results[0].cagr),v.reason||fmt(v.net.cagr),fmt(v.edge,""),fmt(-v.net?.drawdown),fmt(v.relief,""),v.changes??"—",fmt(v.unknown),fmt(v.noSector),fmt(v.unmapped)]);
    }
+   text("h4","Correlation and risk controls");
+   text("p","The nine correlation tests change the trailing window and maximum correlation. Sizing and the 10% annual volatility target use 63 prior sessions. The target leaves excess capital in zero-return cash without borrowing. Combined sizing starts from the 63-session, +0.80 screen.");
+   text("p","Each row compares the same test windows and fees against the original selected strategy. Medians exclude blocked pairs. Cash is averaged at fills within each window. Costs do not change training winners or target orders.");
+   const risk=table(["Rule","bp","Matched / total","Wins","Median edge (pp)","Median relief (pp)","Median realized vol","Median cash"]);
+   const grouped=new Map();
+   for(const f of folds)for(const x of f.riskTests||[]){
+    const key=x.name+"|"+x.bp;
+    if(!grouped.has(key))grouped.set(key,[]);
+    grouped.get(key).push(x);
+   }
+   for(const rows of grouped.values()){
+    const {name,bp}=rows[0],valid=rows.filter(x=>x.net);
+    const median=fn=>{
+     const v=valid.map(fn).sort((a,b)=>a-b),n=v.length;
+     return n?(v[Math.floor(n/2)]+v[Math.floor((n-1)/2)])/2:null;
+    };
+    risk([name,bp,valid.length+" / "+folds.length,valid.filter(x=>x.edge>1e-12).length,
+     fmt(median(x=>x.edge),""),fmt(median(x=>x.relief),""),fmt(median(x=>x.net.volatility)),fmt(median(x=>x.meanCash))]);
+   }
+   const tests=document.createElement("details"),title=document.createElement("summary");
+   title.textContent="Risk results and blocked tests by window";tests.append(title);out.append(tests);
+   const trial=table(["Test","Rule","bp","Base CAGR","Net CAGR","Drawdown","Turnover","Cash"],tests);
+   for(const f of folds)for(const x of f.riskTests||[])trial([f.test,x.name,x.bp,fmt(x.control?.cagr),
+    x.reason||fmt(x.net.cagr),fmt(-x.net?.drawdown),fmt(x.net?.turnover),fmt(x.meanCash)]);
    text("h4","Where the gap came from");
    text("p","Gross edge plus the difference in fee impact equals the net CAGR edge. All three use percentage points. The fixed control uses the displayed "+label(r.settings)+" settings in every test. Changing settings can reflect both the candidate grid and the selection rule.");
    const costs=table(["Test","Against","Gross edge","Strategy drag","Benchmark drag","Fee effect","Net edge"]);

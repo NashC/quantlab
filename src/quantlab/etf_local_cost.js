@@ -1,14 +1,14 @@
 "use strict";
 // Numeric returns are strict. A singleton contains an adjusted fallback. Null means stale.
-globalThis.replayTargets=function(panel,orders,valuation,bp,path){
+globalThis.replayTargets=function(panel,orders,valuation,bp,path,allowCash=false){
  if(!Number.isFinite(bp)||bp<0||bp>100||!["strict","marked","loss"].includes(valuation))throw Error("Check valuation and cost (0–100 bp).");
  const rate=bp/10000,{days,columns,offset=0}=panel;
- let positions=[],nav=1,peak=1,drawdown=0,total=0,squares=0,turnover=0,fees=0;
+ let cash=0,positions=[],nav=1,peak=1,drawdown=0,total=0,squares=0,turnover=0,fees=0;
  if(!orders[days[0]])throw Error("Missing initial target.");
  for(let i=0;i<days.length;i++){
   const target=orders[days[i]]?.[1],prior=nav;
   if(i){
-   nav=0;
+   nav=cash;
    for(const position of positions){
     const r=position.column[i+offset];
     if(typeof r!=="number"&&valuation==="strict")return {reason:position.code+" "+days[i]+" unpriced holding"};
@@ -18,6 +18,9 @@ globalThis.replayTargets=function(panel,orders,valuation,bp,path){
   }
   if(target){
    const before=nav;
+   const invested=allowCash?Object.values(target).reduce((a,w)=>a+w,0):1;
+   if(allowCash&&(!Number.isFinite(invested)||invested>1+1e-12||Object.values(target).some(w=>w<0)))
+    throw Error("Invalid unlevered allocation.");
    const previous=new Map(positions.map(p=>[p.code,p.value]));
    const next=[];
    for(const [code,weight] of Object.entries(target)){
@@ -38,6 +41,8 @@ globalThis.replayTargets=function(panel,orders,valuation,bp,path){
    if(!(nav>0)||Math.abs(nav+amount*rate-before)>1e-10)throw Error("Unfunded rebalance.");
    if(i)turnover+=amount/before;
    fees+=amount*rate;
+   // Idle cash carries at par and has no separate trading fee.
+   if(allowCash)cash=nav*Math.max(0,1-invested);
    positions=next;
    for(const p of positions)p.value=nav*p.weight;
   }

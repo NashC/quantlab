@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -82,6 +82,16 @@ for(const buffer of [0,1]){
  const corr=signalDiversify(sample,plans,ranks,fold,new Map(),"strict",0).find(v=>v.name==="Correlation");
  assert.deepEqual(Object.keys(corr.orders[fills[1]][1]),buffer?["B","C"]:["A","C"]);
 }
+const market={columns:{A:wave,B:wave.map(r=>2*r)}};
+const iw=signalInverseWeights(market,63,{A:.5,B:.5});
+assert.ok(Math.abs(iw.A-2/3)<1e-12);
+const target=signalVolTarget(market,63,iw);
+assert.ok(target.cash>0&&Math.abs((1-target.cash)*target.vol-.10)<1e-12);
+const cashPanel={days:["2019-01-02","2019-01-03"],columns:{A:[0,.1]}};
+const cashPlan={"2019-01-02":["2018-12-31",{A:.5}]};
+assert.ok(Math.abs(replayTargets(cashPanel,cashPlan,"strict",10,undefined,true).nav-1.05/1.0005)<1e-12);
+assert.throws(()=>signalInverseWeights(market,62,{A:1}));
+assert.throws(()=>signalVolTarget({columns:{A:wave.map(()=>null)}},63,{A:1}));
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){

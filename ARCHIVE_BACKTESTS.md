@@ -686,3 +686,11 @@ Run **Test grid** to compare the original selected strategy with five explorator
 - **Combined** applies mapped caps, correlation and known exclusions. Screening uses greedy rank order. An incomplete selection does not establish that no feasible basket exists.
 
 Edge is screened minus original net CAGR. Relief is original minus screened drawdown magnitude. Both display percentage points. Coverage fractions use equally weighted fill dates. The thresholds and group definitions are retrospective choices after reviewing losses. Keep comparisons within discovery through 2020.
+
+### Risk controls and costs
+
+The Lab compares nine correlation filters across 42, 63 and 126 prior sessions and maximum positive correlations of 0.70, 0.80 and 0.90. No filter is selected from its test performance. The original winner remains fixed throughout each independent test.
+
+Inverse volatility uses normalized reciprocals of 63-session sample standard deviations on the original holdings. The target-only rule starts from the original equal weights. The combined risk rule applies inverse volatility to the 63-session, 0.80 correlation basket, then scales down to target 10% annual volatility. It does not apply the separate sector or mandate screens. Scaling uses the proposed portfolio's historical daily returns at constant weights, annualized with 252 sessions. Actual holdings drift until the next scheduled rebalance. Missing or constant required returns block the affected test.
+
+Exposure never exceeds 100%. Residual cash earns zero and has no transaction fee. ETF purchases and sales incur the selected per-side cost. The three sizing rules and their matched original portfolios also replay at zero, ten extra and 25 extra basis points, capped at 100 with duplicate costs removed. The report stores orders at the selected cost only. All cost scenarios use those same orders. The median cash figure summarizes target cash allocations at fills, not daily cash balances.
