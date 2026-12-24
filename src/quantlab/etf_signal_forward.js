@@ -1,5 +1,5 @@
 "use strict";
-globalThis.signalForward=async function(panel,menu,grid,valuation,bp,pause=async()=>{}){
+globalThis.signalForward=async function(panel,menu,grid,valuation,bp,pause=async()=>{},inspect){
  const {start,end}=grid[0],folds=[];
  const months=Object.keys(menu.counts).sort().filter(d=>d>=start&&d<=end);
  const index=d=>Number(d.slice(0,4))*12+Number(d.slice(5,7));
@@ -27,13 +27,15 @@ globalThis.signalForward=async function(panel,menu,grid,valuation,bp,pause=async
    a.s.lookback-b.s.lookback||a.s.count-b.s.count)[0];
   fold.margin=pool.length>1?win.net.cagr-pool[1].net.cagr:null;
   fold.winner=win.s;fold.score=win.net.cagr;
+  let plan;
   try{
    fold.ties=[];
-   const plan=signalTargets(panel,menu,{...win.s,start:test,end:last},(fill,scored,weights)=>{
+   plan=signalTargets(panel,menu,{...win.s,start:test,end:last},(fill,scored,weights)=>{
     for(const pair of signalTies(scored,weights))fold.ties.push({fill,...pair});
    });
    fold.results=compareSignals(panel,plan,valuation,bp);
   }catch(e){fold.reason=e.message;}
+  if(inspect&&fold.results)inspect(fold,plan);
  }
  return folds;
 };

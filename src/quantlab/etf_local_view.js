@@ -78,7 +78,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
   get("Head").replaceChildren();get("Rows").replaceChildren();get("Note").textContent="";
  }
  function clear(){
-  revision++;pack=null;list.clear();signals.reset();empty();get("File").value="";get("View").hidden=true;
+  get('Evidence').value='';revision++;pack=null;list.clear();signals.reset();empty();get("File").value="";get("View").hidden=true;
   get("Status").textContent="";get("Fill").replaceChildren();get("Cost").value="5";
   for(const id of ["Mode","Universe","Model","Valuation"])get(id).selectedIndex=0;
  }

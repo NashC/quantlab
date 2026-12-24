@@ -57,12 +57,18 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   await p.getByText("Download grid report").click();
   const report=JSON.parse(require("node:fs").readFileSync(await (await reportDownload).path(),"utf8"));
   for(const f of report.folds){
+   for(const row of f.contributions){
+    assert.ok(Math.abs(Object.values(row.byFund).reduce((a,b)=>a+b,0)-row.fees-row.closing+row.opening)<1e-10);
+   }
    const d=f.diagnostics,gap=f.results[0].nav-f.results[2].nav;
    assert.ok(Math.abs(Object.values(d.direction).reduce((a,b)=>a+b)-gap)<1e-10);
    assert.equal(d.monthly.months.length,12);
    assert.ok(Math.abs(d.monthly.months.reduce((a,b)=>a+b.gap,0)-gap)<1e-10);
    assert.ok(Math.abs(d.fixed.cagr+d.fixed.edge-f.results[0].cagr)<1e-10);
   }
+  assert.equal(await p.getByLabel("Contribution month").inputValue(),"2016-08");
+  const aug=report.folds.flatMap(f=>f.composition).find(x=>x.fill==="2016-08-01");
+  assert.equal(aug.sectors.weight,1);assert.equal(aug.overlap.highest,null);
   assert.equal(report.cells.length,6);assert.equal(report.folds.length,7);
   assert.equal(report.stability.adjacent,6);assert.equal(report.matched[1].matched,7);
   assert.ok(!JSON.stringify(report).includes('"path"'));

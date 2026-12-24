@@ -4,12 +4,14 @@ globalThis.mountSignalBatch=function(root,context,open){
  <p>Keep the current signal, dates, universe, skip, buffer, schedule and pricing. Enter 2–12 combinations. Each window starts fresh and includes entry costs. All tests are exploratory and use retrospective membership.</p>
  <label>Lookbacks in sessions<input value="63,126,252" maxlength="80"></label>
  <label>Position counts<input value="5,10" maxlength="80"></label>
+ <label>Optional dated holdings and leverage JSON<input type="file" id="localEvidence" accept=".json"></label>
+ <small>Use snapshots for the exact signal close. Evidence affects descriptions only. Clear replay removes the file selection.</small>
  <button type="button">Test grid</button><p role="status"></p><div></div></details>`;
- const [looks,sizes]=root.querySelectorAll("input"),button=root.querySelector("button");
+ const [looks,sizes,file]=root.querySelectorAll("input"),button=root.querySelector("button");
  const status=root.querySelector("[role=status]"),out=root.querySelector("div");
  let generation=0;
  function clear(){generation++;out.replaceChildren();status.textContent="";button.disabled=false;}
- looks.oninput=sizes.oninput=clear;
+ looks.oninput=sizes.oninput=file.onchange=clear;
  function text(tag,value){const el=document.createElement(tag);el.textContent=value;out.append(el);}
  function table(headers,parent=out){
   const box=document.createElement("div"),t=document.createElement("table");
@@ -29,13 +31,24 @@ globalThis.mountSignalBatch=function(root,context,open){
    if(id!==generation)throw Error("Cancelled");
   }
   try{
+   const source=file.files[0];
+   if(source?.size>8000000)throw Error("Use a snapshot file of at most 8 MB.");
+   const evidence=source?signalEvidence(JSON.parse(await source.text())):new Map();
+   if(id!==generation)return;
    const grid=signalGrid(r.settings,looks.value,sizes.value),m=pack.menus[r.menu],p=pack.panels[m.period],runs=[];
    for(const s of grid){
     status.textContent="Testing "+(runs.length+1)+" of "+grid.length;
     await pause();runs.push(signalTrial(p,m,s,r.valuation,r.bp,true));
    }
    status.textContent="Checking successive training windows…";
-   const folds=await signalForward(p,m,grid,r.valuation,r.bp,pause);
+   const folds=await signalForward(p,m,grid,r.valuation,r.bp,pause,(fold,plan)=>{
+    fold.contributions=signalContributions(p,plan,fold.results[0],r.valuation);
+    fold.composition=Object.entries(plan.targets).map(([fill,[signal,weights]])=>{
+     const data=evidence.get(signal)||new Map();
+     const sources=Object.keys(weights).filter(k=>data.has(k)).map(k=>({code:k,source:data.get(k).source,available:data.get(k).available}));
+     return {fill,signal,weights,sources,gearing:signalGearing(fill,weights,data),sectors:signalSectors(weights),overlap:signalOverlap(weights,data)};
+    });
+   });
    if(id!==generation)return;
    for(const f of folds){
     await pause();
@@ -109,6 +122,32 @@ globalThis.mountSignalBatch=function(root,context,open){
     const rows=f.diagnostics.monthly?.months;
     if(!rows)month([f.test,"—","—","Unavailable"]);
     else for(const row of rows)month([row.month,money(row.opening),money(row.closing),money(row.gap)]);
+   }
+   text("h4","Fund contributions and exposure");
+   text("p","Monthly contributions use actual portfolio dollars before direct trading fees. The composition table describes scheduled targets, including blocked valuations. Sector labels group fund mandates retrospectively. Unknown weights are unclassified.");
+   const selector=document.createElement("select");selector.setAttribute("aria-label","Contribution month");
+   const periods=folds.flatMap(f=>f.contributions||[]);
+   if(periods.length){
+    for(const row of periods)selector.add(new Option(row.month,row.month));
+    const worst=folds.map(f=>f.diagnostics.monthly?.worst).filter(Boolean).sort((a,b)=>a.gap-b.gap)[0];
+    if(worst)selector.value=worst.month;
+    out.append(selector);
+    const area=document.createElement("div");out.append(area);
+    selector.onchange=()=>{
+     area.replaceChildren();
+     const row=periods[selector.selectedIndex],line=table(["ETF or item","Change per $10,000"],area);
+     for(const [code,value] of Object.entries(row.byFund).sort((a,b)=>a[1]-b[1]))line([code,money(value)]);
+     line(["Trading fees",money(-row.fees)]);line(["Net portfolio change",money(row.closing-row.opening)]);
+    };
+    selector.onchange();
+   }
+   text("p","Leveraged and inverse weights may overlap. A dash means no evidence. Holdings overlap is the largest shared constituent weight among matched pairs. Imported snapshots are user supplied.");
+   const exposure=table(["Fill","Largest mapped sector","Weight","Unmapped","Leveraged","Inverse","Target unknown","Flags","Pairs covered","Most overlap"]);
+   for(const f of folds)for(const x of f.composition||[]){
+    const {sectors:s,gearing:g,overlap:o}=x,h=o.highest;
+    exposure([x.fill,s.top??"—",fmt(s.weight),fmt(s.unknown),g.unknown>=1-1e-10?"—":fmt(g.leveraged),
+     g.unknown>=1-1e-10?"—":fmt(g.inverse),fmt(g.unknown),g.flags.map(y=>y.code+" "+y.multiple+"×").join(", ")||"—",
+     o.matched+" / "+o.possible,h?h.a+" + "+h.b+" "+fmt(h.shared):"—"]);
    }
    text("h4","Training and test details");
    const line=table(["Training","Valid trials","Sessions / positions","Train CAGR","Lead over second (pp)","Test","Test CAGR","Drawdown","Equal CAGR","SPY CAGR"]);

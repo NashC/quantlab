@@ -658,3 +658,20 @@ Each benchmark has its own count of paired test windows. The median and worst ga
 Each test compares net CAGR with the same trades at zero fees for both portfolios. Subtracting the benchmark's fee impact from the strategy's gives their relative fee effect. The fixed control uses the displayed lookback and position count, even when they fall outside the grid. It resets each year like the selected portfolio. Choose a grid member before running to isolate switching versus holding that particular configuration.
 
 Two breakdowns explain the same end wealth difference against SPY. Monthly changes include entry costs. The daily breakdown separates entry and groups subsequent dollar changes by SPY direction. Positive amounts narrow a deficit or extend a lead. Dollar contributions depend on prior wealth and do not measure market exposure or conditional return. The grid report stores these values per initial dollar. Missing comparisons remain unavailable.
+
+### Fund contributions and exposure
+
+The month selector opens at the largest deterioration against SPY across the independent tests. Fund gains are measured on prior closing positions, including the move into each rebalance. Trading fees appear separately. Both use dollars per $10,000 of initial test capital. Their sum is the portfolio change, before subtracting the change in SPY wealth.
+
+Scheduled target weights are shown even for blocked valuations. Sector groups are a limited retrospective screen based on economic_groups.py, with gold and silver miners grouped under Materials. They do not measure underlying issuer exposures. Signed target flags use the dated subset in etf_dated.py and mandate_history.py through 2020. A negative multiple below −1 counts in both inverse and leveraged weights. Unknown exposure is never inferred to be ordinary long exposure.
+
+For optional local evidence, supply a JSON array like this synthetic example. Each row refers to the signal close, with availability by that close. Use consistent security identifiers across funds. For each fund include a signed daily multiple, complete long-only constituent weights summing to one, or both. Imported multiples take precedence for that signal. The importer checks structure and dates. It cannot verify the source or the time of day. Never use a later snapshot to fill an earlier gap.
+
+```json
+[
+  {"signal":"2016-07-29","available":"2016-07-29","source":"Example A","code":"AAA","multiple":1,"holdings":{"issuer1":0.4,"issuer2":0.6}},
+  {"signal":"2016-07-29","available":"2016-07-29","source":"Example B","code":"BBB","holdings":{"issuer1":0.5,"issuer3":0.5}}
+]
+```
+
+Overlap sums the smaller constituent weight for each shared identifier (40% here). The table reports the largest observed pair and the number of covered pairs. A missing pair is unavailable. The report includes source labels, target tickers, weights and attribution. Constituent lists stay out of the report.

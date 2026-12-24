@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -39,6 +39,17 @@ assert.ok(Math.abs(Object.values(direction).reduce((a,b)=>a+b)-.15)<1e-12);
 assert.equal(signalFriction(left,right).gross,.151);
 assert.equal(signalDirection(left,{reason:"gap"}),null);
 assert.equal(signalMonths([],null,right),null);
+const snapshot={signal:"2016-07-29",available:"2016-07-29",code:"A",source:"test",holdings:{X:.4,Y:.6}};
+assert.throws(()=>signalEvidence([{...snapshot,available:"2016-08-01"}]));
+assert.throws(()=>signalEvidence([{...snapshot,holdings:{X:.4}}]));
+assert.throws(()=>signalEvidence([snapshot,snapshot]));
+const evidence=signalEvidence([snapshot,{...snapshot,code:"B",holdings:{X:.5,Z:.5}}]).get(snapshot.signal);
+assert.equal(signalOverlap({A:.5,B:.5},evidence).highest.shared,.4);
+assert.equal(signalOverlap({A:.5,C:.5},evidence).highest,null);
+assert.equal(signalGearing("2019-01-02",{DUST:1},new Map()).unknown,1);
+const flags=signalGearing("2020-04-01",{DUST:1},new Map());
+assert.equal(flags.inverse,1);assert.equal(flags.leveraged,1);
+assert.equal(signalSectors({GDXJ:.5,SIL:.5}).weight,1);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){
