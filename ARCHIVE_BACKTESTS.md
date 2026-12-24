@@ -652,3 +652,9 @@ The grid flags adjacent scores no more than 1e-12 apart when only one ETF is sel
 Each benchmark has its own count of paired test windows. The median and worst gaps are annualized strategy return minus benchmark return, after costs. A gap within 1e-12 in fractional CAGR counts as a tie. The lead over second place measures the training CAGR gap and is unavailable for a single candidate. Selection stability counts changes only between consecutive training winners, including winners whose test later failed. A missing training winner breaks the sequence.
 
 **Download grid report** saves settings, the discovery file identifier, metrics, flags, blocked reasons and window summaries locally as JSON. Returns are fractions. The report can contain tickers and strategy details. It omits daily paths and prices. Use the single-experiment download for verified reimport.
+
+### Explaining walk-forward shortfalls
+
+Each test compares net CAGR with the same trades at zero fees for both portfolios. Subtracting the benchmark's fee impact from the strategy's gives their relative fee effect. The fixed control uses the displayed lookback and position count, even when they fall outside the grid. It resets each year like the selected portfolio. Choose a grid member before running to isolate switching versus holding that particular configuration.
+
+Two breakdowns explain the same end wealth difference against SPY. Monthly changes include entry costs. The daily breakdown separates entry and groups subsequent dollar changes by SPY direction. Positive amounts narrow a deficit or extend a lead. Dollar contributions depend on prior wealth and do not measure market exposure or conditional return. The grid report stores these values per initial dollar. Missing comparisons remain unavailable.

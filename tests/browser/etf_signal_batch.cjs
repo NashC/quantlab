@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -27,6 +27,14 @@ assert.equal(signalMatched([{results:[{cagr:.1+1e-14},{cagr:.1}]}])[0].ties,1);
 assert.equal(stability.changes,1);assert.equal(stability.adjacent,1);assert.equal(stability.missing,1);
 globalThis.signalDataHash="test";
 assert.ok(!JSON.stringify(signalReport({bp:5},cells,samples,matched,stability)).includes('"path"'));
+const left={path:[.99,1.2,1.1,1.15],drag:-12,cagr:.15},right={path:[1,1.1,1.1,1],drag:-2,cagr:0};
+const direction=signalDirection(left,right),monthly=signalMonths(["2019-01-02","2019-01-03","2019-02-01","2019-02-02"],left,right);
+assert.equal(monthly.worst.month,"2019-02");
+assert.ok(Math.abs(direction.up-.11)<1e-12&&Math.abs(direction.down-.15)<1e-12);
+assert.ok(Math.abs(Object.values(direction).reduce((a,b)=>a+b)-.15)<1e-12);
+assert.equal(signalFriction(left,right).gross,.151);
+assert.equal(signalDirection(left,{reason:"gap"}),null);
+assert.equal(signalMonths([],null,right),null);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){
@@ -47,6 +55,7 @@ async function check(){
  assert.ok(capped.every(x=>Number.isFinite(x.net.cagr)&&x.high===null));
  assert.ok(signalRanking(signalNeighbors(capped)).every(x=>x.rank===null));
  const a=await run();
+ assert.equal(signalFixed(panel,menu,a.winner,a,"strict",0).edge,0);
  assert.equal(a.winner.count,1);assert.equal(a.winner.lookback,2);
  assert.equal(a.cut,days[74]);assert.equal(a.test,days[75]);
  assert.ok(Math.abs(a.results[0].nav-1.001**35)<1e-12);

@@ -37,6 +37,12 @@ globalThis.mountSignalBatch=function(root,context,open){
    status.textContent="Checking successive training windows…";
    const folds=await signalForward(p,m,grid,r.valuation,r.bp,pause);
    if(id!==generation)return;
+   for(const f of folds){
+    await pause();
+    const [a,e,b]=f.results||[],days=p.days.slice(p.days.indexOf(f.test),p.days.indexOf(f.last)+1);
+    f.diagnostics={fixed:signalFixed(p,m,r.settings,f,r.valuation,r.bp),direction:signalDirection(a,b),
+     spy:signalFriction(a,b),equal:signalFriction(a,e),monthly:signalMonths(days,a,b)};
+   }
    const cells=signalRanking(signalNeighbors(runs));
    status.textContent=grid.length+" combinations · "+runs.filter(x=>x.net.reason).length+" blocked · "+cells.filter(x=>x.rank).length+" ranked · "+folds.length+" test windows.";
    const matched=signalMatched(folds),stability=signalStability(folds);
@@ -74,6 +80,27 @@ globalThis.mountSignalBatch=function(root,context,open){
    text("p",stability.changes+" changes across "+stability.adjacent+" adjacent selections · "+stability.missing+" missing winners · "+stability.single+" single-candidate windows · "+stability.blocked+" blocked tests after selection. Training winners count even if the following test is blocked.");
    const winners=table(["Sessions / positions","Times selected"]);
    for(const entry of Object.entries(stability.counts))winners(entry);
+   text("h4","Where the gap came from");
+   text("p","Gross edge plus the difference in fee impact equals the net CAGR edge. All three use percentage points. The fixed control uses the displayed "+label(r.settings)+" settings in every test. Changing settings can reflect both the candidate grid and the selection rule.");
+   const costs=table(["Test","Against","Gross edge","Fee effect","Net edge"]);
+   for(const f of folds)for(const [key,name] of [["spy","SPY"],["equal","Equal universe"]]){
+    const x=f.diagnostics[key];
+    costs([f.test,name,fmt(x?.gross,""),fmt(x?.cost,""),fmt(x?.net,"")]);
+   }
+   const fixed=table(["Test","Fixed CAGR","Selected minus fixed (pp)"]);
+   for(const f of folds){
+    const x=f.diagnostics.fixed;
+    fixed([f.test,x.reason||fmt(x.cagr),fmt(x.edge,"")]);
+   }
+   text("p","Dollar gaps per $10,000 invested versus SPY. Entry plus up, down and flat days sum to the ending wealth difference. Each month measures the change in that same difference. These are two views of the same result.");
+   const money=x=>Number.isFinite(x)?"$"+(10000*x).toFixed(2):"—";
+   const parts=table(["Test","Entry","SPY up","SPY down","Flat","End gap","Months behind","Worst month","Month gap"]);
+   for(const f of folds){
+    const {direction:d,monthly:y}=f.diagnostics;
+    parts([f.test,money(d?.entry),money(d?.up),money(d?.down),money(d?.flat),
+     money(d?f.results[0].nav-f.results[2].nav:null),y?y.negative+" / "+y.months.length:"—",y?.worst.month??"—",money(y?.worst.gap)]);
+   }
+   text("h4","Training and test details");
    const line=table(["Training","Valid trials","Sessions / positions","Train CAGR","Lead over second (pp)","Test","Test CAGR","Drawdown","Equal CAGR","SPY CAGR"]);
    for(const f of folds){
     const [a,e,b]=f.results||[];

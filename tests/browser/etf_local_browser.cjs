@@ -56,6 +56,13 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   const reportDownload=p.waitForEvent("download",{timeout:8000});
   await p.getByText("Download grid report").click();
   const report=JSON.parse(require("node:fs").readFileSync(await (await reportDownload).path(),"utf8"));
+  for(const f of report.folds){
+   const d=f.diagnostics,gap=f.results[0].nav-f.results[2].nav;
+   assert.ok(Math.abs(Object.values(d.direction).reduce((a,b)=>a+b)-gap)<1e-10);
+   assert.equal(d.monthly.months.length,12);
+   assert.ok(Math.abs(d.monthly.months.reduce((a,b)=>a+b.gap,0)-gap)<1e-10);
+   assert.ok(Math.abs(d.fixed.cagr+d.fixed.edge-f.results[0].cagr)<1e-10);
+  }
   assert.equal(report.cells.length,6);assert.equal(report.folds.length,7);
   assert.equal(report.stability.adjacent,6);assert.equal(report.matched[1].matched,7);
   assert.ok(!JSON.stringify(report).includes('"path"'));

@@ -2,6 +2,7 @@
 globalThis.signalReport=function(run,cells,folds,matched,stability){
  const {menu,bp,valuation}=run;
  return {format:"quantlab-grid-v1",data:signalDataHash,menu,bp,valuation,
+  fixedSettings:run.settings,diagnosticUnits:"Fixed and friction edges are fractional CAGR differences. Direction and monthly gaps are wealth differences per initial unit versus SPY.",
   higherCostBp:bp<100?Math.min(bp+10,100):null,trainMonths:24,testMonths:12,
   selection:"Highest training net CAGR, then smaller drawdown, shorter lookback, fewer positions",
   ranking:"Lowest higher-cost CAGR across self and immediate neighbors, descending",
