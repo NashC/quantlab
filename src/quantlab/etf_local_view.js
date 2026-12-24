@@ -1,13 +1,14 @@
 "use strict";
 globalThis.mountLocalReplay=function(root,menus,models){
  root.innerHTML=`<details><summary>Replay ETF strategies · custom costs and targets</summary>
- <p>Load ETF-replay.json once. Compare the 14 archived strategies at your own cost per side. Their selections and target dates stay fixed. These retrospective universes may contain overlapping and leveraged exposures.</p>
+ <p>Load ETF-replay.json once. Compare the 14 archived strategies at your own cost per side. Archived targets stay fixed. Choose Build a signal to generate new targets. These retrospective universes may contain overlapping and leveraged exposures.</p>
  <label>Private discovery file<input type="file" id="localFile" accept=".json" autocomplete="off"></label>
  <button id="localClear" type="button">Clear replay</button>
  <p role="status" id="localStatus"></p>
  <div id="localView" hidden>
  <label>Universe<select id="localUniverse"></select></label>
- <label>View<select id="localMode"><option value="cost">Net results at custom cost</option><option value="orders">Signal and target history</option><option value="coverage">Monthly coverage</option><option value="risk">Forecast risk and scaling</option></select></label>
+ <label>View<select id="localMode"><option value="cost">Net results at custom cost</option><option value="signal">Build a signal</option><option value="orders">Signal and target history</option><option value="coverage">Monthly coverage</option><option value="risk">Forecast risk and scaling</option></select></label>
+ <div id="localSignal" hidden></div>
  <div class="grid" id="localPricing">
  <label>Cost per side (bp)<input id="localCost" type="number" required min="0" max="100" step="any" value="5"></label>
  <label>Valuation<select id="localValuation"><option value="strict">Strict</option><option value="marked">Marked</option><option value="loss">Stale exit loss</option></select></label></div>
@@ -16,7 +17,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
  <label>Rebalance calendar<select id="localFill"></select></label>
  <p class="callout" id="localNote"></p>
  <div class="scroll" style="max-height:420px"><table><thead><tr id="localHead"></tr></thead><tbody id="localRows"></tbody></table></div>
- </div></details>`;
+ <div hidden id="localDetail"></div></div></details>`;
  const get=id=>root.querySelector("#local"+id),val=id=>get(id).value;
  for(const [id,values] of [["Universe",menus],["Model",models]])
   for(const [key,label] of Object.entries(values))get(id).add(new Option(label,key));
@@ -26,12 +27,15 @@ globalThis.mountLocalReplay=function(root,menus,models){
   coverage:["Rebalance","Screened","Used","Excluded","Share used","Added","Removed"],
   risk:["Model","Target group","Target volatility","Risky allocation","Reserve allocation","Total reserve holdings"]
  };
+ headers.signal=headers.cost;
  let pack=null,revision=0;
+ const signals=mountSignals(get("Signal"),get("Detail"),()=>{empty();get("Note").textContent="Recalculate to apply the new settings.";});
  function empty(){
+  signals.empty();
   get("Head").replaceChildren();get("Rows").replaceChildren();get("Note").textContent="";
  }
  function clear(){
-  revision++;pack=null;empty();get("File").value="";get("View").hidden=true;
+  revision++;pack=null;signals.reset();empty();get("File").value="";get("View").hidden=true;
   get("Status").textContent="";get("Fill").replaceChildren();get("Cost").value="5";
   for(const id of ["Mode","Universe","Model","Valuation"])get(id).selectedIndex=0;
  }
@@ -42,9 +46,10 @@ globalThis.mountLocalReplay=function(root,menus,models){
  function render(){
   empty();if(!pack)return;
   const mode=val("Mode"),menu=pack.menus[val("Universe")],panel=pack.panels[menu.period];
-  get("Pricing").hidden=get("Run").hidden=mode!=="cost";
+  get("Pricing").hidden=get("Run").hidden=mode!=="cost"&&mode!=="signal";
+  get("Signal").hidden=mode!=="signal";
   get("Model").parentElement.hidden=mode!=="orders";
-  get("Fill").parentElement.hidden=mode==="cost";
+  get("Fill").parentElement.hidden=mode==="cost"||mode==="signal";
   get("Rows").closest(".scroll").scrollTop=0;
   const pct=x=>(100*x).toFixed(2)+"%",money=x=>"$"+(10000*x).toFixed(2);
   for(const title of headers[mode]){
@@ -59,6 +64,18 @@ globalThis.mountLocalReplay=function(root,menus,models){
     if(selected){selected.style.background="#dff4eb";get("Rows").closest(".scroll").scrollTop=selected.offsetTop-get("Rows").rows[0].offsetTop;}
    }
    if(mode==="risk")note=inspectForecast(menu,val("Fill"),put,pct,k=>models[k]);
+   if(mode==="signal"){
+    if(!get("Cost").checkValidity())throw Error("Choose a cost between 0 and 100 bp.");
+    const start=performance.now(),bp=get("Cost").valueAsNumber;
+    const {settings,results,count}=signals.run(panel,menu,val("Valuation"),bp);
+    const names=[settings.rule==="momentum"?"Momentum":"Low volatility","Equal universe","SPY"];
+    for(const [index,r] of results.entries()){
+     if(r.reason)put(names[index],"—","—","—","—","—","—","—",r.reason);
+     else put(names[index],pct(r.cagr),pct(-r.drawdown),pct(r.volatility),pct(r.turnover),money(r.nav),money(r.fees),r.drag.toFixed(2),"Available");
+    }
+    get("Note").textContent=settings.start+" – "+settings.end+" · "+count+" target dates · "+bp+" bp per side · "+(performance.now()-start).toFixed(0)+" ms. Equal universe uses the same rebalance dates. SPY is held from entry. Signal returns exclude fallback marks. Fee impact compares with the same orders at zero cost.";
+    return;
+   }
    if(mode==="cost"){
     if(!get("Cost").checkValidity())throw Error("Choose a cost between 0 and 100 bp.");
     const start=performance.now(),bp=get("Cost").valueAsNumber;
@@ -77,6 +94,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
   }catch(e){empty();get("Note").textContent=e.message;}
  }
  function calendar(){
+  const menu=pack.menus[val("Universe")];signals.reset(menu,pack.panels[menu.period]);
   get("Fill").replaceChildren();
   for(const day of Object.keys(pack.menus[val("Universe")].counts).sort())get("Fill").add(new Option(day,day));
   render();
