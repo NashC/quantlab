@@ -26,13 +26,20 @@ globalThis.mountStockStudies=function(root){
    for(const value of values)select.add(new Option(format(value),value));
    return select.value;
   }
+  function search(){
+   if(!controls.querySelector("input")){
+    const field=append(append(controls,"label","Ticker contains"),"input");
+    field.type="search";field.autocomplete="off";field.oninput=update;
+   }
+   return controls.querySelector("input").value.trim().toUpperCase();
+  }
   function put(...values){
    const tr=body.insertRow();
    for(const value of values)tr.insertCell().textContent=value;
   }
   function update(){
-   body.replaceChildren();
-   summary.textContent=study.render(data,{choose,put,num,pct});
+   scroll.scrollTop=0;body.replaceChildren();
+   summary.textContent=study.render(data,{choose,put,num,pct,search});
   }
   controls.onchange=update;update();
   return box;
@@ -66,7 +73,7 @@ globalThis.mountStockStudies=function(root){
    }
    const views=Object.entries(stockStudies).filter(([k])=>found.has(k)).map(([k,s])=>panel(k,s,found.get(k)));
    panels.replaceChildren(...views);
-   status.textContent=views.length+" verified reports · 2011–2020 discovery only";
+   status.textContent=views.length+" reports matched to original files · 2011–2020 discovery only";
   }catch(e){if(id===revision)status.textContent=e.message;}
  };
 };
