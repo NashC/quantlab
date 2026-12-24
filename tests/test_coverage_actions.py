@@ -34,6 +34,11 @@ class ActionTests(TestCase):
         with self.assertRaises(ValueError):
             self.check()
 
+    def test_reject_nonfinite_prices(self):
+        self.bars[-1]["close"]="Infinity"
+        with self.assertRaises(ValueError):
+            self.check()
+
     def test_original_bytes_must_match(self):
         db=sqlite3.connect(":memory:")
         self.addCleanup(db.close)

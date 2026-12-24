@@ -16,6 +16,7 @@ HOLD = "action terms required"
 
 def _diagnose(days, currency, bars, dividends, splits, count):
     """Compare simple gross local returns to adjusted returns within one basis point."""
+    require(len(days)>1 and days==sorted(set(days)), "Expected ordered distinct sessions")
     prices = {r["date"]: r for r in bars}
     require(sorted(prices) == days and len(prices) == len(bars), "Incomplete daily bars")
     events = {r["date"] for r in dividends + splits}
@@ -37,7 +38,7 @@ def _diagnose(days, currency, bars, dividends, splits, count):
         prev, curr = prices[before], prices[after]
         c, a = Decimal(prev["close"]), Decimal(prev["adjusted_close"])
         d, b = Decimal(curr["close"]), Decimal(curr["adjusted_close"])
-        require(min(c,a,d,b)>0, "Missing price")
+        require(all(x.is_finite() and x>0 for x in (c,a,d,b)), "Missing price")
         gross = (d+cash.get(after,0))*factors.get(after,1)
         if abs(gross*a-b*c)*10000 > c*a:
             failures["event" if after in events else "other"] += 1
@@ -48,8 +49,8 @@ def _diagnose(days, currency, bars, dividends, splits, count):
 
 
 def _rows(db, refs, market, segment):
-    code = refs[0][1].split(" ",2)[2]
     require(len(refs)==3, "Missing endpoint")
+    code = refs[0][1].split(" ",2)[2]
     days = segment["days"]
     data = []
     for (i,job,sha),kind in zip(refs,("eod","div","splits"),strict=True):

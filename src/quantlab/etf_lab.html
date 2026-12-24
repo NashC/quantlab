@@ -83,7 +83,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <label>Maximum ETF volatility (%)<input type="number" id="max_volatility" required min="0" max="500" value="0"></label>
 <label>Minimum cash at rebalance (%)<input type="number" id="cash_pct" required min="0" max="100" value="0"></label>
 </div>
-<small>Liquidity uses the prior 63 sessions. Annualized ETF volatility uses the ranking window. Zero disables a limit. The cash reserve applies when sizing the surviving picks.</small>
+<small>Liquidity uses the prior 63 sessions and applies to equal weight too. Buy and hold screens only at entry. Annualized ETF volatility uses the ranking window. Zero disables a limit. The cash reserve applies when sizing the surviving picks.</small>
 <p><strong>After selection</strong></p>
 <div class="grid"><label>Entry filter<select id="entryRule"><option value="none">None</option><option value="trend">Trend</option><option value="absolute">Positive return</option><option value="both">Both</option></select></label>
 <label>Filter sessions<select id="entryPeriod"><option>50</option><option>100</option><option selected>200</option><option>252</option></select></label>
@@ -137,7 +137,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <div class="row"><button id="batch" type="button">Run and save six variations</button><button id="attribute" type="button">Explain gains and losses</button></div>
 <p><small>Batch runs pair 63, 126 and 252 sessions with monthly and quarterly rebalancing. All other inputs stay fixed. Repeated tests are exploratory.</small></p>
 <section id="batchView" hidden><h2>Batch results</h2><p id="gridSummary"></p>
-<div class="scroll"><table><thead><tr><th>Lookback</th><th>Schedule</th><th>CAGR</th><th>Drawdown</th><th>Costs</th><th>Receipt or issue</th></tr></thead><tbody id="batchRows"></tbody></table></div></section>
+<div class="scroll"><table><thead><tr><th>Lookback</th><th>Schedule</th><th>CAGR</th><th>Drawdown</th><th>Costs</th><th>Net vs equal weight</th><th>Receipt or issue</th></tr></thead><tbody id="batchRows"></tbody></table></div></section>
 <section id="attributionView" hidden><h2>Full-period contributions</h2>
 <p id="netNote"></p>
 <details id="relativeView" hidden><summary>Against the benchmark</summary><p id="relativeNote"></p>

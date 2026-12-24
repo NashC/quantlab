@@ -370,7 +370,9 @@ over 63 sessions and annualized sample volatility over the ranking window.
 Passing funds compete for slots. The minimum cash percentage reduces the
 investment budget before the entry and exit rules apply. Cash can drift below
 the target between rebalances and earns zero. The first fill shows the count
-after each filter. The equal-weight baseline still holds the original basket.
+after each filter. Rebalanced equal weight uses the same liquidity screen at every fill.
+Buy and hold uses that screen only at entry. Neither applies the strategy's
+volatility, ranking or cash limits.
 
 The six-run summary compares each strategy with equal weighting rebalanced
 on its own schedule. Ties do not count as wins. If any run fails, individual

@@ -279,7 +279,7 @@ $("batch").onclick=()=>task("Running six variations and saving successful experi
  $("batchRows").replaceChildren();
  for(const r of d.rows){
   const a=r.account;
-  row("batchRows",[r.lookback,r.frequency,a?pct(a.cagr):"—",a?pct(-a.max_drawdown):"—",a?money(a.cost):"—",r.error||r.id.slice(0,10)]);
+  row("batchRows",[r.lookback,r.frequency,a?pct(a.cagr):"—",a?pct(-a.max_drawdown):"—",a?money(a.cost):"—",a?money(a.ending_wealth-r.baseline.ending_wealth):"—",r.error||r.id.slice(0,10)]);
  }
  const g=d.summary;
  text("gridSummary",g.complete?g.wins+" of six finished ahead of rebalanced equal weight on their own schedule. Median CAGR "+pct(g.median_cagr)+" (range "+pct(g.min_cagr)+" to "+pct(g.max_cagr)+"). Worst drawdown "+pct(-g.worst_drawdown)+". The six runs share dates and funds.":g.count+" of six completed. Summary withheld until all variations succeed.");
@@ -298,7 +298,7 @@ $("attribute").onclick=()=>task("Reconciling daily positions and trading costs�
  $("relativeRows").replaceChildren();
  if(d.relative){
   const r=d.relative;
-  text("relativeNote","Strategy minus "+r.benchmark+" · "+money(r.net_gap)+" net difference · "+money(r.gross_gap)+" gross difference · "+money(r.fee_gap)+" additional costs. Each row subtracts the benchmark position in that ETF.");
+  text("relativeNote","Strategy minus "+r.benchmark+" · "+money(r.net_gap)+" net difference · "+money(r.gross_gap)+" gross difference · "+money(r.fee_gap)+" cost difference. Each row subtracts the benchmark position in that ETF.");
   for(const f of r.funds)row("relativeRows",[f.symbol,money(f.net)]);
  }
  $("attributionView").hidden=false;note("Contributions reconciled to saved wealth and fees.");
