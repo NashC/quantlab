@@ -246,6 +246,8 @@ def dispatch(studio, request):
                              delay=plan["settings"]["delay"], frequency=plan["settings"]["frequency"],
                              benchmark=plan["settings"]["benchmark"], universe=digest(json_bytes(plan["symbols"])),
                              days=result["days"], wealth=result["wealth"]["strategy"],
+                             passive={k: result["wealth"][k] for k in ("reset","hold","benchmark")
+                                      if k in result["wealth"] and result["days"][-1] <= "2020-12-31"},
                              account=result["accounts"]["strategy"]))
         require(matrix._provenance()==before,"Code changed during comparison")
         differences = [k for k in ("start","end","matrix","universe","fee","delay","frequency","benchmark")

@@ -15,6 +15,9 @@
 <script defer src="/etf_matched.js"></script>
 <script defer src="/etf_sweep.js"></script>
 <script defer src="/etf_consistency.js"></script>
+<script defer src="/etf_frontier.js"></script>
+<script defer src="/etf_passive.js"></script>
+<script defer src="/etf_risk_split.js"></script>
 <script defer src="/etf_lab.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f4f3;color:#162e36;font:15px/1.5 system-ui}
@@ -265,7 +268,18 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <div class="grid" id="matchedLimits"></div>
 <p>Blank limits are skipped. These limits apply only here. Ranked by number met, then smaller drawdown and higher CAGR. Incomplete comparisons come last.</p>
 <p id="matchedSummary" class="callout"></p>
-<div class="scroll"><table><thead><tr><th>Experiment</th><th>Weight</th><th>Limits met</th><th>CAGR change</th><th>Drawdown reduction</th><th>Volatility</th><th>Turnover</th><th>Fees</th><th>Largest ETF</th><th>Windows passed</th><th>Worst CAGR change</th></tr></thead><tbody id="matchedRows"></tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Experiment</th><th>Weight</th><th>Limits met</th><th>CAGR change</th><th>Drawdown reduction</th><th>Volatility</th><th>Turnover</th><th>Fees</th><th>Largest ETF</th><th>Windows passed</th><th>Worst CAGR change</th><th>Growth and loss</th><th>Details</th></tr></thead><tbody id="matchedRows"></tbody></table></div>
+<p><small>On the frontier means no tested allocation or original portfolio had both at least as much growth and no deeper drawdown with one strict improvement. This comparison ignores other limits.</small></p>
+<div id="allocationEvidence" hidden>
+<h3 id="evidenceName"></h3><p id="frontierNote"></p>
+<p class="callout" id="riskSplit"></p>
+<h3>Same allocation to passive alternatives</h3>
+<p>Positive differences favor the strategy. The remaining holdings stay the same.</p>
+<div class="scroll"><table><thead><tr><th>Alternative</th><th>CAGR advantage</th><th>Drawdown reduction</th></tr></thead><tbody id="passiveRows"></tbody></table></div>
+<h3>Rolling results against original holdings</h3>
+<p id="missSummary"></p>
+<div class="scroll" style="max-height:280px"><table><thead><tr><th>Window</th><th>CAGR change</th><th>Drawdown reduction</th><th>Missed limits</th></tr></thead><tbody id="missRows"></tbody></table></div>
+</div>
 <small>Enter both minimum changes to count rolling passes. Each overlapping 252-session window tests only growth and drawdown, every 21 sessions back from the last close. Existing positions drift from entry. These windows share observations and cannot establish out-of-sample performance.</small>
 </div></div>
 <div id="overlay" hidden><label>Compare<select id="savedMode"><option value="wealth">Wealth</option><option value="drawdown">Drawdowns</option></select></label>

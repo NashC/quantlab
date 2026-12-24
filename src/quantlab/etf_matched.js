@@ -22,7 +22,7 @@ globalThis.loadMatched=async function(rows,request){
     throw Error("Holdings histories or entry dates differ.");
    input.columns=ref.columns;
   }
-  items.push({name:r.name+" · "+r.id.slice(0,10),input});
+  items.push({passive:r.passive,benchmark:r.benchmark,name:r.name+" · "+r.id.slice(0,10),input});
  }
  return items;
 };

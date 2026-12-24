@@ -511,7 +511,33 @@ function display({plan,result,id,catalog,can_run}){
 }
 let matchedRows=null,matchedInputs=null,matchedCache=null;
 mountRankLimits($("matchedLimits"));
+function clearEvidence(){
+ $("allocationEvidence").hidden=true;
+ for(const id of ["evidenceName","frontierNote","riskSplit","passiveRows","missSummary","missRows"])$(id).replaceChildren();
+}
+function inspectAllocation(item){
+ clearEvidence();
+ const pp=x=>x.toFixed(2)+" pp";
+ const risk=riskSplit(item),passive=passiveComparison(item),periods=[];
+ const growth=$("rankGrowth").valueAsNumber,loss=$("rankDrawdown").valueAsNumber;
+ rollingConsistency(item.paths,growth,loss,periods);
+ text("evidenceName",item.name+" · "+item.weight+"% initial allocation");
+ text("frontierNote",item.dominatedBy?"Better growth or drawdown without sacrificing the other measure · "+item.dominatedBy:"On the growth and drawdown frontier.");
+ text("riskSplit",risk?"Annualized volatility "+pct(risk.total)+" · Holdings contribution "+pp(100*risk.holdings)+" · Strategy contribution "+pp(100*risk.strategy)+
+   " · Daily return correlation "+(risk.correlation==null?"unavailable":risk.correlation.toFixed(3))+" · ETF overlap at entry "+pct(risk.overlap)+". A negative contribution offsets portfolio risk.":"Insufficient return history for risk attribution.");
+ for(const r of passive)row("passiveRows",[r.label,pp(100*r.cagr),pp(100*r.drawdown)]);
+ if(!passive.length)row("passiveRows",["Unavailable","—","—"]);
+ const active=Number.isFinite(growth)||Number.isFinite(loss);
+ const missed=periods.filter(r=>r.growthMiss||r.lossMiss);
+ text("missSummary",!periods.length?"Fewer than 252 return intervals.":active?missed.length+" of "+periods.length+" windows missed at least one entered growth or drawdown limit. Worst growth changes first.":"No growth or drawdown limits set. Worst growth changes first.");
+ for(const r of periods.sort((a,b)=>a.change-b.change)){
+  row("missRows",[r.start+" – "+r.end,pp(r.change),pp(r.improvement),[r.growthMiss?"Growth":"",r.lossMiss?"Drawdown":""].filter(Boolean).join(" + ")||"—"]);
+ }
+ $("allocationEvidence").hidden=false;
+ $("allocationEvidence").scrollIntoView({block:"nearest"});
+}
 function resetMatched(clear=false){
+ clearEvidence();
  if(clear)matchedRows=null;
  matchedInputs=null;matchedCache=null;
  $("matchedPanel").hidden=!matchedRows;
@@ -520,6 +546,7 @@ function resetMatched(clear=false){
  text("matchedSummary","");text("matchedStatus","");
 }
 function renderMatched(){
+ clearEvidence();
  $("matchedRows").replaceChildren();text("matchedSummary","");
  if(!snapshot||!matchedInputs)return;
  try{
@@ -530,7 +557,7 @@ function renderMatched(){
    const items=sweepAllocations(matchedInputs,snapshot,weights);
    matchedCache={key,items,elapsed:performance.now()-started};
   }
-  const ranked=rankAllocations(matchedCache.items);
+  const ranked=allocationFrontier(rankAllocations(matchedCache.items));
   const pp=x=>(x*100).toFixed(2)+" pp";
   const b=ranked[0].baseline;
   text("matchedSummary","Snapshot "+snapshot.as_of+" · Original CAGR "+pct(b.cagr)+" · Drawdown "+pct(-b.drawdown)+" · "+ranked.length+" hypothetical allocations · "+matchedCache.elapsed.toFixed(1)+" ms for allocation calculations"+(snapshot.as_of>matchedRows[0].start?" · Snapshot postdates the start. Hindsight risk.":""));
@@ -539,7 +566,11 @@ function renderMatched(){
    const roll=rollingConsistency(item.paths,$("rankGrowth").valueAsNumber,$("rankDrawdown").valueAsNumber);
    row("matchedRows",[item.name,item.weight+"%",item.incomplete?"Incomplete":item.checked?item.met+"/"+item.checked:"—",
     pp(f.cagr-b.cagr),pp(b.drawdown-f.drawdown),f.volatility==null?"—":pct(f.volatility),pct(f.turnover),money(f.cost),pct(f.largest),
-    roll?.passed!=null?roll.passed+"/"+roll.count:"—",roll?roll.worst.toFixed(2)+" pp":"—"]);
+    roll?.passed!=null?roll.passed+"/"+roll.count:"—",roll?roll.worst.toFixed(2)+" pp":"—",item.dominatedBy?"Better option exists":"On frontier"]);
+   const button=add($("matchedRows").lastElementChild.insertCell(),"button","Inspect");
+   button.type="button";
+   button.setAttribute("aria-label","Inspect "+item.name+" at "+item.weight+"%");
+   button.onclick=()=>{try{inspectAllocation(item);}catch(e){clearEvidence();text("matchedSummary",e.message);}};
   }
  }catch(e){$("matchedRows").replaceChildren();text("matchedSummary",e.message);}
 }

@@ -1,6 +1,6 @@
 "use strict";
 // Sample every 21 sessions back from the latest close. No rebalancing at window starts.
-globalThis.rollingConsistency=function({days,baseline,funded},growth,drawdown){
+globalThis.rollingConsistency=function({days,baseline,funded},growth,drawdown,details){
  const scoring=Number.isFinite(growth)&&Number.isFinite(drawdown);
  if(days.length!==baseline.length||days.length!==funded.length||days.at(-1)>"2020-12-31"||
     ![baseline,funded].every(path=>path.every(v=>Number.isFinite(v)&&v>0)))
@@ -18,7 +18,10 @@ globalThis.rollingConsistency=function({days,baseline,funded},growth,drawdown){
   }
   const a=stats(baseline),b=stats(funded);
   const change=(b.factor-a.factor)*100,improvement=(a.loss-b.loss)*100;
-  if(scoring&&change>=growth-1e-12&&improvement>=drawdown-1e-12)passed++;
+  const growthMiss=Number.isFinite(growth)&&change<growth-1e-12;
+  const lossMiss=Number.isFinite(drawdown)&&improvement<drawdown-1e-12;
+  if(scoring&&!growthMiss&&!lossMiss)passed++;
+  if(details)details.push({start:days[start],end:days[end],change,improvement,growthMiss,lossMiss});
   worst=Math.min(worst,change);count++;
  }
  return count?{passed:scoring?passed:null,count,worst}:null;
