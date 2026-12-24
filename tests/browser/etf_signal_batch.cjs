@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -116,6 +116,20 @@ assert.throws(()=>signalBillOrders(bpnl,bm,range,{d:["s",{A:-.1}]}),/weight/);
 assert.equal(signalRatios([1,1.2,.8,1,1.2],.2).underwater,3);
 assert.equal(signalRatios([.9,.8,.95],-.05).underwater,3);
 assert.throws(()=>signalRatios([1,1],NaN));
+const bridge=signalBridge(["SPY","Selected","Screened","Sized","Targeted"].map((id,i)=>({id,net:{cagr:i*.05}})));
+assert.equal(bridge.total,.2);
+assert.ok(Math.abs(bridge.total-bridge.selection-bridge.screen-bridge.sizing-bridge.timing)<1e-12);
+assert.ok(signalBridge([]).reason);
+const px={days:["a","b","c","d"],columns:{BIL:[0,0,0,0],SPY:[-.1,-.1,.9,0],AGG:[0,0,0,0],A:[.1,.1,-.9,0]}};
+const pm={targets:{equal:{c:["b",{BIL:.25,SPY:.25,AGG:.25,A:.25}]}}};
+const pp={from:2,to:3,targets:{c:["b",{A:.5,SPY:.5}]}};
+const alt=signalAlternatives(px,pm,pp,{rule:"momentum",lookback:2,skip:0});
+assert.deepEqual(alt[0].orders.c[1],{BIL:1});
+assert.deepEqual(alt[1].orders.c[1],{A:.5,BIL:.5});
+assert.equal(signalPassive(px,pm,pp)[1].orders.c[1].AGG,.4);
+delete pm.targets.equal.c[1].BIL;
+assert.ok(signalPassive(px,pm,pp)[0].reason);
+assert.ok(signalAlternatives(px,pm,pp,{rule:"momentum",lookback:2,skip:0})[1].reason);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){

@@ -60,6 +60,9 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    for(const row of f.contributions){
     assert.ok(Math.abs(Object.values(row.byFund).reduce((a,b)=>a+b,0)-row.fees-row.closing+row.opening)<1e-10);
    }
+   const a=f.scorecard.bridge;
+   assert.ok(Math.abs(a.total-a.selection-a.screen-a.sizing-a.timing)<1e-10);
+   assert.equal(f.scorecard.rows.length,10);
    assert.equal(f.ladder.length,24);
    for(const x of f.ladder){
     assert.ok(x.net, x.reason);

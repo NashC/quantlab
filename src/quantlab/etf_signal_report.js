@@ -2,6 +2,7 @@
 globalThis.signalReport=function(run,cells,folds,matched,stability){
  const {menu,bp,valuation}=run;
  return {format:"quantlab-grid-v1",data:signalDataHash,menu,bp,valuation,
+  standings:signalStandings(folds),strategyRank:"Complete windows only. Highest worst net CAGR gap vs SPY, then highest median gap.",
   ladderSettings:{targets:[.08,.10,.12,.15],reserve:["Idle","BIL"],hurdle:0,annualSessions:252,recovery:"Sessions from deepest trough, null if unrecovered",exposureSpy:"SPY matches weight outside the reserve at each fill, including signal-held BIL in a BIL reserve"},
   riskControls:{sessions:63,annualTarget:.10,annualCashReturn:0,maxInvested:1,orders:"Stored once at the selected cost. Other costs use identical targets."},
   screenSummary:signalScreenSummary(folds),

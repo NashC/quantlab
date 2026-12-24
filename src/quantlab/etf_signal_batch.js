@@ -45,6 +45,7 @@ globalThis.mountSignalBatch=function(root,context,open){
     fold.riskTests=signalRiskTests(p,plan,ranking,fold,r.valuation,r.bp);
     fold.variants=signalDiversify(p,plan,ranking,fold,evidence,r.valuation,r.bp);
     fold.ladder=signalTargetLadder(p,m,plan,fold,r.valuation,r.bp);
+    fold.scorecard=signalScorecard(p,m,plan,fold,r.valuation,r.bp);
     fold.contributions=signalContributions(p,plan,fold.results[0],r.valuation);
     fold.composition=Object.entries(plan.targets).map(([fill,[signal,weights]])=>{
      const data=evidence.get(signal)||new Map();
@@ -65,6 +66,25 @@ globalThis.mountSignalBatch=function(root,context,open){
    const download=document.createElement("button");download.type="button";download.textContent="Download grid report";
    download.onclick=()=>downloadSignalReport(signalReport(r,cells,folds,matched,stability));
    out.append(download);
+   if(folds.length){
+    text("h3","Strategy comparison");
+    text("p","Only complete paired windows receive a rank. Rank uses the worst annualized edge over buy-and-hold SPY, then the median edge. This retrospective measure favors downside protection relative to SPY. Fees are per $10,000 of starting wealth.");
+    if(r.settings.rule==="momentum")text("p","Relative momentum uses the training winner. Absolute SPY holds SPY only when its momentum exceeds BIL. Dual momentum sends each selected allocation that fails the same hurdle to BIL.");
+    const card=table(["Rank","Strategy","Windows","Median CAGR","Median vol","Worst drawdown","Median fees","Wins vs SPY","Median edge (pp)","Worst edge (pp)"]);
+    for(const x of signalStandings(folds))card([x.rank??"—",x.name,x.n+" / "+folds.length,fmt(x.cagr),fmt(x.vol),fmt(x.drawdown==null?null:-x.drawdown),
+     x.fees==null?"—":"$"+(x.fees*10000).toFixed(2),x.id==="SPY"?"—":x.wins+" / "+x.matched,fmt(x.edge,""),fmt(x.worst,"")]);
+    text("h4","What changed net CAGR?");
+    text("p","Each step is a net CAGR difference in percentage points. Start with SPY, switch to the selected portfolio, apply the correlation screen, weight by inverse volatility, then target 10% with idle cash. The breakdown depends on this order.");
+    const attribution=table(["Test","Selection","Correlation","Sizing","Exposure timing","Total vs SPY"]);
+    for(const f of folds){
+     const a=f.scorecard?.bridge;
+     attribution(a&&!a.reason?[f.test,...[a.selection,a.screen,a.sizing,a.timing,a.total].map(v=>fmt(v,""))]:[f.test,a?.reason||f.reason||"Unavailable"]);
+    }
+    const detail=document.createElement("details"),heading=document.createElement("summary");
+    heading.textContent="Strategy results and exclusions by window";detail.append(heading);out.append(detail);
+    const lines=table(["Test","Strategy","Net CAGR","Drawdown","Turnover","Fees per $10k"],detail);
+    for(const f of folds)for(const x of f.scorecard?.rows||[])lines([f.test,x.name,x.reason||fmt(x.net?.cagr),fmt(-x.net?.drawdown),fmt(x.net?.turnover),x.net?"$"+(10000*x.net.fees).toFixed(2):"—"]);
+   }
    const ties=cells.flatMap(c=>(c.ties||[]).map(t=>["Full grid",label(c.s),t.fill,t.included,t.excluded,t.gap.toExponential(2)]));
    for(const f of folds)for(const t of f.ties||[])ties.push(["Test "+f.test,label(f.winner),t.fill,t.included,t.excluded,t.gap.toExponential(2)]);
    if(ties.length){
