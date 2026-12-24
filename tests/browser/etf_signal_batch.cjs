@@ -20,8 +20,10 @@ assert.equal(pair.length,1);assert.equal(pair[0].included,"B");
 const samples=[{winner:grid[0],valid:1,results:[{cagr:2,path:[1]},{cagr:1},{reason:"gap"}]},
  {winner:grid[1],valid:2,results:[{cagr:1},{cagr:2},{cagr:1}]},{reason:"gap"},{winner:grid[0],valid:2}];
 const matched=signalMatched(samples),stability=signalStability(samples);
-assert.deepEqual(matched[0],{name:"Equal universe",wins:1,matched:2,missing:2,median:0,worst:-1});
+assert.deepEqual(matched[0],{name:"Equal universe",wins:1,ties:0,losses:1,matched:2,missing:2,median:0,worst:-1});
 assert.equal(matched[1].wins,0);assert.equal(matched[1].matched,1);
+assert.equal(stability.blocked,1);
+assert.equal(signalMatched([{results:[{cagr:.1+1e-14},{cagr:.1}]}])[0].ties,1);
 assert.equal(stability.changes,1);assert.equal(stability.adjacent,1);assert.equal(stability.missing,1);
 globalThis.signalDataHash="test";
 assert.ok(!JSON.stringify(signalReport({bp:5},cells,samples,matched,stability)).includes('"path"'));

@@ -5,6 +5,8 @@ globalThis.signalReport=function(run,cells,folds,matched,stability){
   higherCostBp:bp<100?Math.min(bp+10,100):null,trainMonths:24,testMonths:12,
   selection:"Highest training net CAGR, then smaller drawdown, shorter lookback, fewer positions",
   ranking:"Lowest higher-cost CAGR across self and immediate neighbors, descending",
+  tieTolerance:1e-12,scope:"Retrospective discovery through 2020-12-31. Cell flags cover the full run. Fold flags cover the test only.",
+  metrics:{drag:"Net minus zero-cost CAGR in basis points",margin:"Winning minus second training CAGR in fractions",turnover:"Annual one-way fraction excluding entry",nav:"Ending wealth per unit invested",bp:"Basis points per side"},
   units:"Returns and drawdowns in fractions. Fees per unit of starting capital. Independent test windows.",
   cells,matched,stability,folds:folds.map(({results,...fold})=>({...fold,
    results:results?.map(({path,...metrics},i)=>({portfolio:["strategy","equal","SPY"][i],...metrics}))}))};

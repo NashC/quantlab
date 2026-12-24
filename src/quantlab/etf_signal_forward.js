@@ -25,9 +25,13 @@ globalThis.signalForward=async function(panel,menu,grid,valuation,bp,pause=async
   if(!pool.length){fold.reason="No available training run";continue;}
   const win=pool.sort((a,b)=>b.net.cagr-a.net.cagr||a.net.drawdown-b.net.drawdown||
    a.s.lookback-b.s.lookback||a.s.count-b.s.count)[0];
+  fold.margin=pool.length>1?win.net.cagr-pool[1].net.cagr:null;
   fold.winner=win.s;fold.score=win.net.cagr;
   try{
-   const plan=signalTargets(panel,menu,{...win.s,start:test,end:last});
+   fold.ties=[];
+   const plan=signalTargets(panel,menu,{...win.s,start:test,end:last},(fill,scored,weights)=>{
+    for(const pair of signalTies(scored,weights))fold.ties.push({fill,...pair});
+   });
    fold.results=compareSignals(panel,plan,valuation,bp);
   }catch(e){fold.reason=e.message;}
  }

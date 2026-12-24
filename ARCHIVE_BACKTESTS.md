@@ -647,8 +647,8 @@ Walk-forward testing starts with the first selected month. Each window uses 24 m
 
 ### Reading the grid report
 
-The grid flags adjacent scores no more than 1e-12 apart when only one ETF is selected. This includes retention decisions. A flag identifies a possible source of sensitivity without changing the ranking. The warning refers to full-window runs. Walk-forward tests reset their holdings separately.
+The grid flags adjacent scores no more than 1e-12 apart when only one ETF is selected. This includes retention decisions. A flag identifies a possible source of sensitivity without changing the ranking. Warnings distinguish full-window runs from independent test windows. Test holdings reset at each start.
 
-Each benchmark has its own count of paired test windows. The median and worst gaps are annualized strategy return minus benchmark return, after costs. A tie earns no win. Selection stability counts changes only between consecutive training winners, including winners whose test later failed. A missing training winner breaks the sequence.
+Each benchmark has its own count of paired test windows. The median and worst gaps are annualized strategy return minus benchmark return, after costs. A gap within 1e-12 in fractional CAGR counts as a tie. The lead over second place measures the training CAGR gap and is unavailable for a single candidate. Selection stability counts changes only between consecutive training winners, including winners whose test later failed. A missing training winner breaks the sequence.
 
 **Download grid report** saves settings, the discovery file identifier, metrics, flags, blocked reasons and window summaries locally as JSON. Returns are fractions. The report can contain tickers and strategy details. It omits daily paths and prices. Use the single-experiment download for verified reimport.

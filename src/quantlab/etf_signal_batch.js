@@ -43,11 +43,12 @@ globalThis.mountSignalBatch=function(root,context,open){
    const download=document.createElement("button");download.type="button";download.textContent="Download grid report";
    download.onclick=()=>downloadSignalReport(signalReport(r,cells,folds,matched,stability));
    out.append(download);
-   const ties=cells.flatMap(c=>(c.ties||[]).map(t=>[label(c.s),t.fill,t.included,t.excluded,t.gap.toExponential(2)]));
+   const ties=cells.flatMap(c=>(c.ties||[]).map(t=>["Full grid",label(c.s),t.fill,t.included,t.excluded,t.gap.toExponential(2)]));
+   for(const f of folds)for(const t of f.ties||[])ties.push(["Test "+f.test,label(f.winner),t.fill,t.included,t.excluded,t.gap.toExponential(2)]);
    if(ties.length){
     text("h3","Near ties at the selection boundary");
     text("p","Adjacent scores within 1e−12 can change order with rounding. These flags leave selections unchanged.");
-    const show=table(["Sessions / positions","Fill","Selected","Excluded","Absolute gap"]);
+    const show=table(["Scope","Sessions / positions","Fill","Selected","Excluded","Absolute gap"]);
     for(const t of ties)show(t);
    }
    text("h3","Sensitivity and robustness");
@@ -66,17 +67,17 @@ globalThis.mountSignalBatch=function(root,context,open){
    text("p","Select the highest net CAGR over 24 months, then test the next 12 months independently. Ties favor smaller drawdowns, shorter lookbacks and fewer positions. Blocked tests keep their original winner. Partial windows are omitted.");
    if(!folds.length){text("p","Choose at least 36 full months.");return;}
    text("h4","Matched test windows");
-   const result=table(["Benchmark","Wins / matched","Unavailable","Median edge (pp)","Worst edge (pp)"]);
-   for(const x of matched)result([x.name,x.wins+" / "+x.matched,x.missing,fmt(x.median,""),fmt(x.worst,"")]);
-   text("p","Edges compare net CAGR in the same window. Ties count as matched without a win.");
+   const result=table(["Benchmark","Wins / matched","Losses","Ties","Unavailable","Median edge (pp)","Worst edge (pp)"]);
+   for(const x of matched)result([x.name,x.wins+" / "+x.matched,x.losses,x.ties,x.missing,fmt(x.median,""),fmt(x.worst,"")]);
+   text("p","Edges compare net CAGR in the same window. Differences within 1e−12 count as ties.");
    text("h4","Selection stability");
-   text("p",stability.changes+" changes across "+stability.adjacent+" adjacent selections · "+stability.missing+" missing winners · "+stability.single+" single-candidate windows. Training winners count even if the following test is blocked.");
+   text("p",stability.changes+" changes across "+stability.adjacent+" adjacent selections · "+stability.missing+" missing winners · "+stability.single+" single-candidate windows · "+stability.blocked+" blocked tests after selection. Training winners count even if the following test is blocked.");
    const winners=table(["Sessions / positions","Times selected"]);
    for(const entry of Object.entries(stability.counts))winners(entry);
-   const line=table(["Training","Valid trials","Sessions / positions","Train CAGR","Test","Test CAGR","Drawdown","Equal CAGR","SPY CAGR"]);
+   const line=table(["Training","Valid trials","Sessions / positions","Train CAGR","Lead over second (pp)","Test","Test CAGR","Drawdown","Equal CAGR","SPY CAGR"]);
    for(const f of folds){
     const [a,e,b]=f.results||[];
-    line([f.train+" – "+f.cut,f.valid+"/"+grid.length,f.winner?label(f.winner):"—",fmt(f.score),f.test+" – "+f.last,
+    line([f.train+" – "+f.cut,f.valid+"/"+grid.length,f.winner?label(f.winner):"—",fmt(f.score),fmt(f.margin,""),f.test+" – "+f.last,
      f.reason||a?.reason||fmt(a?.cagr),fmt(-a?.drawdown),e?.reason||fmt(e?.cagr),b?.reason||fmt(b?.cagr)]);
    }
   }catch(e){if(id===generation)status.textContent=e.message;}
