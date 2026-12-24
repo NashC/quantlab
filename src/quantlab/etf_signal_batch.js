@@ -11,9 +11,9 @@ globalThis.mountSignalBatch=function(root,context,open){
  function clear(){generation++;out.replaceChildren();status.textContent="";button.disabled=false;}
  looks.oninput=sizes.oninput=clear;
  function text(tag,value){const el=document.createElement(tag);el.textContent=value;out.append(el);}
- function table(headers){
+ function table(headers,parent=out){
   const box=document.createElement("div"),t=document.createElement("table");
-  box.className="scroll";box.append(t);out.append(box);
+  box.className="scroll";box.append(t);parent.append(box);
   const head=t.createTHead().insertRow(),body=t.createTBody();
   for(const v of headers){const th=document.createElement("th");th.textContent=v;head.append(th);}
   return values=>{const row=body.insertRow();for(const v of values)row.insertCell().textContent=v;return row;};
@@ -82,23 +82,33 @@ globalThis.mountSignalBatch=function(root,context,open){
    for(const entry of Object.entries(stability.counts))winners(entry);
    text("h4","Where the gap came from");
    text("p","Gross edge plus the difference in fee impact equals the net CAGR edge. All three use percentage points. The fixed control uses the displayed "+label(r.settings)+" settings in every test. Changing settings can reflect both the candidate grid and the selection rule.");
-   const costs=table(["Test","Against","Gross edge","Fee effect","Net edge"]);
+   const costs=table(["Test","Against","Gross edge","Strategy drag","Benchmark drag","Fee effect","Net edge"]);
    for(const f of folds)for(const [key,name] of [["spy","SPY"],["equal","Equal universe"]]){
     const x=f.diagnostics[key];
-    costs([f.test,name,fmt(x?.gross,""),fmt(x?.cost,""),fmt(x?.net,"")]);
+    costs([f.test,name,fmt(x?.gross,""),fmt(x?.strategyDrag,""),fmt(x?.benchmarkDrag,""),fmt(x?.cost,""),fmt(x?.net,"")]);
    }
-   const fixed=table(["Test","Fixed CAGR","Selected minus fixed (pp)"]);
+   const member=grid.some(s=>s.count===r.settings.count&&s.lookback===r.settings.lookback);
+   if(!member)text("p","The fixed setting is outside the grid. This comparison also changes the available parameters.");
+   const fixed=table(["Test","Same setting?","Fixed CAGR","Selected minus fixed (pp)"]);
    for(const f of folds){
     const x=f.diagnostics.fixed;
-    fixed([f.test,x.reason||fmt(x.cagr),fmt(x.edge,"")]);
+    fixed([f.test,x.sameSetting==null?"—":x.sameSetting?"Yes":"No",x.reason||fmt(x.cagr),fmt(x.edge,"")]);
    }
    text("p","Dollar gaps per $10,000 invested versus SPY. Entry plus up, down and flat days sum to the ending wealth difference. Each month measures the change in that same difference. These are two views of the same result.");
    const money=x=>Number.isFinite(x)?"$"+(10000*x).toFixed(2):"—";
-   const parts=table(["Test","Entry","SPY up","SPY down","Flat","End gap","Months behind","Worst month","Month gap"]);
+   const parts=table(["Test","Entry","SPY up","SPY down","Flat","End gap","Months losing ground","Worst month","Month gap"]);
    for(const f of folds){
     const {direction:d,monthly:y}=f.diagnostics;
     parts([f.test,money(d?.entry),money(d?.up),money(d?.down),money(d?.flat),
      money(d?f.results[0].nav-f.results[2].nav:null),y?y.negative+" / "+y.months.length:"—",y?.worst.month??"—",money(y?.worst.gap)]);
+   }
+   const details=document.createElement("details"),summary=document.createElement("summary");
+   summary.textContent="Monthly wealth gaps against SPY";details.append(summary);out.append(details);
+   const month=table(["Month","Opening gap","Closing gap","Change"],details);
+   for(const f of folds){
+    const rows=f.diagnostics.monthly?.months;
+    if(!rows)month([f.test,"—","—","Unavailable"]);
+    else for(const row of rows)month([row.month,money(row.opening),money(row.closing),money(row.gap)]);
    }
    text("h4","Training and test details");
    const line=table(["Training","Valid trials","Sessions / positions","Train CAGR","Lead over second (pp)","Test","Test CAGR","Drawdown","Equal CAGR","SPY CAGR"]);
