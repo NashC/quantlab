@@ -13,7 +13,7 @@ async function run(b,width){
  await p.route("**/*",async r=>{
   const url=new URL(r.request().url()).pathname;
   if(url!=="/api/etf-lab"){
-   const file={"/etf-lab":"etf_lab.html","/etf_lab.js":"etf_lab.js","/etf_holdings.js":"etf_holdings.js","/etf_leaderboard.js":"etf_leaderboard.js","/etf_impact.js":"etf_impact.js"}[url];
+   const file={"/etf-lab":"etf_lab.html","/etf_lab.js":"etf_lab.js","/etf_holdings.js":"etf_holdings.js","/etf_leaderboard.js":"etf_leaderboard.js","/etf_impact.js":"etf_impact.js","/etf_breadth.js":"etf_breadth.js"}[url];
    return file?r.fulfill({path:path.resolve(__dirname,"../../src/quantlab/"+file)}):r.abort();
   }
   assert.equal(r.request().headers()["x-quantlab-token"],"__SESSION_TOKEN__");

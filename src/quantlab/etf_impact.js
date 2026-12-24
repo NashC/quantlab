@@ -1,22 +1,20 @@
 "use strict";
 // Only public experiment inputs cross the loopback connection. Imported
 // positions, the blend and its diagnostics live in the browser tab.
-globalThis.estimateImpact=function(snapshot, data, allocation){
- if(!Number.isFinite(allocation)||allocation<0||allocation>1)throw Error("Choose an allocation from 0 to 100%.");
- const {days,symbols,fee_bp,entry,strategy,charges,turnover,initial}=data;
- const n=days.length;
- const positions=Object.entries(snapshot.weights);
- const missing=positions.filter(([k])=>k!=="CASH"&&!symbols.includes(k));
- if(missing.length)throw Error("No matching history in the selected experiment for "+missing.map(([s])=>s).join(", ")+". No positions were dropped.");
- if(positions.some(([,w])=>!Number.isFinite(w)||w<0)||Math.abs(positions.reduce((s,[,w])=>s+w,0)-1)>1e-8)
-  throw Error("Invalid holdings weights.");
- const rate=fee_bp/10000, cash=snapshot.weights.CASH??0;
- const entryValue=10000/(1+(1-cash)*rate);
+(()=>{
+// The cache is scoped to the imported weights. Clearing the snapshot releases
+// both the replay and its inputs. Reuse only identical selected columns.
+const cache=new WeakMap();
+function replay(weights,positions,data,entryValue,cash){
+ const {symbols,entry,fee_bp,days}=data,n=days.length;
+ const inputs=positions.filter(([key])=>key!=="CASH").map(([key,w])=>[w,data.columns[symbols.indexOf(key)]]);
+ const prior=cache.get(weights);
+ if(prior&&prior.n===n&&prior.entry===entry&&prior.fee_bp===fee_bp&&prior.cash===cash&&
+    inputs.length===prior.inputs.length&&inputs.every(([w,col],i)=>w===prior.inputs[i][0]&&col===prior.inputs[i][1]))
+  return prior.original;
  const original=new Array(n).fill(10000);
  original.fill(entryValue*cash,entry);
- for(const [symbol,w] of positions){
-  if(symbol==="CASH")continue;
-  const encoded=data.columns[symbols.indexOf(symbol)];
+ for(const [w,encoded] of inputs){
   const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));
   const v=new DataView(bytes.buffer);
   if(bytes.length!==(n-entry-1)*8)throw Error("Incomplete holding history.");
@@ -27,6 +25,41 @@ globalThis.estimateImpact=function(snapshot, data, allocation){
    original[i]+=value;
   }
  }
+ cache.set(weights,{inputs,n,entry,fee_bp,cash,original});
+ return original;
+}
+
+// Use actual drifting capital, including idle cash. Each sleeve contributes
+// annualized covariance with the portfolio divided by portfolio volatility.
+function risk(path,original,strategy,x){
+ if(path.length<3)return {volatility:null,holdingsRisk:null,strategyRisk:null};
+ let mean=0,means=0,sum=0,cross=0;
+ for(let i=1;i<path.length;i++){
+  const s=x*(strategy[i]-strategy[i-1])/path[i-1];
+  const h=(1-x)*(original[i]-original[i-1])/path[i-1];
+  const r=s+h,delta=r-mean,ds=s-means;
+  mean+=delta/i;means+=ds/i;
+  sum+=delta*(r-mean);
+  cross+=ds*(r-mean);
+ }
+ const volatility=Math.sqrt(252*Math.max(0,sum)/(path.length-2));
+ if(volatility<1e-12)return {volatility:0,holdingsRisk:0,strategyRisk:0};
+ const strategyRisk=volatility*cross/sum;
+ return {volatility,holdingsRisk:volatility-strategyRisk,strategyRisk};
+}
+
+globalThis.estimateImpact=function(snapshot, data, allocation){
+ if(!Number.isFinite(allocation)||allocation<0||allocation>1)throw Error("Choose an allocation from 0 to 100%.");
+ const {days,symbols,fee_bp,entry,strategy,charges,turnover,initial}=data;
+ const positions=Object.entries(snapshot.weights);
+ const missing=positions.filter(([k])=>k!=="CASH"&&!symbols.includes(k));
+ if(missing.length)throw Error("No matching history in the selected experiment for "+missing.map(([s])=>s).join(", ")+". No positions were dropped.");
+ if(positions.some(([,w])=>!Number.isFinite(w)||w<0)||Math.abs(positions.reduce((s,[,w])=>s+w,0)-1)>1e-8)
+  throw Error("Invalid holdings weights.");
+ const rate=fee_bp/10000, cash=snapshot.weights.CASH??0;
+ const entryValue=10000/(1+(1-cash)*rate);
+ const original=replay(snapshot.weights,positions,data,entryValue,cash);
+ const overlap=positions.reduce((sum,[k,w])=>k==="CASH"?sum:sum+Math.min(w,initial[k]??0),0);
  const daysElapsed=(Date.parse(days.at(-1))-Date.parse(days[0]))/86400000;
  function summary(x){
   const path=original.map((v,i)=>(1-x)*v+x*strategy[i]);
@@ -45,8 +78,9 @@ globalThis.estimateImpact=function(snapshot, data, allocation){
    const before=i===entry?10000:path[i]+x*amount*rate;
    return sum+x*amount/before;
   },baseTrade);
-  return {end:path.at(-1),cagr:(path.at(-1)/10000)**(365.25/daysElapsed)-1,drawdown:dd,
+  return {...risk(path,original,strategy,x),end:path.at(-1),cagr:(path.at(-1)/10000)**(365.25/daysElapsed)-1,drawdown:dd,
    largest:Math.max(0,...risky),cost:(1-x)*(10000-entryValue)+x*charges,turnover:traded};
  }
- return {baseline:summary(0),funded:summary(allocation)};
+ return {overlap,baseline:summary(0),funded:summary(allocation)};
 };
+})();

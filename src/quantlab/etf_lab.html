@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="quantlab-token" content="__SESSION_TOKEN__">
 <title>ETF comparison lab · QuantLab</title>
+<script defer src="/etf_breadth.js"></script>
 <script defer src="/etf_leaderboard.js"></script>
 <script defer src="/etf_holdings.js"></script>
 <script defer src="/etf_impact.js"></script>
@@ -143,12 +144,15 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <div class="row"><button type="button" id="combinations">Compare rankings and sizing</button>
 <button type="button" id="impactOpen">Test a funded allocation</button></div>
 <section id="comboView" hidden><h2>Strategy combinations</h2><p id="comboNote"></p>
-<div class="scroll"><table><thead><tr><th>Model</th><th>Ending value</th><th>Net vs equal weight</th><th>CAGR</th><th>Drawdown</th><th>Volatility</th><th>Turnover</th><th>Fees</th></tr></thead><tbody id="comboRows"></tbody></table></div></section>
+<div class="scroll"><table><thead><tr><th>Model</th><th>Ending value</th><th>Net vs equal weight</th><th>CAGR</th><th>Drawdown</th><th>Volatility</th><th>Turnover</th><th>Fees</th><th>Funding</th></tr></thead><tbody id="comboRows"></tbody></table></div></section>
 <section id="impactView" hidden><h2>Funding a strategy from your holdings</h2>
 <p>Replay of snapshot weights per $10,000. The starting portfolio buys and holds. The allocation replaces the same fraction of every position, including cash, at inception. Both portions drift independently. No taxes, transfers or later cash flows are modeled.</p>
-<label>Allocate to saved strategy (%)<input type="number" min="0" max="100" step="1" required value="20" id="impactPct"></label>
+<label>Candidate<select id="impactCandidate"><option value="">Saved strategy</option></select></label>
+<label>Allocation (%)<input type="number" min="0" max="100" step="1" required value="20" id="impactPct"></label>
 <p id="impactNote"></p>
-<div class="scroll"><table><thead><tr><th>Portfolio</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Largest ETF at entry</th><th>Turnover</th><th>Fees</th></tr></thead><tbody id="impactRows"></tbody></table></div></section>
+<p id="sleeveRisk"></p>
+<small>Annualized volatility contributions add to funded volatility. Negative values indicate diversification. Entry overlap compares the two standalone ETF allocations and excludes cash.</small>
+<div class="scroll"><table><thead><tr><th>Portfolio</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Volatility</th><th>Largest ETF at entry</th><th>Turnover</th><th>Fees</th></tr></thead><tbody id="impactRows"></tbody></table></div></section>
 <section id="forwardView" hidden>
 <h2>Continuous walk-forward comparison</h2>
 <p id="forwardTime"></p><p id="switchNote"></p>
@@ -214,6 +218,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <details><summary>Experiment receipt</summary><p id="receipt"></p></details></section>
 <section id="holdingsPanel"></section>
 <section id="leaderPanel"></section>
+<section id="breadthPanel"></section>
 <section><h2>Sector strategy comparisons</h2>
 <label>Open a sector summary CSV<input id="sectorFile" type="file" accept=".csv"></label>
 <p id="sectorStatus">Choose WORKER3_SECTOR_COMPARISON.csv. The file stays in this tab. Discovery ends in 2020.</p>

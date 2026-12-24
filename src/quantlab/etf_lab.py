@@ -186,7 +186,7 @@ def dispatch(studio, request):
                 report = inputs(plan,packet,values,receipt["result"])
             elif action=="combinations":
                 from quantlab.etf_combinations import analyze
-                report = analyze(plan,packet,values,volume,benchmark)
+                report = analyze(plan,packet,values,volume,benchmark,include_paths=True)
                 report.update(load_seconds=loaded_at-started,compute_seconds=perf_counter()-loaded_at)
             elif action=="forward_grid":
                 from quantlab.etf_forward_grid import analyze

@@ -81,3 +81,16 @@ class CombinationTests(TestCase):
             self.assertAlmostEqual(row["ending_wealth"],path[-1])
             self.assertAlmostEqual(row["cost"],fees)
             self.assertAlmostEqual(row["vs_reset"],path[-1]-rows[6]["ending_wealth"])
+
+    def test_candidates_have_exact_paths_without_return_columns(self):
+        self.values = np.random.default_rng(52).normal(0,.01,self.values.shape)
+        result=etf_combinations.analyze(self.plan,dict(days=self.days),self.values,None,
+                                        self.values[:,0],include_paths=True)
+        candidates = [r for r in result["rows"] if "funding" in r]
+        self.assertEqual(len(candidates),7)
+        for r in candidates:
+            f = r["funding"]
+            self.assertEqual(f["strategy"][-1],r["ending_wealth"])
+            self.assertEqual(f["charges"],r["cost"])
+            self.assertEqual(f["entry"],1)
+            self.assertNotIn("columns",f)

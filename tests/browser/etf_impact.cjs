@@ -28,3 +28,37 @@ close(actual.end,account.at(-1));
 close(actual.drawdown,Math.max(1-account[0]/10000,1-account[2]/account[1]));
 close(actual.cost,units*100*.001+1.2);
 close(actual.cagr,(account.at(-1)/10000)**(365.25/6)-1);
+
+// Two-pass sample covariance from independently marked sleeve positions.
+const diff=(a,i)=>a[i+1]-a[i];
+const sleeve=[8000,...price.map(p=>units*p+initialEquity*.2)];
+const capital=[10000,...account];
+const h=[0,1,2].map(i=>diff(sleeve,i)/capital[i]);
+const s=[0,1,2].map(i=>fraction*diff(data.strategy,i)/capital[i]);
+const ret=[0,1,2].map(i=>diff(capital,i)/capital[i]);
+const avg=a=>a.reduce((v,w)=>v+w,0)/a.length;
+const cov=(a,b)=>252*a.reduce((v,w,i)=>v+(w-avg(a))*(b[i]-avg(b)),0)/(a.length-1);
+const vol=Math.sqrt(cov(ret,ret));
+close(actual.volatility,vol);
+close(actual.strategyRisk,cov(s,ret)/vol);
+close(actual.holdingsRisk,cov(h,ret)/vol);
+close(actual.holdingsRisk+actual.strategyRisk,vol);
+close(estimateImpact(snap,data,.8).overlap,.5);
+const cashOnly=estimateImpact({weights:{CASH:1}},data,.5);
+close(cashOnly.overlap,0);
+close(cashOnly.baseline.volatility,0);
+close(cashOnly.baseline.strategyRisk,0);
+close(cashOnly.funded.holdingsRisk,0);
+const hedge=estimateImpact(snap,{...data,strategy:[10000,10000,9900,10100]},.1);
+assert.ok(hedge.funded.strategyRisk<0);
+close(hedge.funded.holdingsRisk+hedge.funded.strategyRisk,hedge.funded.volatility);
+const short=estimateImpact({weights:{CASH:1}},{...data,days:data.days.slice(0,2),turnover:[]},0);
+assert.equal(short.baseline.volatility,null);
+const updated={...data,columns:[Buffer.alloc(16).toString("base64")]};
+close(estimateImpact(snap,updated,.3).baseline.end,gross);
+close(estimateImpact(snap,data,.3).baseline.end,end);
+const oldAtob=globalThis.atob;
+try{
+ globalThis.atob=()=>assert.fail("Slider adjustment re-decoded cached prices");
+ close(estimateImpact(snap,data,.7).baseline.end,end);
+}finally{globalThis.atob=oldAtob;}

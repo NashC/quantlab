@@ -48,6 +48,17 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   await p.fill("#impactPct","100");
   assert.equal(await p.locator("#impactRows tr:last-child td:nth-child(2)").innerText(),
                await p.locator("#metrics tr:first-child td:nth-child(2)").innerText());
+  assert.match(await p.innerText("#holdingsCoverage"),/1 of 1/);
+  assert.equal(await p.locator("#comboRows button").count(),7);
+  for(const i of [0,1,2,3,4,5,9]){
+   const tr=p.locator("#comboRows tr").nth(i);
+   await tr.locator("button").click();
+   const name=await tr.locator("th").innerText();
+   await p.waitForFunction(n=>document.querySelector("#impactCandidate").value===n,name);
+   assert.equal(await p.locator("#impactRows tr:last-child td:nth-child(2)").innerText(),
+                await tr.locator("td").first().innerText());
+   assert.match(await p.innerText("#sleeveRisk"),/Entry overlap/);
+  }
   assert.equal(posted.length,1);
   assert.deepEqual(Object.keys(posted[0]).sort(),["action","id"]);
   assert.equal(posted[0].action,"impact");

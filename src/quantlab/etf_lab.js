@@ -32,6 +32,7 @@ async function task(message,fn){
  finally{lock(false);}
 }
 function stale(){
+ coverageSymbols=null;updateCoverage(null);
  $("history").hidden=true;
  $("results").hidden=true;$("empty").hidden=false;series=null;
  note(canRun?"Run to save these settings.":"Check history for this period before running.");
@@ -469,9 +470,13 @@ function display({plan,result,id,catalog,can_run}){
   text("builderNote",funnel+(b.limits?a.constrained+" fills constrained. ":"")+"All rebalances · "+a.filtered+" picks withheld · "+a.scaled+" volatility reductions · "+(a.mean_cash===null?"No fills":pct(a.mean_cash)+" mean target cash"));
  }
  impactData=null;
+ choices.clear();
+ $("impactCandidate").replaceChildren(new Option("Saved strategy",""));
  $("impactRows").replaceChildren();
  $("impactView").hidden=$("comboView").hidden=true;
  $("impactOpen").hidden=plan.end>"2020-12-31"||result.detail_stride!==1;
+ coverageSymbols=$("impactOpen").hidden?null:plan.symbols;
+ updateCoverage(coverageSymbols);
  $("combinations").hidden=plan.end>"2020-12-31"||!s.top_n||!!(plan.portfolio||plan.trial||plan.risk);
  $("forwardGrid").hidden=plan.end>"2020-12-31"||!!(plan.portfolio||plan.trial||plan.risk)||+plan.end.slice(0,4)-+plan.start.slice(0,4)<2;
  $("forwardView").hidden=$("batchView").hidden=$("attributionView").hidden=true;
@@ -594,41 +599,65 @@ $("sectorFile").onchange=async event=>{
  }catch(e){text("sectorStatus",e.message);}
 };
 
-let snapshot=null,impactData=null;
+let snapshot=null,impactData=null,coverageSymbols=null;
+const choices=new Map();
 function showImpact(){
- $("impactRows").replaceChildren();
+ $("impactRows").replaceChildren();text("sleeveRisk","");
  if(!snapshot||!impactData){text("impactNote","Open a holdings CSV below and select a saved experiment.");return;}
  try{
   const input=$("impactPct");
   if(!input.checkValidity())throw Error("Enter a whole percentage from 0 to 100.");
-  const {baseline:b,funded:f}=estimateImpact(snapshot,impactData,input.valueAsNumber/100);
+  const candidate=choices.get(value("impactCandidate"));
+  if(candidate&&candidate.entry!==impactData.entry)throw Error("Mismatched entry dates.");
+  const {baseline:b,funded:f,overlap}=estimateImpact(snapshot,candidate?{...impactData,...candidate}:impactData,input.valueAsNumber/100);
+  const risk=x=>x==null?"—":pct(x);
+  text("sleeveRisk","Entry overlap "+pct(overlap)+" · Volatility from holdings "+risk(f.holdingsRisk)+" · From strategy "+risk(f.strategyRisk));
   for(const [name,a] of [["Holdings",b],["Funded",f]])
-   row("impactRows",[name,money(a.end),pct(a.cagr),pct(-a.drawdown),pct(a.largest),pct(a.turnover),money(a.cost)]);
+   row("impactRows",[name,money(a.end),pct(a.cagr),pct(-a.drawdown),risk(a.volatility),pct(a.largest),pct(a.turnover),money(a.cost)]);
   const pp=v=>(v*100).toFixed(2)+" pp";
   text("impactNote","Snapshot "+snapshot.as_of+(snapshot.as_of>impactData.days[0]?" · Uses later holdings and can introduce hindsight bias":"")+" · Hypothetical replay only · Ending change "+money(f.end-b.end)+" · CAGR change "+pp(f.cagr-b.cagr)+" · Drawdown improvement "+pp(b.drawdown-f.drawdown)+".");
  }catch(e){text("impactNote",e.message);}
 }
 $("impactPct").oninput=showImpact;
-$("impactOpen").onclick=()=>task("Loading experiment returns for local comparison…",async()=>{
- if(!snapshot){$("holdingsPanel").scrollIntoView();note("Choose a holdings CSV, then test an allocation.");return;}
+$("impactCandidate").onchange=showImpact;
+$("impactOpen").onclick=()=>openFunding("");
+function openFunding(model){return task("Loading experiment returns for local comparison…",async()=>{
+ if(!snapshot||!updateCoverage(coverageSymbols)){
+  $("holdingsPanel").scrollIntoView();note("Check holdings coverage before testing an allocation.");return;
+ }
+ $("impactCandidate").value=model;
  const current=snapshot;
  if(!impactData){
   const loaded=await request({action:"impact",id:activeId});
   if(snapshot!==current){note("Holdings changed. Choose the allocation again.");return;}
   impactData=loaded;
  }
- $("impactView").hidden=false;showImpact();note("Snapshot processed in this tab only.");
-});
+ $("impactView").hidden=false;showImpact();$("impactView").scrollIntoView({block:"nearest"});note("Snapshot processed in this tab only.");
+});}
 $("combinations").onclick=()=>task("Comparing strategy rules on the same sessions…",async()=>{
  const d=await request({action:"combinations",id:activeId});
  $("comboRows").replaceChildren();
- for(const a of d.rows)row("comboRows",a.error?[a.model,a.error]:[a.model,money(a.ending_wealth),a.vs_reset==null?"—":money(a.vs_reset),pct(a.cagr),pct(-a.drawdown),pct(a.volatility),pct(a.turnover),money(a.cost)]);
+ const previous=value("impactCandidate");
+ choices.clear();$("impactCandidate").replaceChildren(new Option("Saved strategy",""));
+ for(const a of d.rows){
+  row("comboRows",a.error?[a.model,a.error]:[a.model,money(a.ending_wealth),a.vs_reset==null?"—":money(a.vs_reset),pct(a.cagr),pct(-a.drawdown),pct(a.volatility),pct(a.turnover),money(a.cost)]);
+  const cell=$("comboRows").lastElementChild.insertCell();
+  if(a.funding&&coverageSymbols){
+   choices.set(a.model,a.funding);
+   $("impactCandidate").add(new Option(a.model,a.model));
+   const button=add(cell,"button","Test allocation");
+   button.type="button";button.onclick=()=>openFunding(a.model);
+  }else cell.textContent="—";
+ }
+ if(choices.has(previous))$("impactCandidate").value=previous;
+ if(!$("impactView").hidden)showImpact();
  text("comboNote","Same dates and fees · Strategies retain custom limits. Passive controls use their own weights. Loaded in "+d.load_seconds.toFixed(2)+" s · computed in "+d.compute_seconds.toFixed(2)+" s.");
  $("comboView").hidden=false;note("Historical comparisons complete.");
 });
 globalThis.mountLeaderboard($("leaderPanel"));
-globalThis.mountHoldings($("holdingsPanel"),data=>{
- snapshot=data;
+globalThis.mountBreadth($("breadthPanel"));
+const updateCoverage=globalThis.mountHoldings($("holdingsPanel"),data=>{
+ snapshot=data;updateCoverage(coverageSymbols);
  if(!data){$("impactView").hidden=true;impactData=null;}
  showImpact();
 });

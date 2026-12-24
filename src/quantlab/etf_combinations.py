@@ -1,7 +1,7 @@
 """Fixed ranking and sizing comparisons on the same discovery sessions."""
 import numpy as np
 
-from quantlab import archive_engine, archive_strategy, etf_builder, etf_comparison
+from quantlab import etf_impact, archive_engine, archive_strategy, etf_builder, etf_comparison
 from quantlab.historian import require
 
 
@@ -17,7 +17,7 @@ def _row(result, key, model, fee):
                 cost=account["cost"], ending_wealth=account["ending_wealth"])
 
 
-def analyze(plan, packet, values, volume, benchmark):
+def analyze(plan, packet, values, volume, benchmark, *, include_paths=False):
     """Hold the saved date, delay, costs and custom rules fixed for every variant."""
     require(plan["end"] <= "2020-12-31" and not {"portfolio","risk","trial"}.intersection(plan),
             "Choose a standard or custom discovery strategy through 2020")
@@ -32,6 +32,10 @@ def analyze(plan, packet, values, volume, benchmark):
     def simulate(settings, adjust=None):
         return archive_strategy.simulate(days,names,values,settings,volume,benchmark,
                                          window=window,adjust=adjust)
+
+    def funding(summary, result):
+        if include_paths and len(result["rebalances"])==result["fills"]:
+            summary["funding"]=etf_impact.sleeve(plan,packet,result)
 
     rows = []
     baseline = None
@@ -48,6 +52,7 @@ def analyze(plan, packet, values, volume, benchmark):
             except (ValueError,ArithmeticError) as error:
                 rows.append(dict(model=model,error=str(error)))
                 continue
+            funding(summary,result)
             if baseline is None:
                 baseline = result
             require(result["days"] == baseline["days"] and
@@ -75,6 +80,7 @@ def analyze(plan, packet, values, volume, benchmark):
         rows.append(_row(baseline,"benchmark",spec["benchmark"],fee))
     if mix is not None:
         rows.append(_row(mix,"strategy","60% SPY / 40% TLT",fee))
+        funding(rows[-1],mix)
     for row in rows[:6]:
         if "error" not in row:
             row["vs_reset"] = row["ending_wealth"]-baseline["accounts"]["reset"]["ending_wealth"]

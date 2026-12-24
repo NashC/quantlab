@@ -40,12 +40,14 @@
     root.innerHTML = `
       <h2>Holdings snapshot</h2>
       <p>Use one date and one currency. Include cash as CASH. Use one positive value per ticker.</p>
+      <p><a id="holdingsTemplate" download="quantlab-example-holdings.csv">Download an example CSV</a> · Replace all example rows before importing.</p>
       <label>Open holdings CSV<input type="file" id="holdingsFile" accept=".csv" autocomplete="off"></label>
       <small>Header <code>as_of,symbol,market_value</code> · Example <code>2020-12-31,SPY,1250.50</code></small>
       <p>Only weights are shown. The file stays in this tab. Replaying a snapshot does not measure realized returns.</p>
       <button type="button" id="holdingsClear" disabled>Clear holdings</button>
       <p id="holdingsStatus" role="status"></p>
       <div id="holdingsView" hidden>
+        <p id="holdingsCoverage" role="status" style="overflow-wrap:anywhere"></p>
         <p class="callout" id="holdingsSummary"></p>
         <p><small>Concentration uses invested weights excluding cash. Effective holdings equal the reciprocal of the sum of squared invested weights. This ignores overlap between funds.</small></p>
         <div class="scroll"><table><thead><tr><th>Symbol</th><th>Portfolio weight</th></tr></thead><tbody id="holdingsRows"></tbody></table></div>
@@ -54,12 +56,42 @@
     const input = get("File"), clear = get("Clear"), status = get("Status");
     const view = get("View"), rows = get("Rows"), summary = get("Summary");
     const pct = w => (100*w).toFixed(2)+"%";
-    let version = 0;
+    const template = ["as_of,symbol,market_value","2020-12-31,SPY,6000",
+                      "2020-12-31,TLT,3000","2020-12-31,CASH,1000"];
+    get("Template").href = "data:text/csv;charset=utf-8,"+encodeURIComponent(template.join("\r\n")+"\r\n");
+    const coverage = get("Coverage");
+    let version = 0, universe = null, holdings = null;
+    function renderCoverage() {
+      if (!holdings) {
+        coverage.textContent = "";
+        return false;
+      }
+      if (!universe) {
+        coverage.textContent = "Open a saved experiment with full trades ending by December 2020 to check coverage.";
+        return false;
+      }
+      const funds = holdings.filter(([s]) => s!=="CASH");
+      if (!funds.length) {
+        coverage.textContent = "Ready to test an allocation from cash. Cash needs no price history.";
+        return true;
+      }
+      const missing = funds.filter(([s]) => !universe.has(s));
+      const covered = funds.reduce((sum,[s,w]) => universe.has(s) ? sum+w : sum,0);
+      const count = funds.length-missing.length;
+      coverage.textContent = count+" of "+funds.length+" invested tickers matched · "+
+        pct(covered)+" of portfolio weight matched, excluding cash. "+
+        (missing.length ? "Allocation unavailable. Add "+missing.map(([s]) => s).join(", ")+
+           " to the experiment and rerun. No holdings were dropped."
+         : "Ready to test a funded allocation.");
+      return !missing.length;
+    }
     function reset() {
       version++;
       input.value = "";
       clear.disabled = true;
       view.hidden = true;
+      holdings = null;
+      renderCoverage();
       rows.replaceChildren();
       status.textContent = summary.textContent = "";
       onChange(null);
@@ -90,6 +122,8 @@
           row.insertCell().textContent = symbol;
           row.insertCell().textContent = pct(w);
         }
+        holdings = entries;
+        renderCoverage();
         view.hidden = false;
         status.textContent = as_of+" · "+invested.length+" invested positions";
         onChange({as_of,weights});
@@ -98,6 +132,11 @@
         reset();
         status.textContent = error.message;
       }
+    };
+    return function updateCoverage(symbols) {
+      const selected = new Set(symbols);
+      universe = selected.size ? selected : null;
+      return renderCoverage();
     };
   };
 })();

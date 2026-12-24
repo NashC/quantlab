@@ -463,3 +463,34 @@ Results are normalized to $10,000. Replaying current weights over historical
 prices can introduce hindsight bias. This is a hypothetical allocation test.
 It cannot measure realized performance, transfer costs, taxes or savings from
 netting offsetting trades with an existing account.
+
+### Comparing funded candidates
+
+Download the holdings template in the Lab or supply a single-currency
+snapshot. The coverage line checks ticker matches against the selected
+experiment. A match does not prove continuity of the security's identity.
+Missing tickers block the comparison. CASH is excluded from ticker counts.
+
+After comparing combinations, use **Test allocation** on any successful
+strategy with complete fills or the fixed SPY/TLT candidate. Each candidate
+uses its own dated net path, opening positions and trades. Changing the
+allocation or candidate reuses the loaded columns locally. The imported
+leaderboard contains aggregate metrics only, so it cannot provide daily
+funding paths.
+
+Entry overlap is the sum of the smaller ETF weights in the two standalone
+portfolios. It excludes cash and cannot detect different ETFs holding the
+same securities. Annualized volatility is based on daily close-to-close
+returns. Each sleeve contributes its daily dollar change divided by prior
+combined wealth. Its share of variance is the sample covariance of this
+return contribution with total returns divided by total sample variance.
+Multiplying by total volatility gives the additive volatility contribution.
+A hedge may contribute negatively. Zero variance produces zero contributions.
+
+### Stock coverage
+
+Select both Worker 3 files, STOCK_BREADTH_MONTHLY.csv and
+STOCK_BREADTH_COVERAGE.csv. Compare the original and experimentally added
+populations separately from the evidence filter. Corroboration requires
+both name and ticker evidence. The files contain separate aggregates and
+cannot establish the intersection. Coverage is not a trading authorization.
