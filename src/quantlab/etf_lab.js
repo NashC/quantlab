@@ -605,19 +605,24 @@ function showImpact(){
   for(const [name,a] of [["Holdings",b],["Funded",f]])
    row("impactRows",[name,money(a.end),pct(a.cagr),pct(-a.drawdown),pct(a.largest),pct(a.turnover),money(a.cost)]);
   const pp=v=>(v*100).toFixed(2)+" pp";
-  text("impactNote","Snapshot "+snapshot.as_of+" · Hypothetical replay only · Ending change "+money(f.end-b.end)+" · CAGR change "+pp(f.cagr-b.cagr)+" · Drawdown improvement "+pp(b.drawdown-f.drawdown)+".");
+  text("impactNote","Snapshot "+snapshot.as_of+(snapshot.as_of>impactData.days[0]?" · Uses later holdings and can introduce hindsight bias":"")+" · Hypothetical replay only · Ending change "+money(f.end-b.end)+" · CAGR change "+pp(f.cagr-b.cagr)+" · Drawdown improvement "+pp(b.drawdown-f.drawdown)+".");
  }catch(e){text("impactNote",e.message);}
 }
 $("impactPct").oninput=showImpact;
 $("impactOpen").onclick=()=>task("Loading experiment returns for local comparison…",async()=>{
  if(!snapshot){$("holdingsPanel").scrollIntoView();note("Choose a holdings CSV, then test an allocation.");return;}
- if(!impactData)impactData=await request({action:"impact",id:activeId});
+ const current=snapshot;
+ if(!impactData){
+  const loaded=await request({action:"impact",id:activeId});
+  if(snapshot!==current){note("Holdings changed. Choose the allocation again.");return;}
+  impactData=loaded;
+ }
  $("impactView").hidden=false;showImpact();note("Snapshot processed in this tab only.");
 });
 $("combinations").onclick=()=>task("Comparing strategy rules on the same sessions…",async()=>{
  const d=await request({action:"combinations",id:activeId});
  $("comboRows").replaceChildren();
- for(const a of d.rows)row("comboRows",a.error?[a.model,a.error]:[a.model,money(a.ending_wealth),pct(a.cagr),pct(-a.drawdown),pct(a.volatility),pct(a.turnover),money(a.cost)]);
+ for(const a of d.rows)row("comboRows",a.error?[a.model,a.error]:[a.model,money(a.ending_wealth),a.vs_reset==null?"—":money(a.vs_reset),pct(a.cagr),pct(-a.drawdown),pct(a.volatility),pct(a.turnover),money(a.cost)]);
  text("comboNote","Same dates and fees · Strategies retain custom limits. Passive controls use their own weights. Loaded in "+d.load_seconds.toFixed(2)+" s · computed in "+d.compute_seconds.toFixed(2)+" s.");
  $("comboView").hidden=false;note("Historical comparisons complete.");
 });

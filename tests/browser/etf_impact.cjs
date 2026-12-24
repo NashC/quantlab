@@ -18,3 +18,13 @@ for(const x of [0,.2,1]){
 close(estimateImpact({weights:{CASH:1}},data,0).baseline.end,10000);
 assert.throws(()=>estimateImpact({weights:{BBB:1}},data,.2),/BBB/);
 assert.throws(()=>estimateImpact(snap,data,1.2));
+// Independent fixed-share account. Charge 10 bp on the funded purchases
+// and calculate each sleeve's dollar profit from two price changes.
+const price=[100,110,88],fraction=.2;
+const initialEquity=8000/(1+.8*.001),units=initialEquity*.8/100;
+const account=price.map((p,i)=>initialEquity*.2+units*p+fraction*data.strategy[i+1]);
+const actual=estimateImpact(snap,data,fraction).funded;
+close(actual.end,account.at(-1));
+close(actual.drawdown,Math.max(1-account[0]/10000,1-account[2]/account[1]));
+close(actual.cost,units*100*.001+1.2);
+close(actual.cagr,(account.at(-1)/10000)**(365.25/6)-1);

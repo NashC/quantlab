@@ -52,6 +52,8 @@
           [r.gaps,r.peer_gaps].some(n=>!Number.isSafeInteger(n) || n<0))
         throw Error("Invalid return, risk, cost or gap count.");
       r.delta = r.cagr - r.benchmark_cagr;
+      if("excess" in r && (!r.excess || !Number.isFinite(+r.excess) || Math.abs(+r.excess-r.delta)>1e-8))
+        throw Error("Reported excess return differs from the two CAGR fields.");
       const key = JSON.stringify([r.start,r.end,r.menu,r.case,r.fee_bp]);
       if (!groups.has(key)) groups.set(key,new Map());
       if (groups.get(key).has(r.model)) throw Error("Repeated model in a group.");

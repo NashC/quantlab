@@ -28,6 +28,7 @@
       positions.set(symbol,value);
       total += value;
     }
+    if (!Number.isFinite(total)) throw Error("Combined value exceeds the numeric range.");
     const sorted = [...positions].sort(([a,x],[b,y]) => y-x || a.localeCompare(b));
     const entries = sorted.map(([symbol,value]) => [symbol,value/total]);
     if (!Number.isFinite(total) || entries.some(([,w]) => !(w>0)))
@@ -80,7 +81,7 @@
         const total = invested.reduce((sum,[,w]) => sum+w,0);
         const share = invested.map(([,w]) => w/total);
         summary.textContent = "Cash "+pct(weights.CASH || 0)+" · "+(total
-          ? "Largest investment "+invested[0][0]+" "+pct(share[0])+
+          ? "Largest share of invested assets "+invested[0][0]+" "+pct(share[0])+
             " · Top five "+pct(share.slice(0,5).reduce((a,b) => a+b,0))+
             " · Effective holdings "+(1/share.reduce((sum,w) => sum+w*w,0)).toFixed(2)
           : "No invested positions");

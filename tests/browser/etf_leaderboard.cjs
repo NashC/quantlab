@@ -30,6 +30,9 @@ const path=require("node:path");
   }
   await load(sample,sample);
   assert.match(await p.innerText("#leaderStatus"),/Repeated/);
+  await p.setInputFiles("#leaderFile",{name:"bad.csv",mimeType:"text/csv",buffer:Buffer.from(headers+",excess\n"+sample+",0.25")});
+  await p.waitForFunction(()=>document.querySelector("#leaderStatus").textContent.includes("excess"));
+  assert.ok(await p.isHidden("#leaderView"));
   if(process.argv[2]){
    await p.setInputFiles("#leaderFile",process.argv[2]);
    await p.waitForSelector("#leaderView");

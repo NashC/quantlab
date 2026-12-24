@@ -54,3 +54,30 @@ class CombinationTests(TestCase):
         for change in (dict(end="2021-01-04"),dict(portfolio={}),dict(settings=dict(self.spec,top_n=0))):
             with self.assertRaises(ValueError):
                 etf_combinations.analyze(dict(self.plan,**change),dict(days=self.days),self.values,None,None)
+
+    def test_independent_rank_sizing_and_fee_ledger(self):
+        from math import prod
+        from statistics import stdev, mean
+        from pathlib import Path
+        import runpy
+        ledger = runpy.run_path(str(Path(__file__).resolve().parents[1]/"scripts"/"verify_etf_trials.py"))["ledger"]
+        self.spec.update(top_n=2,delay=1)
+        self.plan.update(symbols=["SPY","TLT","XXX","YYY"],end=self.days[-1])
+        self.values=np.random.default_rng(180).normal(.001,.012,(len(self.days)-1,4))
+        rows=self.rows()
+        for index,row in enumerate(rows[:6]):
+            orders={}
+            for i in range(self.i,len(self.days)):
+                if self.days[i][:7]==self.days[i-1][:7]:
+                    continue
+                history=self.values[i-64:i-1].T.tolist()
+                vols=[stdev(col) for col in history]
+                scores=[[prod(1+x for x in col) for col in history],
+                        [-v for v in vols],[mean(col)/v for col,v in zip(history,vols)]][index//2]
+                top=sorted(range(4),key=lambda j:-scores[j])[:2]
+                w=[1/vols[j] if index%2 else 1 for j in top]
+                orders[i]={j:x/sum(w) for j,x in zip(top,w)}
+            path,fees=ledger(self.values,self.i,orders)
+            self.assertAlmostEqual(row["ending_wealth"],path[-1])
+            self.assertAlmostEqual(row["cost"],fees)
+            self.assertAlmostEqual(row["vs_reset"],path[-1]-rows[6]["ending_wealth"])

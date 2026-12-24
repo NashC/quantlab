@@ -22,6 +22,15 @@ class ImpactTests(TestCase):
         self.assertEqual([np.frombuffer(b64decode(d),dtype="<f8").tolist()
                           for d in report["columns"]],[[.13],[.23]])
 
+    def test_reject_shifted_session_or_inconsistent_charges(self):
+        self.result["accounts"]["strategy"]["cost"]=1
+        with self.assertRaises(ValueError):
+            self.report()
+        self.result["accounts"]["strategy"]["cost"]=0
+        self.result["days"][1]="2020-12-27"
+        with self.assertRaises(ValueError):
+            self.report()
+
     def test_incomplete_records_or_holdout_fail(self):
         self.result["fills"]=2
         with self.assertRaises(ValueError):

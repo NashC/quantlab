@@ -75,4 +75,7 @@ def analyze(plan, packet, values, volume, benchmark):
         rows.append(_row(baseline,"benchmark",spec["benchmark"],fee))
     if mix is not None:
         rows.append(_row(mix,"strategy","60% SPY / 40% TLT",fee))
+    for row in rows[:6]:
+        if "error" not in row:
+            row["vs_reset"] = row["ending_wealth"]-baseline["accounts"]["reset"]["ending_wealth"]
     return dict(rows=rows,retrospective=True,research_authorized=False)
