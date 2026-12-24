@@ -39,6 +39,17 @@ globalThis.mountSignalBatch=function(root,context,open){
    if(id!==generation)return;
    const cells=signalRanking(signalNeighbors(runs));
    status.textContent=grid.length+" combinations · "+runs.filter(x=>x.net.reason).length+" blocked · "+cells.filter(x=>x.rank).length+" ranked · "+folds.length+" test windows.";
+   const matched=signalMatched(folds),stability=signalStability(folds);
+   const download=document.createElement("button");download.type="button";download.textContent="Download grid report";
+   download.onclick=()=>downloadSignalReport(signalReport(r,cells,folds,matched,stability));
+   out.append(download);
+   const ties=cells.flatMap(c=>(c.ties||[]).map(t=>[label(c.s),t.fill,t.included,t.excluded,t.gap.toExponential(2)]));
+   if(ties.length){
+    text("h3","Near ties at the selection boundary");
+    text("p","Adjacent scores within 1e−12 can change order with rounding. These flags leave selections unchanged.");
+    const show=table(["Sessions / positions","Fill","Selected","Excluded","Absolute gap"]);
+    for(const t of ties)show(t);
+   }
    text("h3","Sensitivity and robustness");
    text("p","Neighbor changes show the lowest and highest change in net CAGR for one step along either axis. Rank uses the worst CAGR at "+Math.min(100,r.bp+10)+" bp per side across the setting and its immediate neighbors. Incomplete neighborhoods stay unranked. Open a row to inspect or save it.");
    if(r.bp===100)text("p","At the 100 bp limit there is no higher cost to test. Rankings are disabled.");
@@ -54,6 +65,14 @@ globalThis.mountSignalBatch=function(root,context,open){
    text("h3","Walk-forward validation");
    text("p","Select the highest net CAGR over 24 months, then test the next 12 months independently. Ties favor smaller drawdowns, shorter lookbacks and fewer positions. Blocked tests keep their original winner. Partial windows are omitted.");
    if(!folds.length){text("p","Choose at least 36 full months.");return;}
+   text("h4","Matched test windows");
+   const result=table(["Benchmark","Wins / matched","Unavailable","Median edge (pp)","Worst edge (pp)"]);
+   for(const x of matched)result([x.name,x.wins+" / "+x.matched,x.missing,fmt(x.median,""),fmt(x.worst,"")]);
+   text("p","Edges compare net CAGR in the same window. Ties count as matched without a win.");
+   text("h4","Selection stability");
+   text("p",stability.changes+" changes across "+stability.adjacent+" adjacent selections · "+stability.missing+" missing winners · "+stability.single+" single-candidate windows. Training winners count even if the following test is blocked.");
+   const winners=table(["Sessions / positions","Times selected"]);
+   for(const entry of Object.entries(stability.counts))winners(entry);
    const line=table(["Training","Valid trials","Sessions / positions","Train CAGR","Test","Test CAGR","Drawdown","Equal CAGR","SPY CAGR"]);
    for(const f of folds){
     const [a,e,b]=f.results||[];

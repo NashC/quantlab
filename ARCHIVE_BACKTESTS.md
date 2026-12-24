@@ -644,3 +644,11 @@ Sensitivity shows changes in annualized net return in percentage points relative
 Walk-forward testing starts with the first selected month. Each window uses 24 months of training and the following 12 months of testing, advancing one year at a time. Training uses all entered settings independently of the full-sample ranking. Every run starts without holdings, pays entry costs and may use earlier prices for warm-up. Separate test windows do not represent a continuous trading account. The retrospective universe and repeated exploration still limit inference. Discovery ends December 2020.
 
 **Numerical sensitivity in the broad sample.** For monthly momentum with 63 sessions, 21 skipped, five positions and no buffer, CQQQ and URA were effectively tied at the September 2017 cutoff. Both scored about 12.5%. A 50-digit check of the near-tied products supported the Lab's log-return ordering (CQQQ first). Ordinary floating-point multiplication selected URA instead. With marked prices and 5 bp per side, this changed the 2016–17 training CAGR by 1.37 percentage points. Across the 63/126/252 by 5/10 grid, all seven training winners and subsequent test returns were unchanged. Treat such tiny score gaps as economically indistinguishable. The replay retains its original ranking convention.
+
+### Reading the grid report
+
+The grid flags adjacent scores no more than 1e-12 apart when only one ETF is selected. This includes retention decisions. A flag identifies a possible source of sensitivity without changing the ranking. The warning refers to full-window runs. Walk-forward tests reset their holdings separately.
+
+Each benchmark has its own count of paired test windows. The median and worst gaps are annualized strategy return minus benchmark return, after costs. A tie earns no win. Selection stability counts changes only between consecutive training winners, including winners whose test later failed. A missing training winner breaks the sequence.
+
+**Download grid report** saves settings, the discovery file identifier, metrics, flags, blocked reasons and window summaries locally as JSON. Returns are fractions. The report can contain tickers and strategy details. It omits daily paths and prices. Use the single-experiment download for verified reimport.

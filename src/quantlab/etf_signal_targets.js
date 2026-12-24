@@ -1,5 +1,5 @@
 "use strict";
-globalThis.signalTargets=function(panel,menu,settings){
+globalThis.signalTargets=function(panel,menu,settings,inspect){
  const {rule,lookback,skip,count,buffer,frequency,start,end}=settings;
  const integer=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
  if(!integer(lookback,2,252)||!integer(count,1,100)||!integer(buffer,0,100)||
@@ -33,6 +33,7 @@ globalThis.signalTargets=function(panel,menu,settings){
    if(!names.has(r.code))selected.push(r);
   }
   const weights=Object.fromEntries(selected.map(r=>[r.code,1/count]));
+  if(inspect)inspect(fill,scored,weights);
   targets[fill]=[signal,weights];equal[fill]=[signal,members];
   decisions.push({signal,fill,eligible:Object.keys(members).length,valid:scored.length,
    selected:selected.sort((a,b)=>a.rank-b.rank).map(r=>({...r,held:prior.has(r.code)}))});

@@ -1,0 +1,17 @@
+"use strict";
+globalThis.signalReport=function(run,cells,folds,matched,stability){
+ const {menu,bp,valuation}=run;
+ return {format:"quantlab-grid-v1",data:signalDataHash,menu,bp,valuation,
+  higherCostBp:bp<100?Math.min(bp+10,100):null,trainMonths:24,testMonths:12,
+  selection:"Highest training net CAGR, then smaller drawdown, shorter lookback, fewer positions",
+  ranking:"Lowest higher-cost CAGR across self and immediate neighbors, descending",
+  units:"Returns and drawdowns in fractions. Fees per unit of starting capital. Independent test windows.",
+  cells,matched,stability,folds:folds.map(({results,...fold})=>({...fold,
+   results:results?.map(({path,...metrics},i)=>({portfolio:["strategy","equal","SPY"][i],...metrics}))}))};
+};
+globalThis.downloadSignalReport=function(report){
+ const link=document.createElement("a");
+ link.download="QuantLab-grid-"+report.menu+".json";
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:"application/json"}));
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};

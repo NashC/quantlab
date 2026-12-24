@@ -13,7 +13,10 @@ globalThis.signalGrid=function(base,looks,sizes){
 };
 globalThis.signalTrial=function(panel,menu,s,valuation,bp,stress=false){
  try{
-  const plan=signalTargets(panel,menu,s);
+  const ties=[];
+  const plan=signalTargets(panel,menu,s,stress?(fill,scored,weights)=>{
+   for(const pair of signalTies(scored,weights))ties.push({fill,...pair});
+  }:null);
   const sample={days:panel.days.slice(plan.from,plan.to+1),columns:panel.columns,offset:plan.from};
   const net=replayTargets(sample,plan.targets,valuation,bp);
   let high=null;
@@ -21,6 +24,6 @@ globalThis.signalTrial=function(panel,menu,s,valuation,bp,stress=false){
    try{high=replayTargets(sample,plan.targets,valuation,Math.min(100,bp+10));}
    catch(e){high={reason:e.message};}
   }
-  return {s,net,high};
+  return {s,net,high,ties};
  }catch(e){return {s,net:{reason:e.message}};}
 };
