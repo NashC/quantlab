@@ -570,7 +570,7 @@ The growth and drawdown frontier includes unchanged holdings and all tested allo
 
 ### US stock exits and ranking sensitivity
 
-In the Lab, expand **US stock exits and ranking sensitivity** and select any of the seven original CSVs. The browser checks the exact file contents locally. Revised files need a fresh review before their checksums are updated. Clearing the reports removes the tables. The displays summarize existing simulations and do not run new stock backtests.
+In the Lab, expand **US stock exits and ranking sensitivity** and select any of the ten original CSVs. The browser checks the exact file contents locally. Revised files need a fresh review before their checksums are updated. Clearing the reports removes the tables. The displays summarize existing simulations and do not run new stock backtests.
 
 - **STOCK_RANK_STRESS.csv** compares eight recovery assumptions before and after the 100-case review. Select terminal and other recovery independently. Efficiency uses a different eligible population.
 - **STOCK_PAYMENT_DELAYS.csv** uses an earlier set of 59 estimates. Compare modeled trading-session delays against immediate availability within the same recovery setting. These dates cannot establish actual settlement.
@@ -588,3 +588,13 @@ Open these files together in the same panel for four additional views. They cove
 - **STOCK_MARK_QUEUE.csv** orders unresolved observations by exposure. With the review file loaded, the Lab compares exact ticker and session pairs. Of 242 remaining pairs, 215 recur and 27 are newly exposed dates for previously seen tickers. An earlier gap dropping out of the queue can reflect a change in timing or valuation assumptions.
 
 The ranking snapshot predates this study. Keep estimates from different revisions separate, especially for merger cases that were reviewed again.
+
+### Flagged moves and Southern Union (Worker 3 revision d40008c)
+
+Open all three shock reports together to see the event details beside each omission result. The Lab uses ticker plus session to join event evidence and uses the full-recovery event scenario for each model’s comparison.
+
+- **STOCK_SHOCK_STRESS.csv** covers 160 combinations of treatments, models and recovery assumptions. The additional four cash-election rows are compared only with their corresponding default-election runs in the 16-event treatment. A blank difference means the model had no applicable position.
+- **STOCK_SHOCK_REVIEW.csv** classifies 100 flagged moves. The exposure percentage uses the sum of mean pre-gap weights across dates. A nearby announcement provides context but cannot verify the price, allocation or timing of proceeds.
+- **STOCK_SHOCK_IMPACT.csv** reports 32 individual omission effects. Subtracting the reported effect from the included CAGR gives the implied CAGR without that observation. Later trading decisions may differ, so individual effects cannot be summed. Missing model-event combinations remain unavailable.
+
+The distribution and scale scenarios are hypotheses for retrospective valuation only. They do not alter source data, trading permissions or eligibility. No new study is run when these reports are opened.
