@@ -58,6 +58,9 @@ function funds(){
 }
 function coverage(data){
  const e=data.eligibility;
+ $("exclusions").hidden=!e;
+ $("reasons").replaceChildren();
+ if(e)for(const [reason,n] of Object.entries(e.reasons).sort((a,b)=>b[1]-a[1]))add($("reasons"),"li",n.toLocaleString()+" · "+reason);
  text("eligibility",!e?"":e.excluded.toLocaleString()+" excluded. "+
    (e.former==null?"Former listing status unverified.":e.former.toLocaleString()+
     " marked delisted in the directory, including "+e.former_eligible+" eligible funds"+
@@ -81,7 +84,7 @@ function loadPanel(data,symbols,benchmark){
 }
 $("period").oninput=()=>{
  canRun=!!panel&&value("start")<value("end")&&panel.dates.includes(value("start"))&&panel.dates.includes(value("end"))&&panel.window.start_year===+value("start").slice(0,4)&&panel.window.end_year===+value("end").slice(0,4)&&panel.active;
- if(!canRun){text("eligibility","");text("coverage","Use ordered trading dates within the window or recheck history.");}
+ if(!canRun){text("eligibility","");$("exclusions").hidden=true;text("coverage","Use ordered trading dates within the window or recheck history.");}
  else coverage(panel);
  stale();lock(false);
 };
@@ -89,7 +92,7 @@ function openSample(action){return task("Verifying cached ETF returns, volume an
  canRun=false;
  if(panel)panel.active=false;
  $("results").hidden=true;$("history").hidden=true;$("empty").hidden=false;
- text("coverage","");text("eligibility","");series=null;
+ text("coverage","");text("eligibility","");$("exclusions").hidden=true;series=null;
  const reply=await request({action});
  $("start").value=reply.dates[0];$("end").value=reply.dates.at(-1);
  reply.active=true;canRun=true;
@@ -328,7 +331,9 @@ function display({plan,result,id,catalog,can_run}){
   $("coreWeights").value=Object.entries(mix.weights).map(([s,w])=>s+" "+w).join(", ");
   $("mixPct").value=mix.tactical_pct;
   const overlap=stats.signals.reduce((sum,s)=>sum+s.overlap,0)/stats.signals.length;
-  text("mixNote",(100-mix.tactical_pct)+"% core · "+mix.tactical_pct+"% ranked · "+pct(overlap)+" mean overlap before blending. Components show separate $10,000 accounts.");
+  const meanCash=1-stats.signals.reduce((sum,x)=>sum+x.invested,0)/stats.signals.length;
+  const difference=result.accounts.strategy.ending_wealth-stats.core.ending_wealth;
+  text("mixNote",(100-mix.tactical_pct)+"% core · "+mix.tactical_pct+"% ranked · "+pct(overlap)+" mean overlap before blending · "+pct(Math.max(0,meanCash))+" average cash at fills. The blend ended "+money(difference)+" relative to the core alone. Components show separate $10,000 accounts.");
   $("mixRows").replaceChildren();
   for(const [label,a] of [["Core",stats.core],["Ranked",stats.tactical],["Combined",result.accounts.strategy]])
    row("mixRows",[label,money(a.ending_wealth),pct(a.cagr),pct(-a.max_drawdown),money(a.cost)]);
@@ -360,9 +365,9 @@ $("compareSaved").onclick=()=>task("Verifying each saved experiment…",async()=
  $("savedRows").replaceChildren();
  for(const item of data.rows){
   const a=item.account;
-  row("savedRows",[item.name+" · "+item.id.slice(0,10),item.start+" – "+item.end,item.count,item.fee+" bp / "+item.delay+"d",money(a.ending_wealth),pct(a.cagr),pct(-a.max_drawdown),money(a.cost)]);
+  row("savedRows",[item.name+" · "+item.id.slice(0,10),item.start+" – "+item.end,item.count,item.frequency+" / "+(item.benchmark||"none"),item.fee+" bp / "+item.delay+"d",money(a.ending_wealth),pct(a.cagr),pct(-a.max_drawdown),money(a.cost)]);
  }
- text("savedNote",data.matched?"Same dates, matrix, funds, fee and delay.":"Inputs differ. Compare dates, sample, funds and trading assumptions before interpreting results.");
+ text("savedNote",data.matched?"Same dates, matrix, funds, fee, delay, frequency and benchmark.":"Different inputs · "+data.differences.join(", ")+". Interpret results separately.");
  $("savedView").hidden=false;$("savedView").scrollIntoView({block:"nearest"});
  note("Verified "+ids.length+" saved experiments.");
 });

@@ -397,6 +397,10 @@ class MatrixTests(TestCase):
         diff = dispatch(self.app,dict(action="compare_saved",ids=ids))
         self.assertTrue(diff["matched"])
         self.assertEqual([r["id"] for r in diff["rows"]],ids)
+        quarterly = dispatch(self.app,dict(action="run",plan=dict(plan,settings=dict(plan["settings"],frequency="quarterly"))))
+        mismatch = dispatch(self.app,dict(action="compare_saved",ids=[ids[0],quarterly["id"]]))
+        self.assertFalse(mismatch["matched"])
+        self.assertEqual(mismatch["differences"],["frequency"])
         with self.assertRaises(ValueError):
             dispatch(self.app,dict(action="compare_saved",ids=ids[:1]*2))
         (self.app.root/"etf-experiments"/(ids[1]+".json")).write_text("{}")

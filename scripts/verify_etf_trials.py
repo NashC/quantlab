@@ -108,6 +108,33 @@ def verify(key):
     spy = names.index("SPY")
     paths["benchmark"] = check({first:{spy:1.}},result["accounts"]["benchmark"])
     paths["original"] = check({i:o["original"] for i,o in orders.items()},trial["original"])
+    # Rebuild each core directly from index levels, independent of Lab sizing.
+    base = {names.index(s):w for s,w in (("SPY",.5),("TLT",.3),("GLD",.2))}
+    for method in ("fixed","trend","inverse_volatility"):
+        mix = dict(method=method, weights={"SPY":50,"TLT":30,"GLD":20}, tactical_pct=30)
+        config = dict(plan,portfolio=mix)
+        del config["trial"]
+        test = etf_lab._run(folder,config,p["creator"],frozen=True)[0]["result"]
+        core, combined = {}, {}
+        for i,o in orders.items():
+            weights = base.copy()
+            if method=="trend":
+                for j in base:
+                    levels = np.cumprod(1+r[i-201:i-1,j])
+                    if levels[-1] <= levels.mean():
+                        weights[j] = 0.
+            if method=="inverse_volatility":
+                from statistics import stdev
+                raw = {j:w/stdev(r[i-64:i-1,j].tolist()) for j,w in base.items()}
+                weights = {j:w/sum(raw.values()) for j,w in raw.items()}
+            core[i] = weights
+            combined[i] = {j:.7*weights.get(j,0)+.3*o["original"].get(j,0)
+                           for j in weights.keys()|o["original"].keys()}
+        check(core,test["portfolio"]["core"])
+        check({i:o["original"] for i,o in orders.items()},test["portfolio"]["tactical"])
+        rebuilt = check(combined,test["accounts"]["strategy"])
+        np.testing.assert_allclose(rebuilt,test["wealth"]["strategy"],rtol=0,atol=1e-7)
+        print(method,len(rebuilt),"daily values",round(rebuilt[-1],2))
     for key,row in trial["rows"].items():
         paths[key] = check({i:o[key] for i,o in orders.items()},row["account"])
         check({i:{spy:sum(o[key].values())} for i,o in orders.items()},row["market"])

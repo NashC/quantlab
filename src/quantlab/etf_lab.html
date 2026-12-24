@@ -52,7 +52,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <label>End date<input type="date" id="end" min="2011-01-01" max="2025-12-31" value="2025-12-31"></label></div>
 <button id="check">Check live history for these dates</button></fieldset>
 <p><small>Use trading dates. Eligibility covers both full boundary years and 252 prior returns. The first check can take several minutes.</small></p>
-<div id="coverage"></div><p id="eligibility"></p></section>
+<div id="coverage"></div><p id="eligibility"></p><details id="exclusions" hidden><summary>Why funds were excluded</summary><p>One primary reason per excluded ticker. A missing final price cannot establish an exit.</p><ul id="reasons"></ul></details></section>
 <form id="experiment"><fieldset disabled id="setup">
 <section><h2>2 · Select ETFs</h2>
 <label>Search eligible funds<input id="search" type="search" placeholder="Ticker, name or exchange"></label>
@@ -143,7 +143,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <details><summary>Experiment receipt</summary><p id="receipt"></p></details></section>
 <section><h2>Saved experiments</h2><p>Choose a run to verify it from its saved inputs. Change its settings to save a new comparison.</p><p>Select two to four experiments to replay and compare their main strategy accounts.</p><div id="library"></div>
 <button type="button" id="compareSaved">Compare selected experiments</button>
-<div hidden id="savedView"><p class="callout" id="savedNote"></p><div class="scroll"><table><thead><tr><th>Experiment</th><th>Dates</th><th>Funds</th><th>Cost / delay</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Costs</th></tr></thead><tbody id="savedRows"></tbody></table></div></div></section>
+<div hidden id="savedView"><p class="callout" id="savedNote"></p><div class="scroll"><table><thead><tr><th>Experiment</th><th>Dates</th><th>Funds</th><th>Rebalance / benchmark</th><th>Cost / delay</th><th>Ending value</th><th>CAGR</th><th>Drawdown</th><th>Costs</th></tr></thead><tbody id="savedRows"></tbody></table></div></div></section>
 <section><h2>How to read the comparison</h2><p>Equal weight resets all selected funds at each rebalance. Buy and hold splits equally at entry. The optional benchmark is held from the same entry close. Uninvested cash earns zero.</p>
 <p>After the initial signal, monthly or quarterly signals use period-end closes. Signals before the prior fill and fills beyond the end date are skipped. Delay applies to every portfolio.</p>
 <p>These results use a fixed historical sample. They do not establish what was investable in real time.</p></section></article></div>

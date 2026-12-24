@@ -146,11 +146,13 @@ def dispatch(studio, request):
             result = replay["result"]
             rows.append(dict(id=key, name=plan["name"], matrix=plan["matrix"], start=plan["start"],
                              end=plan["end"], count=len(plan["symbols"]), fee=plan["settings"]["fee_bp"],
-                             delay=plan["settings"]["delay"], universe=digest(json_bytes(plan["symbols"])),
+                             delay=plan["settings"]["delay"], frequency=plan["settings"]["frequency"],
+                             benchmark=plan["settings"]["benchmark"], universe=digest(json_bytes(plan["symbols"])),
                              account=result["accounts"]["strategy"]))
         require(matrix._provenance()==before,"Code changed during comparison")
-        return dict(rows=rows, matched=all(len({r[k] for r in rows})==1 for k in
-                    ("start","end","matrix","universe","fee","delay")))
+        differences = [k for k in ("start","end","matrix","universe","fee","delay","frequency","benchmark")
+                       if len({r[k] for r in rows})>1]
+        return dict(rows=rows,matched=not differences,differences=differences)
     if action=="replay":
         require(set(request)=={"action","id"} and type(request["id"]) is str,"Expected a receipt")
         saved = matrix._get(folder,request["id"])
