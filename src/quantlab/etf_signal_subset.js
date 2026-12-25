@@ -13,5 +13,5 @@ globalThis.signalSubset=function(menu,text){
   equal[fill]=[prior,Object.fromEntries(active.map(k=>[k,1/active.length]))];
  }
  if(missing.size)throw Error("Outside the cached universe · "+[...missing].join(", "));
- return {menu:{...menu,targets:{...menu.targets,equal}},subset:symbols.join(" ")};
+ return {menu:{...menu,requested:symbols,targets:{...menu.targets,equal}},subset:symbols.join(" ")};
 };

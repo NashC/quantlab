@@ -171,7 +171,6 @@ globalThis.mountLocalReplay=function(root,menus,models){
   }catch(e){empty();get("Note").textContent=e.message;}
  }
  function calendar(){
-  get("Subset").value="";
   const menu=pack.menus[val("Universe")];signals.reset(menu,pack.panels[menu.period]);
   get("Fill").replaceChildren();
   for(const day of Object.keys(pack.menus[val("Universe")].counts).sort())get("Fill").add(new Option(day,day));

@@ -28,12 +28,17 @@ globalThis.mountSignalStudio=function(root,panel,menu,run,desk,changed){
   for(const row of signalPassive(panel,menu,{from,to:from+days.length-1,targets}))
    show(row.name,row.reason?row:replay(row.orders));
   const cfg={cap:cap.valueAsNumber/100,blend:blend.valueAsNumber/100,custom:custom.value.trim()};
+  function basket(name,weights){
+   const path=[];
+   try{show(name,{...signalBasket(panel,menu,run,weights,path),path});}
+   catch(e){show(name,{reason:e.message});}
+  }
   if(root.snapshot){
    const {as_of,weights}=root.snapshot;
    line("Hypothetical holdings as of "+as_of+(as_of>days[0]?" · Later snapshot introduces hindsight bias.":""));
-   try{show("Snapshot weights",signalBasket(panel,menu,run,weights));}catch(e){line(e.message);}
+   basket("Snapshot weights",weights);
   }
-  if(cfg.custom)try{show("Custom weights",signalBasket(panel,menu,run,signalCustom(cfg.custom)));}catch(e){line(e.message);}
+  if(cfg.custom)try{basket("Custom weights",signalCustom(cfg.custom));}catch(e){show("Custom weights",{reason:e.message});}
   try{
    const {orders,last}=signalFunded(panel,menu,run,cfg.cap,cfg.blend);
    const funded=replay(orders);

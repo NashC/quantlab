@@ -1,5 +1,5 @@
 "use strict";
-globalThis.signalBasket=function(panel,menu,run,weights){
+globalThis.signalBasket=function(panel,menu,run,weights,path=[]){
  const parts=Object.entries(weights),from=panel.days.indexOf(run.days[0]);
  if(from<1||run.days.at(-1)>"2020-12-31"||run.days.some((d,j)=>panel.days[from+j]!==d)||
     !Object.hasOwn(run.targets,run.days[0]))throw Error("Invalid basket dates.");
@@ -14,7 +14,7 @@ globalThis.signalBasket=function(panel,menu,run,weights){
    if(!Object.hasOwn(panel.columns,k)||!(item[1][k]>0))throw Error(k+" unavailable on "+fill+". No holdings dropped.");
   orders[fill]=[signal,risky];
  }
- return replayTargets({days:run.days,columns:panel.columns,offset:from},orders,run.valuation,run.bp,[],true);
+ return replayTargets({days:run.days,columns:panel.columns,offset:from},orders,run.valuation,run.bp,path,true);
 };
 globalThis.signalCustom=function(text){
  const weights={};
