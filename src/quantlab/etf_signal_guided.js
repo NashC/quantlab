@@ -34,9 +34,32 @@ globalThis.mountSignalGuide=function(root,pack,labels){
  const resetFinder=mountPeerFinder(basket,pack.menus.broad,tickers,add);
  const tools=document.createElement("div");button.after(tools);tools.hidden=true;
  const inspect=add("button","Check basket before search",tools);inspect.type="button";
+ const find=add("button","Find longest ready window",tools);find.type="button";
+ const suggestion=add("div","",tools);
+ let scan=0;
+ find.onclick=async()=>{
+  const token=++scan;
+  suggestion.replaceChildren();
+  const note=add("p","Checking windows…",suggestion);
+  try{
+   const result=await signalFindWindow(pack,tickers.value,looks.value,sizes.value,schedule.value,cost.valueAsNumber,async n=>{
+    await new Promise(resolve=>setTimeout(resolve,0));
+    if(token!==scan)throw Error("Cancelled");
+    note.textContent="Checking window "+n+" of 21…";
+   });
+   if(token!==scan)return;
+   if(!result.start){note.textContent="No window passed all signal counts and strict benchmark checks. Inspect shortfalls or adjust the basket.";return;}
+   note.textContent="Longest passing window · "+result.start+"–"+result.end+". Most recent wins ties. Checks include evaluation coverage. The chosen strategy still needs a strict price replay.";
+   const use=add("button","Apply suggested years",suggestion);use.type="button";
+   use.onclick=()=>{
+    firstYear.value=String(result.start);lastYear.value=String(result.end);
+    clear();invalidate();inspect.click();
+   };
+  }catch(e){if(token===scan)note.textContent=e.message;}
+ };
  const preview=add("div","",tools);
  const clearShelf=mountBasketShelf(tools,pack,tickers,add);
- function invalidate(){preview.replaceChildren();clearShelf();}
+ function invalidate(){scan++;suggestion.replaceChildren();preview.replaceChildren();clearShelf();}
  for(const input of [tickers,looks,sizes,schedule,cost,universe,firstYear,lastYear])input.addEventListener("input",invalidate);
  inspect.onclick=()=>{
   preview.replaceChildren();
@@ -46,6 +69,11 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    add("p",review.decisions+" scheduled decisions after warm-up. Counts check prior signal data only. Execution prices and held positions are checked during replay.",preview);
    const row=table(["Lookback","Positions","Fewest valid signals","Training shortfalls","Evaluation shortfalls","First shortfall"],preview);
    for(const r of review.rows)row([r.lookback,r.count,r.minimum,r.training,r.evaluation,r.first||"—"]);
+   if(review.shortfalls.length){
+    add("h4","First shortfall by configuration",preview);
+    const cause=table(["Decision","Lookback","Needed","Valid","Outside membership","First missing return per eligible ETF"],preview);
+    for(const v of review.shortfalls)cause([v.date,v.lookback,v.count,v.valid,v.absent.join(", ")||"—",v.missing.join(", ")||"—"]);
+   }
    const controls=table(["Strict checks","Start","End","Equal universe","SPY"],preview);
    for(const v of review.controls)controls([v.phase,v.start,v.end,v.equal.reason||"Passed",v.spy.reason||"Passed"]);
    const gaps=add("details","",preview);add("summary","Ticker coverage in study window",gaps);
@@ -71,7 +99,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
   if(list){tickers.value=list;const spec=signalWindowSpec(c.key);firstYear.value=String(spec.start);lastYear.value=String(spec.end);}
   universe.value=list?"custom":c.key;schedule.value=c.frequency;looks.value=c.looks;sizes.value=c.sizes;cost.value=c.bp;describe();
  }
- const allocationState={pin:null};
+ const allocationState={pin:null,rows:[]};
  const restore=document.createElement("label"),file=document.createElement("input");
  restore.textContent="Replay allocation JSON";file.type="file";file.accept=".json";
  restore.append(file);button.after(restore);
@@ -230,6 +258,17 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       }
       if(selected.ledger){
        mountFundPin(add("div","",output),allocationState,current,share,selected,add,table,pct,cash);
+       mountFundSet(add("div","",output),allocationState,current,record,add,table,pct,cash);
+       const risk=add("details","",output);
+       add("summary","Realized risk by ETF",risk);
+       add("p","Each ETF’s daily gain or loss after fees is divided by prior portfolio wealth. Covariance with the portfolio determines its contribution to annualized volatility. Negative shares reduced risk over this period.",risk);
+       const risks=signalFundRisk(panel,plan,share,selected);
+       if(!risks.length)add("p","No measurable portfolio volatility.",risk);
+       else{
+        const riskRow=table(["ETF","Volatility contribution (pp)","Risk share"],risk);
+        for(const v of risks)riskRow([v.code,(v.contribution*100).toFixed(3),pct(v.fraction)]);
+        riskRow(["Total",(selected.volatility*100).toFixed(3),"100%"]);
+       }
        const profit=add("details","",output);
        add("summary","Profit and loss by ETF",profit);
        add("p","Dollars per initial $10k. Gains and losses use actual positions before each trade. Trading fees are charged to the ETF traded.",profit);

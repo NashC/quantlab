@@ -23,5 +23,5 @@ globalThis.signalBasketReview=function(pack,text,looks,sizes,frequency,start=201
    if(count<row.count){row.blocked++;if(day<test)row.training++;else row.evaluation++;row.first??=day;}
   }
  }
- return {menu,rows,empty,decisions:times.length,gaps:signalBasketGaps(panel,menu),controls:signalBasketControls(panel,menu,months,test,bp)};
+ return {menu,rows,shortfalls:signalFirstShortfall(panel,menu,rows),empty,decisions:times.length,gaps:signalBasketGaps(panel,menu),controls:signalBasketControls(panel,menu,months,test,bp)};
 };
