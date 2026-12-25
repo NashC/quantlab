@@ -24,21 +24,34 @@ globalThis.mountSignalGuide=function(root,pack,labels){
  const entry=add("label","Basket tickers",basket),tickers=add("input","",entry);
  tickers.maxLength=1200;tickers.placeholder="SPY EFA GLD TLT";tickers.oninput=clear;
  add("p","Use up to 100 distinct symbols from the broad discovery universe. Each decision uses only eligible members. Eligibility alone does not guarantee usable signals or execution prices.",basket);
+ const year=(title,value)=>{
+  const select=add("select","",add("label",title,basket));
+  for(let y=2011;y<=2020;y++)select.add(new Option(String(y),String(y)));
+  select.value=String(value);select.oninput=clear;return select;
+ };
+ const firstYear=year("First study year",2011),lastYear=year("Last study year",2020);
+ add("p","Choose at least five years. Warm-up is inside the window. The final two years are evaluation. Finder dates cover the entire cache.",basket);
  const resetFinder=mountPeerFinder(basket,pack.menus.broad,tickers,add);
  const tools=document.createElement("div");button.after(tools);tools.hidden=true;
  const inspect=add("button","Check basket before search",tools);inspect.type="button";
  const preview=add("div","",tools);
  const clearShelf=mountBasketShelf(tools,pack,tickers,add);
  function invalidate(){preview.replaceChildren();clearShelf();}
- for(const input of [tickers,looks,sizes,schedule,cost,universe])input.addEventListener("input",invalidate);
+ for(const input of [tickers,looks,sizes,schedule,cost,universe,firstYear,lastYear])input.addEventListener("input",invalidate);
  inspect.onclick=()=>{
   preview.replaceChildren();
   try{
-   const review=signalBasketReview(pack,tickers.value,looks.value,sizes.value,schedule.value);
+   const review=signalBasketReview(pack,tickers.value,looks.value,sizes.value,schedule.value,+firstYear.value,+lastYear.value,cost.valueAsNumber);
    if(review.empty)add("p","Search blocked · no eligible members on "+review.empty+". Add a member covering that month.",preview);
    add("p",review.decisions+" scheduled decisions after warm-up. Counts check prior signal data only. Execution prices and held positions are checked during replay.",preview);
    const row=table(["Lookback","Positions","Fewest valid signals","Training shortfalls","Evaluation shortfalls","First shortfall"],preview);
    for(const r of review.rows)row([r.lookback,r.count,r.minimum,r.training,r.evaluation,r.first||"—"]);
+   const controls=table(["Strict checks","Start","End","Equal universe","SPY"],preview);
+   for(const v of review.controls)controls([v.phase,v.start,v.end,v.equal.reason||"Passed",v.spy.reason||"Passed"]);
+   const gaps=add("details","",preview);add("summary","Ticker coverage in study window",gaps);
+   add("p","Missing strict returns count all sessions, including periods outside eligibility. They block only calculations that require them.",gaps);
+   const coverage=table(["ETF","Eligible months","First","Last","Interior gaps","Missing returns","First missing"],gaps);
+   for(const v of review.gaps)coverage([v.code,v.count,v.first||"—",v.last||"—",v.gaps.join(", ")||"—",v.missing,v.firstMissing||"—"]);
    const details=add("details","",preview);
    add("summary","Monthly eligibility changes",details);
    add("p","Opening members and changes in eligibility, including months without a scheduled trade.",details);
@@ -55,7 +68,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
  universe.oninput=()=>{clear();describe();};
  function apply(c){
   const list=signalBasketList(c.key);
-  if(list)tickers.value=list;
+  if(list){tickers.value=list;const spec=signalWindowSpec(c.key);firstYear.value=String(spec.start);lastYear.value=String(spec.end);}
   universe.value=list?"custom":c.key;schedule.value=c.frequency;looks.value=c.looks;sizes.value=c.sizes;cost.value=c.bp;describe();
  }
  const allocationState={pin:null};
@@ -81,7 +94,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
   button.disabled=true;status.textContent="Testing each training configuration…";
   try{
    verifyRecord?.();
-   if(config.key==="custom"&&!expected)config.key=signalBasketKey(tickers.value);
+   if(config.key==="custom"&&!expected)config.key=signalWindowKey(tickers.value,+firstYear.value,+lastYear.value);
    if(config.key==="custom"||(!signalBasketList(config.key)&&!Array.from(universe.options).some(o=>o.value===config.key)))throw Error("Unknown search universe.");
    if(!expected)apply(config);
    const {panel,menu}=signalSearchUniverse(pack,config.key);
@@ -124,6 +137,14 @@ globalThis.mountSignalGuide=function(root,pack,labels){
     const group=title=>{
      const box=add("details","");add("summary",title,box);return box;
     };
+    const cadence=group("Monthly vs quarterly");
+    add("p","Same training winner, evaluation dates and fee rate. The alternate schedule is an exploratory sensitivity check. Neither schedule is reselected.",cadence);
+    const compare=table(["Schedule","Fills","Net CAGR","Drawdown","Turnover","Fees per $10k","Equal CAGR","SPY CAGR"],cadence);
+    for(const v of signalGuideCadence(panel,menu,r,config.bp)){
+     if(v.reason){compare([v.frequency,v.reason]);continue;}
+     const s=v.selected;
+     compare([v.frequency,v.fills,s.reason||pct(s.cagr),pct(-s.drawdown),pct(s.turnover),s.reason?"—":(s.fees*10000).toFixed(2),v.equal.reason||pct(v.equal.cagr),v.spy.reason||pct(v.spy.cagr)]);
+    }
     const coverage=group("Dated eligibility");
     add("p","Eligible counts the dated universe. Valid requires a usable signal for the selected rule. Exclusions list requested basket members outside that universe.",coverage);
     const peer=table(["Decision","Eligible","Valid","Missing signals","Basket exclusions"],coverage);

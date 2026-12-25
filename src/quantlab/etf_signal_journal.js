@@ -16,7 +16,7 @@ globalThis.signalSearchShelf=function(parent,launch){
      const raw=localStorage.getItem(key),{config,check,data}=JSON.parse(raw);
      const {key:k,frequency,looks,sizes,bp}=config;
      if(data!==signalDataHash||!(/^[a-f0-9]{64}$/.test(check))||prefix+check!==key||
-        typeof k!=='string'||k.length>1205||![looks,sizes,frequency].every(v=>typeof v==="string"&&v.length<=60)||!Number.isFinite(bp))
+        typeof k!=='string'||k.length>1225||![looks,sizes,frequency].every(v=>typeof v==="string"&&v.length<=60)||!Number.isFinite(bp))
       throw Error();
      run.textContent="Replay "+[k,frequency,looks+" sessions",sizes+" positions",bp+" bp"].join(" · ");
      run.onclick=()=>launch({key:k,frequency,looks,sizes,bp},check,()=>{

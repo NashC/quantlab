@@ -7,6 +7,7 @@ globalThis.signalBasketKey=function(text){
  return "list:"+names.join(" ");
 };
 globalThis.signalBasketList=function(key){
+ if(key.startsWith("years:"))key=signalWindowSpec(key).key;
  if(!key.startsWith("list:"))return null;
  if(signalBasketKey(key.slice(5))!==key)throw Error("Invalid saved basket.");
  return key.slice(5);

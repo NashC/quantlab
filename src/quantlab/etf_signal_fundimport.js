@@ -9,7 +9,7 @@ globalThis.readFundFile=async function(file){
     !/^[a-f0-9]{64}$/.test(r.searchCheck)||!Number.isFinite(r.share)||r.share<0||r.share>1||
     await signalMemoCheck(r)!==check)throw Error("Allocation file is incompatible or has been edited.");
  const {key,frequency,looks,sizes,bp}=r.config;
- if(typeof key!=='string'||key.length>1205||![frequency,looks,sizes].every(x=>typeof x==="string"&&x.length<=60)||!Number.isFinite(bp))
+ if(typeof key!=='string'||key.length>1225||![frequency,looks,sizes].every(x=>typeof x==="string"&&x.length<=60)||!Number.isFinite(bp))
   throw Error("Invalid allocation settings.");
  return {config:{key,frequency,looks,sizes,bp},search:r.searchCheck,share:r.share,check};
 };

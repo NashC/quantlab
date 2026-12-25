@@ -1,7 +1,6 @@
 "use strict";
-globalThis.signalBasketReview=function(pack,text,looks,sizes,frequency){
- const key=signalBasketKey(text),base=pack.menus.broad,panel=pack.panels[base.period];
- const {menu}=signalSubset(base,key.slice(5));
+globalThis.signalBasketReview=function(pack,text,looks,sizes,frequency,start=2011,end=2020,bp=5){
+ const key=signalWindowKey(text,start,end),{panel,base,menu}=signalWindowData(pack,key);
  const empty=Object.keys(menu.counts).sort().find(d=>!Object.keys(menu.targets.equal[d][1]).length);
  const grid=signalGrid({rule:"momentum",frequency,buffer:0,skip:0},looks,sizes);
  const warm=Math.max(...grid.map(s=>s.lookback));
@@ -24,5 +23,5 @@ globalThis.signalBasketReview=function(pack,text,looks,sizes,frequency){
    if(count<row.count){row.blocked++;if(day<test)row.training++;else row.evaluation++;row.first??=day;}
   }
  }
- return {menu,rows,empty,decisions:times.length};
+ return {menu,rows,empty,decisions:times.length,gaps:signalBasketGaps(panel,menu),controls:signalBasketControls(panel,menu,months,test,bp)};
 };

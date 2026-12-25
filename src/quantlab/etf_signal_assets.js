@@ -7,7 +7,16 @@ globalThis.signalSearchBaskets=Object.freeze({
 globalThis.signalSearchUniverse=function(pack,key){
  if(key==="joined")return signalSectorHistory(pack);
  const list=signalBasketList(key);
- const basket=list?['Custom basket',list]:Object.hasOwn(signalSearchBaskets,key)&&signalSearchBaskets[key];
+ if(list){
+  const {panel,menu}=signalWindowData(pack,key);
+  const counts={};
+  for(const d of Object.keys(menu.counts)){
+   counts[d]=Object.keys(menu.targets.equal[d][1]).length;
+   if(!counts[d])throw Error("No eligible basket members on "+d+".");
+  }
+  return {panel,menu:{...menu,counts}};
+ }
+ const basket=Object.hasOwn(signalSearchBaskets,key)&&signalSearchBaskets[key];
  const source=basket?"broad":key;
  if(!Object.hasOwn(pack.menus,source))throw Error("Unknown search universe.");
  const base=pack.menus[source],menu=basket?signalSubset(base,basket[1]).menu:base;
