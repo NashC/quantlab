@@ -1,9 +1,12 @@
 "use strict";
 globalThis.signalSizeLimits=function(row,limits){
  if(row.net.reason)return row.net.reason;
+ if(row.equal?.reason)return "Equal-weight comparison blocked";
  const names={drawdown:"drawdown",volatility:"volatility",turnover:"turnover",largest:"ETF weight"};
  const fields=Object.keys(limits).filter(k=>limits[k]!=="");
  if(!fields.length)return "No limits";
+ if(fields.some(k=>!Object.hasOwn(names,k)||(["largest","drawdown"].includes(k)&&limits[k]>100)))
+  throw Error("Invalid sizing limit.");
  const failed=signalLimitBreaches({...row.net,largest:row.largest},limits);
  return failed.length?failed.map(k=>names[k]).join(", "):"Within limits";
 };

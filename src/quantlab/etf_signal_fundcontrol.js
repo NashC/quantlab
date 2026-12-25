@@ -1,5 +1,5 @@
 "use strict";
-globalThis.signalFundControl=function(panel,plan,share,bp,paths){
+globalThis.signalValidateFundPlan=function(panel,plan){
  const days=panel.days.slice(plan.from,plan.to+1);
  const sample={days,columns:panel.columns,offset:plan.from};
  const fills=Object.keys(plan.targets);
@@ -16,6 +16,10 @@ globalThis.signalFundControl=function(panel,plan,share,bp,paths){
      Object.keys(target).some(k=>!Object.hasOwn(equal[1],k)))
    throw Error("Invalid equal-weight control on "+date);
  }
+ return sample;
+};
+globalThis.signalFundControl=function(panel,plan,share,bp,paths){
+ const sample=signalValidateFundPlan(panel,plan),{days}=sample;
  const accounts=[];
  for(const [model,targets,fraction] of [["Selected",plan.targets,share],["Equal universe",plan.equal,share],["SPY",plan.targets,0]]){
   const orders=signalFundOrders(targets,days[0],fraction);

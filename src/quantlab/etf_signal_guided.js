@@ -400,25 +400,25 @@ globalThis.mountSignalGuide=function(root,pack,labels){
        if(id===generation)percent.focus();
       };
       mountSizeLimits(sizing,rows,add,pct,(parent,checks)=>{
-       const line=table(["Share","Historical check","Net CAGR","Drawdown","Volatility","Turnover","Largest ETF target","End per $10k","Vs equal per $10k"],parent);
+       const line=table(["Share","Historical check","Net CAGR","Drawdown","Volatility","Turnover","Largest ETF target","First at peak","End per $10k","Vs equal per $10k"],parent);
        rows.forEach((row,i)=>{
         const a=row.net;
-        line(a.reason?[pct(row.share),a.reason]:[pct(row.share),checks[i],pct(a.cagr),pct(-a.drawdown),pct(a.volatility),pct(a.turnover),row.code+" "+pct(row.largest),cash(a.nav),row.equal.reason||cash(a.nav-row.equal.nav)]);
+        line(a.reason?[pct(row.share),a.reason]:[pct(row.share),checks[i],pct(a.cagr),pct(-a.drawdown),pct(a.volatility),pct(a.turnover),row.code+" "+pct(row.largest),row.peak,cash(a.nav),row.equal.reason||cash(a.nav-row.equal.nav)]);
        });
       });
       const capture=add("details","",sizing);add("summary","Monthly upside and downside capture",capture);
       add("p","Sum of portfolio returns divided by the sum of SPY returns within positive or negative SPY months. Entry fees are included. Flat SPY months are excluded. Negative downside capture means a gain in down months on average.",capture);
-      const line=table(["Share","Up months","Upside capture","Down months","Downside capture"],capture);
+      const line=table(["Share","Up months","Upside capture","Down months","Downside capture","Flat months omitted"],capture);
       for(const row of rows){
        const c=row.capture;
-       line(c?[pct(row.share),c.up.n,pct(c.up.ratio),c.down.n,pct(c.down.ratio)]:[pct(row.share),row.net.reason||spy.reason]);
+       line(c?[pct(row.share),c.up.n,pct(c.up.ratio),c.down.n,pct(c.down.ratio),c.flat]:[pct(row.share),row.net.reason||spy.reason]);
       }
       const stress=add("details","",sizing);add("summary","Sizing under higher costs",stress);
-      add("p","Both accounts pay "+Math.min(100,config.bp+10)+" bp per side, capped at 100. Dollar differences are per initial $10k. The equal-weight allocation uses the same SPY funding.",stress);
-      const fees=table(["Share","Vs equal at base cost","Vs equal at stress cost","Change in difference","Extra selected cost impact","Stressed drawdown"],stress);
+      add("p",(config.bp===100?"Already at the cost ceiling. ":"")+"Both accounts pay "+Math.min(100,config.bp+10)+" bp per side, capped at 100. Dollar differences are per initial $10k. The equal-weight allocation uses the same SPY funding.",stress);
+      const fees=table(["Share","Vs equal at base cost","Vs equal at stress cost","Change in difference","Extra selected cost impact","Extra equal cost impact","Stressed drawdown"],stress);
       for(const row of rows){
        const s=row.stressed;
-       fees(!s||s.reason?[pct(row.share),row.net.reason||s.reason]:[pct(row.share),cash(s.base),cash(s.edge),cash(s.delta),cash(s.cost),pct(-s.drawdown)]);
+       fees(!s||s.reason?[pct(row.share),row.net.reason||s.reason]:[pct(row.share),cash(s.base),cash(s.edge),cash(s.delta),cash(s.cost),cash(s.passiveCost),pct(-s.drawdown)]);
       }
      }catch(e){if(id===generation)progress.textContent=e.message;}
     };

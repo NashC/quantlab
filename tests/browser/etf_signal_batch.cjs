@@ -478,3 +478,9 @@ assert.equal(signalBasketList(signalWindowKey("SPY EFA",2014,2019)),"EFA SPY");
  const n={nav:1,drawdown:.2};
  assert.equal(signalSizeStress(null,null,null,100,n,n).delta,0);
 }
+{
+ assert.throws(()=>signalSizeCapture(["2019-01-31","2019-03-01"],[1,1],[1,1]),/calendar/);
+ assert.equal(signalSizeCapture(["2019-01-31"],[1],[1]).flat,1);
+ assert.match(signalSizeLimits({net:{},equal:{reason:"gap"}},{drawdown:20}),/blocked/);
+ assert.throws(()=>signalSizeLimits({net:{}},{largest:101}),/limit/);
+}
