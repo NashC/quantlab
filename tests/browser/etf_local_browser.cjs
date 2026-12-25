@@ -20,9 +20,9 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   assert.equal(await p.locator("#localGuide table").first().locator("tbody tr").count(),3);
   assert.equal(await p.locator("#localGuide table").last().locator("tbody tr").count(),24);
   const guide=p.locator("#localGuide");
-  const section=name=>guide.locator("details").filter({has:p.getByText(name,{exact:true})}).last();
+  const guidedSection=name=>guide.locator("details").filter({has:p.getByText(name,{exact:true})}).last();
   for(const [name,n] of [["Dated eligibility",24],["Rebalance history",24],["Fund the strategy from SPY",5]])
-   assert.equal(await section(name).locator("tbody tr").count(),n);
+   assert.equal(await guidedSection(name).locator("tbody tr").count(),n);
   await guide.getByText("Pin search for comparison").click();
   await guide.getByText("Save search in browser").click();
   await guide.locator("select").first().selectOption("1");

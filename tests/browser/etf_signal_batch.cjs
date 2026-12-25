@@ -316,3 +316,14 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  panel.columns.B[2]=-.9;
  assert.equal(choose("reversal"),"B");
 }
+
+{
+ const panel={days:["2020-01-02","2020-01-03","2020-01-06"],columns:{SPY:[0,.1,0],X:[0,-.1,.2]}};
+ const plan={from:0,to:2,targets:{"2020-01-02":["2019-12-31",{SPY:.5,X:.5}]}};
+ const mixes=signalFundedGuide(panel,plan,5);
+ for(const {share,net} of mixes){
+  const expected=((1-share/2)*1.1+share/2*.9*1.2)/1.0005;
+  assert.ok(Math.abs(net.nav-expected)<1e-12);
+ }
+ assert.deepEqual(signalGuideDifferences({fee_bp:1,start:"a"},{fee_bp:2,start:"b"}),["fee_bp","start"]);
+}

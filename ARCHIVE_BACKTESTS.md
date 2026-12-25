@@ -825,3 +825,9 @@ The preset menu immediately starts a search at 5 bp per side and shows its setti
 **Market cycles vs SPY** separates training from evaluation. Each daily change after the initial observation uses the preceding 126-session compounded SPY return and 63-session annualized sample volatility. A nonnegative trend counts as up. Volatility of at least 20% counts as high. Episodes are consecutive runs of a state within the period.
 
 **Save search in browser** stores the settings, data identifier and result checksum in local browser storage for this site and port. Reopen the same cache and select Replay to recompute and check the results. A mismatch withholds the output. This convenience copy is unencrypted and clearing site data removes it.
+
+### From a guided search to an allocation
+
+Inspect **Dated eligibility** and **Rebalance history** for each evaluation fill. **Fund the strategy from SPY** puts 0%, 10%, 20%, 40% or 100% into the selected rule. These are illustrative allocations. SPY in the rule combines with any remaining SPY before transaction costs. The zero allocation buys and holds SPY. The others reset at each scheduled fill.
+
+Pin one result and run or replay a second search within the same session. The Lab checks training and evaluation periods, universe, data, frequency, valuation and costs before comparing the two selected rules. Pinning is temporary. The saved search checksum covers the original search and cycles. These additional views are recalculated on demand.
