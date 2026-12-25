@@ -277,5 +277,7 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  const w=signalMinWeights([[1,0,0],[0,2,0],[0,0,4]],.5);
  for(const [i,v] of [.5,1/3,1/6].entries())assert.ok(Math.abs(w[i]-v)<1e-8);
  assert.throws(()=>signalMinWeights([[1,0],[0,2]],.4));
+ assert.throws(()=>signalMinWeights([[1,.2],[.1,1]],.6),/Asymmetric/);
+ assert.throws(()=>signalMinWeights([[1,2],[2,1]],.6),/positive definite/);
  assert.throws(()=>signalProfile({share:1.2,window:63,cap:.6}));
 }

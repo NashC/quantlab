@@ -26,18 +26,16 @@ globalThis.mountSignalLab=function(root,context,labels,openRun){
    if(id!==generation)return;
    const {run,profile}=await signalProfileRead(memo.report.recipe,context().pack);
    if(id!==generation)return;
-   openRun(run);
-   fraction.value=profile.share*100;window.value=profile.window;cap.value=profile.cap*100;
-   await compare(memo.check);
+   await compare(memo.check,{run,profile});
   }catch(e){if(id===generation)note.textContent=e.message;}
  };
  button.onclick=()=>compare();
- async function compare(expected){
+ async function compare(expected,restore){
   clear();
-  const {pack,current:run}=context(),id=generation;
+  const {pack,current}=context(),run=restore?.run||current,id=generation;
   if(!run){note.textContent="Recalculate the signal first.";return;}
-  if(!cap.value||!cap.checkValidity()){note.textContent="Choose a cap from 0.01 to 100%.";return;}
-  if(!fraction.value||!window.value||!fraction.checkValidity()||!window.checkValidity()){
+  if(!restore&&(!cap.value||!cap.checkValidity())){note.textContent="Choose a cap from 0.01 to 100%.";return;}
+  if(!restore&&(!fraction.value||!window.value||!fraction.checkValidity()||!window.checkValidity())){
    note.textContent="Choose a 0–100% share and a whole risk window of 2–252 sessions.";return;
   }
   const pause=async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(generation!==id)throw Error("Cancelled");};
@@ -46,19 +44,24 @@ globalThis.mountSignalLab=function(root,context,labels,openRun){
   try{
    note.textContent="Testing weighting and lookback changes…";
    const base=pack.menus[run.menu],panel=pack.panels[base.period],menu=signalSubset(base,run.subset||"").menu;
-   const risk=window.valueAsNumber,s=run.settings;
-   const rows=await signalLeague(panel,menu,run,fraction.valueAsNumber/100,risk,pause);
+   const profile=restore?.profile||signalProfile({share:fraction.valueAsNumber/100,window:window.valueAsNumber,cap:cap.valueAsNumber/100});
+   const risk=profile.window,s=run.settings;
+   const rows=await signalLeague(panel,menu,run,profile.share,risk,pause);
    if(id!==generation)return;
    note.textContent="Checking other cached universes…";
    const coverage=await signalReach(pack,run,pause);
    if(id!==generation)return;
    note.textContent="Checking strict historical years and optimizing selected positions…";
-   const profile=signalProfile({share:fraction.valueAsNumber/100,window:risk,cap:cap.valueAsNumber/100});
+
    const [years,minimum]=await Promise.all([signalQualifyYears(pack,run,pause),signalMinAccount(panel,run,profile,pause)]);
    if(id!==generation)return;
    const memo=await signalMemo(run,profile,rows,coverage,years,minimum);
    if(id!==generation)return;
    if(expected&&memo.check!==expected)throw Error("Recomputed weighting results differ from the report.");
+   if(restore){
+    openRun(run);
+    fraction.value=profile.share*100;window.value=profile.window;cap.value=profile.cap*100;
+   }
    const save=add("button","Download weighting report");save.type="button";save.onclick=()=>downloadSignalMemo(memo);
    add("h4","Matched strategy leaderboard");
    add("p",[signalScope(run),s.start+" – "+s.end,s.frequency,s.count+" positions",s.lookback+" sessions","momentum skip "+s.skip,"buffer "+s.buffer,run.valuation,run.bp+" bp per side",risk+" risk sessions"].join(" · "));

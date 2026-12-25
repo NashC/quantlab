@@ -13,6 +13,9 @@ globalThis.signalQualifyYears=async function(pack,run,pause){
     const months=days.filter((d,i)=>d.startsWith(year)&&(!i||d.slice(0,7)!==days[i-1].slice(0,7)));
     if(months.length!==12||months.some(d=>!menu.counts[d]||!menu.targets.equal[d]))throw Error("Missing monthly calendar");
     const plan=signalTargets(panel,menu,{...run.settings,start,end});
+    const schedule=months.filter(d=>run.settings.frequency==="monthly"||Number(d.slice(5,7))%3===1);
+    if(plan.decisions.length!==schedule.length||schedule.some((d,i)=>plan.decisions[i].fill!==d))
+     throw Error("Unexpected rebalance dates.");
     const sample={days:days.slice(plan.from,plan.to+1),columns:panel.columns,offset:plan.from};
     row.fills=plan.decisions.length;
     row.min=Math.min(...plan.decisions.map(d=>d.valid));

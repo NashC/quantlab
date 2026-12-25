@@ -1,7 +1,7 @@
 "use strict";
 globalThis.signalProfile=function({share,window,cap}){
  if(!Number.isFinite(share)||share<0||share>1||!Number.isInteger(window)||window<2||window>252||
-    !Number.isFinite(cap)||cap<=0||cap>1)throw Error("Check weighting share, risk sessions and cap.");
+    !Number.isFinite(cap)||cap<.0001||cap>1)throw Error("Check weighting share, risk sessions and cap.");
  return {share,window,cap};
 };
 // Store a portable recipe only. Daily paths and imported snapshots stay outside storage.
