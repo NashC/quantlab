@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -272,4 +272,10 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  panel.columns.A[1]=0;
  assert.throws(weight,/Unavailable risk estimate/);
  assert.equal(signalWeightedPlan(panel,menu,settings,0,2).targets[days[2]][1].A,.5);
+}
+{
+ const w=signalMinWeights([[1,0,0],[0,2,0],[0,0,4]],.5);
+ for(const [i,v] of [.5,1/3,1/6].entries())assert.ok(Math.abs(w[i]-v)<1e-8);
+ assert.throws(()=>signalMinWeights([[1,0],[0,2]],.4));
+ assert.throws(()=>signalProfile({share:1.2,window:63,cap:.6}));
 }

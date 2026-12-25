@@ -58,7 +58,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
    if(current===run&&token===action)get("Message").textContent="Saved in the experiment library above.";
   }catch(e){if(current===run)get("Message").textContent=e.message;}
  };
- const clearLeague=mountSignalLab(get("League"),()=>({pack,current}),menus);
+ const clearLeague=mountSignalLab(get("League"),()=>({pack,current}),menus,openRun);
  const clearResearch=mountSignalResearch(get("Research"),()=>({pack,current}),openRun);
  const clearBatch=mountSignalBatch(get("Batch"),()=>({pack,current}),openRun);
  const graph=mountSignalChart(get("Graph"));
