@@ -47,7 +47,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   assert.match(await guide.innerText(),/Session comparison/);
   await guide.getByText("Holdings and drawdown review").click();
   const reviewLoss=guidedSection("Holdings and drawdown review");
-  await reviewLoss.getByText("Selected portfolio loss by ETF").waitFor();
+  await reviewLoss.getByText("Impact (pp)",{exact:true}).waitFor();
   assert.equal(await reviewLoss.locator("table").count(),4);
   await reviewLoss.getByLabel("Explain selected returns during decline in").selectOption("SPY");
   assert.equal(await reviewLoss.getByLabel("Holdings at close").inputValue(),await reviewLoss.locator("table").first().locator("tbody tr").last().locator("td").nth(2).innerText());
