@@ -93,16 +93,16 @@ globalThis.mountSignalGuide=function(root,pack,labels){
     for(const {share,net:v} of mixes)funded([pct(share),v.reason||pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),v.reason?"—":(v.fees*10000).toFixed(2),v.reason||base.reason?"—":((v.nav-base.nav)*10000).toFixed(2)]);
     const exposure=group("Target concentration");
     add("p","Direct ETF weights at rebalance, including SPY inside the strategy. Underlying security overlap and drift between trades are excluded.",exposure);
-    const limits=table(["Strategy share","Min SPY","Max SPY","Largest ETF","Weight","First at peak"],exposure);
+    const limits=table(["Strategy share","Min SPY","Max SPY","Largest ETF(s) at first peak","Weight","First at peak"],exposure);
     const recovery=group("Drawdown and recovery");
-    add("p","Worst decline from a prior high. Sessions count from the trough to recovery or the evaluation end if still below the peak.",recovery);
-    const episodes=table(["Strategy share","Peak","Trough","Decline","Recovered","Sessions"],recovery);
+    add("p","Worst decline from a prior high. Fall and recovery are measured in sessions. Open declines count only through evaluation end. Entry capital is the balance before the initial trade.",recovery);
+    const episodes=table(["Strategy share","Peak","Trough","Decline","Recovered","Fall","After trough","Total sessions"],recovery);
     const costs=group("Trading cost sensitivity");
     add("p","Ending dollars per $10k at zero cost, the chosen cost and up to 10 bp more per side (100 bp ceiling). Targets stay fixed. Drag includes lost compounding.",costs);
-    const dollars=table(["Strategy share","Zero fees",config.bp+" bp","Drag","Stress bp","Stress end"],costs);
+    const dollars=table(["Strategy share","Zero fees",config.bp+" bp","Drag","Stress bp","Stress end","Extra drag"],costs);
     const annual=group("Calendar returns vs SPY");
     add("p","One continuous evaluation account per mix. The first year includes entry fees. Differences are percentage points.",annual);
-    const years=table(["Strategy share","Year","Net return","SPY","Difference (pp)"],annual);
+    const years=table(["Strategy share","First session","Last session","Net return","SPY","Difference (pp)"],annual);
     const spyYears=new Map(mixes[0].years?.map(v=>[v.year,v.change]));
     for(const mix of mixes){
      const share=pct(mix.share);
@@ -111,13 +111,13 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       continue;
      }
      const {low,high,max}=mix.exposure,e=mix.recovery,f=mix.costs;
-     limits([share,pct(low),pct(high),max.code,pct(max.value),max.date]);
-     episodes([share,e.peak||"—",e.trough||"—",pct(-e.depth),e.recovered||(e.trough?"Open":"—"),e.elapsed]);
+     limits([share,pct(low),pct(high),mix.exposure.tied.join(', '),pct(max.value),max.date]);
+     episodes([share,e.peak||"—",e.trough||"—",pct(-e.depth),e.recovered||(e.trough?"Open":"—"),e.fall,e.elapsed,e.total]);
      const cash=v=>(v*10000).toFixed(2);
-     dollars([share,cash(f.gross),cash(f.base),cash(f.drag),f.high,cash(f.stress)]);
-     for(const {year,change} of mix.years){
+     dollars([share,cash(f.gross),cash(f.base),cash(f.drag),f.high===config.bp?"At cap":f.high,cash(f.stress),cash(f.extra)]);
+     for(const {year,first,last,change} of mix.years){
       const spy=spyYears.get(year);
-      years([share,year,pct(change),pct(spy),Number.isFinite(spy)?((change-spy)*100).toFixed(2):"—"]);
+      years([share,first,last,pct(change),pct(spy),Number.isFinite(spy)?((change-spy)*100).toFixed(2):"—"]);
      }
     }
     const current=signalGuideSnapshot(config,r,label(r.winner),check);

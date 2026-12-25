@@ -8,5 +8,5 @@ globalThis.signalFundCosts=function(sample,orders,bp,net){
   return result;
  }
  const gross=run(0),stress=run(high);
- return {gross:gross.nav,base:net.nav,high,stress:stress.nav,drag:gross.nav-net.nav};
+ return {gross:gross.nav,base:net.nav,high,stress:stress.nav,drag:gross.nav-net.nav,extra:net.nav-stress.nav};
 };

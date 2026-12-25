@@ -353,3 +353,11 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
   assert.ok(Math.abs(mix.years.reduce((v,r)=>v*(1+r.change),1)-mix.net.nav)<1e-12);
  }
 }
+{
+ const days=["2019-12-31","2020-01-02","2020-01-03"];
+ const e=signalFundRecovery({days,columns:{}},{from:0,to:2},[1,.8,.9],{drawdown:.2});
+ assert.deepEqual([e.fall,e.elapsed,e.total,e.recovered],[1,1,2,null]);
+ assert.throws(()=>signalFundYears(days.slice().reverse(),[1,1,1]),/annual/);
+ assert.throws(()=>signalFundYears(days,[1,NaN,1]),/annual/);
+ assert.deepEqual(signalFundExposure({b:["a",{Y:.5,X:.5}],a:["0",{A:.5,B:.5}]}).tied,["A","B"]);
+}
