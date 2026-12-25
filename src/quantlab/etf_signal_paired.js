@@ -1,8 +1,8 @@
 "use strict";
 // Compare both rules on identical dates and positions, retaining blocked variants.
-globalThis.signalPaired=function(panel,menu,run){
+globalThis.signalPaired=function(panel,menu,run,windows=[63,126,252,run.settings.lookback]){
  const {settings:s,valuation,bp}=run;
- const looks=[...new Set([63,126,252,s.lookback])].sort((a,b)=>a-b);
+ const looks=[...new Set(windows)].sort((a,b)=>a-b);
  return looks.flatMap(lookback=>["momentum","volatility"].map(rule=>{
   const settings={...s,lookback,rule,skip:rule==="momentum"?s.skip:0};
   try{

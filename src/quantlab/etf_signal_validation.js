@@ -7,7 +7,8 @@ globalThis.signalValidation=async function(panel,menu,run,rows,pause){
  const tests=folds.map(f=>{
   const {train,cut,test,last,valid,winner,reason}=f;
   const net=f.results?.map(({path,...metrics})=>metrics);
-  return {train,cut,test,last,valid,winner,reason,net};
+  return {train,cut,test,last,valid,winner,reason,net,score:f.score,margin:f.margin};
  });
- return {tests,summary};
+ const remainder=tests.length?Object.keys(menu.counts).filter(d=>d>tests.at(-1).last&&d<=run.settings.end).length:0;
+ return {tests,summary,remainder};
 };

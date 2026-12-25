@@ -20,7 +20,7 @@ globalThis.mountSignalResearch=function(root,context,openRun){
  const pct=x=>Number.isFinite(x)?(100*x).toFixed(2)+"%":"—";
  const pp=x=>Number.isFinite(x)?(100*x).toFixed(2):"—";
  const label=s=>s?(s.rule==="momentum"?"Momentum":"Low volatility")+" · "+s.lookback:"—";
- const edge=(r,b)=>pp(r?.cagr-b?.cagr);
+ const edge=(r,b)=>b?.reason||pp(r?.cagr-b?.cagr);
  button.onclick=async()=>{
   clear();
   const id=version,{pack,current:run}=context();
@@ -34,7 +34,7 @@ globalThis.mountSignalResearch=function(root,context,openRun){
    await pause();
    const rows=signalPaired(panel,menu,run);
    await pause();
-   const {tests,summary}=await signalValidation(panel,menu,run,rows,pause);
+   const {tests,summary,remainder}=await signalValidation(panel,menu,run,rows,pause);
    if(id!==version)return;
    const fees=signalFeeSweep(panel,menu,run),eras=signalEraPairs(pack,run);
    add("h4","Fixed rules");
@@ -52,17 +52,18 @@ globalThis.mountSignalResearch=function(root,context,openRun){
    add("p","Each test starts fresh after 24 months of training. Highest training net CAGR wins, with lower drawdown then shorter lookback breaking ties. Exact ties favor momentum. Each row covers 12 complete months and includes entry costs.");
    if(!tests.length)add("p","Choose at least 36 full months to obtain a test.");
    else{
-    const annual=table(["Training dates","Test dates","Valid trials","Selected rule","Net CAGR","Drawdown","vs equal (pp)","vs SPY (pp)"]);
+    const annual=table(["Training dates","Test dates","Valid trials","Selected rule","Training CAGR","Training lead (pp)","Test CAGR","Drawdown","vs equal (pp)","vs SPY (pp)"]);
     for(const t of tests){
      const [net,equal,spy]=t.net||[];
-     annual([t.train+" – "+t.cut,t.test+" – "+t.last,t.valid+" / "+rows.length,label(t.winner),t.reason||net?.reason||pct(net?.cagr),pct(-net?.drawdown),edge(net,equal),edge(net,spy)]);
+     annual([t.train+" – "+t.cut,t.test+" – "+t.last,t.valid+" / "+rows.length,label(t.winner),pct(t.score),pp(t.margin),t.reason||net?.reason||pct(net?.cagr),pct(-net?.drawdown),edge(net,equal),edge(net,spy)]);
     }
+    if(remainder)add("p",remainder+" trailing months omitted because the test year is incomplete.");
     for(const r of summary)add("p",r.name+" · "+r.wins+" wins, "+r.losses+" losses, "+r.ties+" ties, "+r.missing+" unmatched · median edge "+pp(r.median)+" pp");
    }
    add("h4","Trading costs for the active rule");
    add("p",label(s)+" · unchanged targets. Each benchmark pays the same rate on its own trades.");
-   const sweep=table(["bp per side","Net CAGR","Drawdown","Fees per $10k","vs equal (pp)","vs SPY (pp)"]);
-   for(const f of fees)sweep([f.cost,f.reason||pct(f.cagr),pct(-f.drawdown),Number.isFinite(f.fees)?(f.fees*10000).toFixed(2):"—",f.equalReason||pp(f.equal),f.spyReason||pp(f.spy)]);
+   const sweep=table(["bp per side","Net CAGR","vs zero cost (pp)","Drawdown","Fees per $10k","vs equal (pp)","vs SPY (pp)"]);
+   for(const f of fees)sweep([f.cost,f.reason||pct(f.cagr),pp(f.cagr-fees[0].cagr),pct(-f.drawdown),Number.isFinite(f.fees)?(f.fees*10000).toFixed(2):"—",f.equalReason||pp(f.equal),f.spyReason||pp(f.spy)]);
    add("h4","Separate sector history");
    add("p","Three of nine original sectors, no retention buffer. Same lookback, skip, schedule, pricing and costs. Two separate 105-month runs after warm-up. These runs do not extend the active ticker list.");
    const history=table(["Period","Rule · sessions","Net CAGR","Drawdown","vs equal (pp)","vs SPY (pp)"]);
