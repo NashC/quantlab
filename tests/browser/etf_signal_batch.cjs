@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","funddaily","funddrift","fundloss","fundintervals","groupexport","groupreplay","fundrolling","fundlimits","windowfinder","shortfall","fundrisk","fundset","basketwindow","basketgaps","basketcontrols","guidecadence","peermonth","basketreview","basketshelf","peerchanges","basketkey","peerfinder","warmsearch","fundrelative","fundimport","fundpin","fundprofit","fundedge","fundcustom","fundcontrol","fundledger","fundreport","fundexposure","fundrecovery","fundcosts","fundyears","datedpeers","rotation","fundedguide","guidepair","journal","assets","cycles","quick","longhistory","families","sweep","guided","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","sizegrid","sizecapture","sizestress","sizelimits","funddaily","funddrift","fundloss","fundintervals","groupexport","groupreplay","fundrolling","fundlimits","windowfinder","shortfall","fundrisk","fundset","basketwindow","basketgaps","basketcontrols","guidecadence","peermonth","basketreview","basketshelf","peerchanges","basketkey","peerfinder","warmsearch","fundrelative","fundimport","fundpin","fundprofit","fundedge","fundcustom","fundcontrol","fundledger","fundreport","fundexposure","fundrecovery","fundcosts","fundyears","datedpeers","rotation","fundedguide","guidepair","journal","assets","cycles","quick","longhistory","families","sweep","guided","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -469,4 +469,12 @@ assert.equal(signalBasketList(signalWindowKey("SPY EFA",2014,2019)),"EFA SPY");
  const h=signalFundDaily(panel,plan,1,0),v=signalFundIntervals(panel,plan,h)[2];
  assert.ok(Math.abs(signalFundLoss(h.sessions,v)[0].impact-.05)<1e-12);
  assert.throws(()=>signalFundLoss(h.sessions,{...v,low:2}),/dates/);
+}
+{
+ const cap=signalSizeCapture(["2020-01-02","2020-01-31","2020-02-28"],[1,1.05,1.1025],[1,1.1,.99]);
+ assert.ok(Math.abs(cap.up.ratio-.5)<1e-12&&Math.abs(cap.down.ratio+.5)<1e-12);
+ assert.equal(signalSizeCapture(["2020-01-02"],[1],[1]).up.ratio,null);
+ assert.equal(signalSizeLimits({net:{drawdown:.2},largest:.5},{drawdown:20,largest:49}),"ETF weight");
+ const n={nav:1,drawdown:.2};
+ assert.equal(signalSizeStress(null,null,null,100,n,n).delta,0);
 }

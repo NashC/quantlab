@@ -149,6 +149,18 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   await guide.getByText(/Reused session results/).waitFor();
   assert.equal(await guidedSection("Monthly vs quarterly").locator("tbody tr").count(),2);
   assert.match(await guide.innerText(),/evaluate 2018-01-02 – 2019-12-31/);
+  await guide.getByText("Compare allocation sizes",{exact:true}).click();
+  const sizingView=guidedSection("Compare allocation sizes");
+  await sizingView.getByText("Historical check",{exact:true}).waitFor();
+  assert.equal(await sizingView.locator("table").first().locator("tbody tr").count(),21);
+  await sizingView.getByLabel("ETF target ceiling (%)").fill("0");
+  assert.match(await sizingView.innerText(),/0 of 21 allocations/);
+  for(const name of ["Monthly upside and downside capture","Sizing under higher costs"]){
+   await sizingView.getByText(name,{exact:true}).click();
+   assert.equal(await guidedSection(name).locator("tbody tr").count(),21);
+  }
+  await sizingView.getByLabel("Inspect a strategy share").selectOption("35");
+  await guide.getByText(/Target allocation · 35.00%/).waitFor();
   await p.fill("#localGuide input >> nth=0","21");
   assert.equal(await p.locator("#localGuide table").count(),0);
   await p.click("#localGuide summary");

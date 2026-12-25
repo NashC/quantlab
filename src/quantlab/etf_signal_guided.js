@@ -377,6 +377,51 @@ globalThis.mountSignalGuide=function(root,pack,labels){
      catch(e){allocationState.rows=previous;throw e;}
      if(id!==generation)return;
     }
+    const sizing=group("Compare allocation sizes");
+    sizing.ontoggle=async()=>{
+     if(!sizing.open)return;
+     sizing.ontoggle=null;
+     const progress=add("p","Replaying 21 allocations…",sizing);
+     try{
+      const {rows,spy}=await signalSizeGrid(panel,plan,config.bp,async step=>{
+       await pause();progress.textContent="Replaying allocation "+(step+1)+" of 21…";
+      });
+      if(id!==generation)return;
+      progress.textContent="Same selected rule and evaluation dates. Each 5% step replaces more SPY. Limits flag observed results and target weights after combining duplicate positions. They do not change trades or select a winner.";
+      const cash=x=>(x*10000).toFixed(2);
+      const use=add("select","",add("label","Inspect a strategy share",sizing));
+      use.add(new Option("Open a detailed comparison…",""));
+      for(const row of rows)if(!row.net.reason)use.add(new Option(pct(row.share),String(Math.round(100*row.share))));
+      use.onchange=async()=>{
+       if(!use.value)return;
+       const chosen=use.value;use.value="";
+       custom.open=true;percent.value=chosen;
+       await compareAllocation(null);
+       if(id===generation)percent.focus();
+      };
+      mountSizeLimits(sizing,rows,add,pct,(parent,checks)=>{
+       const line=table(["Share","Historical check","Net CAGR","Drawdown","Volatility","Turnover","Largest ETF target","End per $10k","Vs equal per $10k"],parent);
+       rows.forEach((row,i)=>{
+        const a=row.net;
+        line(a.reason?[pct(row.share),a.reason]:[pct(row.share),checks[i],pct(a.cagr),pct(-a.drawdown),pct(a.volatility),pct(a.turnover),row.code+" "+pct(row.largest),cash(a.nav),row.equal.reason||cash(a.nav-row.equal.nav)]);
+       });
+      });
+      const capture=add("details","",sizing);add("summary","Monthly upside and downside capture",capture);
+      add("p","Sum of portfolio returns divided by the sum of SPY returns within positive or negative SPY months. Entry fees are included. Flat SPY months are excluded. Negative downside capture means a gain in down months on average.",capture);
+      const line=table(["Share","Up months","Upside capture","Down months","Downside capture"],capture);
+      for(const row of rows){
+       const c=row.capture;
+       line(c?[pct(row.share),c.up.n,pct(c.up.ratio),c.down.n,pct(c.down.ratio)]:[pct(row.share),row.net.reason||spy.reason]);
+      }
+      const stress=add("details","",sizing);add("summary","Sizing under higher costs",stress);
+      add("p","Both accounts pay "+Math.min(100,config.bp+10)+" bp per side, capped at 100. Dollar differences are per initial $10k. The equal-weight allocation uses the same SPY funding.",stress);
+      const fees=table(["Share","Vs equal at base cost","Vs equal at stress cost","Change in difference","Extra selected cost impact","Stressed drawdown"],stress);
+      for(const row of rows){
+       const s=row.stressed;
+       fees(!s||s.reason?[pct(row.share),row.net.reason||s.reason]:[pct(row.share),cash(s.base),cash(s.edge),cash(s.delta),cash(s.cost),pct(-s.drawdown)]);
+      }
+     }catch(e){if(id===generation)progress.textContent=e.message;}
+    };
     const comparison=add("div","");
     function redraw(){
      comparison.replaceChildren();
