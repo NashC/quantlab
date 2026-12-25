@@ -1,0 +1,33 @@
+"use strict";
+globalThis.signalSearchShelf=function(parent,launch){
+ const prefix="quantlab.guide.v1.",box=document.createElement("details");
+ parent.after(box);
+ function draw(){
+  const title=document.createElement("summary");title.textContent="Saved searches on this browser";
+  box.replaceChildren(title);
+  try{
+   const keys=Object.keys(localStorage).filter(k=>k.startsWith(prefix));
+   for(const key of keys){
+    const row=document.createElement("div"),run=document.createElement("button"),remove=document.createElement("button");
+    run.type=remove.type="button";remove.textContent="Remove";
+    remove.onclick=()=>{localStorage.removeItem(key);draw();};
+    row.append(run,remove);box.append(row);
+    try{
+     const {config,check,data}=JSON.parse(localStorage.getItem(key));
+     const {key:k,frequency,looks,sizes,bp}=config;
+     if(data!==signalDataHash||!(/^[a-f0-9]{64}$/.test(check))||prefix+check!==key||
+        ![k,looks,sizes,frequency].every(v=>typeof v==="string"&&v.length<=60)||!Number.isFinite(bp))
+      throw Error();
+     run.textContent="Replay "+[k,frequency,looks+" sessions",sizes+" positions",bp+" bp"].join(" · ");
+     run.onclick=()=>launch({key:k,frequency,looks,sizes,bp},check);
+    }catch{run.disabled=true;run.textContent="Unavailable search";}
+   }
+   if(!keys.length)box.append("Save a completed search to replay it here.");
+  }catch{box.append("Browser storage unavailable.");}
+ }
+ draw();
+ return (config,check)=>{
+  localStorage.setItem(prefix+check,JSON.stringify({config,check,data:signalDataHash}));
+  draw();box.open=true;
+ };
+};

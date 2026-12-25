@@ -17,16 +17,35 @@ globalThis.mountSignalGuide=function(root,pack,labels){
   headers.forEach(v=>add("th",v,h));
   return values=>{const tr=body.insertRow();values.forEach(v=>tr.insertCell().textContent=v);};
  }
- button.onclick=async()=>{
+ for(const [key,[name]] of Object.entries(signalSearchBaskets))universe.add(new Option(name+" · 2011–2020",key));
+ const info=document.createElement("p");button.before(info);
+ function describe(){
+  info.textContent=Object.hasOwn(signalSearchBaskets,universe.value)?
+   "Retrospective basket · "+signalSearchBaskets[universe.value][1]+". Only members eligible at each decision enter the equal benchmark.":"";
+ }
+ universe.oninput=()=>{clear();describe();};
+ function apply(c){
+  universe.value=c.key;schedule.value=c.frequency;looks.value=c.looks;sizes.value=c.sizes;cost.value=c.bp;describe();
+ }
+ const save=signalSearchShelf(button,launch);
+ signalSearchShortcuts(root.querySelector(".grid"),launch);
+ button.onclick=()=>launch({key:universe.value,frequency:schedule.value,looks:looks.value,sizes:sizes.value,bp:cost.valueAsNumber});
+ async function launch(config,expected){
   clear();const id=generation;
   const pause=async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(id!==generation||!root.contains(button))throw Error("Cancelled");};
   const start=performance.now();
   button.disabled=true;status.textContent="Testing each training configuration…";
   try{
-   const m=pack.menus[universe.value];
-   const {panel,menu}=m?{panel:pack.panels[m.period],menu:m}:signalSectorHistory(pack);
-   const r=await signalSearch(panel,menu,{looks:looks.value,sizes:sizes.value,frequency:schedule.value,bp:cost.valueAsNumber},pause);
+   if(!Array.from(universe.options).some(o=>o.value===config.key))throw Error("Unknown search universe.");
+   if(!expected)apply(config);
+   const {panel,menu}=signalSearchUniverse(pack,config.key);
+   const r=await signalSearch(panel,menu,config,pause);
    if(id!==generation)return;
+   const cycles=signalSearchCycles(panel,menu,r,config.bp);
+   const check=await signalMemoCheck({data:signalDataHash,config,r,cycles});
+   if(id!==generation)return;
+   if(expected&&expected!==check)throw Error("Replay differs from saved search. Results withheld.");
+   if(expected)apply(config);
    add("h4",r.winner?label(r.winner):"Search blocked");
    add("p",panel.days.length+" cached sessions · train "+r.start+" – "+r.cut+" · evaluate "+r.test+" – "+r.end+". Each period starts fresh after warm-up. Repeated searches reuse the same evaluation dates.");
    if(r.winner)add("p","Training lead over "+label(r.runnerUp)+" · "+(100*r.lead).toFixed(3)+" pp. No substitution if the winner fails evaluation.");
@@ -38,11 +57,24 @@ globalThis.mountSignalGuide=function(root,pack,labels){
     for(const [name,v] of lines)row([name,v.reason||pct(v.cagr),pct(-v.drawdown),pct(v.turnover),v.reason?'—':(v.fees*10000).toFixed(2),v.reason?"—":(v.nav*10000).toFixed(2)]);
     chart(r.days,lines);
    }
+   if(cycles.length){
+    const box=add("details","");add("summary","Market cycles vs SPY",box);
+    add("p","Daily means in basis points after costs, excluding each starting observation. Prior SPY trend over 126 sessions and annualized volatility over 63 sessions (high at 20% or more). Training includes selection bias. Only available paired periods appear.",box);
+    const row=table(["Period","Prior SPY state","Days","Episodes","Selected","SPY","Difference","Win rate"],box);
+    for(const c of cycles)row([c.period,c.state,c.n,c.episodes,...[c.mean,c.spy,c.edge].map(v=>(v*10000).toFixed(2)),pct(c.winRate)]);
+   }
+   if(r.results&&!r.reason){
+    const keep=add("button","Save search in browser");keep.type="button";
+    keep.onclick=()=>{
+     try{save(config,check);keep.textContent="Saved";keep.disabled=true;}
+     catch{keep.textContent="Storage unavailable · retry";}
+    };
+   }
    const detail=add("details","");add("summary","All training attempts",detail);
    add("p","Highest net CAGR wins, then lower drawdown, shorter lookback and fewer positions. Exact ties follow display order. Reversal buys prior losers. Low downside deviation ranks by the annualized root mean square of negative returns, with gains counted as zero. Historical membership is retrospective.",detail);
    const training=table(["Rule","Net CAGR","Drawdown","Turnover"],detail);
    for(const v of r.rows)training([label(v.s),v.reason||pct(v.net?.cagr),pct(-v.net?.drawdown),pct(v.net?.turnover)]);
-   status.textContent=r.valid+" of "+r.rows.length+" training runs available · "+Math.round(performance.now()-start)+" ms.";
+   status.textContent=(expected?"Replay matched · ":"")+r.valid+" of "+r.rows.length+" training runs available · "+Math.round(performance.now()-start)+" ms.";
   }catch(e){if(id===generation)status.textContent=e.message;}
   finally{if(id===generation)button.disabled=false;}
  };
