@@ -17,9 +17,10 @@ globalThis.mountGroupShelf=function(parent,add,replay){
     open.type="button";open.disabled=true;
     try{
      const {report,check}=JSON.parse(raw);
-     if(!/^[a-f0-9]{64}$/.test(check)||key!==prefix+check||report.type!=="guided-comparison")throw Error();
+     if(!/^[a-f0-9]{64}$/.test(check)||key!==prefix+check||report.type!=="guided-comparison"||report.version!==1||!Array.isArray(report.records)||!report.records.length||report.records.length>10)throw Error();
      const first=report.records[0].report;
-     open.textContent="Verify and reopen · "+first.config.key+" · "+report.records.length+" allocations · "+check.slice(0,12);
+     if(typeof first.config.key!=="string"||!Number.isFinite(first.config.bp))throw Error();
+     open.textContent="Verify and reopen · "+first.config.key+" · "+first.config.frequency+" · "+first.config.bp+" bp · "+report.records.length+" allocations · "+check.slice(0,12);
      open.disabled=report.data!==signalDataHash;
      if(open.disabled)add("span","Different data cache",row);
     }catch{}
@@ -33,6 +34,7 @@ globalThis.mountGroupShelf=function(parent,add,replay){
    }
   }catch{note.textContent="Browser storage unavailable.";}
  }
+ shelf.ontoggle=()=>{if(shelf.open)draw();};
  draw();
  return bundle=>{
   const raw=JSON.stringify(bundle);

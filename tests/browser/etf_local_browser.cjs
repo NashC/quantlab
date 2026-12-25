@@ -68,7 +68,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   assert.equal(await guidedSection("Check portfolio limits").getByText("drawdown",{exact:true}).count(),2);
   await guide.getByLabel("Order comparisons").selectOption("drawdown");
   const filter=guide.getByLabel("Filter by rule, share or ID");
-  await filter.fill("37.50%");
+  await filter.fill("37.5%");
   await guide.getByText(/1 of 2 allocations shown/).waitFor();
   const ranked=p.waitForEvent("download");
   await guide.getByText("Download visible comparisons CSV").click();

@@ -14,12 +14,14 @@ globalThis.mountFundSet=function(box,state,current,record,add,table,pct,cash){
   };
   if(!rows.length)return;
   const save=add("button","Save comparison in browser",box);save.type="button";
+  const saved=add("span","",box);
   save.onclick=async()=>{
    try{
     const bundle=await signalGroupRecord(rows);
     if(!save.isConnected||state.rows!==rows)return;
     state.save(bundle);
-    save.textContent="Comparison saved";save.disabled=true;
+    save.textContent="Save comparison again";
+    saved.textContent="Comparison saved";
    }catch(e){add("p",e.message,box);}
   };
   const download=add("button","Download comparison JSON",box);download.type="button";
@@ -54,7 +56,10 @@ globalThis.mountFundSet=function(box,state,current,record,add,table,pct,cash){
    const shown=signalGroupView(rows,order.value,filter.value);
    add("p",shown.length+" of "+rows.length+" allocations shown. Dollar values per initial $10k.",view);
    csv.disabled=!shown.length;
-   csv.onclick=()=>downloadSizeCSV(signalGroupCSV(shown),first.id,"comparison");
+   csv.onclick=()=>{
+    try{downloadSizeCSV(signalGroupCSV(shown),shown[0].id,"comparison");}
+    catch(e){add("p",e.message,view);}
+   };
    const row=table(["Rule","Strategy share","Net CAGR","Drawdown","Volatility","Turnover","Fees per $10k","End per $10k","Vs equal per $10k","Allocation ID"],view);
    for(const r of shown){
     const v=r.selected;
