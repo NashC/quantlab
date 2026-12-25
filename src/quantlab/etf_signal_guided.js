@@ -25,9 +25,30 @@ globalThis.mountSignalGuide=function(root,pack,labels){
  tickers.maxLength=1200;tickers.placeholder="SPY EFA GLD TLT";tickers.oninput=clear;
  add("p","Use up to 100 distinct symbols from the broad discovery universe. Each decision uses only eligible members. Eligibility alone does not guarantee usable signals or execution prices.",basket);
  const resetFinder=mountPeerFinder(basket,pack.menus.broad,tickers,add);
+ const tools=document.createElement("div");button.after(tools);tools.hidden=true;
+ const inspect=add("button","Check basket before search",tools);inspect.type="button";
+ const preview=add("div","",tools);
+ const clearShelf=mountBasketShelf(tools,pack,tickers,add);
+ function invalidate(){preview.replaceChildren();clearShelf();}
+ for(const input of [tickers,looks,sizes,schedule,cost,universe])input.addEventListener("input",invalidate);
+ inspect.onclick=()=>{
+  preview.replaceChildren();
+  try{
+   const review=signalBasketReview(pack,tickers.value,looks.value,sizes.value,schedule.value);
+   if(review.empty)add("p","Search blocked · no eligible members on "+review.empty+". Add a member covering that month.",preview);
+   add("p",review.decisions+" scheduled decisions after warm-up. Counts check prior signal data only. Execution prices and held positions are checked during replay.",preview);
+   const row=table(["Lookback","Positions","Fewest valid signals","Shortfalls","First shortfall"],preview);
+   for(const r of review.rows)row([r.lookback,r.count,r.minimum,r.blocked,r.first||"—"]);
+   const details=add("details","",preview);
+   add("summary","Monthly eligibility changes",details);
+   add("p","Opening members and changes in eligibility, including months without a scheduled trade.",details);
+   const change=table(["Decision","Eligible","Joined","Left"],details);
+   for(const v of signalPeerChanges(review.menu))change([v.day,v.count,v.entered.join(", ")||"—",v.left.join(", ")||"—"]);
+  }catch(e){add("p",e.message,preview);}
+ };
  const info=document.createElement("p");button.before(info);
  function describe(){
-  basket.hidden=universe.value!=="custom";if(basket.hidden)resetFinder();
+  invalidate();tools.hidden=basket.hidden=universe.value!=="custom";if(basket.hidden)resetFinder();
   info.textContent=Object.hasOwn(signalSearchBaskets,universe.value)?
    "Retrospective basket · "+signalSearchBaskets[universe.value][1]+". Only members eligible at each decision enter the equal benchmark.":"";
  }

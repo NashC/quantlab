@@ -16,13 +16,17 @@ globalThis.signalPeerIndex=function(menu){
 };
 globalThis.mountPeerFinder=function(box,menu,field,add){
  const label=add("label","Find an ETF by ticker",box),q=add("input","",label),list=add("div","",box);
+ const date=add("select","",add("label","Eligible at decision",box));
+ date.add(new Option("Any month",""));
+ for(const d of Object.keys(menu.targets.equal).sort())date.add(new Option(d,d));
+ box.append(list);
  let index;
  function show(){
   list.replaceChildren();
   const prefix=q.value.trim().toUpperCase();
-  if(!prefix)return;
+  if(!prefix&&!date.value)return;
   index??=signalPeerIndex(menu);
-  const matches=index.filter(r=>r.code.startsWith(prefix));
+  const matches=signalPeerMonth(index,menu,prefix,date.value);
   add("p",matches.length+" matches · showing up to 12. Dates are first and last eligible decisions. Counts include only eligible months.",list);
   for(const r of matches.slice(0,12)){
    const pick=add("button",r.code+" · "+r.count+"/"+r.total+" · "+r.first+" – "+r.last,list);
@@ -39,6 +43,6 @@ globalThis.mountPeerFinder=function(box,menu,field,add){
    };
   }
  }
- q.type="search";q.oninput=show;
- return ()=>{q.value="";list.replaceChildren();};
+ date.onchange=show;q.type="search";q.oninput=show;
+ return ()=>{date.value="";q.value="";list.replaceChildren();};
 };
