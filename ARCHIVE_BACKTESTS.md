@@ -750,3 +750,13 @@ Choose **Build a signal**, then **Portfolio workspace**. Compare the same dates 
 **Check sensitivity.** Compare net results under 25%, 60% and chosen sleeve caps. The three hypothetical shocks apply once to the last target and the 60/40 control before trading costs. The percentages appear in SPY, AGG, GLD and EFA order. They do not model a recovery path or predict future losses.
 
 **Search additional listings.** Load the reviewed Wave 22 coverage.json under the price archive search. Its pinned 412,638-receipt sample includes 219 US listings. Search by prefix and choose 2016–20 or 2019–20. The view retains holds for shared identifiers and shows gaps and archived read timings. These price diagnostics do not add listings to the strategy universe.
+
+### Dated ticker lists and matched accounts
+
+Choose **Build a signal** and select the parent universe. In **Optional strategy tickers**, enter up to 100 distinct symbols such as `SPY AGG EFA GLD XLC`. Use **Inspect the first decision** to review which members have sufficient prior returns. Set the number of positions to fit the available candidates and recalculate.
+
+The Lab intersects your list with the archived members separately on every decision date. It never fills missing months using a later membership list. Equal weight includes every dated member of the subset, including those without a valid ranking score. SPY stays the buy-and-hold reference. Portfolio controls and holdings use the parent universe. A handpicked list can introduce hindsight and survivorship bias. This workflow creates additional retrospective comparisons using existing data. It confers no new formal authorizations.
+
+Version 3 experiments bind the sorted ticker list to the replay check. Saved comparisons separate different lists. Versions 1 and 2 retain the full parent universe. Clear the list to use the full-universe grid and walk-forward tools.
+
+In **Portfolio workspace**, compare matched accounts to see net results, differences from SPY, turnover, paid fees and terminal wealth on one screen. The chart shows up to four available paths, named above the table. A blocked account retains its reason and has no chart line.
