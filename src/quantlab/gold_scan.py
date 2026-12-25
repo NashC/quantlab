@@ -22,7 +22,9 @@ def matched(path, snapshot):
     return [(*key,sorted(rules)) for key,rules in sorted(groups.items()) if len(rules)>=2]
 
 
-def scan(root, out, *, sensitivity=False, review=None, supplements=None):
+def scan(root, out, *, sensitivity=False, review=None, supplements=None, combined=None):
+    if combined is not None and review is None:
+        raise ValueError("Combined calendar marks require reviewed cash")
     meta = json.loads((root/"execution.json").read_text())
     stamp = fingerprint(root/"execution.json")
     checked(root/"gold.parquet", meta["signals"])
@@ -44,6 +46,10 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None):
             raise ValueError("Separate exploratory and reviewed scans")
         stamp = gold_reviewed.snapshot(stamp,review)
         target = out/"reviewed_trials.csv"
+        if combined is not None:
+            from quantlab import gold_combined
+            stamp = gold_combined.snapshot(stamp, combined)
+            target = out/"combined_trials.csv"
     if sensitivity:
         target = out/"cash_sensitivity.csv"
         manifest = json.loads((out/"sensitivity.json").read_text())
@@ -71,7 +77,9 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None):
                     raise ValueError("Invalid or redundant supplement")
                 options["mark_returns"]=marks
             if review is not None:
-                options["mark_returns"],_ = gold_reviewed.reviewed(db,review,market,scope["days"])
+                options["mark_returns"],notes = gold_reviewed.reviewed(db,review,market,scope["days"])
+                if combined is not None:
+                    gold_combined.extend(db, combined, market, scope, options["mark_returns"], notes)
             if sensitivity:
                 db.read_parquet(str(out/"sensitivity.parquet")).create_view("overlay_marks",replace=True)
                 rows = db.execute("select id,i,ret from overlay_marks where market=?", [market]).fetchall()

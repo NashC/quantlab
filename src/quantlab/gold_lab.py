@@ -166,9 +166,14 @@ def dispatch(studio, request):
     require(meta["version"]==1, "Unsupported Gold package")
     snapshot = sha256(raw).hexdigest()
     review = getattr(studio,"gold_reviewed",None)
+    combined = getattr(studio,"gold_combined",None)
+    require(combined is None or review is not None, "Combined marks require cash review")
     if review is not None:
         from quantlab import gold_reviewed
         snapshot = gold_reviewed.snapshot(snapshot,review)
+        if combined is not None:
+            from quantlab import gold_combined
+            snapshot = gold_combined.snapshot(snapshot, combined)
     if request["action"]=="gold_catalog":
         from quantlab.gold_scan import matched
         presets = matched(studio.gold_readiness, snapshot) if hasattr(studio,"gold_readiness") else []
@@ -180,7 +185,7 @@ def dispatch(studio, request):
             require(sha256(source).hexdigest()=="fa82d4803b4f06227111b61bc05cec1cf98415da395b4724c945e2c8ff509378",
                     "Unrecognized calendar replay")
             recovery["pse"],=json.loads(source)
-        return dict(**recovery,snapshot=snapshot, reviewed=review is not None, presets=presets, markets={m:s["choices"] for m,s in meta["markets"].items()})
+        return dict(**recovery,snapshot=snapshot, reviewed=review is not None, combined=combined is not None, presets=presets, markets={m:s["choices"] for m,s in meta["markets"].items()})
     require(request.get("snapshot")==snapshot, "Gold snapshot changed. Reload the Lab.")
     p = request["plan"]
     scope = validate(p,meta)
@@ -210,6 +215,8 @@ def dispatch(studio, request):
         marks = notes = None
         if review is not None:
             marks,notes = gold_reviewed.reviewed(db,review,p["market"],scope["days"])
+            if combined is not None:
+                gold_combined.extend(db, combined, p["market"], scope, marks, notes)
         legs = []
         for metric,rows in book.items():
             weights = risk_orders(db,rows,fills,metric) if metric in RISK else None

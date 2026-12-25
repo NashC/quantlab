@@ -113,7 +113,8 @@ globalThis.mountGold=function(root,request){
      el("p",day+" · "+Object.values(order.ids).join(", "),history);
    }
    if(reviewed){
-    const note=el("p","Reviewed cash mode · Only issuer-supported ex-date returns are available for held positions. Gross cash is reinvested on the ex-date. Entries still require strict traded closes.",form);
+    const note=el("p","Reviewed cash mode · Issuer-supported distributions apply to held positions. Gross cash is reinvested on the ex-date. Entries still require strict traded closes.",form);
+    if(catalog.combined)note.textContent+=" Documented Paris holiday returns apply only to existing holdings. Rankings and fills are unchanged.";
     form.prepend(note);
    }
    if(presets?.length){
@@ -164,9 +165,9 @@ globalThis.mountGold=function(root,request){
   el("p",p.market+" · "+p.asset+" · "+packet.days[0]+" – "+packet.days.at(-1)+" · "+p.bp+" bp · "+(p.estimate?"Estimated cash scenario":"Strict exits"),output);
   if(reviewed&&!blocked){
    const events=packet.legs.flatMap((leg,i)=>leg.distributions.map(e=>[labels[i],e]));
-   el("p",events.length?"Reviewed cash used · gross reinvestment on the ex-date":"No supplemental cash returns used.",output);
+   el("p",events.some(([,e])=>e.kind==="calendar")?"Documented holiday returns used":events.length?"Reviewed cash used · gross reinvestment on the ex-date":"No supplemental cash returns used.",output);
    for(const [name,e] of events){
-    const line=el("p",[name,e.code,e.isin,e.day,e.amount+" "+e.currency].join(" · "),output);
+    const line=el("p",(e.kind==="calendar"?[name,e.code,e.day,fmt(e.economic_return)]:[name,e.code,e.isin,e.day,e.amount+" "+e.currency]).join(" · "),output);
     e.sources.forEach((href,i)=>{
      const link=el("a"," Source "+(i+1),line);
      link.href=href;link.target="_blank";link.rel="noopener noreferrer";

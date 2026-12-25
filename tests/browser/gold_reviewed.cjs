@@ -26,6 +26,17 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     assert.equal(await result.locator("..").locator("details p").count(),12);
    }
    const choose=g.getByLabel(/Previously complete/);
+   if(process.argv.includes("--combined")){
+    const paris=await choose.locator("option").filter({hasText:"PA · ETF · EUR · 2014 · quarterly"}).innerText();
+    await choose.selectOption({label:paris});
+    await g.getByText("Run Gold comparison").click();
+    await g.getByText("Documented holiday returns used").waitFor();
+    const download=page.waitForEvent("download");
+    await g.getByText("Save Gold result JSON").click();
+    const file=await (await download).path();
+    await g.locator("input[type=file]").setInputFiles(file);
+    await g.getByText(/Gold replay matched/).waitFor();
+   }
    const label=await choose.locator("option").filter({hasText:"OL · Common Stock · NOK · 2013 · monthly"}).innerText();
    await choose.selectOption({label});
    await g.getByText("Run Gold comparison").click();

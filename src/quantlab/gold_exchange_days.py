@@ -40,13 +40,46 @@ CLOSED={
 OPEN={"BK":{"2020-04-13","2020-04-14","2020-04-15"}}
 
 
-def annual(year):
-    if year not in HOLIDAYS:
+NYSE = {
+    2014: "0101 0120 0217 0418 0526 0704 0901 1127 1225",
+    2015: "0101 0119 0216 0403 0525 0703 0907 1126 1225",
+    2016: "0101 0118 0215 0325 0530 0704 0905 1124 1226",
+    2017: "0102 0116 0220 0414 0529 0704 0904 1123 1225",
+    2018: "0101 0115 0219 0330 0528 0704 0903 1122 1205 1225",
+    2019: "0101 0121 0218 0419 0527 0704 0902 1128 1225",
+    2020: "0101 0120 0217 0410 0525 0703 0907 1126 1225",
+}
+ICE = (
+    "https://ir.theice.com/press/news-details/2013/NYSE-Euronext-Announces-2015-Holiday-Calendar-and-Early-Closings/default.aspx",
+    "https://ir.theice.com/press/news-details/2014/NYSE-Group-2016-Holiday-Calendar-and-Early-Closings/default.aspx",
+    "https://ir.theice.com/press/news-details/2016/NYSE-Group-Announces-2017-Holiday-and-Early-Closings-Calendar/default.aspx",
+    "https://ir.theice.com/press/news-details/2018/New-York-Stock-Exchange-to-Honor-President-George-H-W-Bush/default.aspx",
+    "https://ir.theice.com/press/news-details/2016/NYSE-Group-announces-2018-and-2019-holiday-and-early-closings-calendar/default.aspx",
+    "https://ir.theice.com/press/news-details/2019/NYSE-Group-Announces-2020-2021-and-2022-Holiday-and-Early-Closings-Calendar/default.aspx",
+)
+ASX = {2020: "0101 0127 0410 0413 0608 1225 1228"}
+ASX_SOURCE = "https://www.asx.com.au/content/dam/asx/markets/market-resources/t2-settlement-calendar-2020.pdf"
+
+
+def holidays(market):
+    return HOLIDAYS if market in CORE else {"US": NYSE, "AU": ASX}.get(market, {})
+
+
+def schedule_source(market, year):
+    if market == "US":
+        return " ".join(ICE[n] for n in {
+            2014:[0], 2015:[0,1], 2016:[1], 2017:[2], 2018:[3,4], 2019:[4], 2020:[5]
+        }[year])
+    return ASX_SOURCE if market == "AU" else SOURCES[str(year)]
+
+
+def annual(year, market="PA"):
+    if year not in holidays(market):
         raise ValueError("Unverified annual calendar")
     start=date(year,1,1)
     return {(start+timedelta(i)).isoformat() for i in range((date(year+1,1,1)-start).days)
             if (start+timedelta(i)).weekday()<5 and
-            (start+timedelta(i)).strftime("%m%d") not in HOLIDAYS[year].split()}
+            (start+timedelta(i)).strftime("%m%d") not in holidays(market)[year].split()}
 
 
 def confirmed(market,day):
@@ -54,8 +87,8 @@ def confirmed(market,day):
         return False
     if day.isoformat() in CLOSED.get(market,set()):
         return True
-    if market in CORE and day.year in HOLIDAYS:
-        return day.weekday()>=5 or day.strftime("%m%d") in HOLIDAYS[day.year].split()
+    if day.year in holidays(market):
+        return day.weekday()>=5 or day.strftime("%m%d") in holidays(market)[day.year].split()
     return False
 
 
@@ -74,9 +107,9 @@ def build(package,out):
                 original={x for x in before if x.startswith(str(year))}
                 candidate={x for x in after if x.startswith(str(year))}
                 basis,source="unverified",""
-                if m in CORE and year in HOLIDAYS:
-                    candidate=annual(year)
-                    basis,source="exchange schedule",SOURCES[str(year)]
+                if year in holidays(m):
+                    candidate=annual(year, m)
+                    basis,source="exchange schedule",schedule_source(m, year)
                 elif candidate!=original:
                     basis="partial correction"
                 w.writerow([m,year,len(original),len(candidate),basis,source])

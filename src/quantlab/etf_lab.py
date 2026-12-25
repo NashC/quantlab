@@ -290,6 +290,7 @@ def main():
     parser.add_argument("--gold-folder", help="Local frozen Gold execution package")
     parser.add_argument("--gold-readiness", help="Optional matching Gold trials CSV")
     parser.add_argument("--gold-recovery", help="Verified PSE calendar replay directory")
+    parser.add_argument("--gold-combined", help="Pinned calendar return CSV for reviewed mode")
     parser.add_argument("--gold-reviewed", help="Pinned reviewed gross cash supplement directory")
     args = parser.parse_args()
     studio = explore_studio.Studio(explore_studio.DEFAULT_ROOT)
@@ -299,6 +300,11 @@ def main():
     if args.gold_recovery:
         from pathlib import Path
         studio.gold_recovery = Path(args.gold_recovery).expanduser().resolve()
+    if args.gold_combined:
+        from pathlib import Path
+        if not args.gold_reviewed:
+            parser.error("--gold-combined requires --gold-reviewed")
+        studio.gold_combined = Path(args.gold_combined).expanduser().resolve()
     if args.gold_reviewed:
         from pathlib import Path
         studio.gold_reviewed = Path(args.gold_reviewed).expanduser().resolve()
