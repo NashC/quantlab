@@ -200,3 +200,31 @@ count trials. Trading lines count positive volume observations in that
 market panel on the same date. Adjacent prices are diagnostic only.
 A matching canonical close lacks volume proof and may share upstream
 data. No replacement trade is inferred.
+
+## Independent source pilot
+
+Run gold_gap_review first. The following commands use its output directory
+and the offline sensitivity evidence queue. The document reader uses optional
+pypdf (tested with 6.21.4). The commands default to offline mode. Add
+`--fetch` to request missing public files with curl. Existing files remain
+untouched. No EODHD credential or scheduled collector is involved.
+
+```sh
+python -m quantlab.gold_price_sources "$RECOVERY" "$NEW_EXECUTION"
+python -m quantlab.gold_documents "$RECOVERY" --queue "$REVIEW/evidence_priority.csv"
+```
+
+source_checks.csv compares a bounded Korean sample from Naver and one
+Brazilian listing from [B3](https://www.b3.com.br/en_us/market-data-and-indices/data-services/market-data/historical-data/equities/historical-quote-data/).
+The B3 reader selects regular-market quotes by ISIN, ticker and quotation
+factor. Naver may use different adjustments. Positive volume and agreement
+on adjacent closes are screening conditions only. Check historical identity,
+price basis, corporate actions and both affected return intervals before use.
+
+documents.csv records checks of a fixed set of issuer and exchange PDFs.
+linked_evidence.csv joins those findings to the trial queues. The timestamp
+is the check time, not the original publication or retrieval time. A matching
+document hash and text confirm only that the expected evidence is present.
+Unfamiliar bytes require review. An exchange closure requires rebuilding
+the affected calendar and signals. Neither reader writes to the execution
+package, changes grades or issues new trading permissions.
