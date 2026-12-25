@@ -50,20 +50,34 @@ def page_identity(text, code, identifier):
         raise ValueError("Wrong share class")
 
 
+def session(value):
+    # strptime accepts missing leading zeroes, which can silently move an ex-date.
+    if not re.fullmatch(r"[0-9]{8}", str(value)):
+        raise ValueError("Invalid ex-date")
+    return date.fromisoformat(str(value))
+
+
+def unique_fields(items):
+    data = dict(items)
+    if len(data) != len(items):
+        raise ValueError("Duplicate source field")
+    return data
+
+
 def fund(raw, code, isin, unit):
     text = unescape(raw.decode("utf-8"))
     page_identity(text, code, isin)
     starts = list(re.finditer(r'\{"exDate":\{"name":"exDate"', text))
     if len(starts) != 1:
         raise ValueError("Missing or ambiguous distribution table")
-    table = json.JSONDecoder().raw_decode(text[starts[0].start():])[0]
+    table = json.JSONDecoder(parse_float=Decimal, object_pairs_hook=unique_fields).raw_decode(text[starts[0].start():])[0]
     amounts = table["totalDistribution"]
     if amounts["fullName"] != "performance.distributions.table.totalDistribution":
         raise ValueError("Unexpected distribution field")
     for d, v, prefix in zip(table["exDate"]["value"], amounts["value"], amounts["prefix"], strict=True):
         if prefix.strip() != ("$" if unit == "USD" else unit):
             raise ValueError("Distribution currency mismatch")
-        yield datetime.strptime(str(d), "%Y%m%d").date(), Decimal(str(v))
+        yield session(d), Decimal(str(v))
 
 
 def bank(raw, code):
@@ -94,12 +108,14 @@ def canadian(page, table, code, isin):
     if not cols or re.findall(r'<th class="col(\w+) ', cols[0]) != [
             "ExDate", "PayableDate", "RecordDate", "CashDistribution", "TotalDistribution", "ReinvestedDistribution"]:
         raise ValueError("Unexpected cash column order")
-    for ex, _, _, cash, total, other in json.loads(table.decode("utf-8-sig"), parse_float=Decimal)["all.table"]["aaData"]:
+    for ex, _, _, cash, total, other in json.loads(table.decode("utf-8-sig"), parse_float=Decimal, object_pairs_hook=unique_fields)["all.table"]["aaData"]:
         if not all(v["display"].startswith("CAD ") for v in (cash,total,other)):
             raise ValueError("Unexpected Canadian currency")
+        if any(not Decimal(v["raw"]).is_finite() or Decimal(v["raw"]) < 0 for v in (cash, total, other)):
+            raise ValueError("Invalid Canadian distribution")
         if abs(Decimal(cash["raw"])+Decimal(other["raw"])-Decimal(total["raw"])) > Decimal(".00001"):
             raise ValueError("Reinvestment does not reconcile")
-        yield datetime.strptime(str(ex["raw"]), "%Y%m%d").date(), Decimal(cash["raw"])
+        yield session(ex["raw"]), Decimal(cash["raw"])
 
 
 def extract(name, raw, table=None):
@@ -117,6 +133,10 @@ def extract(name, raw, table=None):
         if day in result or not value.is_finite() or value < 0:
             raise ValueError("Duplicate or invalid payment")
         result[day] = value
+    if code in PDF_HASH:
+        for year in range(2010, 2021 if code == "TD" else 2020):
+            if sum(d.year == year for d in result) != 4:
+                raise ValueError("Incomplete bank dividend year")
     if not any(result.values()):
         raise ValueError("No positive historical distributions")
     return result
@@ -140,10 +160,10 @@ def retrieve(cache, name, fetch, url=None):
             f.write(raw)
         with receipt.open("x") as f:
             json.dump(meta, f)
-    if not 0 < path.stat().st_size <= 20000000:
+    if not path.is_file() or not receipt.is_file() or not 0 < path.stat().st_size <= 20000000:
         raise ValueError("Unexpected response size")
     raw = path.read_bytes()
-    meta = json.loads(receipt.read_text())
+    meta = json.loads(receipt.read_text(), object_pairs_hook=unique_fields)
     if meta["url"] != url or meta["sha256"] != sha256(raw).hexdigest():
         raise ValueError("Changed response or source")
     start, end = (datetime.fromisoformat(meta[k]) for k in ("started", "received"))
@@ -174,7 +194,7 @@ def collect(cache, registry, out, fetch=False):
                     table, meta["table"] = retrieve(cache, cache_key+"-table", fetch, "https://www.blackrock.com"+uri)
                 payments = extract(name, raw, table)
                 results[name] = (meta, payments)
-            except (OSError, ValueError, InvalidOperation, KeyError, IndexError, TypeError, subprocess.SubprocessError) as exc:
+            except (OSError, ValueError, InvalidOperation, KeyError, IndexError, TypeError, AttributeError, subprocess.SubprocessError) as exc:
                 results[name] = (dict(hold=str(exc), url=JOBS[name][1]), {})
         return results
     with ThreadPoolExecutor(max_workers=4) as pool:

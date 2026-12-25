@@ -42,3 +42,9 @@ class Acquisition(TestCase):
             (path/"US-IEV.json").write_text(json.dumps({"url":JOBS["US-IEV"][1],"sha256":"wrong"}))
             with self.assertRaises(ValueError):
                 retrieve(path,"US-IEV",False)
+
+    def test_reject_ambiguous_date_and_duplicate_fields(self):
+        for raw in (self.page((2020615, 20210615)),
+                    self.page().replace(b'&quot;name&quot;:', b'&quot;name&quot;:0,&quot;name&quot;:')):
+            with self.assertRaises(ValueError):
+                extract("US-IEV", raw)
