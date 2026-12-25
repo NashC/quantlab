@@ -49,7 +49,7 @@ def audit(result, selected, fills, end, tape, days, marks):
     return dict(trade_checks=trades, holding_checks=held, calendar_marks=len(used))
 
 
-def simulate(days, data, eligible, directory, strict):
+def simulate(days, data, eligible, directory, strict, *, diagnostics=False):
     by_asset = defaultdict(list)
     for (day, key), score in eligible.items():
         by_asset[day, directory[key]["asset_class"]].append((key, directory[key]["code"], score))
@@ -75,6 +75,8 @@ def simulate(days, data, eligible, directory, strict):
                     result = leg(chosen, rule, plan, dict(days=days, last=last), fills, end, tape, {}, mark_returns=marks)
                     record = dict(year=year, frequency=freq, asset=asset, rule=rule)
                     if "blocker" in result:
+                        if diagnostics:
+                            record["blocker"] = result["blocker"]
                         record.update(status=result["blocker"]["kind"], reason=result["reason"])
                     else:
                         checks = audit(result, chosen, fills, end, tape, days, marks)
