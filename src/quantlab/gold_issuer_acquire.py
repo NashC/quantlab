@@ -13,6 +13,14 @@ import re
 import subprocess
 
 JOBS = {
+    "US-IXUS": ("US46432F8344", "https://www.ishares.com/us/products/244048/ishares-core-msci-total-international-stock-etf"),
+    "US-EWA": ("US4642861037", "https://www.ishares.com/us/products/239607/ishares-msci-australia-etf"),
+    "US-EWD": ("US4642867562", "https://www.ishares.com/us/products/239684/ishares-msci-sweden-etf"),
+    "US-EWH": ("US4642868719", "https://www.ishares.com/us/products/239657/ishares-msci-hong-kong-etf"),
+    "TO-XGD": ("CA46428M1086", "https://www.blackrock.com/ca/investors/en/products/239848/ishares-sptsx-global-gold-index-etf"),
+    "TO-XHC": ("CA46431R1029", "https://www.blackrock.com/ca/investors/en/products/239743/ishares-global-healthcare-index-etf-cadhedged-fund"),
+    "TO-XRB": ("CA46431C1059", "https://www.blackrock.com/ca/investors/en/products/239490/ishares-canadian-real-return-bond-index-etf"),
+    "TO-XUT": ("CA46431M1032", "https://www.blackrock.com/ca/investors/en/products/239844/ishares-sptsx-capped-utilities-index-etf"),
     "US-AAXJ": ("US4642881829", "https://www.ishares.com/us/products/239601/ishares-msci-all-country-asia-ex-japan-etf"),
     "US-EFV": ("US4642888774", "https://www.ishares.com/us/products/239628/ishares-msci-eafe-value-etf"),
     "US-USRT": ("US4642885218", "https://www.ishares.com/us/products/239544/ishares-core-u-s-reit-etf"),

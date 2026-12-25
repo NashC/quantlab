@@ -93,10 +93,19 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    await g.getByText(/Gold replay matched/).waitFor();
    if(process.argv.includes("--mvp")){
     const fresh=await browser.newPage({viewport:{width,height:844}});
+    if(process.argv.includes("--workspace")){
+     await g.locator("p").filter({hasText:"Saved locally · 2 recipes"}).waitFor({state:"attached"});
+     await fresh.goto(new URL("/data-quality",process.argv[2]).href);
+     await fresh.getByText(/521 completions/).waitFor();
+     await fresh.getByText(/584,691/).first().waitFor();
+    }
     await fresh.goto(process.argv[2]);
     const clean=fresh.locator("#goldPanel");
     await clean.getByText(/Reviewed cash mode/).waitFor();
-    await clean.locator("input[type=file]").setInputFiles(path);
+    if(process.argv.includes("--workspace")){
+     await clean.getByText("Experiment library · 0 runs").click();
+     await clean.getByText(/Restore and verify · OL/).click();
+    }else await clean.locator("input[type=file]").setInputFiles(path);
     await clean.getByText(/Gold replay matched/).waitFor();
     await clean.getByText("Experiment library · 1 run").waitFor();
     await fresh.close();

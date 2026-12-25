@@ -43,6 +43,28 @@ globalThis.mountGold=function(root,request){
  const library=el("details","");
  const title=el("summary","Experiment library · 0 runs",library);
  el("p","Completed runs stay here for this session. Save JSON and use Replay to restore a run after restarting. Groups share the same snapshot, control, dates, basket, costs and other settings. Only the strategy varies.",library);
+ const saved=el("div","",library);
+ const saveStatus=el("p","",library);
+ saveStatus.setAttribute("role","status");
+ let persistent=false;
+ function savedList(items){
+  saved.replaceChildren();
+  for(const {encoded,check} of items){
+   const p=JSON.parse(encoded);
+   if(experiments.has(check))continue;
+   const label=[p.market,p.asset,p.start+"–"+p.end,names[p.rule],p.bp+" bp",check.slice(0,10)].join(" · ");
+   const b=el("button","Restore and verify · "+label,saved);
+   b.onclick=()=>launch(p,check);
+  }
+ }
+ async function remember(receipt){
+  saveStatus.textContent="Saving recipe…";
+  try{
+   const reply=await request({action:"gold_save",snapshot,check:receipt.check,plan:receipt.report.plan});
+   savedList(reply.items);
+   saveStatus.textContent="Saved locally · "+reply.items.length+" recipes on this snapshot";
+  }catch(e){saveStatus.textContent="Autosave failed. Export JSON before closing. "+e.message;}
+ }
  const search=el("input","",el("label","Find a Gold experiment",library));
  search.type="search";
  const results=el("div","",library),experiments=new Map();
@@ -139,6 +161,15 @@ globalThis.mountGold=function(root,request){
   try{
    const catalog=await request({action:"gold_catalog"});
    ({snapshot,markets,presets,reviewed}=catalog);
+   if(catalog.workspace){
+    persistent=true;
+    const link=el("a","Open coverage & quality dashboard");
+    link.href="/data-quality";link.target="_blank";link.rel="noopener";
+    root.insertBefore(link,status);
+    library.querySelector("p").textContent="Recipes save automatically on this laptop. Restore a recipe to verify its result before comparison. Export JSON for a portable copy.";
+    try{savedList((await request({action:"gold_saved",snapshot})).items);}
+    catch(e){saveStatus.textContent="Cannot load saved recipes. "+e.message;}
+   }
    if(catalog.expandedAvailable){
     const panel=el("details","");
     root.insertBefore(panel,form);
@@ -338,6 +369,7 @@ globalThis.mountGold=function(root,request){
    accounts.forEach((a,i)=>row([labels[i],fmt(a.cagr),fmt(-a.drawdown),fmt(a.volatility),fmt(a.turnover),(10000*a.fees).toFixed(2),(10000*a.nav).toFixed(2)]));
    el("p","End value difference · "+(10000*(accounts[0].nav-accounts[1].nav)).toFixed(2)+" "+p.currency+". Fractional positions, no FX conversion. Final holdings marked at close.",output);
    experiments.set(receipt.check,receipt);refresh();
+   if(persistent)void remember(receipt);
    const download=el("button","Save Gold result JSON",output);download.type="button";
    download.onclick=()=>downloadFundReport(receipt);
   }

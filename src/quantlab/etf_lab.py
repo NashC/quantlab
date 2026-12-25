@@ -123,7 +123,7 @@ def _batch(folder, cache, plan, creator, frozen, loaded):
 
 def dispatch(studio, request):
     action = request.get("action")
-    if action in ("gold_catalog","gold_replay","gold_expanded","gold_coverage"):
+    if action in ("gold_catalog","gold_replay","gold_expanded","gold_coverage","gold_save","gold_saved"):
         from quantlab.gold_lab import dispatch as gold_dispatch
         return gold_dispatch(studio, request)
     if action in ("qualify","status"):
@@ -294,6 +294,7 @@ def main():
     parser.add_argument("--gold-recovery", help="Verified PSE calendar replay directory")
     parser.add_argument("--gold-combined", help="Pinned calendar return CSV for reviewed mode")
     parser.add_argument("--gold-reviewed", help="Pinned reviewed gross cash supplement directory")
+    parser.add_argument("--gold-workspace", help="Private recipes and verified dashboard sources")
     args = parser.parse_args()
     studio = explore_studio.Studio(explore_studio.DEFAULT_ROOT)
     if args.gold_folder:
@@ -322,7 +323,15 @@ def main():
     if args.gold_readiness:
         from pathlib import Path
         studio.gold_readiness = Path(args.gold_readiness).expanduser().resolve()
+    assets = {}
+    if args.gold_workspace:
+        from quantlab.gold_workspace import refresh
+        if not args.gold_folder or not args.gold_readiness:
+            parser.error("Workspace needs a Gold package and readiness scan")
+        studio.gold_workspace = Path(args.gold_workspace).expanduser().resolve()
+        assets = refresh(studio)
     with explore_studio.server(studio,args.port) as http:
+        http.assets.update(assets)
         url = http.url+"/etf-lab"+("#goldPanel" if args.gold_folder else "")
         print(url,flush=True)
         if not args.no_browser:

@@ -177,6 +177,9 @@ def dispatch(studio, request):
         if combined is not None:
             from quantlab import gold_combined
             snapshot = gold_combined.snapshot(snapshot, combined)
+    if request["action"] in ("gold_save","gold_saved"):
+        from quantlab.gold_workspace import library
+        return library(studio,request,snapshot,meta)
     if request["action"]=="gold_expanded":
         from quantlab.gold_reviewed import PARENT
         require(hasattr(studio,"gold_expanded") and sha256(raw).hexdigest()==PARENT,
@@ -188,7 +191,7 @@ def dispatch(studio, request):
     if request["action"]=="gold_catalog":
         from quantlab.gold_scan import matched
         presets = matched(studio.gold_readiness, snapshot) if hasattr(studio,"gold_readiness") else []
-        recovery={}
+        recovery={"workspace":True} if hasattr(studio,"gold_workspace") else {}
         if hasattr(studio,"gold_expanded"):
             recovery["expandedAvailable"] = True
         if hasattr(studio, "gold_calendar_trials"):

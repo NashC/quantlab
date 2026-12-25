@@ -22,7 +22,9 @@ def matched(path, snapshot):
     return [(*key,sorted(rules)) for key,rules in sorted(groups.items()) if len(rules)>=2]
 
 
-def scan(root, out, *, sensitivity=False, review=None, supplements=None, combined=None):
+def scan(root, out, *, sensitivity=False, review=None, supplements=None, combined=None, issuer=None):
+    if issuer is not None and combined is None:
+        raise ValueError("Issuer overlay requires the combined baseline")
     if combined is not None and review is None:
         raise ValueError("Combined calendar marks require reviewed cash")
     meta = json.loads((root/"execution.json").read_text())
@@ -50,6 +52,13 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None, combine
             from quantlab import gold_combined
             stamp = gold_combined.snapshot(stamp, combined)
             target = out/"combined_trials.csv"
+            if issuer is not None:
+                from hashlib import sha256
+                digest = "70170e8386c5061968ee6fe6b4d49e7c7d084088240ed9b22fa8d873eac54030"
+                checked(issuer/"summary.json",digest)
+                evidence = json.loads((issuer/"summary.json").read_bytes())
+                stamp = sha256((stamp+digest).encode()).hexdigest()
+                target = out/"issuer_trials.csv"
     if sensitivity:
         target = out/"cash_sensitivity.csv"
         manifest = json.loads((out/"sensitivity.json").read_text())
@@ -80,6 +89,16 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None, combine
                 options["mark_returns"],notes = gold_reviewed.reviewed(db,review,market,scope["days"])
                 if combined is not None:
                     gold_combined.extend(db, combined, market, scope, options["mark_returns"], notes)
+            if issuer is not None and market in evidence["markets"]:
+                from quantlab.gold_expanded import signals
+                for suffix in ("events","matched"):
+                    name = f"{market}-{suffix}.csv"
+                    checked(issuer/name,evidence["outputs"][name])
+                db.read_parquet(str(review/"sensitivity.parquet")).create_view("cash",replace=True)
+                _, extra = signals(db,issuer,market,scope["days"])
+                if extra.keys() & options["mark_returns"].keys():
+                    raise ValueError("Conflicting mark sources")
+                options["mark_returns"].update(extra)
             if sensitivity:
                 db.read_parquet(str(out/"sensitivity.parquet")).create_view("overlay_marks",replace=True)
                 rows = db.execute("select id,i,ret from overlay_marks where market=?", [market]).fetchall()

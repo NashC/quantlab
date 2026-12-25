@@ -70,7 +70,20 @@ def build(root, trials, verified):
         sectors = sector_check(db,us['days'])
     with trials.open() as f:
         scan = Counter((r['market'], r['asset'], r['status']) for r in csv.DictReader(f))
-    checked(verified/'summary.json','e206fb5f444601fed2fde171201543fd4f469afbe49b0bf9e2a1b1045613e032')
+    from hashlib import sha256
+    current = '70170e8386c5061968ee6fe6b4d49e7c7d084088240ed9b22fa8d873eac54030'
+    digest = sha256((verified/'summary.json').read_bytes()).hexdigest()
+    if digest not in (current,'e206fb5f444601fed2fde171201543fd4f469afbe49b0bf9e2a1b1045613e032'):
+        raise ValueError('Unreviewed evidence')
+    pilot = None
+    if digest == current:
+        path = verified.parent/'issuer_trials.csv'
+        checked(path,'0aa875d7b2cf0819b836e7b959b2c89c323e5d81aa3c2c3a3f45a4e9972bac71')
+        with trials.open() as original, path.open() as updated:
+            pairs = list(zip(csv.DictReader(original),csv.DictReader(updated),strict=True))
+        pilot = dict(completed=sum(b['status']=='complete' for a,b in pairs),
+                     recovered=sum(a['status']=='mark' and b['status']=='complete' for a,b in pairs),
+                     distinct=len({(a['market'],a['id'],a['day']) for a,b in pairs if a['status']=='mark'}))
     summary = json.loads((verified/'summary.json').read_bytes())
     if summary['parent'] != PARENT:
         raise ValueError('Evidence does not match discovery')
@@ -85,7 +98,7 @@ def build(root, trials, verified):
             raise ValueError('Event totals changed')
         events.append([market,len(data),counts['matched'],counts['needs evidence'],
                        sum(int(x['windows']) for x in data if x['status']=='matched')])
-    return dict(rows=rows, sectors=sectors, scan=[[*key,n] for key,n in scan.items()], events=events,
+    return dict(rows=rows, pilot=pilot, sectors=sectors, scan=[[*key,n] for key,n in scan.items()], events=events,
                 generated=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
                 snapshot=PARENT[:12], evidence=summary['evidence'][:12])
 

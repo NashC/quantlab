@@ -13,11 +13,11 @@ label{display:grid;gap:4px;font-size:14px}b{color:#087763}i{display:block;backgr
 <header><small>QUANTLAB &nbsp; / &nbsp; RESEARCH DATA</small><h1>Coverage &amp; quality</h1><p id="stamp"></p></header>
 <main><section id="archive"></section><article><h2>Common stock price intake · global</h2><div class="scroll" id="stocks"></div>
 <p>Receipt counts include incomplete histories. <span id="calendar"></span></p></article>
-<h2 style="margin-top:28px">Gold research sample</h2>Separate historical execution package. Filters apply to signals and trials only.<nav><label>Market<select id="venue"><option value="">All markets</option></select></label><label>Instrument<select id="asset"><option value="">All instruments</option><option>ETF</option><option>Common Stock</option></select></label></nav>
+<p id="trend"></p><h2 style="margin-top:28px">Gold research sample</h2>Separate historical execution package. Filters apply to signals and trials only.<nav><label>Market<select id="venue"><option value="">All markets</option></select></label><label>Instrument<select id="asset"><option value="">All instruments</option><option>ETF</option><option>Common Stock</option></select></label></nav>
 <div id="report" aria-live="polite"></div>
 <article><h2>US sector check · 2016–20</h2><p id="sector"></p><details><summary>See missing signals by month</summary><div id="months" class="scroll"></div></details></article>
 <article style="margin-top:16px"><h2>Dividend verification · four markets</h2><p>Independent evidence pilot across all assets. Separate from the filters and strict signals above. A matched event can support several months.</p><div class="scroll" id="cash"></div></article>
-<footer id="foot"></footer></main>
+<p id="pilot"></p><footer id="foot"></footer></main>
 <script>
 const data=/*DATA*/,get=id=>document.getElementById(id),num=n=>n.toLocaleString("en-US"),sum=(a,k)=>a.reduce((s,r)=>s+r[k],0);
 function add(parent,tag,text){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
@@ -64,5 +64,7 @@ get("sector").textContent="SPY and nine original sector ETFs had all ten signals
 table(get("months"),["Month","Signals","Entry prices","Missing signals"],data.sectors.map(([m,n,f,g])=>[m,n,f,g.join(", ")||"—"]));
 const events=data.events.concat([["Total",...[1,2,3,4].map(k=>sum(data.events,k))]]);
 table(get("cash"),["Market","Events","Matched","Review","Awaiting evidence","Supported months"],events.map(([m,n,x,u,w])=>[m,n,x,n-x-u,u,w]));
+if(data.history)get("trend").textContent="Verified archive history · "+data.history.map(([n,e])=>num(n)+" receipts ("+num(e)+" EOD)").join(" → ");
+if(data.pilot)get("pilot").textContent="Experimental holding prices · "+data.pilot.distinct+" distinct listing dates blocked trials. Independent cash evidence recovered "+data.pilot.recovered+" trials, bringing the separate pilot to "+data.pilot.completed+" completions. Baseline unchanged.";
 get("foot").textContent="Gold "+data.snapshot+" · Evidence "+data.evidence+" · Offline snapshot. Live acquisition, retrieval speed and backup freshness are not measured here.";
 </script></html>

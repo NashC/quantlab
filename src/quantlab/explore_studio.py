@@ -205,6 +205,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(403, "Local requests only")
         if self.path not in self.server.assets:
             return self.error(404, "Not found")
+        if self.path in ("/data-quality","/coverage-report.js","/data-quality-version"):
+            from quantlab.gold_workspace import refresh
+            try:
+                with self.server.lock:
+                    asset = refresh(self.server.studio)[self.path]
+            except (ValueError,OSError,KeyError,TypeError,duckdb.Error):
+                return self.error(503,"Cannot validate dashboard delivery. Check approved files.")
+            return self.send_body(200,*asset)
         self.send_body(200, *self.server.assets[self.path])
 
     def do_POST(self):
