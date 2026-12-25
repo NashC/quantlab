@@ -372,3 +372,13 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.throws(()=>signalCustomShare(NaN));
  assert.throws(()=>signalCustomShare(-1));
 }
+{
+ const panel={days:["2020-01-02","2020-01-03"],columns:{SPY:[0,.05],X:[0,-.01]}};
+ const targets={"2020-01-02":["2019-12-31",{X:1}]};
+ const plan={from:0,to:1,targets,equal:targets};
+ for(const share of [0,1])assert.equal(signalFundControl(panel,plan,share,100).length,3);
+ assert.throws(()=>signalFundControl(panel,{...plan,equal:{}},.5,5),/matching/);
+ assert.throws(()=>signalFundControl(panel,{...plan,equal:{"2020-01-02":["2019-12-31",{X:.9,SPY:.1}]}},.5,5),/equal-weight/);
+ assert.throws(()=>signalFundOrders({a:["0",{X:.1}]},"a",0),/source/);
+ assert.throws(()=>signalFundLedger({...panel,offset:0},targets,[1,1],{nav:1,fees:0,turnover:0},0),/value differs/);
+}

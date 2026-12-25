@@ -137,6 +137,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       const record=await signalFundReport(config,check,r.winner,share,accounts);
       if(token!==revision||id!==generation)return;
       const cash=x=>(10000*x).toFixed(2);
+      add("p","Target allocation · "+pct(share)+" strategy and "+pct(1-share)+" SPY before combining overlapping positions. "+r.test+" – "+r.end+" · "+config.bp+" bp per side.",output);
       const row=table(["Portfolio","Net CAGR","Drawdown","Volatility","Turnover","Fees per $10k","End per $10k"],output);
       for(const v of accounts)row(v.reason?[v.model,v.reason]:[v.model,pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),cash(v.fees),cash(v.nav)]);
       const [selected,equal]=accounts;
@@ -145,10 +146,12 @@ globalThis.mountSignalGuide=function(root,pack,labels){
        const ledger=add("details","",output);
        add("summary","Selected portfolio trade ledger",ledger);
        add("p","Dollars per initial $10k, after combining overlapping ETF orders. The first purchase uses starting capital.",ledger);
+       add("p","Total purchases $"+cash(selected.ledger.reduce((s,t)=>s+t.buys,0))+" · sales $"+cash(selected.ledger.reduce((s,t)=>s+t.sells,0))+" · fees $"+cash(selected.fees)+". Turnover excludes entry.",ledger);
        const trade=table(["Signal","Fill","Buys","Sales","Cost","After trade"],ledger);
        for(const t of selected.ledger)trade([t.signal,t.date,cash(t.buys),cash(t.sells),cash(t.fee),cash(t.nav)]);
       }
       const download=add("button","Download allocation JSON",output);download.type="button";
+      add("p","Report "+record.check.slice(0,12)+" · normalized per initial dollar. The checksum rounds numbers to ten decimal places.",output);
       download.onclick=()=>downloadFundReport(record);
      }catch(e){if(token===revision){output.replaceChildren();add("p",e.message,output);}}
     };

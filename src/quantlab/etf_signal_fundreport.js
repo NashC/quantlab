@@ -3,7 +3,11 @@ globalThis.signalFundReport=async function(config,searchCheck,winner,share,accou
  const report={type:"guided-allocation",version:1,data:signalDataHash,searchCheck,config,trainingWinner:winner,
   share,valuation:"strict",units:"Fractional returns and weights. Account and ledger amounts per initial dollar.",
   scope:"Retrospective discovery through 2020-12-31. Excludes personal holdings.",accounts};
- return {report,check:await signalMemoCheck(report)};
+ const snapshot=JSON.parse(JSON.stringify(report,(_,v)=>{
+  if(typeof v==="number"&&!Number.isFinite(v))throw Error("Invalid report number.");
+  return v;
+ }));
+ return {report:snapshot,check:await signalMemoCheck(snapshot)};
 };
 globalThis.downloadFundReport=function(record){
  const link=document.createElement("a");
