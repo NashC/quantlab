@@ -155,10 +155,17 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   assert.equal(await sizingView.locator("table").first().locator("tbody tr").count(),21);
   await sizingView.getByLabel("ETF target ceiling (%)").fill("0");
   assert.match(await sizingView.innerText(),/0 of 21 allocations/);
-  for(const name of ["Monthly upside and downside capture","Sizing under higher costs"]){
+  for(const name of ["Monthly upside and downside capture","Sizing under higher costs","Alternate rebalance schedule","One-session execution delay"]){
    await sizingView.getByText(name,{exact:true}).click();
    assert.equal(await guidedSection(name).locator("tbody tr").count(),21);
   }
+  await sizingView.getByText("Allocation returns by year",{exact:true}).click();
+  assert.equal(await guidedSection("Allocation returns by year").locator("tbody tr").count(),42);
+  const sizingFile=p.waitForEvent("download");
+  await sizingView.getByText("Download sizing CSV").click();
+  const csvRows=require("node:fs").readFileSync(await (await sizingFile).path(),"utf8").trim().split(/\r?\n/);
+  assert.equal(csvRows.length,22);
+  assert.match(csvRows[0],/delayed_equal_nav/);
   await sizingView.getByLabel("Inspect a strategy share").selectOption("35");
   await guide.getByText(/Target allocation · 35.00%/).waitFor();
   await p.fill("#localGuide input >> nth=0","21");

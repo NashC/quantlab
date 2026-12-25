@@ -1,6 +1,8 @@
 "use strict";
-globalThis.signalSizeGrid=async function(panel,plan,bp,pause){
+globalThis.signalSizeGrid=async function(panel,plan,bp,pause,menu,search){
  const sample=signalValidateFundPlan(panel,plan),{days}=sample,rows=[];
+ const cadence=search?signalSizeCadence(panel,menu,search):null;
+ const delay=signalSizeDelay(panel,plan);
  const spyPath=[],spyOrders=signalFundOrders(plan.targets,days[0],0);
  const spy=replayTargets(sample,spyOrders,"strict",bp,spyPath);
  for(let step=0;step<=20;step++){
@@ -8,12 +10,16 @@ globalThis.signalSizeGrid=async function(panel,plan,bp,pause){
   const share=step/20,orders=signalFundOrders(plan.targets,days[0],share);
   const passive=signalFundOrders(plan.equal,days[0],share),path=[];
   const net=replayTargets(sample,orders,"strict",bp,path);
-  const equal=replayTargets(sample,passive,"strict",bp);
-  if(net.reason){rows.push({share,net,equal});continue;}
+  const equalPath=[],equal=replayTargets(sample,passive,"strict",bp,equalPath);
+  const delayed=delay.reason?delay:signalSizePair(delay.sample,delay.targets,delay.equal,share,bp);
+  const alternate=cadence&&!cadence.reason?{frequency:cadence.frequency,
+   ...signalSizePair(cadence.sample,cadence.alternate.targets,cadence.alternate.equal,share,bp)}:cadence;
+  if(net.reason){rows.push({share,net,equal,delayed,alternate});continue;}
+  const annual=signalSizeAnnual(days,path,equal.reason?null:equalPath,spy.reason?null:spyPath);
   const exposure=signalFundExposure(orders);
   const capture=spy.reason?null:signalSizeCapture(days,path,spyPath);
   const stressed=signalSizeStress(sample,orders,passive,bp,net,equal);
-  rows.push({share,net,equal,largest:exposure.max.value,code:exposure.tied.join(", "),peak:exposure.max.date,capture,stressed});
+  rows.push({share,net,equal,annual,delayed,alternate,largest:exposure.max.value,code:exposure.tied.join(", "),peak:exposure.max.date,capture,stressed});
  }
  return {rows,spy};
 };

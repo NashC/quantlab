@@ -385,7 +385,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
      try{
       const {rows,spy}=await signalSizeGrid(panel,plan,config.bp,async step=>{
        await pause();progress.textContent="Replaying allocation "+(step+1)+" of 21…";
-      });
+      },menu,r);
       if(id!==generation)return;
       progress.textContent="Same selected rule and evaluation dates. Each 5% step replaces more SPY. Limits flag observed results and target weights after combining duplicate positions. They do not change trades or select a winner.";
       const cash=x=>(x*10000).toFixed(2);
@@ -406,6 +406,27 @@ globalThis.mountSignalGuide=function(root,pack,labels){
         line(a.reason?[pct(row.share),a.reason]:[pct(row.share),checks[i],pct(a.cagr),pct(-a.drawdown),pct(a.volatility),pct(a.turnover),row.code+" "+pct(row.largest),row.peak,cash(a.nav),row.equal.reason||cash(a.nav-row.equal.nav)]);
        });
       });
+      const downloadGrid=add("button","Download sizing CSV",sizing);downloadGrid.type="button";
+      downloadGrid.onclick=()=>downloadSizeCSV(signalSizeCSV(rows,r,config,check),check);
+      add("p","CSV includes all sizes, including blocked rows. Returns and weights are fractions. Wealth and fees are per initial dollar.",sizing);
+      const calendar=add("details","",sizing);add("summary","Allocation returns by year",calendar);
+      add("p","Balances carry across years. The first period includes the initial purchase fee.",calendar);
+      const yearLine=table(["Share","Year","Selected","Equal","SPY","Vs equal (pp)"],calendar);
+      for(const v of rows){
+       if(v.net.reason)yearLine([pct(v.share),v.net.reason]);
+       for(const y of v.annual||[])yearLine([pct(v.share),y.year,pct(y.selected),v.equal.reason||pct(y.equal),spy.reason||pct(y.spy),Number.isFinite(y.equal)?((y.selected-y.equal)*100).toFixed(2):"—"]);
+      }
+      for(const [key,title,description] of [
+       ["alternate","Alternate rebalance schedule","Switch from "+config.frequency+" to "+rows[0].alternate.frequency+" with the same rule and evaluation dates. Signals are recalculated at scheduled decisions."],
+       ["delayed","One-session execution delay","Both portfolios start in cash at zero interest and trade one session later using the original signals. Existing holdings remain invested until each delayed trade."]]){
+       const view=add("details","",sizing);add("summary",title,view);
+       add("p",description+" Dollar amounts are per initial $10k. The change compares the selected account with its original timing.",view);
+       const line=table(["Share","Selected end","Equal end","Selected change","Vs equal","Drawdown"],view);
+       for(const v of rows){
+        const s=v[key];
+        line(s.reason?[pct(v.share),s.reason]:[pct(v.share),cash(s.nav),cash(s.equal),v.net.reason||cash(s.nav-v.net.nav),cash(s.nav-s.equal),pct(-s.drawdown)]);
+       }
+      }
       const capture=add("details","",sizing);add("summary","Monthly upside and downside capture",capture);
       add("p","Sum of portfolio returns divided by the sum of SPY returns within positive or negative SPY months. Entry fees are included. Flat SPY months are excluded. Negative downside capture means a gain in down months on average.",capture);
       const line=table(["Share","Up months","Upside capture","Down months","Downside capture","Flat months omitted"],capture);
