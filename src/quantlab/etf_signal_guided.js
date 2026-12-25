@@ -411,20 +411,20 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       add("p","CSV includes all sizes, including blocked rows. Returns and weights are fractions. Wealth and fees are per initial dollar.",sizing);
       const calendar=add("details","",sizing);add("summary","Allocation returns by year",calendar);
       add("p","Balances carry across years. The first period includes the initial purchase fee.",calendar);
-      const yearLine=table(["Share","Year","Selected","Equal","SPY","Vs equal (pp)"],calendar);
+      const yearLine=table(["Share","First session","Last session","Selected","Equal","SPY","Vs equal (pp)"],calendar);
       for(const v of rows){
        if(v.net.reason)yearLine([pct(v.share),v.net.reason]);
-       for(const y of v.annual||[])yearLine([pct(v.share),y.year,pct(y.selected),v.equal.reason||pct(y.equal),spy.reason||pct(y.spy),Number.isFinite(y.equal)?((y.selected-y.equal)*100).toFixed(2):"—"]);
+       for(const y of v.annual||[])yearLine([pct(v.share),y.first,y.last,pct(y.selected),v.equal.reason||pct(y.equal),spy.reason||pct(y.spy),Number.isFinite(y.equal)?((y.selected-y.equal)*100).toFixed(2):"—"]);
       }
       for(const [key,title,description] of [
        ["alternate","Alternate rebalance schedule","Switch from "+config.frequency+" to "+rows[0].alternate.frequency+" with the same rule and evaluation dates. Signals are recalculated at scheduled decisions."],
        ["delayed","One-session execution delay","Both portfolios start in cash at zero interest and trade one session later using the original signals. Existing holdings remain invested until each delayed trade."]]){
        const view=add("details","",sizing);add("summary",title,view);
        add("p",description+" Dollar amounts are per initial $10k. The change compares the selected account with its original timing.",view);
-       const line=table(["Share","Selected end","Equal end","Selected change","Vs equal","Drawdown"],view);
+       const line=table(["Share","Entry","Fills","Selected end","Equal end","Selected change","Vs equal","Selected drawdown","Equal drawdown"],view);
        for(const v of rows){
         const s=v[key];
-        line(s.reason?[pct(v.share),s.reason]:[pct(v.share),cash(s.nav),cash(s.equal),v.net.reason||cash(s.nav-v.net.nav),cash(s.nav-s.equal),pct(-s.drawdown)]);
+        line(s.reason?[pct(v.share),s.reason]:[pct(v.share),s.first,s.fills,cash(s.nav),cash(s.equal),v.net.reason||cash(s.nav-v.net.nav),cash(s.nav-s.equal),pct(-s.drawdown),pct(-s.equalDrawdown)]);
        }
       }
       const capture=add("details","",sizing);add("summary","Monthly upside and downside capture",capture);

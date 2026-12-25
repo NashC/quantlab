@@ -12,5 +12,7 @@ globalThis.signalSizeCadence=function(panel,menu,search){
 globalThis.signalSizePair=function(sample,targets,equal,share,bp){
  const run=source=>replayTargets(sample,signalFundOrders(source,sample.days[0],share),"strict",bp);
  const a=run(targets),b=run(equal);
- return {nav:a.nav,equal:b.nav,drawdown:a.drawdown,reason:a.reason||b.reason};
+ return {nav:a.nav,equal:b.nav,drawdown:a.drawdown,equalDrawdown:b.drawdown,
+  first:sample.days[0],fills:share?Object.keys(targets).length:1,
+  reason:[a.reason&&"Selected · "+a.reason,b.reason&&"Equal · "+b.reason].filter(Boolean).join(" · ")||undefined};
 };

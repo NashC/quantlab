@@ -4,6 +4,11 @@ globalThis.signalSizeCSV=function(rows,r,config,check){
   const s=v.stressed,c=v.capture;
   const item={search_id:check,universe:config.key,model:r.winner.rule,lookback:r.winner.lookback,positions:r.winner.count,
    start:r.test,end:r.end,frequency:config.frequency,fee_bp:config.bp,share:v.share,
+   valuation:"strict",spy_block:v.spyBlock,peak_target_date:v.peak,peak_target_etfs:v.code,
+   up_months:c?.up.n,down_months:c?.down.n,flat_months:c?.flat,
+   stress_drawdown:s?.drawdown,stress_selected_drag:s?.cost,stress_equal_drag:s?.passiveCost,
+   alternate_fills:v.alternate?.fills,alternate_drawdown:v.alternate?.drawdown,alternate_equal_drawdown:v.alternate?.equalDrawdown,
+   delayed_fills:v.delayed?.fills,delayed_entry:v.delayed?.first,delayed_drawdown:v.delayed?.drawdown,delayed_equal_drawdown:v.delayed?.equalDrawdown,
    selected_block:v.net.reason,equal_block:v.equal.reason,cagr:v.net.cagr,drawdown:v.net.drawdown,
    volatility:v.net.volatility,turnover:v.net.turnover,fees:v.net.fees,largest_target:v.largest,
    selected_nav:v.net.nav,equal_nav:v.equal.nav,up_capture:c?.up.ratio,down_capture:c?.down.ratio,
@@ -16,7 +21,7 @@ globalThis.signalSizeCSV=function(rows,r,config,check){
  const fields=[...new Set(records.flatMap(Object.keys))];
  function cell(value){
   if(value==null)return "";
-  if(typeof value==="number")return String(value);
+  if(typeof value==="number"){if(!Number.isFinite(value))throw Error("Invalid sizing value.");return String(value);}
   const text=String(value).replace(/[\r\n]+/g," ");
   return '"'+(/^\s*[=+@-]/.test(text)?"'":"")+text.replaceAll('"','""')+'"';
  }

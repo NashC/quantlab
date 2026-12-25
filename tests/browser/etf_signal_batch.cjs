@@ -493,4 +493,6 @@ assert.equal(signalBasketList(signalWindowKey("SPY EFA",2014,2019)),"EFA SPY");
  assert.equal(signalSizePair(delay.sample,delay.targets,delay.equal,1,0).nav,1.5);
  targets["2020-01-06"]=["2020-01-03",{SPY:1}];
  assert.match(signalSizeDelay(panel,plan).reason,/outside/);
+ const entry=signalSizeDelay(panel,plan,true);
+ assert.equal(signalSizePair(entry.sample,entry.targets,entry.equal,0,0).nav,.8);
 }
