@@ -23,6 +23,22 @@ CLOSURES = {
 }
 
 
+PANEL_FILES = {
+    "bars-new-0.parquet":"adeabd52469b71856e8c1f8fe8f6cb8f02ce167ebee8054c5842401b8cde02e9",
+    "bars-new-120.parquet":"61c2df1e86c8ab73ce4310aebbbdce31152a9dbc7b4a10d58855d9f52f077028",
+    "directory.csv":"485d0688711a6e51cc0b1cc46c743081db2a88ea4c4848a243ccfc0a5065dd4d",
+    "all_actions.parquet":"21a1c00308dc5044cb28f9f218a38781baa2b78a707be6c60ed020c2a3ca2136",
+    "../CASH_WINDOW_REVIEW.csv":"9180d357b83bc18592fda7c968dc45654e107e18b8ab61f5793e203b0213993e",
+}
+
+
+def conflict_dates(days, remove, raw):
+    # A contradiction discovered later cannot erase an earlier investable period.
+    indices = {days.index(day) for day in remove}
+    return {key:min(indices.intersection(bars)) for key,bars in raw.items()
+            if not indices.isdisjoint(bars)}
+
+
 def bridge(previous, current):
     """Require two traded closes, no action (checked separately), and consistent adjustments."""
     if not previous or not current:
@@ -30,7 +46,8 @@ def bridge(previous, current):
     for px,adj,volume,status,recovered,unmatched,ret in (previous,current):
         if recovered or unmatched or not all(x and isfinite(x) and x>0 for x in (px,adj,volume)):
             return None
-    if previous[3]!=9 or current[3]!=3:
+    if (previous[3]!=9 or current[3]!=3 or previous[6] is None
+            or not isfinite(previous[6]) or previous[6]<=-1):
         return None
     gross=current[0]/previous[0]
     if .5<gross<2 and abs(gross-current[1]/previous[1])<=.0001:
@@ -40,7 +57,7 @@ def bridge(previous, current):
 
 def rebuild(db, history, days, remove):
     panel=history/"breadth-v28/PSE"
-    db.read_parquet(str(panel/"bars-*.parquet"),union_by_name=True).create_view("bars",replace=True)
+    db.read_parquet([str(panel/f) for f in PANEL_FILES if f.startswith("bars-")],union_by_name=True).create_view("bars",replace=True)
     db.read_parquet(str(panel/"all_actions.parquet")).create_view("actions",replace=True)
     names={}
     with (panel/"directory.csv").open() as f:
@@ -61,13 +78,13 @@ def rebuild(db, history, days, remove):
         if i in raw[key]:
             raise ValueError("Duplicate listing bar")
         raw[key][i]=bar
-    conflicts={key for key,bars in raw.items() if any(days.index(d) in bars for d in remove)}
+    conflicts=conflict_dates(days,remove,raw)
     tape=defaultdict(dict)
     fixes=[]
     for key,bars in raw.items():
-        if key in conflicts:
-            continue
         for j,i in enumerate(old):
+            if key in conflicts and i>=conflicts[key]:
+                break
             if i not in bars:
                 continue
             px,adj,vol,status,recovered,unmatched,ret=bars[i]
@@ -132,6 +149,9 @@ def run(panel, packets=None):
 
 
 def audit(history,package,proof,baseline,out):
+    checked(baseline,"a8f8d7c6e4a059211c69588b746322ee13acc04377bde2156b694bd286329a5b")
+    for filename,digest in PANEL_FILES.items():
+        checked(history/"breadth-v28/PSE"/filename,digest)
     checked(package/"execution.json",PARENT)
     meta=json.loads((package/"execution.json").read_text())
     checked(package/"gold.parquet",meta["signals"])
@@ -174,7 +194,7 @@ def audit(history,package,proof,baseline,out):
           [(revised[0][j],*r) for j,rows in revised[2].items() for r in sorted(rows)])
     write("bridges.csv","id previous session economic_return",sorted(revised[4]))
     (out/"experimental_packets.json").write_text(json.dumps(packets,allow_nan=False))
-    (out/"calendar.json").write_text(json.dumps(dict(days=revised[0],excluded_ids=sorted(revised[3]),
+    (out/"calendar.json").write_text(json.dumps(dict(days=revised[0],blocked_from={k:days[i] for k,i in revised[3].items()},
                                                     closures=sorted(remove),parent=PARENT)))
 
 

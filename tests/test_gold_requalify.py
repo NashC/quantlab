@@ -1,5 +1,5 @@
 from unittest import TestCase
-from quantlab.gold_requalify import bridge
+from quantlab.gold_requalify import bridge, conflict_dates
 
 
 class CalendarRepair(TestCase):
@@ -13,3 +13,8 @@ class CalendarRepair(TestCase):
         self.assertIsNone(bridge(None,b))
         self.assertIsNone(bridge(b,b))
         self.assertIsNone(bridge(a,(20,10,30,3,False,False,None)))
+
+    def test_conflict_only_from_first_bad_day(self):
+        days=["2020-01-10","2020-01-13","2020-01-14","2020-03-17"]
+        self.assertEqual(conflict_dates(days,{days[1],days[3]},
+                         {1:{0,1,3},2:{0,2},3:{0,3}}),{1:1,3:3})

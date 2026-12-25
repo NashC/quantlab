@@ -19,6 +19,10 @@ B3 = "https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_A2019.ZIP"
 PILOT = {"091180","091230","114800","130680","006390","007630"}
 
 
+class InvalidRange(ValueError):
+    """A reported trade is outside its daily high and low."""
+
+
 def korea(data):
     rows = {}
     text = data.decode("utf-8").strip()
@@ -31,9 +35,10 @@ def korea(data):
     for fields in records[1:]:
         day,op,high,low,close,vol,_ = fields
         d = date.fromisoformat(day)
-        if (d in rows or any(type(n)!=int or n<0 for n in (op,high,low,close,vol))
-                or vol and not 0<low<=min(op,close)<=max(op,close)<=high):
+        if (d in rows or any(type(n)!=int or n<0 for n in (op,high,low,close,vol))):
             raise ValueError("Invalid or duplicate quote")
+        if vol and not 0<low<=min(op,close)<=max(op,close)<=high:
+            raise InvalidRange(day)
         rows[d]=(close,vol)
     return rows
 
@@ -108,6 +113,8 @@ def compare(folder,package,fetch=False,expand=False):
                 if reader is korea and any(not lo<=day<=hi for day in quotes):
                     raise ValueError("Quote outside requested window")
                 status=assess(r,quotes,meta["markets"][market]["days"])
+            except InvalidRange:
+                status,quotes="invalid OHLC",{}
             except subprocess.SubprocessError:
                 fetch=False
                 status,quotes="fetch stopped",{}

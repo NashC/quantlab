@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from quantlab.gold_documents import cached, link
-from quantlab.gold_price_sources import assess, korea
+from quantlab.gold_price_sources import assess, korea, InvalidRange
 
 
 class SourceReview(unittest.TestCase):
@@ -19,6 +19,8 @@ class SourceReview(unittest.TestCase):
         self.assertEqual(assess(dict(r,close="1"),korea(data),days),"close differs")
         self.assertEqual(assess(dict(r,next="1"),korea(data),days),"neighbor review")
         self.assertEqual(assess(r,korea(data.replace(b"2,10",b"2,0")),days),"no source volume")
+        with self.assertRaises(InvalidRange):
+            korea(data.replace(b"2,2,2,2,10",b"2,2,2,3,10"))
         with self.assertRaises(ValueError):
             korea(data.replace(b"20170921",b"20170922"))
 
