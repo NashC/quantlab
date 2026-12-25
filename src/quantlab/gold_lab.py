@@ -1,0 +1,169 @@
+"""Translate the frozen Gold ranks and executable closes to local Lab replay inputs."""
+from collections import defaultdict
+from functools import lru_cache
+import json
+from pathlib import Path
+
+import duckdb
+
+from quantlab.gold_execution import fingerprint
+from quantlab.gold_universe import CAL
+from quantlab.historian import require
+
+METRICS = {"momentum_63", "momentum_126", "momentum_252", "volatility_63"}
+FIELDS = {"market", "asset", "currency", "start", "end", "rule", "control", "count",
+          "frequency", "bp", "members", "unique", "estimate", "symbols"}
+
+
+@lru_cache(maxsize=64)
+def _hash(path, stamp):
+    return fingerprint(path)
+
+
+def checked(path, expected):
+    stat = path.stat()
+    require(_hash(path, (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)) == expected,
+            "Execution inputs changed. Rebuild the Gold package.")
+
+
+def validate(p, meta):
+    require(isinstance(p, dict) and set(p) == FIELDS, "Check Gold settings")
+    m = p["market"]
+    require(m in CAL and m in meta["markets"], "Unknown Gold market")
+    scope = meta["markets"][m]
+    require(any([p["asset"], p["currency"]] == row[:2] for row in scope["choices"]),
+            "Unavailable asset or currency")
+    require(p["rule"] in METRICS and p["control"] in METRICS | {"equal"} and p["rule"] != p["control"],
+            "Choose two different rules")
+    require(p["frequency"] in ("monthly", "quarterly"), "Check schedule")
+    require(all(type(p[k]) is int for k in ("start","end","count")) and
+            2011 <= p["start"] <= p["end"] <= 2020 and 1 <= p["count"] <= 50,
+            "Use discovery years and 1–50 positions")
+    require(type(p["bp"]) in (int,float) and 0 <= p["bp"] <= 100, "Check cost per side")
+    require(all(type(p[k]) is bool for k in ("members","unique","estimate")), "Invalid filters")
+    require(not (p["members"] or p["estimate"]) or (m == "US" and p["asset"] == "Common Stock"),
+            "The historical stock screen and estimated cash terms apply to US stocks only")
+    require(isinstance(p["symbols"], str) and len(p["symbols"]) <= 1200, "Check basket")
+    return scope
+
+
+def schedule(days, p):
+    start, end = str(p["start"]), str(p["end"])
+    active = [i for i,d in enumerate(days) if start <= d[:4] <= end]
+    require(len(active)>1 and active[0]>0 and days[active[-1]] <= "2020-12-31", "Invalid calendar")
+    fills = [i for i in active if days[i][:7] != days[i-1][:7] and
+             (p["frequency"]=="monthly" or days[i][5:7] in ("01","04","07","10"))]
+    require(len(fills)==(p["end"]-p["start"]+1)*(12 if p["frequency"]=="monthly" else 4)
+            and fills[0]==active[0], "Incomplete calendar")
+    return fills, active[-1]
+
+
+def targets(db, p, days, fills):
+    codes = sorted(set(p["symbols"].upper().replace(",", " ").split()))
+    db.execute("""create temp table candidates as select * from gold where market=? and asset_class=?
+               and currency=? and cash_flag='' and (not ? or us_member) and (not ? or isin_lines=1)
+               and k in (select unnest(?))""",
+               [p["market"],p["asset"],p["currency"],p["members"],p["unique"],fills])
+    if codes:
+        known = dict(db.sql("select upper(code),count(distinct id) from candidates group by all").fetchall())
+        missing = [code for code in codes if known.get(code)!=1]
+        require(not missing, "No eligible history or ambiguous ticker · "+", ".join(missing[:8]))
+        db.execute("delete from candidates where upper(code) not in (select unnest(?))", [codes])
+    book = {}
+    for metric in (p["rule"],p["control"]):
+        order = "id" if metric=="equal" else metric+(" asc" if metric=="volatility_63" else " desc")+",id"
+        selected = defaultdict(list)
+        rows = db.sql(f"""select k,id,code,signal,fill,count(*) over(partition by k) as n
+            from candidates qualify row_number() over(partition by k order by {order}) <=
+            {100000 if metric=="equal" else p['count']} order by k,id""")
+        for k,key,code,signal,fill,n in rows.fetchall():
+            require(str(signal)==days[k-1] and str(fill)==days[k], "Mismatched signal calendar")
+            selected[k].append((key,code,n))
+        book[metric] = selected
+    return book
+
+
+def resolve(code, key, k, bars, days, last, terms, estimate):
+    """No terminal inference from a normal missing quote. Never liquidate early."""
+    if last != k-1:
+        return None
+    event = terms.get(str(key))
+    if (not estimate or not event or event["code"]!=code or event["last"]!=days[last]
+            or not days[last] <= event["effective"] <= days[k] or last not in bars
+            or abs(event["price"]-bars[last][1]) > 1e-6):
+        return None
+    return dict(day=days[k], code=code, id=key, **{name:event[name] for name in
+                ("cash","price","source","effective")})
+
+
+def leg(selected, metric, p, scope, fills, end, data, terms):
+    days = scope["days"]
+    orders, values, events = {}, defaultdict(dict), []
+    def block(code, k, message):
+        return dict(reason=f"{code} · {days[k]} · {message}", events=events)
+    for k, until in zip(fills, fills[1:]+[end], strict=True):
+        names = selected[k]
+        if not names or (metric!="equal" and len(names)!=p["count"]):
+            return block(metric,k,f"Only {len(names)} eligible. No substitution.")
+        ids = {str(key):code for key,code,_ in names}
+        require(len(ids)==len(names), "Duplicate receipt")
+        orders[days[k]] = dict(signal=days[k-1], eligible=names[0][2], ids=ids)
+        current = data(names,k,until) if callable(data) else data
+        for key,code,_ in names:
+            bars = current[key]
+            if k not in bars:
+                return block(code,k,"No strict traded close for entry or rebalance")
+            # The fill return belongs to the previous position, including a sale.
+            values[str(key)].setdefault(k-fills[0], 0.0)
+            for j in range(k+1,until+1):
+                if j in bars:
+                    values[str(key)][j-fills[0]] = bars[j][0]
+                    continue
+                last = scope["last"].get(str(key))
+                event = resolve(code,key,j,bars,days,last,terms,p["estimate"])
+                if event:
+                    events.append(event)
+                    break
+                if last is not None and j>last:
+                    return block(code,j,"History ended. Unresolved exit or delisting proceeds")
+                return block(code,j,"Missing strict traded close while held or selling")
+    return dict(orders=orders, values=values, events=events)
+
+
+def dispatch(studio, request):
+    root = Path(getattr(studio,"gold_folder",studio.root/"gold-execution"))
+    manifest = root/"execution.json"
+    require(manifest.is_file(), "No Gold execution package. Start the Lab with --gold-folder.")
+    meta = json.loads(manifest.read_text())
+    require(meta["version"]==1, "Unsupported Gold package")
+    snapshot = fingerprint(manifest)
+    if request["action"]=="gold_catalog":
+        return dict(snapshot=snapshot, markets={m:s["choices"] for m,s in meta["markets"].items()})
+    require(request.get("snapshot")==snapshot, "Gold snapshot changed. Reload the Lab.")
+    p = request["plan"]
+    scope = validate(p,meta)
+    fills,end = schedule(scope["days"],p)
+    tape = root/(p["market"]+".parquet")
+    checked(root/"gold.parquet",meta["signals"])
+    checked(tape,scope["sha256"])
+    with duckdb.connect(config={"threads":2}) as db:
+        db.read_parquet(str(root/"gold.parquet")).create_view("gold")
+        db.read_parquet(str(tape)).create_view("tape")
+        book = targets(db,p,scope["days"],fills)
+        keys = {key for group in book.values() for rows in group.values() for key,_,_ in rows}
+        def interval(names,first,last):
+            data = defaultdict(dict)
+            needed = sorted({key for key,_,_ in names})
+            if needed:
+                for key,i,ret,px in db.execute("""select id,i,ret,px from tape where i between ? and ?
+                        and id in (select unnest(?))""",[first,last,needed]).fetchall():
+                    data[key][i] = (ret,px)
+            return data
+
+        # Avoid allocating years of daily bars for a broad comparison that
+        # may stop on an unresolved exit in its first holding interval.
+        data = (interval if len(keys)*(end-fills[0]+1)>500000 else
+                interval([(key,None,None) for key in keys],fills[0],end))
+        return dict(snapshot=snapshot,days=scope["days"][fills[0]:end+1],
+                    legs=[leg(rows,metric,p,scope,fills,end,data,meta["estimates"])
+                          for metric,rows in book.items()])

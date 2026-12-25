@@ -1,0 +1,158 @@
+"use strict";
+globalThis.goldReplay=function(packet,bp){
+ const {days}=packet;
+ if(days.length<2||days.at(-1)>"2020-12-31"||days.some((d,i)=>i&&d<=days[i-1]))throw Error("Invalid Gold calendar.");
+ return packet.legs.map(leg=>{
+  if(leg.reason)return {reason:leg.reason};
+  const targets={},cashExits={},path=[];
+  for(const [day,order] of Object.entries(leg.orders)){
+   const keys=Object.keys(order.ids);
+   if(!keys.length||order.signal>=day)throw Error("Invalid Gold signal.");
+   targets[day]=[order.signal,Object.fromEntries(keys.map(id=>[id,1/keys.length]))];
+  }
+  for(const e of leg.events){
+   const events=cashExits[e.day]??={};
+   if(e.id in events||!days.includes(e.day))throw Error("Invalid Gold exit.");
+   events[e.id]=e.cash/e.price;
+  }
+  const net=replayTargets({days,columns:leg.values,cashExits},targets,"strict",bp,path,true);
+  if(net.reason)return net;
+  if(path.length!==days.length||!path.every(x=>Number.isFinite(x)&&x>0))throw Error("Unreconciled account path.");
+  return {...net,path};
+ });
+};
+
+globalThis.mountGold=function(root,request){
+ const el=(tag,value,parent=root)=>{
+  const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;
+ };
+ const names={momentum_63:"Momentum · 63 sessions",momentum_126:"Momentum · 126 sessions",
+  momentum_252:"Momentum · 252 sessions",volatility_63:"Low volatility · 63 sessions",equal:"Equal eligible universe"};
+ const summary=el("summary","Gold backtests · 2011–2020");
+ el("p","Monthly Gold signals use 252 prior local sessions. Orders require a traded close on the scheduled fill date. There is no substitution or forward filling. Missing prices block the run. Historical directories can contain later information and incomplete delisted coverage.");
+ const status=el("p","");status.setAttribute("role","status");
+ const form=el("form",""),grid=el("div","",form),fields={};
+ grid.className="grid";form.hidden=true;
+ const output=el("div","");
+ let snapshot,markets,version=0;
+ function field(key,title,type,initial){
+  const label=el("label",title,grid);
+  const control=fields[key]=el(type==="select"?"select":"input","",label);
+  if(type!=="select")control.type=type;
+  if(type==="checkbox")control.style.width="auto";
+  if(initial!=null)control.value=initial;
+  return control;
+ }
+ function options(node,values,selected){
+  node.replaceChildren(...Object.entries(values).map(([k,v])=>new Option(v,k)));
+  if(Object.hasOwn(values,selected))node.value=selected;
+ }
+ const market=field("market","Gold market","select"),scope=field("scope","Instrument and quote currency","select");
+ const start=field("start","First year","number",2020),end=field("end","Last year","number",2020);
+ for(const node of [start,end])Object.assign(node,{min:2011,max:2020,required:true});
+ options(field("rule","Gold strategy","select"),Object.fromEntries(Object.entries(names).slice(0,-1)),"momentum_63");
+ options(field("control","Gold comparison","select"),names,"volatility_63");
+ Object.assign(field("count","Positions per ranked rule","number",3),{min:1,max:50,required:true});
+ options(field("frequency","Gold schedule","select"),{monthly:"Monthly",quarterly:"Quarterly"});
+ Object.assign(field("bp","Trading cost per side (bp)","number",5),{min:0,max:100,step:"any",required:true});
+ field("symbols","Optional tickers, separated by spaces","text").maxLength=1200;
+ field("unique","Require a single identified ISIN line worldwide ","checkbox");
+ field("members","Historical US stock members only ","checkbox");
+ field("estimate","Scenario · estimate US cash acquisitions ","checkbox");
+ el("p","Delisted names remain eligible on their historical dates. Cash-review flags are excluded. The optional scenario converts matched all-cash terms on the first missing session at or after effectiveness. It assumes immediate liquidity. Payment dates are unverified. Other unresolved exits still block results.",form);
+ const run=el("button","Run Gold comparison",form);run.className="primary";
+ const file=el("input","",el("label","Replay Gold result JSON",form));file.type="file";file.accept=".json";
+ function scopeOptions(value){
+  options(scope,Object.fromEntries(markets[market.value].map(([a,c,s,e])=>[a+"|"+c,a+" · "+c+" · "+s+"–"+e])),value);
+  restrictions();
+ }
+ function restrictions(){
+  for(const node of [fields.members,fields.estimate]){
+   node.disabled=market.value!=="US"||!scope.value.startsWith("Common Stock|");
+   if(node.disabled)node.checked=false;
+  }
+ }
+ market.onchange=()=>scopeOptions("ETF|USD");scope.onchange=restrictions;
+ root.ontoggle=async()=>{
+  if(!root.open||markets)return;
+  status.textContent="Opening local Gold catalog…";
+  try{
+   ({snapshot,markets}=await request({action:"gold_catalog"}));
+   options(market,Object.fromEntries(Object.keys(markets).map(k=>[k,k])),"US");
+   scopeOptions("ETF|USD");form.hidden=false;status.textContent=Object.keys(markets).length+" markets with qualifying signals.";
+  }catch(e){status.textContent=e.message;}
+ };
+ function clear(){version++;output.replaceChildren();status.textContent="";run.disabled=false;}
+ form.oninput=clear;
+ function plan(){
+  const [asset,currency]=scope.value.split("|");
+  const p={asset,currency};
+  for(const [k,node] of Object.entries(fields))if(k!=="scope")
+   p[k]=node.type==="number"?node.valueAsNumber:node.type==="checkbox"?node.checked:node.value;
+  return p;
+ }
+ function display(p,packet,accounts,receipt){
+  const blocked=accounts.some(a=>a.reason);
+  const labels=[names[p.rule],names[p.control]];
+  const fmt=x=>(x*100).toFixed(2)+"%";
+  function table(parent,headers){
+   const box=el("div","",parent);box.className="scroll";
+   const t=el("table","",box),h=t.createTHead().insertRow(),b=t.createTBody();
+   for(const header of headers)el("th",header,h);
+   return values=>{const tr=b.insertRow();for(const value of values)tr.insertCell().textContent=value;};
+  }
+  el("p",p.market+" · "+p.asset+" · "+packet.days[0]+" – "+packet.days.at(-1)+" · "+p.bp+" bp · "+(p.estimate?"Estimated cash scenario":"Strict exits"),output);
+  if(blocked){
+   el("strong","Comparison blocked. No partial performance reported.",output);
+   accounts.forEach((a,i)=>el("p",labels[i]+" · "+(a.reason||"Complete"),output));
+  }else{
+   const row=table(output,["Rule","Net CAGR","Drawdown","Volatility","Turnover","Fees","End per 10,000 "+p.currency]);
+   accounts.forEach((a,i)=>row([labels[i],fmt(a.cagr),fmt(-a.drawdown),fmt(a.volatility),fmt(a.turnover),(10000*a.fees).toFixed(2),(10000*a.nav).toFixed(2)]));
+   el("p","End value difference · "+(10000*(accounts[0].nav-accounts[1].nav)).toFixed(2)+" "+p.currency+". Fractional positions, no FX conversion. Final holdings marked at close.",output);
+   const download=el("button","Save Gold result JSON",output);download.type="button";
+   download.onclick=()=>downloadFundReport(receipt);
+  }
+  packet.legs.forEach((leg,i)=>{
+   for(const e of leg.events)el("p",labels[i]+" · "+e.day+" · "+e.code+" · assumed cash "+e.cash+" per share · "+e.source,output);
+   if(!leg.orders)return;
+   const box=el("details","",output);el("summary",labels[i]+" · signal and fill history",box);
+   const row=table(box,["Signal","Fill","Eligible","Positions","Tickers"]);
+   for(const [day,v] of Object.entries(leg.orders))row([v.signal,day,v.eligible,Object.keys(v.ids).length,Object.values(v.ids).join(", ")]);
+  });
+ }
+ async function launch(p,expected){
+  clear();const id=version,begin=performance.now();
+  run.disabled=true;status.textContent="Checking Gold signals, fills and exits…";
+  try{
+   const packet=await request({action:"gold_replay",plan:p,snapshot});
+   if(id!==version)return;
+   if(packet.snapshot!==snapshot)throw Error("Snapshot changed.");
+   const accounts=goldReplay(packet,p.bp);
+   const report={type:"gold",version:1,snapshot,plan:p,accounts,inputs:await signalMemoCheck(packet)};
+   const check=await signalMemoCheck(report);
+   if(id!==version)return;
+   if(expected&&expected!==check)throw Error("Gold replay differs. Results withheld.");
+   if(expected){
+    market.value=p.market;scopeOptions(p.asset+"|"+p.currency);
+    for(const [key,node] of Object.entries(fields))if(key!=="scope"){
+     if(node.type==="checkbox")node.checked=p[key];else node.value=p[key];
+    }
+   }
+   display(p,packet,accounts,{report,check});
+   status.textContent=(expected?"Gold replay matched · ":"")+packet.days.length+" sessions · "+Math.round(performance.now()-begin)+" ms · "+check.slice(0,12);
+  }catch(e){if(id===version){output.replaceChildren();status.textContent=e.message;}}
+  finally{if(id===version)run.disabled=false;}
+ }
+ form.onsubmit=e=>{e.preventDefault();launch(plan());};
+ file.onchange=async()=>{
+  const input=file.files[0];file.value="";if(!input)return;
+  clear();const id=version;
+  try{
+   if(input.size>2000000)throw Error("Choose a Gold result under 2 MB.");
+   const {report,check}=JSON.parse(await input.text());
+   if(report.type!=="gold"||report.snapshot!==snapshot||await signalMemoCheck(report)!==check)
+    throw Error("Changed report or different Gold snapshot.");
+   if(id===version)await launch(report.plan,check);
+  }catch(e){if(id===version)status.textContent=e.message;}
+ };
+};

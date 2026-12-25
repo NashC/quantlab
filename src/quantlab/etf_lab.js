@@ -781,6 +781,7 @@ $("combinations").onclick=()=>task("Comparing strategy rules on the same session
 });
 mountMenuStudy($("menuPanel"));
 globalThis.mountLeaderboard($("leaderPanel"));
+mountGold($("goldPanel"),request);
 mountStockStudies($("stockStudiesPanel"));
 globalThis.mountBreadth($("breadthPanel"));
 const updateCoverage=globalThis.mountHoldings($("holdingsPanel"),data=>{

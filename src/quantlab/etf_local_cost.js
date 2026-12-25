@@ -8,6 +8,19 @@ globalThis.replayTargets=function(panel,orders,valuation,bp,path,allowCash=false
  for(let i=0;i<days.length;i++){
   const target=orders[days[i]]?.[1],prior=nav;
   if(i){
+   // An explicitly modeled all-cash acquisition replaces the position before
+   // trading. The proceeds stay idle until the next scheduled rebalance.
+   const settlements=panel.cashExits?.[days[i]];
+   if(settlements){
+    if(!allowCash||valuation!=="strict")throw Error("Unexpected cash event.");
+    for(const [code,factor] of Object.entries(settlements)){
+     const held=positions.find(p=>p.code===code);
+     if(!held||!Number.isFinite(factor)||factor<=0||target&&Object.hasOwn(target,code))
+      throw Error("Invalid cash exit for "+code);
+     cash+=held.value*factor;
+     positions=positions.filter(p=>p.code!==code);
+    }
+   }
    nav=cash;
    for(const position of positions){
     const r=position.column[i+offset];

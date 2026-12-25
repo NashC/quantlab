@@ -197,6 +197,7 @@
 <script defer src="/etf_stock_orders.js"></script>
 <script defer src="/etf_stock_queue.js"></script>
 <script defer src="/etf_stock.js"></script>
+<script defer src="/etf_gold.js"></script>
 <script defer src="/etf_lab.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f4f3;color:#162e36;font:15px/1.5 system-ui}
@@ -242,7 +243,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 #overview small{display:block}#overview a:last-child{background:#e3efea}
 </style></head><body>
 <header><strong>QuantLab</strong><a href="/archive">Data explorer ↗</a><a href="/">Studio</a></header>
-<main><h1>ETF comparison lab</h1><p>US ETFs · EODHD · Retrospective research · $10,000 per portfolio</p>
+<main><h1>ETF comparison lab</h1><p>EODHD · Retrospective research · US ETF comparisons and local-currency Gold signals</p>
 <div id="status" role="status">Open the cached universe, check live history or replay an experiment.</div>
 <nav id="overview" aria-label="Portfolio overview">
 <a href="#holdingsPanel">Holdings ↘<strong id="snapshotHeadline">Open a snapshot</strong><small id="snapshotCaption">Current weights and cash</small></a>
@@ -250,6 +251,7 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <a href="#period" id="simulationLink">Historical simulation ↘<strong id="simulationHeadline">Choose an experiment</strong><small id="simulationCaption">Compare a strategy with your holdings</small></a>
 <a href="#brokerPanel">Local files ↘<strong>Map CSV columns</strong><small>USD holdings or account history · this tab only</small></a>
 </nav>
+<section><details id="goldPanel"></details></section>
 <div class="layout"><aside>
 <section><h2>1 · Check history</h2>
 <fieldset id="period">

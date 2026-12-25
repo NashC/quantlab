@@ -123,6 +123,9 @@ def _batch(folder, cache, plan, creator, frozen, loaded):
 
 def dispatch(studio, request):
     action = request.get("action")
+    if action in ("gold_catalog","gold_replay"):
+        from quantlab.gold_lab import dispatch as gold_dispatch
+        return gold_dispatch(studio, request)
     if action in ("qualify","status"):
         response = matrix.dispatch(studio,request)
         if response["state"]=="CHECKING":
@@ -284,8 +287,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port",type=int,default=0)
     parser.add_argument("--no-browser",action="store_true")
+    parser.add_argument("--gold-folder", help="Local frozen Gold execution package")
     args = parser.parse_args()
-    with explore_studio.server(explore_studio.Studio(explore_studio.DEFAULT_ROOT),args.port) as http:
+    studio = explore_studio.Studio(explore_studio.DEFAULT_ROOT)
+    if args.gold_folder:
+        from pathlib import Path
+        studio.gold_folder = Path(args.gold_folder).expanduser().resolve()
+    with explore_studio.server(studio,args.port) as http:
         url = http.url+"/etf-lab"
         print(url,flush=True)
         if not args.no_browser:
