@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","fundimport","fundpin","fundprofit","fundedge","fundcustom","fundcontrol","fundledger","fundreport","fundexposure","fundrecovery","fundcosts","fundyears","datedpeers","rotation","fundedguide","guidepair","journal","assets","cycles","quick","longhistory","families","sweep","guided","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","basketkey","peerfinder","warmsearch","fundrelative","fundimport","fundpin","fundprofit","fundedge","fundcustom","fundcontrol","fundledger","fundreport","fundexposure","fundrecovery","fundcosts","fundyears","datedpeers","rotation","fundedguide","guidepair","journal","assets","cycles","quick","longhistory","families","sweep","guided","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -391,4 +391,14 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.throws(()=>signalFundProfit(panel,plan,.5,{...a,fees:a.fees+.01}),/fees/);
  assert.throws(()=>signalFundProfit(panel,plan,.5,{...a,ledger:a.ledger.concat(a.ledger)}),/fees/);
  assert.equal(signalFundEdge(panel,plan,.5,[a,a,{reason:"blocked"}]).net,0);
+}
+{
+ assert.equal(signalBasketKey("spy, GLD"),"list:GLD SPY");
+ assert.throws(()=>signalBasketKey("SPY spy"));
+ const targets={a:["0",{X:1}],b:["a",{Y:1}],c:["b",{X:1}]};
+ assert.deepEqual(signalPeerIndex({targets:{equal:targets}})[0],{code:"X",first:"a",last:"c",count:2,total:3});
+ const panel={days:["2020-01-02","2020-01-03"],columns:{SPY:[0,0],X:[0,.2],Y:[0,-.1]}};
+ const plan={from:0,to:1,targets:{"2020-01-02":["2019-12-31",{X:1}]},equal:{"2020-01-02":["2019-12-31",{X:.5,Y:.5}]}};
+ const rows=signalFundRelative(panel,plan,1,signalFundControl(panel,plan,1,0));
+ assert.ok(Math.abs(rows.find(r=>r.code==="Y").change-.05)<1e-12);
 }

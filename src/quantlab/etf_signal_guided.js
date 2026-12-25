@@ -18,14 +18,24 @@ globalThis.mountSignalGuide=function(root,pack,labels){
   return values=>{const tr=body.insertRow();values.forEach(v=>tr.insertCell().textContent=v);};
  }
  for(const [key,[name]] of Object.entries(signalSearchBaskets))universe.add(new Option(name+" · 2011–2020",key));
+ const search=signalWarmSearch();
+ universe.add(new Option("Custom ETF basket · 2011–2020","custom"));
+ const basket=document.createElement("div");basket.hidden=true;button.before(basket);
+ const entry=add("label","Basket tickers",basket),tickers=add("input","",entry);
+ tickers.maxLength=1200;tickers.placeholder="SPY EFA GLD TLT";tickers.oninput=clear;
+ add("p","Use up to 100 distinct symbols from the broad discovery universe. Each decision uses only eligible members. Eligibility alone does not guarantee usable signals or execution prices.",basket);
+ const resetFinder=mountPeerFinder(basket,pack.menus.broad,tickers,add);
  const info=document.createElement("p");button.before(info);
  function describe(){
+  basket.hidden=universe.value!=="custom";if(basket.hidden)resetFinder();
   info.textContent=Object.hasOwn(signalSearchBaskets,universe.value)?
    "Retrospective basket · "+signalSearchBaskets[universe.value][1]+". Only members eligible at each decision enter the equal benchmark.":"";
  }
  universe.oninput=()=>{clear();describe();};
  function apply(c){
-  universe.value=c.key;schedule.value=c.frequency;looks.value=c.looks;sizes.value=c.sizes;cost.value=c.bp;describe();
+  const list=signalBasketList(c.key);
+  if(list)tickers.value=list;
+  universe.value=list?"custom":c.key;schedule.value=c.frequency;looks.value=c.looks;sizes.value=c.sizes;cost.value=c.bp;describe();
  }
  const allocationState={pin:null};
  const restore=document.createElement("label"),file=document.createElement("input");
@@ -50,12 +60,12 @@ globalThis.mountSignalGuide=function(root,pack,labels){
   button.disabled=true;status.textContent="Testing each training configuration…";
   try{
    verifyRecord?.();
-   if(!Array.from(universe.options).some(o=>o.value===config.key))throw Error("Unknown search universe.");
+   if(config.key==="custom"&&!expected)config.key=signalBasketKey(tickers.value);
+   if(config.key==="custom"||(!signalBasketList(config.key)&&!Array.from(universe.options).some(o=>o.value===config.key)))throw Error("Unknown search universe.");
    if(!expected)apply(config);
    const {panel,menu}=signalSearchUniverse(pack,config.key);
-   const r=await signalSearch(panel,menu,config,pause);
+   const {r,cycles,warm}=await search(panel,menu,config,pause,!!expected);
    if(id!==generation)return;
-   const cycles=signalSearchCycles(panel,menu,r,config.bp);
    const check=await signalMemoCheck({data:signalDataHash,config,r,cycles});
    if(id!==generation)return;
    verifyRecord?.();
@@ -161,6 +171,21 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       if(edge){
        add("p","Selected minus equal weight per $10k · before costs $"+cash(edge.gross)+" · subtract selected cost impact $"+cash(edge.selected)+" · add equal-weight cost impact $"+cash(edge.equal)+" · net $"+cash(edge.net)+". Impacts include compounding.",output);
       }
+      if(!selected.reason&&!equal.reason){
+       const relative=add("details","",output);
+       add("summary","ETF contributions vs equal weight",relative);
+       relative.ontoggle=()=>{
+        if(!relative.open)return;
+        relative.ontoggle=null;
+        try{
+         const rows=signalFundRelative(panel,plan,share,accounts);
+         add("p","Net dollars per initial $10k, ordered from largest detractor to largest contributor. Zero includes absent holdings. Rounded rows may differ from the total.",relative);
+         const line=table(["ETF","Selected","Equal","Difference"],relative);
+         for(const v of rows)line([v.code,cash(v.selected),cash(v.equal),cash(v.change)]);
+         line(["Total",cash(selected.nav-1),cash(equal.nav-1),cash(selected.nav-equal.nav)]);
+        }catch(e){add("p",e.message,relative);}
+       };
+      }
       if(selected.ledger){
        mountFundPin(add("div","",output),allocationState,current,share,selected,add,table,pct,cash);
        const profit=add("details","",output);
@@ -216,7 +241,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    add("p","Highest net CAGR wins, then lower drawdown, shorter lookback and fewer positions. Exact ties follow display order. Reversal buys prior losers. Low downside deviation ranks by the annualized root mean square of negative returns, with gains counted as zero. Historical membership is retrospective.",detail);
    const training=table(["Rule","Net CAGR","Drawdown","Turnover"],detail);
    for(const v of r.rows)training([label(v.s),v.reason||pct(v.net?.cagr),pct(-v.net?.drawdown),pct(v.net?.turnover)]);
-   status.textContent=(imported?"Allocation replay matched · ":expected?"Replay matched · ":"")+r.valid+" of "+r.rows.length+" training runs available · "+Math.round(performance.now()-start)+" ms.";
+   status.textContent=(imported?"Allocation replay matched · ":expected?"Replay matched · ":"")+r.valid+" of "+r.rows.length+" training runs available · "+Math.round(performance.now()-start)+" ms."+(warm?" Reused session results.":"");
   }catch(e){if(id===generation){out.replaceChildren();chart(null);status.textContent=e.message;}}
   finally{if(id===generation)button.disabled=false;}
  };
