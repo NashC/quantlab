@@ -67,6 +67,11 @@ globalThis.mountSignalBatch=function(root,context,open){
    download.onclick=()=>downloadSignalReport(signalReport(r,cells,folds,matched,stability));
    out.append(download);
    if(folds.length){
+    const continuous=document.createElement("section");continuous.id="sigContinuous";out.append(continuous);
+    mountSignalWeights(continuous,weights=>signalContinuous(p,m,folds,r,weights),{
+     data:signalDataHash,menu:r.menu,valuation:r.valuation,bp:r.bp,frequency:r.settings.frequency,
+     winners:folds.map(f=>({test:f.test,last:f.last,settings:f.winner})),units:"Fractional returns, fees per initial unit. Trailing month-end windows of 36 and 60 months."
+    });
     text("h3","Strategy comparison");
     text("p","Only complete paired windows receive a rank. Rank uses the worst annualized edge over buy-and-hold SPY, then the median edge. This retrospective measure favors downside protection relative to SPY. Fees are per $10,000 of starting wealth.");
     if(r.settings.rule==="momentum")text("p","Relative momentum uses the training winner. Absolute SPY holds SPY only when its momentum exceeds BIL. Dual momentum sends each selected allocation that fails the same hurdle to BIL.");

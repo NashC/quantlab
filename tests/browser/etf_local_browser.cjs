@@ -53,6 +53,23 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   assert.match(await p.innerText("#localBatch"),/6 combinations.*7 test windows/);
   assert.equal(await p.locator("#localBatch table").last().locator("tbody tr").count(),7);
   assert.match(await p.innerText("#localBatch"),/CQQQ.*URA/);
+  const section=p.locator("#sigContinuous");
+  assert.equal(await section.locator("table").first().locator("tbody tr").count(),8);
+  await section.getByLabel("SPY (%)").fill("50");
+  await section.getByText("Compare portfolios").click();
+  assert.match(await section.innerText(),/totaling 100/);
+  await section.getByLabel("AGG (%)").fill("20");
+  await section.getByText("Compare portfolios").click();
+  const continuousDownload=p.waitForEvent("download",{timeout:8000});
+  await section.getByText("Download continuous report").click();
+  const continuous=JSON.parse(require("node:fs").readFileSync(await (await continuousDownload).path(),"utf8"));
+  assert.equal(continuous.mixes.at(-1)[1].SPY,.5);
+  assert.equal(continuous.rows.length,8);
+  for(const row of continuous.rows){
+   assert.equal(row.rolling[0].rows.length,48);
+   assert.equal(row.rolling[1].rows.length,24);
+   assert.ok(!row.path);
+  }
   const reportDownload=p.waitForEvent("download",{timeout:8000});
   await p.getByText("Download grid report").click();
   const report=JSON.parse(require("node:fs").readFileSync(await (await reportDownload).path(),"utf8"));

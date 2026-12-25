@@ -712,3 +712,11 @@ For momentum grids the selected relative strategy also supplies the training loo
 The attribution table differences successive net CAGRs from SPY through the selected portfolio, the 63-session 0.80 correlation filter, inverse volatility and the 10% target with zero-return residual cash. Timing includes the effect of lower exposure. The order matters and this is not a causal decomposition. The last column reconciles to the targeted portfolio minus SPY before rounding.
 
 Only strategies with SPY comparisons in every test window receive a rank. Sort by the highest worst annualized gap, breaking ties on the median gap. SPY itself has a zero gap. This is one retrospective robustness measure, sensitive to the chosen windows. The worst drawdown is the deepest within any one test. Windows are never chained. Per-window exclusions and paired counts remain visible.
+
+### Continuous portfolios
+
+Run a grid with at least 36 complete months. The continuous table uses only complete test years after the first 24 training months. It replays one funded account from the first test fill to the last test close. Annual selection starts fresh for each training winner, while the trading account carries actual holdings and wealth. A blocked test prevents a continuous strategy result. Passive comparisons remain available subject to the dated universe and strict data checks.
+
+SPY buys once. The passive mixes and adjustable SPY, AGG, BIL, GLD and EFA portfolio rebalance on the chosen monthly or quarterly schedule. The three illustrative mixes add gold, international equities, or both. The custom weights are percentages and must total 100. Zero-weight funds need no coverage. Recalculate with **Compare portfolios** after editing. The continuous report is a separate download with settings, allocation weights, annual winners, performance and rolling observations. It omits daily paths.
+
+Three- and five-year comparisons start at a month-end and finish 36 or 60 months later. The first month-end anchors the first comparison. Window returns use actual elapsed days, with costs already reflected in account wealth. These are overlapping observations from one history. They are not independent trials.

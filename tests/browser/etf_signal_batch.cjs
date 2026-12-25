@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -134,6 +134,14 @@ assert.equal(alt[0].switches,1);assert.equal(alt[1].switches,1);
 assert.ok(signalPassive(px,pm,pp,[["bad",{A:.9}]])[0].reason);
 const rankingExample=signalStandings([{scorecard:{rows:[{id:"SPY",net:{cagr:.1}},{id:"near",net:{cagr:.1+1e-15}},{id:"gap",reason:"gap"}]}}]);
 assert.deepEqual(rankingExample.map(r=>r.rank),[1,1,undefined]);
+assert.throws(()=>signalMixes([100,-1,0,0,1]));
+assert.throws(()=>signalMixes([30,30,30,30,30]));
+assert.deepEqual(signalMixes([100,0,0,0,0]).at(-1)[1],{SPY:1});
+const ends=Array.from({length:61},(_,i)=>new Date(Date.UTC(2015,1+i,0)).toISOString().slice(0,10));
+const growth=ends.map((_,i)=>1.01**i);
+assert.equal(signalRolling(ends,growth,growth,36).rows.length,25);
+assert.equal(signalRolling(ends,growth,growth,60).wins,0);
+assert.equal(signalRolling(ends,growth,growth,60).rows.length,1);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){
