@@ -282,3 +282,42 @@ share-class identity. The output therefore remains exploratory. changes.csv
 compares first blockers with the pinned original trial list. The first
 2015 ETF conflict remains unresolved. On 27 November 2017, 250780 has
 a matching close but a sequence gap that requires raw receipt review.
+
+## Exchange calendar recovery and provider discontinuities
+
+These reports use only the frozen discovery panels. Keep each run separate
+from the reviewed Lab packages.
+
+```sh
+python -m quantlab.gold_discontinuities "$FROZEN_HISTORY" "$NEW_EXECUTION" "$OUT"
+python -m quantlab.gold_exchange_days "$NEW_EXECUTION" "$OUT/schedules"
+python -m quantlab.gold_insert_replay "$FROZEN_HISTORY" "$NEW_EXECUTION" "$REPORTS/trials.csv" "$OUT/documented"
+```
+
+The first report distinguishes missing observations between two traded
+sessions, zero volume and sequence breaks between adjacent calendar rows.
+It retains dates with at least two instances of a category. Common dates
+can reflect holidays, halts or reporting gaps. Counts alone cannot identify
+the cause.
+
+The schedule report records evidence for 2011–2020 by venue and year.
+Annual Euronext notices are linked in venue_years.csv. Early closes count
+as sessions. The 2015 Euronext schedule remains unverified. For partial
+corrections, all other dates retain the original calendar assumptions.
+
+- Bangkok uses the [2015 special holiday notice](https://publish.sec.or.th/nrs/6451se.pdf),
+  [April 2020 trading announcement](https://www.set.or.th/en/market/news-and-alert/newsdetails?id=2020033663&symbol=S11),
+  [July notice](https://www.sec.or.th/EN/Pages/News_Detail.aspx?SECID=8238) and
+  [September notice](https://www.sec.or.th/EN/Pages/News_Detail.aspx?SECID=8388).
+  Recover the missing April session data before recalculating signals.
+- Bucharest uses the [2015 notice](https://m.bvb.ro/info/Anunturi/announcement_BVB%20trading%20days%20for%20December_08122015.pdf)
+  and the 2020 notice above. Philippine corrections use the three pinned
+  reports from the earlier calendar replay.
+
+The insert replay consumes the frozen flat, zero-volume insert inventory
+and checks its hashes, trading endpoints, action exclusions and both price
+series. Only inserts on independently documented closed dates enter this
+scenario. All other intervals stay on hold. Returns are measured across
+real closes. No synthetic trades, eligibility changes or fills are
+introduced. The comparison holds the original Gold rankings fixed and is
+separate from any replay that rebuilds the signal universe.
