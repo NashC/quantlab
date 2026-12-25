@@ -2,12 +2,13 @@
 from contextlib import closing
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import re
 import sqlite3
 
 from quantlab.gold_dashboard import build
-from quantlab.gold_lab import checked, validate
+from quantlab.gold_lab import validate
 from quantlab.historian import require
 
 
@@ -15,7 +16,19 @@ def inventory(path, digest):
     raw = path.read_bytes()
     require(sha256(raw).hexdigest()==digest, "Unrecognized inventory delivery")
     data = json.loads(raw)
-    count = data["checkpoint"]["responses"]
+    require(isinstance(data,dict) and all(isinstance(data.get(k),dict) for k in
+            ("checkpoint","jobs","common_stock_eod_inventory","eod_reserved_to_received_ms")),
+            "Missing dashboard sections")
+    count = data["checkpoint"].get("responses")
+    lat=data["eod_reserved_to_received_ms"]
+    require(re.fullmatch("[0-9a-f]{64}",str(data["checkpoint"].get("sha256")))
+            and set(data["jobs"])=={"exchanges","active","delisted","eod","div","splits"}
+            and set(data["common_stock_eod_inventory"])=={"active","delisted"}
+            and all(type(data.get(k)) is int and data[k]>=0 for k in
+                    ("calendar_repair_months","calendar_unresolved_months"))
+            and all(type(lat.get(k)) in (float,int) and math.isfinite(lat[k]) for k in ("median","p95"))
+            and 0<=lat["median"]<=lat["p95"],"Incomplete or invalid inventory metrics")
+    json.dumps(data,allow_nan=False)
     require(data["cutoff"]=="2020-12-31" and type(count) is int and count>0
             and all(type(n) is int and n>=0 for n in data["jobs"].values())
             and sum(data["jobs"].values())==count, "Invalid inventory totals")
@@ -54,6 +67,7 @@ def prepare(studio,raw):
     with closing(database(studio)) as db, db:
         db.execute("create table if not exists runs (digest text primary key,snapshot text,plan text)")
         db.execute("create table if not exists history (receipts integer primary key, digest text, eod integer)")
+        db.execute("begin immediate")
         existing=db.execute("select digest from history where receipts=?",(n,)).fetchone()
         require(not existing or existing[0]==config["sha256"], "Conflicting inventory vintage")
         require(n>=db.execute("select coalesce(max(receipts),0) from history").fetchone()[0],
@@ -68,11 +82,15 @@ def prepare(studio,raw):
     script += """
 // Preserve selections while open. Refresh only when the approved report changes.
 const generation=data.generated+data.inventory.checkpoint.sha256+data.evidence;
+const verifiedStamp=get("stamp").textContent;
 setInterval(async()=>{
  try{
   const response=await fetch("/data-quality-version",{cache:"no-store"});
   if(!response.ok)throw Error();
-  if((await response.json()).generation!==generation)location.reload();
+  if((await response.json()).generation!==generation){
+   const query=new URLSearchParams({venue:get("venue").value,asset:get("asset").value});
+   location.replace("#"+query);location.reload();
+  }else get("stamp").textContent=verifiedStamp;
  }catch{get("stamp").textContent="Refresh failed · showing last verified report "+data.generated;}
 },60000);
 """

@@ -18,8 +18,12 @@ class Workspace(unittest.TestCase):
 
     def publish(self,n,tag='v1',wrong=False):
         path=self.root/'inventory.json'
-        raw=json.dumps(dict(checkpoint=dict(responses=n,sha256=tag),cutoff="2020-12-31",
-            jobs=dict(eod=n),common_stock_eod_inventory={})).encode()
+        raw=json.dumps(dict(checkpoint=dict(responses=n,sha256=hashlib.sha256(tag.encode()).hexdigest()),cutoff="2020-12-31",
+            jobs=dict(eod=n,active=0,delisted=0,exchanges=0,div=0,splits=0),
+            calendar_repair_months=0,calendar_unresolved_months=0,
+            eod_reserved_to_received_ms=dict(median=1,p95=2),
+            common_stock_eod_inventory={k:dict(listings=1,held=0,received=1,missing=0)
+                for k in ("active","delisted")})).encode()
         path.write_bytes(raw)
         (self.root/'sources.json').write_text(json.dumps(dict(inventory=str(path),verified=".",
             sha256="bad" if wrong else hashlib.sha256(raw).hexdigest())))

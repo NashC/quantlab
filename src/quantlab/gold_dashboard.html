@@ -34,7 +34,7 @@ for(const [label,value,detail] of [
  ["Median EOD wait",Math.round(lat.median)+" ms","Reservation to receipt · p95 "+Math.round(lat.p95)+" ms"]]){
  const c=add(get("archive"),"article","");add(c,"b",label);add(c,"strong",value);add(c,"span",detail)}
 table(get("stocks"),["Population","Listings","Received","Held","Missing","Received %"],
- Object.entries(info.common_stock_eod_inventory).map(([key,r])=>[key,r.listings,r.received,r.held,r.missing,(100*r.received/r.listings).toFixed(1)+"%"]));
+ Object.entries(info.common_stock_eod_inventory).map(([key,r])=>[key,r.listings,r.received,r.held,r.missing,r.listings?(100*r.received/r.listings).toFixed(1)+"%":"—"]));
 const venues=[...new Set(data.rows.map(r=>r[0]))];
 for(const v of venues)get("venue").add(new Option(v,v));
 get("stamp").textContent="Frozen discovery · Jan 2011 – Dec 2020   /   Generated "+data.generated;
@@ -58,6 +58,10 @@ function draw(){
  const detail=add(out,"article","");add(detail,"h2","Market inventory");const box=add(detail,"div","");box.className="scroll";
  table(box,["Market","Asset","Listings","Unflagged months","5 years","10 years"],[...a].sort((x,y)=>y[2]-x[2]).map(r=>[r[0],r[1],r[2],r[4],r[5],r[6]]));
  if(!a.length)add(detail,"p","No Gold signals in this selection.");
+}
+for(const id of ["venue","asset"]){
+ const value=new URLSearchParams(location.hash.slice(1)).get(id);
+ if([...get(id).options].some(o=>o.value===value))get(id).value=value;
 }
 get("venue").onchange=get("asset").onchange=draw;draw();
 get("sector").textContent="SPY and nine original sector ETFs had all ten signals in "+data.sectors.filter(r=>r[1]===10).length+" of 60 months. "+sum(data.sectors,2)+" of "+sum(data.sectors,1)+" signals had a strict entry price. Fixed basket check only. Holding prices and exits still need verification.";
