@@ -24,6 +24,7 @@ globalThis.mountSignalLibrary=function(root,pack,openRun){
      if(run.recipe){
       const cfg=run.recipe.config;
       row.label+=" · cap "+cfg.cap*100+"% · blend "+cfg.blend*100+"% "+cfg.custom;
+      if(run.recipe.basket)row.label+=" · custom CAGR "+(100*run.recipe.basket.cagr).toFixed(2)+"%";
      }
      if(row.net.reason)blocked.push({...row,label:group+" · "+row.label+" · "+row.net.reason});
      else{if(!groups.has(group))groups.set(group,[]);groups.get(group).push(row);}
@@ -33,7 +34,7 @@ globalThis.mountSignalLibrary=function(root,pack,openRun){
    out.textContent=records.length?"":"No saved experiments.";
    function display({i,run,label,net},rank){
     const p=document.createElement("p");out.append(p);
-    p.textContent=(rank?rank+". ":"")+label+(net&&!net.reason?" · CAGR "+(100*net.cagr).toFixed(2)+"% · drawdown "+(-100*net.drawdown).toFixed(2)+"%":"");
+    p.textContent=(rank?rank+". ":"")+label+(net&&!net.reason?" · ranked account CAGR "+(100*net.cagr).toFixed(2)+"% · drawdown "+(-100*net.drawdown).toFixed(2)+"%":"");
     const button=(title,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=title;b.onclick=fn;p.append(b);};
     if(run)button("Reopen",()=>{
      try{

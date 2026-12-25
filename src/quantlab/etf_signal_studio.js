@@ -13,7 +13,7 @@ globalThis.mountSignalStudio=function(root,panel,menu,run,changed){
   clear();
   const line=t=>{const p=document.createElement("p");p.textContent=t;out.append(p);};
   const pct=x=>(100*x).toFixed(2)+"%";
-  const show=(name,r)=>line(name+" · "+(r.reason||("Net CAGR "+pct(r.cagr)+" · drawdown "+pct(-r.drawdown)+" · fees per $10k $"+(r.fees*10000).toFixed(2))));
+  const show=(name,r)=>line(name+" · "+(r.reason||("Net CAGR "+pct(r.cagr)+" · drawdown "+pct(-r.drawdown)+" · annual turnover "+pct(r.turnover)+" · fees per $10k $"+(r.fees*10000).toFixed(2))));
   const {days,targets,valuation,bp,settings}=run,from=panel.days.indexOf(days[0]);
   const replay=orders=>replayTargets({days,columns:panel.columns,offset:from},orders,valuation,bp,[]);
   line([days[0],days.at(-1),settings.frequency,valuation,bp+" bp per side"].join(" · "));
@@ -37,7 +37,7 @@ globalThis.mountSignalStudio=function(root,panel,menu,run,changed){
     catch(e){line("Cannot save portfolio · "+e.message);}
    }
    line("Last target shocks · hypothetical, before costs · SPY / AGG / GLD / EFA");
-   for(const s of signalShocks(orders))line(s.name+" ("+s.shock.map(pct).join(" / ")+") · blend "+pct(s.change)+" · 60/40 "+pct(s.base));
+   for(const s of signalShocks(orders))line(s.name+" ("+s.shock.map(pct).join(" / ")+") · blend "+pct(s.change)+" · 60/40 "+pct(s.base)+" · difference "+((s.change-s.base)*100).toFixed(2)+" pp");
    if(last)for(const r of signalSensitivity(panel,menu,run,cfg.cap,cfg.blend))show("Cap "+pct(r.limit),r.net);
    if(!last)return line("0% optimized · identical to the 60/40 control. No risk estimate required.");
    line("Last target "+last.fill+" using data through "+last.signal);

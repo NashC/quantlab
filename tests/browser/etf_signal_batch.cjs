@@ -235,3 +235,11 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.equal(shock.change,-.35);
  assert.ok(Math.abs(shock.base+.19)<1e-12);
 }
+{
+ const days=["2019-12-31","2020-01-02","2020-01-03"];
+ const targets={[days[1]]:[days[0],{SPY:1}]},menu={targets:{equal:targets}},panel={days,columns:{SPY:[0,0,.1]}};
+ const run={days:days.slice(1),targets,bp:5,valuation:"strict"};
+ assert.equal(signalBasket(panel,menu,run,{CASH:1}).nav,1);
+ assert.throws(()=>signalBasket(panel,menu,{...run,days:[days[1],"2021-01-01"]},{CASH:1}));
+ assert.throws(()=>signalShocks({x:["prior",{SPY:.6,X:.4}]}));
+}
