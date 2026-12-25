@@ -720,3 +720,11 @@ Run a grid with at least 36 complete months. The continuous table uses only comp
 SPY buys once. The passive mixes and adjustable SPY, AGG, BIL, GLD and EFA portfolio rebalance on the chosen monthly or quarterly schedule. The three illustrative mixes add gold, international equities, or both. The custom weights are percentages and must total 100. Zero-weight funds need no coverage. Recalculate with **Compare portfolios** after editing. The continuous report is a separate download with settings, allocation weights, annual winners, performance and rolling observations. It omits daily paths.
 
 Three- and five-year comparisons start at a month-end and finish 36 or 60 months later. The first month-end anchors the first comparison. Window returns use actual elapsed days, with costs already reflected in account wealth. These are overlapping observations from one history. They are not independent trials.
+
+### Allocation explorer, rebalancing and stress
+
+Open **Explore 126 allocations** below the continuous tables. The grid includes all long-only combinations of SPY, AGG, BIL, GLD and EFA in 20 percentage point steps. Zero weights require no data. Each point uses the selected monthly or quarterly schedule with strict returns and trading costs. The historical frontier contains points with no alternative having at least as much net growth and at most as much volatility, with one strict improvement. It is descriptive and sensitive to the sample.
+
+Inspect a point to preview its stress and schedule rows. Applying it changes the custom weights and reruns the comparison. The continuous download includes the applied portfolio's schedules and, if opened, the allocation grid. A preview alone does not change the custom portfolio.
+
+Schedules reset on entry, then every one, three or twelve months from the first fill. The alternative drift rule inspects the prior month-end and trades at the following first session close when any asset deviates by at least five percentage points. Fees apply to actual trades. The historical stress table measures peak-to-trough losses, subsequent recovery and portfolio losses on days when both SPY and AGG declined. The simultaneous shock uses target weights and assumes SPY and EFA lose 30%, AGG loses 10%, and BIL and GLD are unchanged. It is a hypothetical instantaneous stress, not a forecast.

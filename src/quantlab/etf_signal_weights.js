@@ -1,5 +1,5 @@
 "use strict";
-globalThis.mountSignalWeights=function(root,calculate,metadata){
+globalThis.mountSignalWeights=function(root,calculate,metadata,context){
  const names=["SPY","AGG","BIL","GLD","EFA"];
  root.innerHTML=`<h3>Continuous portfolios</h3>
  <p>One account per portfolio across complete test years. Positions drift until the next fill. Each annual model starts its selection with no incumbents. Passive weights reset on the same schedule. Each tilt replaces part of the 60/40 allocation.</p>
@@ -8,7 +8,7 @@ globalThis.mountSignalWeights=function(root,calculate,metadata){
  <div class="output"></div>`;
  const grid=root.querySelector(".grid"),out=root.querySelector(".output"),note=root.querySelector("[role=status]");
  const [compare,save]=root.querySelectorAll("button");
- let result;
+ let result,exploration;
  const fields=names.map((name,i)=>{
   const label=document.createElement("label"),input=document.createElement("input");
   label.textContent=name+" (%)";input.type="number";input.min=0;input.max=100;input.step="any";input.value=[40,30,0,10,20][i];
@@ -27,7 +27,7 @@ globalThis.mountSignalWeights=function(root,calculate,metadata){
   presets.value="";reset();
  };
  function reset(){
-  result=null;save.disabled=true;out.replaceChildren();
+  exploration=null;result=null;save.disabled=true;out.replaceChildren();
   const total=fields.reduce((sum,x)=>sum+x.valueAsNumber,0);
   note.textContent=Number.isFinite(total)?"Total "+total.toFixed(2)+"% · Compare to apply weights.":"Complete all five weights.";
  }
@@ -56,6 +56,10 @@ globalThis.mountSignalWeights=function(root,calculate,metadata){
    for(const row of rows)for(const [i,x] of (row.rolling||[]).entries())
     rolling([row.name,i?5:3,x.rows.length,x.rows.length&&row.name!=="SPY"?x.wins:"—",pct(x.worst),x.low?x.low.start+" – "+x.low.end:"—",pct(x.best),x.high?x.high.start+" – "+x.high.end:"—"]);
    if(!rows[0].net)caption.textContent="Rolling comparisons unavailable because SPY is blocked.";
+   const ctx={...context,bp:metadata.bp,frequency:metadata.frequency,from:context.panel.days.indexOf(start),to:context.panel.days.indexOf(end)};
+   exploration=signalExplorer(out,ctx,mixes.at(-1)[1],weights=>{
+    fields.forEach((x,i)=>x.value=Math.round(100*(weights[names[i]]||0)));run();
+   });
    save.disabled=false;
   }catch(e){note.textContent=e.message;}
  }
@@ -63,7 +67,7 @@ globalThis.mountSignalWeights=function(root,calculate,metadata){
  save.onclick=()=>{
   if(!result)return;
   const {start,end,mixes,rows}=result;
-  const file={format:"quantlab-continuous-v1",...metadata,start,end,mixes,rows:rows.map(({path,...summary})=>summary)};
+  const file={format:"quantlab-continuous-v1",...metadata,start,end,mixes,exploration:exploration(),rows:rows.map(({path,...summary})=>summary)};
   const link=document.createElement("a");
   link.href=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:"application/json"}));
   link.download="QuantLab-continuous-"+start+".json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);

@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -147,6 +147,14 @@ assert.throws(()=>signalRolling(ends,growth,growth.map((v,i)=>i?v:0),36));
 const gap=ends.filter((_,i)=>i!==5);
 assert.throws(()=>signalRolling(gap,growth.slice(1),growth.slice(1),36));
 assert.equal(signalRolling(ends,growth,growth,60).low.start,ends[0]);
+const cal=["2018-12-31","2019-01-02","2019-01-31","2019-02-01","2019-02-28","2019-03-01"];
+const ctx={panel:{days:cal,columns:{SPY:[0,0,.3,-.2,0,0],AGG:[0,0,0,-.1,0,0]}},from:1,to:5,bp:0,frequency:"monthly",
+ menu:{targets:{equal:Object.fromEntries([1,3,5].map(i=>[cal[i],[cal[i-1],{SPY:.5,AGG:.5}]]))}}};
+const drift=signalSchedule(ctx,{SPY:.5,AGG:.5},"drift");
+assert.deepEqual(drift.fills,[cal[1],cal[3]]);
+assert.ok(Math.abs(drift.net.nav-.97)<1e-12);
+assert.equal(signalEpisodes(ctx,{SPY:.5,AGG:.5},drift.path).joint,1);
+assert.equal(signalAllocations(ctx).filter(r=>r.net).length,6);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){
