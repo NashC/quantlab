@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -158,6 +158,16 @@ assert.equal(signalAllocations(ctx).filter(r=>r.net).length,6);
 assert.deepEqual(signalSchedule(ctx,{SPY:.5,AGG:.5},"drift",.1).fills,[cal[1]]);
 assert.throws(()=>signalSchedule(ctx,{SPY:1},"drift",0));
 assert.throws(()=>signalEpisodes(ctx,{SPY:1},[1,1,NaN,1,1]));
+const variances=[1,4,9,16],diag=variances.map((x,i)=>variances.map((_,j)=>i===j?x:0));
+for(const method of ["Minimum variance","Maximum Sharpe","Risk parity"]){
+ const expected=variances.map(x=>method==="Risk parity"?1/Math.sqrt(x):1/x);
+ const weights=signalSolve(diag,[1,1,1,1],method);
+ weights.forEach((v,j)=>assert.ok(Math.abs(v-expected[j]/expected.reduce((a,b)=>a+b))<1e-10));
+}
+assert.deepEqual(signalSolve(diag,[-1,-2,1,-3],"Maximum Sharpe"),[0,0,1,0]);
+assert.throws(()=>signalSolve(diag.map(r=>r.map(()=>1)),[1,2,3,4],"Minimum variance"));
+assert.equal(signalAllocationShift({d:["s",{A:1}]},{d:["s",{B:1}]}).mean,1);
+assert.deepEqual(signalEstimate({columns:{A:[.1,.2,.9]}},["A"],2,2,.2),signalEstimate({columns:{A:[.1,.2,-.9]}},["A"],2,2,.2));
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){

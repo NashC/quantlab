@@ -8,7 +8,7 @@ globalThis.mountSignalWeights=function(root,calculate,metadata,context){
  <div class="output"></div>`;
  const grid=root.querySelector(".grid"),out=root.querySelector(".output"),note=root.querySelector("[role=status]");
  const [compare,save]=root.querySelectorAll("button");
- let result,exploration;
+ let result,exploration,decision;
  const fields=names.map((name,i)=>{
   const label=document.createElement("label"),input=document.createElement("input");
   label.textContent=name+" (%)";input.type="number";input.min=0;input.max=100;input.step="any";input.value=[40,30,0,10,20][i];
@@ -57,6 +57,7 @@ globalThis.mountSignalWeights=function(root,calculate,metadata,context){
     rolling([row.name,i?5:3,x.rows.length,x.rows.length&&row.name!=="SPY"?x.wins:"—",pct(x.worst),x.low?x.low.start+" – "+x.low.end:"—",pct(x.best),x.high?x.high.start+" – "+x.high.end:"—"]);
    if(!rows[0].net)caption.textContent="Rolling comparisons unavailable because SPY is blocked.";
    const ctx={...context,bp:metadata.bp,frequency:metadata.frequency,from:context.panel.days.indexOf(start),to:context.panel.days.indexOf(end)};
+   decision=mountSignalDecision(out,ctx,rows);
    exploration=signalExplorer(out,ctx,mixes.at(-1)[1],weights=>{
     fields.forEach((x,i)=>x.value=Math.round(100*(weights[names[i]]||0)));run();
    });
@@ -67,7 +68,7 @@ globalThis.mountSignalWeights=function(root,calculate,metadata,context){
  save.onclick=()=>{
   if(!result)return;
   const {start,end,mixes,rows}=result;
-  const file={format:"quantlab-continuous-v1",...metadata,start,end,mixes,exploration:exploration(),rows:rows.map(({path,...summary})=>summary)};
+  const file={format:"quantlab-continuous-v1",...metadata,start,end,mixes,exploration:exploration(),optimization:decision(),rows:rows.map(({path,...summary})=>summary)};
   const link=document.createElement("a");
   link.href=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)],{type:"application/json"}));
   link.download="QuantLab-continuous-"+start+".json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);

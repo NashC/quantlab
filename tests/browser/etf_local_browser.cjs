@@ -63,6 +63,11 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   assert.match(await section.innerText(),/totaling 100/);
   await section.getByLabel("AGG (%)").fill("20");
   await section.getByText("Compare portfolios").click();
+  await p.click("#sigDecision summary");
+  await p.waitForSelector("#sigDecision table");
+  assert.equal(await p.locator("#sigDecision option").count(),84);
+  await p.getByLabel("Inspect allocation date").selectOption({index:0});
+  assert.match(await p.innerText("#sigDecision"),/through 2013-12-31/);
   await p.click("#sigExplorer summary");
   await p.waitForSelector("#sigExplorer circle");
   assert.equal(await p.locator("#sigExplorer circle").count(),126);
@@ -76,6 +81,13 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   assert.equal(continuous.mixes.at(-1)[1].SPY,.5);
   assert.equal(continuous.rows.length,8);
   assert.equal(continuous.exploration.grid.length,126);
+  assert.equal(continuous.optimization.cases.length,15);
+  for(const r of continuous.optimization.cases){
+   assert.ok(r.net,r.reason);assert.equal(Object.keys(r.orders).length,84);
+   for(const [fill,[signal,w]] of Object.entries(r.orders)){
+    assert.ok(signal<fill);assert.ok(Math.abs(Object.values(w).reduce((a,b)=>a+b)-1)<1e-10);
+   }
+  }
   assert.deepEqual(continuous.exploration.customSchedules.slice(0,3).map(x=>x.fills.length),[84,28,7]);
   await p.getByText("Apply inspected weights").click();
   assert.ok(await p.locator("#sigExplorer").isVisible());
