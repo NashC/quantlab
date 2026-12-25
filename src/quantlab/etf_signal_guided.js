@@ -27,10 +27,23 @@ globalThis.mountSignalGuide=function(root,pack,labels){
  function apply(c){
   universe.value=c.key;schedule.value=c.frequency;looks.value=c.looks;sizes.value=c.sizes;cost.value=c.bp;describe();
  }
+ const allocationState={pin:null};
+ const restore=document.createElement("label"),file=document.createElement("input");
+ restore.textContent="Replay allocation JSON";file.type="file";file.accept=".json";
+ restore.append(file);button.after(restore);
+ file.onchange=async()=>{
+  const selected=file.files[0];file.value="";
+  if(!selected)return;
+  clear();const token=generation;
+  try{
+   const imported=await readFundFile(selected);
+   if(token===generation)await launch(imported.config,imported.search,null,imported);
+  }catch(e){if(token===generation)status.textContent=e.message;}
+ };
  const save=signalSearchShelf(button,launch);
  signalSearchShortcuts(root.querySelector(".grid"),launch);
  button.onclick=()=>launch({key:universe.value,frequency:schedule.value,looks:looks.value,sizes:sizes.value,bp:cost.valueAsNumber});
- async function launch(config,expected,verifyRecord){
+ async function launch(config,expected,verifyRecord,imported){
   clear();const id=generation;
   const pause=async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(id!==generation||!root.contains(button))throw Error("Cancelled");};
   const start=performance.now();
@@ -47,6 +60,8 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    if(id!==generation)return;
    verifyRecord?.();
    if(expected&&expected!==check)throw Error("Replay differs from saved search. Results withheld.");
+   if(imported)await verifyFundImport(imported,panel,menu,r);
+   if(id!==generation)return;
    if(expected)apply(config);
    add("h4",r.winner?label(r.winner):"Search blocked");
    add("p",panel.days.length+" cached sessions · train "+r.start+" – "+r.cut+" · evaluate "+r.test+" – "+r.end+". Each period starts fresh after warm-up. Repeated searches reuse the same evaluation dates.");
@@ -142,7 +157,18 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       for(const v of accounts)row(v.reason?[v.model,v.reason]:[v.model,pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),cash(v.fees),cash(v.nav)]);
       const [selected,equal]=accounts;
       if(!selected.reason&&!equal.reason)add("p","Selected minus equal weight · $"+cash(selected.nav-equal.nav)+" per $10k at "+pct(share)+" allocation.",output);
+      const edge=signalFundEdge(panel,plan,share,accounts);
+      if(edge){
+       add("p","Selected minus equal weight per $10k · before costs $"+cash(edge.gross)+" · subtract selected cost impact $"+cash(edge.selected)+" · add equal-weight cost impact $"+cash(edge.equal)+" · net $"+cash(edge.net)+". Impacts include compounding.",output);
+      }
       if(selected.ledger){
+       mountFundPin(add("div","",output),allocationState,current,share,selected,add,table,pct,cash);
+       const profit=add("details","",output);
+       add("summary","Profit and loss by ETF",profit);
+       add("p","Dollars per initial $10k. Gains and losses use actual positions before each trade. Trading fees are charged to the ETF traded.",profit);
+       const contribution=table(["ETF","Before fees","Fees","Net"],profit);
+       for(const v of signalFundProfit(panel,plan,share,selected))contribution([v.code,cash(v.gross),cash(v.fees),cash(v.net)]);
+       contribution(["Total",cash(selected.nav-1+selected.fees),cash(selected.fees),cash(selected.nav-1)]);
        const ledger=add("details","",output);
        add("summary","Selected portfolio trade ledger",ledger);
        add("p","Dollars per initial $10k, after combining overlapping ETF orders. The first purchase uses starting capital.",ledger);
@@ -156,6 +182,11 @@ globalThis.mountSignalGuide=function(root,pack,labels){
      }catch(e){if(token===revision){output.replaceChildren();add("p",e.message,output);}}
     };
     const current=signalGuideSnapshot(config,r,label(r.winner),check);
+    if(imported){
+     custom.open=true;percent.value=String(imported.share*100);
+     await go.onclick();
+     if(id!==generation)return;
+    }
     const comparison=add("div","");
     function redraw(){
      comparison.replaceChildren();
@@ -184,7 +215,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    add("p","Highest net CAGR wins, then lower drawdown, shorter lookback and fewer positions. Exact ties follow display order. Reversal buys prior losers. Low downside deviation ranks by the annualized root mean square of negative returns, with gains counted as zero. Historical membership is retrospective.",detail);
    const training=table(["Rule","Net CAGR","Drawdown","Turnover"],detail);
    for(const v of r.rows)training([label(v.s),v.reason||pct(v.net?.cagr),pct(-v.net?.drawdown),pct(v.net?.turnover)]);
-   status.textContent=(expected?"Replay matched · ":"")+r.valid+" of "+r.rows.length+" training runs available · "+Math.round(performance.now()-start)+" ms.";
+   status.textContent=(imported?"Allocation replay matched · ":expected?"Replay matched · ":"")+r.valid+" of "+r.rows.length+" training runs available · "+Math.round(performance.now()-start)+" ms.";
   }catch(e){if(id===generation){out.replaceChildren();chart(null);status.textContent=e.message;}}
   finally{if(id===generation)button.disabled=false;}
  };
