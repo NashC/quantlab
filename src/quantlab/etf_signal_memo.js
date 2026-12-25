@@ -14,7 +14,7 @@ globalThis.signalMemoCheck=async function(report){
 };
 globalThis.downloadSignalMemo=function(memo){
  const a=document.createElement("a");
- a.download="QuantLab-weighting-"+memo.check.slice(0,12)+".json";
+ a.download=(memo.report.type==="portfolio-blend"?"QuantLab-blend-":"QuantLab-weighting-")+memo.check.slice(0,12)+".json";
  a.href=URL.createObjectURL(new Blob([JSON.stringify(memo,null,2)],{type:"application/json"}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };
