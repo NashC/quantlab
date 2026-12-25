@@ -2,7 +2,7 @@
 globalThis.signalSizeCSV=function(rows,r,config,check){
  const records=rows.map(v=>{
   const s=v.stressed,c=v.capture;
-  const item={search_id:check,universe:config.key,model:r.winner.rule,lookback:r.winner.lookback,positions:r.winner.count,
+  const item={search_id:check,selection:config.fixed?"fixed":"search",universe:config.key,model:r.winner.rule,lookback:r.winner.lookback,positions:r.winner.count,
    start:r.test,end:r.end,frequency:config.frequency,fee_bp:config.bp,share:v.share,
    valuation:"strict",spy_block:v.spyBlock,peak_target_date:v.peak,peak_target_etfs:v.code,
    up_months:c?.up.n,down_months:c?.down.n,flat_months:c?.flat,
@@ -27,9 +27,9 @@ globalThis.signalSizeCSV=function(rows,r,config,check){
  }
  return [fields.join(","),...records.map(r=>fields.map(k=>cell(r[k])).join(","))].join("\r\n")+"\r\n";
 };
-globalThis.downloadSizeCSV=function(text,check){
+globalThis.downloadSizeCSV=function(text,check,stem="sizing"){
  const a=document.createElement("a");
- a.download="QuantLab-sizing-"+check.slice(0,12)+".csv";
+ a.download="QuantLab-"+stem+"-"+check.slice(0,12)+".csv";
  a.href=URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"}));
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 };

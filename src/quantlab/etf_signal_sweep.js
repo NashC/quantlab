@@ -19,11 +19,11 @@ globalThis.signalSearchCalendar=function(panel,menu,warm,frequency){
 globalThis.signalSearch=async function(panel,menu,options,pause){
  const {looks,sizes,frequency,bp}=options;
  if(!Number.isFinite(bp)||bp<0||bp>100||!["monthly","quarterly"].includes(frequency))throw Error("Check schedule and trading cost.");
- const grid=signalGrid({rule:"momentum",frequency,buffer:0,skip:0},looks,sizes);
+ const grid=signalGuideGrid(frequency,looks,sizes,options.fixed);
  const warm=Math.max(...grid.map(s=>s.lookback));
  const {start,test,cut,end}=signalSearchCalendar(panel,menu,warm,frequency);
  const rows=[];
- for(const rule of ["momentum","volatility","reversal","downside"]){
+ for(const rule of options.fixed?[options.fixed]:["momentum","volatility","reversal","downside"]){
   for(const base of grid){
    await pause();
    const s={...base,rule,start,end:cut},row={s};rows.push(row);
@@ -37,10 +37,13 @@ globalThis.signalSearch=async function(panel,menu,options,pause){
  const valid=rows.filter(r=>Number.isFinite(r.net?.cagr)).sort((a,b)=>b.net.cagr-a.net.cagr||
   a.net.drawdown-b.net.drawdown||a.s.lookback-b.s.lookback||a.s.count-b.s.count);
  const result={rows,start,cut,test,end,valid:valid.length};
- if(valid.length<2)return {...result,reason:"Fewer than two valid training results."};
+ if(options.fixed&&!valid.length)return {...result,reason:rows[0].reason||"Fixed rule unavailable."};
+ if(!options.fixed&&valid.length<2)return {...result,reason:"Fewer than two valid training results."};
  const winner=valid[0].s;result.winner=winner;
- result.lead=valid[0].net.cagr-valid[1].net.cagr;
- result.runnerUp=valid[1].s;
+ if(!options.fixed){
+  result.lead=valid[0].net.cagr-valid[1].net.cagr;
+  result.runnerUp=valid[1].s;
+ }
  try{
   const plan=signalFamilyPlan(panel,menu,{...winner,start:test,end});
   result.first=plan.decisions[0];

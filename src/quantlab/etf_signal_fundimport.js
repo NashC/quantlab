@@ -11,7 +11,7 @@ globalThis.readFundFile=async function(file){
  const {key,frequency,looks,sizes,bp}=r.config;
  if(typeof key!=='string'||key.length>1225||![frequency,looks,sizes].every(x=>typeof x==="string"&&x.length<=60)||!Number.isFinite(bp))
   throw Error("Invalid allocation settings.");
- return {config:{key,frequency,looks,sizes,bp},search:r.searchCheck,share:r.share,check};
+ return {config:signalFixedConfig(r.config),search:r.searchCheck,share:r.share,check};
 };
 globalThis.verifyFundImport=async function(input,panel,menu,r){
  if(!r.results||r.reason)throw Error("Allocation replay blocked.");

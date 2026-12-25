@@ -871,3 +871,17 @@ Monthly capture divides the arithmetic sum of portfolio returns by the sum of SP
 The sizing view shows continuous calendar-year returns, the other rebalance frequency and a one-session execution delay. Changing frequency recomputes signals on the new decision schedule without selecting a different rule. Delaying execution freezes the original targets and moves every trade in both accounts one trading session later. Initial capital earns zero before the first fill. A fill beyond the study end blocks that scenario. No later data is used.
 
 Download sizing CSV for all 21 shares. The file records the search identifier, settings, annual returns, scenario results and blocked reasons. Returns, weights and drawdowns use fractions, with drawdown reported as a positive loss magnitude. Final wealth and fees are per initial dollar. The CSV is for analysis and does not replace replayable JSON reports.
+
+### Comparing a fixed rule
+
+In Guided strategy search, select a fixed rule and enter one lookback and
+position count. The earlier period checks feasibility without ranking rules.
+The last two years remain a repeated discovery comparison through 2020.
+Saved searches and allocation imports preserve the rule.
+
+Buy and hold keeps the first equal-universe allocation and residual SPY
+without subsequent trades. It uses the same entry cost and strict prices.
+Holdings and drawdown review reports daily effective ETF counts from closing
+weights and exports signed trades in dollars per $10,000 of starting capital.
+A positive trade is a purchase. Fees are separate. The allocation ID links
+the export to its settings. Funds may hold overlapping underlying securities.

@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","sizeannual","sizecadence","sizedelay","sizecsv","sizegrid","sizecapture","sizestress","sizelimits","funddaily","funddrift","fundloss","fundintervals","groupexport","groupreplay","fundrolling","fundlimits","windowfinder","shortfall","fundrisk","fundset","basketwindow","basketgaps","basketcontrols","guidecadence","peermonth","basketreview","basketshelf","peerchanges","basketkey","peerfinder","warmsearch","fundrelative","fundimport","fundpin","fundprofit","fundedge","fundcustom","fundcontrol","fundledger","fundreport","fundexposure","fundrecovery","fundcosts","fundyears","datedpeers","rotation","fundedguide","guidepair","journal","assets","cycles","quick","longhistory","families","sweep","guided","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","fixedrule","fundhold","fundbreadth","fundtrades","sizeannual","sizecadence","sizedelay","sizecsv","sizegrid","sizecapture","sizestress","sizelimits","funddaily","funddrift","fundloss","fundintervals","groupexport","groupreplay","fundrolling","fundlimits","windowfinder","shortfall","fundrisk","fundset","basketwindow","basketgaps","basketcontrols","guidecadence","peermonth","basketreview","basketshelf","peerchanges","basketkey","peerfinder","warmsearch","fundrelative","fundimport","fundpin","fundprofit","fundedge","fundcustom","fundcontrol","fundledger","fundreport","fundexposure","fundrecovery","fundcosts","fundyears","datedpeers","rotation","fundedguide","guidepair","journal","assets","cycles","quick","longhistory","families","sweep","guided","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -495,4 +495,23 @@ assert.equal(signalBasketList(signalWindowKey("SPY EFA",2014,2019)),"EFA SPY");
  assert.match(signalSizeDelay(panel,plan).reason,/outside/);
  const entry=signalSizeDelay(panel,plan,true);
  assert.equal(signalSizePair(entry.sample,entry.targets,entry.equal,0,0).nav,.8);
+}
+
+{
+ assert.throws(()=>signalGuideGrid("monthly","21,63","2","momentum"),/one lookback/);
+ assert.throws(()=>signalFixedConfig({fixed:"other"}),/Fixed rules/);
+ const days=["2020-01-02","2020-01-03","2020-01-06"];
+ const panel={days,columns:{A:[0,.2,0],B:[0,0,.5],SPY:[0,0,0]}};
+ const plan={from:0,to:2,targets:{[days[0]]:["2019-12-31",{A:1}],[days[1]]:[days[0],{B:1}]},
+  equal:{[days[0]]:["2019-12-31",{A:.5,B:.5}],[days[1]]:[days[0],{A:.5,B:.5}]}};
+ assert.ok(Math.abs(signalFundHold(panel,plan,1,5).nav-1.35/1.0005)<1e-12);
+ const history=signalFundDaily(panel,plan,.5,0);
+ assert.equal(signalFundBreadth(history.sessions).low.day,days[2]);
+ const trades=signalTradeRows(history);
+ assert.deepEqual(trades.slice(0,2).map(t=>t.delta),[.5,.5]);
+ assert.equal(trades.find(t=>t.delta<0).delta,-.6);
+ history.accounts[0].ledger[1].sells=0;
+ assert.throws(()=>signalTradeRows(history),/ledger/);
+ panel.columns.A[2]=null;
+ assert.ok(signalFundHold(panel,plan,1,5).reason);
 }

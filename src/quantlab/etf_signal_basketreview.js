@@ -1,8 +1,8 @@
 "use strict";
-globalThis.signalBasketReview=function(pack,text,looks,sizes,frequency,start=2011,end=2020,bp=5){
+globalThis.signalBasketReview=function(pack,text,looks,sizes,frequency,start=2011,end=2020,bp=5,fixed){
  const key=signalWindowKey(text,start,end),{panel,base,menu}=signalWindowData(pack,key);
  const empty=Object.keys(menu.counts).sort().find(d=>!Object.keys(menu.targets.equal[d][1]).length);
- const grid=signalGrid({rule:"momentum",frequency,buffer:0,skip:0},looks,sizes);
+ const grid=signalGuideGrid(frequency,looks,sizes,fixed);
  const warm=Math.max(...grid.map(s=>s.lookback));
  const {months,test}=signalSearchCalendar(panel,base,warm,frequency);
  const times=months.map(d=>panel.days.indexOf(d));

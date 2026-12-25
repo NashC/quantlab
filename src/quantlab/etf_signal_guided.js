@@ -1,10 +1,23 @@
 "use strict";
 globalThis.mountSignalGuide=function(root,pack,labels){
- root.innerHTML='<details><summary>Guided strategy search</summary><p>Choose a universe and compare four rules. Training ends before the last two years. Only the training winner advances. Strict pricing, equal position weights, no skip or retention buffer.</p><div class="grid"><label>Search universe<select><option value="joined">Nine sectors · 2001–2020</option></select></label><label>Lookbacks (sessions)<input value="21,63,126" maxlength="60"></label><label>Position counts<input value="2,3" maxlength="60"></label><label>Schedule<select><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option></select></label><label>Cost per side (bp)<input type="number" min="0" max="100" step="any" value="5"></label></div><button type="button">Search strategies</button><p role="status"></p><div class="output"></div><div class="plot" hidden></div></details>';
+ root.innerHTML='<details><summary>Guided strategy search</summary><p>Search four rules or fix one rule with one lookback and position count. The final two years evaluate the training winner or the fixed rule. Strict pricing, equal position weights, no skip or retention buffer.</p><div class="grid"><label>Search universe<select><option value="joined">Nine sectors · 2001–2020</option></select></label><label>Lookbacks (sessions)<input value="21,63,126" maxlength="60"></label><label>Position counts<input value="2,3" maxlength="60"></label><label>Schedule<select><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option></select></label><label>Cost per side (bp)<input type="number" min="0" max="100" step="any" value="5"></label></div><button type="button">Search strategies</button><p role="status"></p><div class="output"></div><div class="plot" hidden></div></details>';
  const [universe,schedule]=root.querySelectorAll("select"),[looks,sizes,cost]=root.querySelectorAll("input"),button=root.querySelector("button");
  const status=root.querySelector("p[role]"),out=root.querySelector(".output"),chart=mountSignalChart(root.querySelector(".plot"));
  for(const [k,v] of Object.entries(labels))universe.add(new Option(v,k));
  const names={momentum:"Momentum",volatility:"Low volatility",reversal:"Reversal",downside:"Low downside deviation"};
+ const mode=add("select","",add("label","Rule selection",root.querySelector(".grid")));
+ mode.add(new Option("Search four rules",""));
+ for(const [rule,title] of Object.entries(names))mode.add(new Option("Fixed · "+title,rule));
+ let previousGrid;
+ mode.oninput=()=>{
+  clear();invalidate();
+  if(mode.value&&!previousGrid){
+   previousGrid=[looks.value,sizes.value];
+   for(const field of [looks,sizes])field.value=field.value.split(",")[0].trim();
+  }else if(!mode.value&&previousGrid){
+   [looks.value,sizes.value]=previousGrid;previousGrid=null;
+  }
+ };
  const label=s=>names[s.rule]+" · "+s.lookback+" sessions · "+s.count+" positions";
  const pct=x=>Number.isFinite(x)?(100*x).toFixed(2)+"%":"—";
  let generation=0,pinned=null;
@@ -46,7 +59,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
     await new Promise(resolve=>setTimeout(resolve,0));
     if(token!==scan)throw Error("Cancelled");
     note.textContent="Checking window "+n+" of 21…";
-   });
+   },mode.value);
    if(token!==scan)return;
    if(!result.start){note.textContent="No window passed. First blocker across "+result.tried+" windows · warm-up "+result.failed.warmup+" · empty membership "+result.failed.membership+" · signal shortfall "+result.failed.signals+" · benchmark pricing "+result.failed.benchmarks+".";return;}
    note.textContent="Longest passing window · "+result.start+"–"+result.end+". Most recent wins ties. Checks include evaluation coverage. The chosen strategy still needs a strict price replay.";
@@ -64,7 +77,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
  inspect.onclick=()=>{
   preview.replaceChildren();
   try{
-   const review=signalBasketReview(pack,tickers.value,looks.value,sizes.value,schedule.value,+firstYear.value,+lastYear.value,cost.valueAsNumber);
+   const review=signalBasketReview(pack,tickers.value,looks.value,sizes.value,schedule.value,+firstYear.value,+lastYear.value,cost.valueAsNumber,mode.value);
    if(review.empty)add("p","Search blocked · no eligible members on "+review.empty+". Add a member covering that month.",preview);
    add("p",review.decisions+" scheduled decisions after warm-up. Counts check prior signal data only. Execution prices and held positions are checked during replay.",preview);
    const row=table(["Lookback","Positions","Fewest valid signals","Training shortfalls","Evaluation shortfalls","First shortfall"],preview);
@@ -95,6 +108,8 @@ globalThis.mountSignalGuide=function(root,pack,labels){
  }
  universe.oninput=()=>{clear();describe();};
  function apply(c){
+  if(mode.value!==(c.fixed||""))previousGrid=null;
+  mode.value=c.fixed||"";
   const list=signalBasketList(c.key);
   if(list){tickers.value=list;const spec=signalWindowSpec(c.key);firstYear.value=String(spec.start);lastYear.value=String(spec.end);}
   universe.value=list?"custom":c.key;schedule.value=c.frequency;looks.value=c.looks;sizes.value=c.sizes;cost.value=c.bp;describe();
@@ -130,7 +145,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
  };
  const save=signalSearchShelf(button,launch);
  signalSearchShortcuts(root.querySelector(".grid"),launch);
- button.onclick=()=>launch({key:universe.value,frequency:schedule.value,looks:looks.value,sizes:sizes.value,bp:cost.valueAsNumber});
+ button.onclick=()=>launch({key:universe.value,frequency:schedule.value,looks:looks.value,sizes:sizes.value,bp:cost.valueAsNumber,...(mode.value?{fixed:mode.value}:{})});
  async function launch(config,expected,verifyRecord,imported){
   clear();const id=generation;
   const pause=async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(id!==generation||!root.contains(button))throw Error("Cancelled");};
@@ -153,7 +168,8 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    if(expected)apply(config);
    add("h4",r.winner?label(r.winner):"Search blocked");
    add("p",panel.days.length+" cached sessions · train "+r.start+" – "+r.cut+" · evaluate "+r.test+" – "+r.end+". Each period starts fresh after warm-up. Repeated searches reuse the same evaluation dates.");
-   if(r.winner)add("p","Training lead over "+label(r.runnerUp)+" · "+(100*r.lead).toFixed(3)+" pp. No substitution if the winner fails evaluation.");
+   if(config.fixed)add("p","Fixed rule · no training selection.");
+   if(r.runnerUp)add("p","Training lead over "+label(r.runnerUp)+" · "+(100*r.lead).toFixed(3)+" pp. No substitution if the winner fails evaluation.");
    if(r.first)add("p","First evaluation target · "+r.first.fill+" using data through "+r.first.signal+" · "+r.first.selected.map(x=>x.code).join(", "));
    if(r.reason)add("p",r.reason);
    if(r.results){
@@ -182,7 +198,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
      const box=add("details","");add("summary",title,box);return box;
     };
     const cadence=group("Monthly vs quarterly");
-    add("p","Same training winner, evaluation dates and fee rate. The alternate schedule is an exploratory sensitivity check. Neither schedule is reselected.",cadence);
+    add("p","Same rule, evaluation dates and fee rate. The alternate schedule is an exploratory sensitivity check. Neither schedule is reselected.",cadence);
     const compare=table(["Schedule","Fills","Net CAGR","Drawdown","Turnover","Fees per $10k","Equal CAGR","SPY CAGR"],cadence);
     for(const v of signalGuideCadence(panel,menu,r,config.bp)){
      if(v.reason){compare([v.frequency,v.reason]);continue;}
@@ -251,6 +267,9 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       add("p","Target allocation · "+pct(share)+" strategy and "+pct(1-share)+" SPY before combining overlapping positions. "+r.test+" – "+r.end+" · "+config.bp+" bp per side.",output);
       const row=table(["Portfolio","Net CAGR","Drawdown","Volatility","Turnover","Fees per $10k","End per $10k"],output);
       for(const v of accounts)row(v.reason?[v.model,v.reason]:[v.model,pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),cash(v.fees),cash(v.nav)]);
+      const hold=signalFundHold(panel,plan,share,config.bp);
+      add("p","Buy and hold · initial equal universe plus SPY at the same split, with entry costs and no rebalancing. "+
+       (hold.reason?hold.reason:"Net CAGR "+pct(hold.cagr)+" · drawdown "+pct(-hold.drawdown)+" · end $"+cash(hold.nav)+" per $10k."),output);
       const [selected,equal]=accounts;
       if(!selected.reason&&!equal.reason)add("p","Selected minus equal weight · $"+cash(selected.nav-equal.nav)+" per $10k at "+pct(share)+" allocation.",output);
       const edge=signalFundEdge(panel,plan,share,accounts);
@@ -282,6 +301,14 @@ globalThis.mountSignalGuide=function(root,pack,labels){
         const body=add("div","",loss);
         try{
          const history=signalFundDaily(panel,plan,share,config.bp);
+         const breadth=signalFundBreadth(history.sessions);
+         add("p","Effective ETF count · average "+breadth.average.toFixed(2)+" · minimum "+breadth.low.effective.toFixed(2)+" on "+breadth.low.day+" · maximum "+breadth.high.effective.toFixed(2)+" on "+breadth.high.day+". Reciprocal of summed squared closing weights. Does not measure underlying overlap.",body);
+         const trades=add("button","Download ETF trades CSV",body);trades.type="button";
+         const error=add("p","",body);
+         trades.onclick=()=>{
+          try{downloadSizeCSV(signalTradeCSV(signalTradeRows(history),record.check),record.check,"trades");}
+          catch(e){error.textContent=e.message;}
+         };
          const intervals=signalFundIntervals(panel,plan,history);
          const valid=intervals.filter(v=>v.trough);
          add("h4","Returns over the same decline",body);
@@ -368,7 +395,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
      }catch(e){if(replay)throw e;if(token===revision){output.replaceChildren();add("p",e.message,output);}}
     };
     go.onclick=()=>compareAllocation(null);
-    const current=signalGuideSnapshot(config,r,label(r.winner),check);
+    const current=signalGuideSnapshot(config,r,(config.fixed?"Fixed · ":"")+label(r.winner),check);
     if(imported){
      custom.open=true;percent.value=String(imported.share*100);
      const previous=allocationState.rows;

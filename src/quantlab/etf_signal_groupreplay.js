@@ -27,7 +27,7 @@ globalThis.signalGroupReplay=async function(file,pack,label,pause){
   const record=await verifyFundImport(input,panel,menu,r);
   const [selected,equal]=record.report.accounts;
   if(selected.reason)throw Error("Selected allocation blocked.");
-  rows.push({...signalGuideSnapshot(config,r,label(r.winner),search),record,id:record.check,selected,equal,share:input.share});
+  rows.push({...signalGuideSnapshot(config,r,(config.fixed?"Fixed · ":"")+label(r.winner),search),record,id:record.check,selected,equal,share:input.share});
  }
  if((await signalGroupRecord(rows)).check!==check)throw Error("Comparison replay differs.");
  return {...first,rows,verifiedSearch:results.get(JSON.stringify(first.config))};
