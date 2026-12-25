@@ -53,7 +53,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   await p.click("#localKeep");
   await p.waitForSelector("#localLibrary p button",{timeout:5000});
   await p.locator("#localLibrary p button").first().click();
-  assert.equal(await p.locator("#localStudio [role=status]").innerText(),"");
+  assert.equal(await p.locator("#localStudio [role=status]").textContent(),"");
   assert.equal(await p.locator("#sigRows tr").count(),10);
   assert.ok(await p.isVisible("#localGraph canvas"));
   assert.match(await p.innerText("#localGraph"),/2020-12-31/);

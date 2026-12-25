@@ -1,15 +1,15 @@
 "use strict";
 globalThis.signalEligibility=function(panel,menu,k,start,end){
  const a=panel.days.indexOf(start),b=panel.days.indexOf(end);
- if(a<1||b<a||end>"2020-12-31")throw Error("Choose an available discovery window.");
+ if(a<0||b<a||end>"2020-12-31")throw Error("Choose an available discovery window.");
  let gaps=0,excluded=0,checks=0,first="";
  for(let i=a;i<=b;i++){
   const day=panel.days[i],r=panel.columns[k]?.[i];
   if(!Number.isFinite(r)||r<=-1){gaps++;first||=day+" incomplete return";}
-  if(day.slice(0,7)!==panel.days[i-1].slice(0,7)){
+  if(!i||day.slice(0,7)!==panel.days[i-1].slice(0,7)){
    checks++;
    const item=menu.targets.equal[day];
-   if(item?.[0]!==panel.days[i-1]||!(item[1][k]>0)){excluded++;first||=day+" missing membership";}
+   if(!item||!(i?item[0]===panel.days[i-1]:item[0]<day)||!(item[1][k]>0)){excluded++;first||=day+" missing membership";}
   }
  }
  return {gaps,excluded,checks,first};
