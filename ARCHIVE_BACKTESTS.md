@@ -760,3 +760,12 @@ The Lab intersects your list with the archived members separately on every decis
 Version 3 experiments bind the sorted ticker list to the replay check. Saved comparisons separate different lists. Versions 1 and 2 retain the full parent universe. Clear the list to use the full-universe grid and walk-forward tools.
 
 In **Portfolio workspace**, compare matched accounts to see net results, differences from SPY, turnover, paid fees and terminal wealth on one screen. The chart shows up to four available paths, named above the table. A blocked account retains its reason and has no chart line.
+
+### Compare rules and validate across time
+
+Under **Build a signal**, recalculate the desired full or custom universe. Open **Compare rules and validate across time** and select **Run comparisons**. Editing the signal clears any previous output. Reopening the saved signal restores the inputs. Run comparisons again to regenerate the tables.
+
+- Fixed rules compare momentum and low volatility at 63, 126 and 252 sessions plus the active lookback. Momentum uses the active skip (zero when starting from low volatility). A blocked variant keeps its reason. Open a successful row to inspect or save that configuration.
+- Each complete 24-month training window selects by net CAGR, then smaller drawdown, shorter lookback and momentum for exact ties. Every candidate is tried during training, regardless of its full-period outcome. The next 12 months start with a fresh account and no retained positions. Incomplete final years are excluded. Median differences use matched years only.
+- The active rule is repriced at zero, the chosen fee, and 10 and 25 additional basis points per side, capped at 100. Duplicate levels are collapsed. Each control incurs costs on its own trades.
+- Sector history compares April 2002 through December 2010 and April 2012 through December 2020. It uses three positions among the same nine sectors with zero retention buffer. This is separate exploratory evidence. Custom tickers are never backfilled into an earlier period.
