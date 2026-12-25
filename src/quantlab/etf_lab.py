@@ -294,7 +294,7 @@ def main():
         from pathlib import Path
         studio.gold_folder = Path(args.gold_folder).expanduser().resolve()
     with explore_studio.server(studio,args.port) as http:
-        url = http.url+"/etf-lab"
+        url = http.url+"/etf-lab"+("#goldPanel" if args.gold_folder else "")
         print(url,flush=True)
         if not args.no_browser:
             webbrowser.open(url)

@@ -28,8 +28,9 @@ globalThis.mountGold=function(root,request){
  };
  const names={momentum_63:"Momentum · 63 sessions",momentum_126:"Momentum · 126 sessions",
   momentum_252:"Momentum · 252 sessions",volatility_63:"Low volatility · 63 sessions",equal:"Equal eligible universe"};
- const summary=el("summary","Gold backtests · 2011–2020");
+ el("summary","Gold backtests · 2011–2020");
  el("p","Monthly Gold signals use 252 prior local sessions. Orders require a traded close on the scheduled fill date. There is no substitution or forward filling. Missing prices block the run. Historical directories can contain later information and incomplete delisted coverage.");
+ el("p","Retrospective discovery only. Leveraged and inverse ETFs can enter the rankings. Quote amounts use local units. Results omit FX, taxes and market impact.");
  const status=el("p","");status.setAttribute("role","status");
  const form=el("form",""),grid=el("div","",form),fields={};
  grid.className="grid";form.hidden=true;
@@ -82,6 +83,7 @@ globalThis.mountGold=function(root,request){
    scopeOptions("ETF|USD");form.hidden=false;status.textContent=Object.keys(markets).length+" markets with qualifying signals.";
   }catch(e){status.textContent=e.message;}
  };
+ if(location.hash==="#goldPanel")root.open=true;
  function clear(){version++;output.replaceChildren();status.textContent="";run.disabled=false;}
  form.oninput=clear;
  function plan(){
@@ -102,6 +104,8 @@ globalThis.mountGold=function(root,request){
    return values=>{const tr=b.insertRow();for(const value of values)tr.insertCell().textContent=value;};
   }
   el("p",p.market+" · "+p.asset+" · "+packet.days[0]+" – "+packet.days.at(-1)+" · "+p.bp+" bp · "+(p.estimate?"Estimated cash scenario":"Strict exits"),output);
+  if(p.estimate&&!packet.legs.some(leg=>leg.events.length))
+   el("p","No estimated cash proceeds applied before completion or the first blocker.",output);
   if(blocked){
    el("strong","Comparison blocked. No partial performance reported.",output);
    accounts.forEach((a,i)=>el("p",labels[i]+" · "+(a.reason||"Complete"),output));

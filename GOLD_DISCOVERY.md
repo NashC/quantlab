@@ -65,3 +65,44 @@ local price units, stale marks, exits and terminal proceeds in the execution
 engine. The cross-market sample includes delisted-only segments, retrospective
 directory labels and proxy calendars. No implication of representative
 membership or fully verified total returns is intended.
+
+## Gold in the Comparison Lab
+
+Build once from the same frozen history and private signal package. Keep the
+execution folder outside Git. The local launcher opens the Gold panel.
+
+```sh
+python -m quantlab.gold_execution "$FROZEN_HISTORY" "$NEW_OUTPUT" "$NEW_EXECUTION"
+python -m quantlab.etf_lab --gold-folder "$NEW_EXECUTION"
+```
+
+The Lab can also read an execution package in its private root under
+`gold-execution`. The browser supplies settings only. Both comparison arms
+use the same venue, quote currency, calendar, dated eligibility and charges.
+A basket is an optional filter on that eligibility. The equal-weight control
+holds all eligible listings regardless of the ranked rule's position count.
+Quarterly decisions occur in January, April, July and October.
+
+At each decision the prior close determines ranks. A purchase requires an
+exact unrecovered return with a positive traded close and volume at the fill.
+The account earns returns only from the next session. A position that leaves
+Gold still needs traded marks until its actual sale. No substitution, automatic
+last-quote sale or free stale carry is permitted. An incomplete arm blocks the
+performance comparison. The retrospective last observation only diagnoses
+history endings. It cannot by itself prove a delisting.
+
+Strict mode blocks missing proceeds. The optional US stock scenario uses
+estimated cash-only rows from the frozen breadth-v4 payment evidence, matched
+by receipt, ticker, terminal close, amount and date. The first missing session
+must immediately follow the last raw trade and be on or after effectiveness.
+The payout replaces the old holding once. Cash stays at par until a scheduled
+rebalance, without a sale fee. This approximation does not establish the date
+of payment. Mixed packages, unknown proceeds and unmatched history endings
+remain blocked. The account is marked at the end without a final sale.
+
+Save Gold result JSON after a complete run. The Lab reruns the settings
+against the same snapshot, checks the order and return inputs, and compares
+the account paths before displaying results. Checksums use the Lab's existing
+ten-decimal normalization. Run the integration check against a local Lab with
+the v3 signal package using `node tests/browser/gold_lab.cjs "$LAB_URL"`
+without the URL fragment.
