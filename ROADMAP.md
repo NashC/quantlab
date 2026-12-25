@@ -6,9 +6,24 @@
 
 ## Current handoff
 
-### Next release · One laptop research workspace
+### MVP release gate · One repeatable laptop comparison
 
-Start with a question about an investment. Find an eligible universe, test a rule, compare it with a passive portfolio, measure the effect on an allocation, save the experiment and reproduce it without writing code. Optimize for time to a credible comparison. The release is complete when the owner can do this from a fresh session using private cached data, including an understandable explanation when a run is blocked.
+Prioritize a complete investment question over new strategy variants. From a fresh session, choose an eligible historical universe, compare a rule against a passive alternative with matching dates and trading assumptions, inspect net results and exclusions, save, restart and reproduce. Demonstrate a blocked run and its remedy too. Keep discovery through 2020-12-31. Live trading, global completion and detailed tax accounting are outside this release.
+
+| Parallel work | Owner by function | Acceptance |
+|---|---|---|
+| MVP-1 · One workspace | Lab | Navigate coverage, configuration, results and saved runs without reimport. Invalidate stale results. Demonstrate desktop and phone use. |
+| MVP-2 · Data funnel | Data and Lab | Refresh a timestamped dashboard from frozen inputs. Separate receipts, listings, listing-months and completed trials. Filter by market, asset and dates. Explain failures and show gaps and retrieval timing where measured. |
+| MVP-3 · Historical execution | Validation | Independently reconcile dated sector controls, prior signals, subsequent fills, holding marks, costs and exits. Never condition selection on future survival. |
+| MVP-4 · Library | Lab | Search, duplicate, compare and exactly replay compatible saved runs. Explain mismatches. Verify recovery from encrypted storage before formal use. |
+
+Use the fixed combined scan (514/2,964 completed) for progress towards 50%, retaining blocked attempts. The frozen execution package has 10,246 distinct market/listing keys and 421,616 signal months. After cash flags, 1,139 listings cover every month in 2016–20 and 557 in 2011–20. Aim for 1,500 and 750 respectively. These are coverage objectives, never universe filters or launch requirements. Measure time from opening to first comparison (target under two minutes), warm cached comparison (under five seconds), exact replay (all supported fixtures) and unassisted completion. Mark unmeasured indicators explicitly.
+
+Keep Gold expansion in the background. Prioritize issuer evidence by affected windows, validate rounding and share basis independently, broaden issuers and recalculate multi-year eligibility. Compare with strict inputs before any promotion. Keep trial suites and snapshots separate. Allocate effort to application usability (35%), coverage (30%), validation (20%), portfolio integration (10%) and maintenance (5%). After MVP, connect personal holdings and forward tracking.
+
+### Product direction
+
+Start with a question about an investment. Find an eligible universe, test a rule, compare it with a passive portfolio, measure the effect on an allocation, save the experiment and reproduce it without writing code. Optimize for time to a credible comparison. The wider portfolio workflow is complete when the owner can do this from a fresh session using private cached data, including an understandable explanation when a run is blocked.
 
 **Baseline.** Main through `ee46d22` includes continuous accounts, rolling comparisons, the allocation explorer and stress tests. The optimizer adds three methods and 15 sensitivity cases. [Lab guide](ARCHIVE_BACKTESTS.md#walk-forward-portfolio-construction). Existing holdings, ledger, attribution and replay tools should be connected before adding more independent screens. Merged code and installed applications have separate status.
 
@@ -23,8 +38,6 @@ Start with a question about an investment. Find an eligible universe, test a rul
 | P4 · Portfolio decisions | Test funded allocations and limits. | Show marginal return, drawdown, concentration, risk contributions and trading costs versus the original account. Only calculate taxable gains with sufficient basis. |
 | P5 · Forward tracking | Freeze signals and observe future outcomes separately. | Time-stamp decisions before fills, record the benchmark, reconcile subsequent outcomes and document review criteria. |
 | P6 · Later research | Evaluate factors, fundamentals, regimes and international strategies. | Advance only with suitable coverage and an unresolved investment question. |
-
-Plan effort around 30% data coverage and quality, 25% interface and workflow, 20% portfolio construction, 15% research validation, 5% forward tracking and 5% maintenance. Keep maintenance tied to concrete risks.
 
 ### Four parallel initiatives
 
