@@ -10,5 +10,14 @@ globalThis.signalSearchUniverse=function(pack,key){
  const source=basket?"broad":key;
  if(!Object.hasOwn(pack.menus,source))throw Error("Unknown search universe.");
  const base=pack.menus[source],menu=basket?signalSubset(base,basket[1]).menu:base;
+ if(basket){
+  const counts={};
+  for(const day of Object.keys(base.counts)){
+   const weights=menu.targets.equal[day]?.[1];
+   counts[day]=weights?Object.keys(weights).length:0;
+   if(!counts[day])throw Error("No eligible basket members on "+day+".");
+  }
+  menu.counts=counts;
+ }
  return {panel:pack.panels[base.period],menu};
 };

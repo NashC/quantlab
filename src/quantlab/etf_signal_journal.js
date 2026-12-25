@@ -13,13 +13,17 @@ globalThis.signalSearchShelf=function(parent,launch){
     remove.onclick=()=>{localStorage.removeItem(key);draw();};
     row.append(run,remove);box.append(row);
     try{
-     const {config,check,data}=JSON.parse(localStorage.getItem(key));
+     const raw=localStorage.getItem(key),{config,check,data}=JSON.parse(raw);
      const {key:k,frequency,looks,sizes,bp}=config;
      if(data!==signalDataHash||!(/^[a-f0-9]{64}$/.test(check))||prefix+check!==key||
         ![k,looks,sizes,frequency].every(v=>typeof v==="string"&&v.length<=60)||!Number.isFinite(bp))
       throw Error();
      run.textContent="Replay "+[k,frequency,looks+" sessions",sizes+" positions",bp+" bp"].join(" · ");
-     run.onclick=()=>launch({key:k,frequency,looks,sizes,bp},check);
+     run.onclick=()=>launch({key:k,frequency,looks,sizes,bp},check,()=>{
+      if(localStorage.getItem(key)!==raw){
+       draw();throw Error("Saved search changed or was removed. Review the refreshed list.");
+      }
+     });
     }catch{run.disabled=true;run.textContent="Unavailable search";}
    }
    if(!keys.length)box.append("Save a completed search to replay it here.");

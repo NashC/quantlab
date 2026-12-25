@@ -28,6 +28,16 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   assert.ok(cycleRows.some(v=>v.startsWith("Training"))&&cycleRows.some(v=>v.startsWith("Evaluation")));
   await guide.getByRole("button",{name:/Replay joined/}).click();
   await p.waitForFunction(()=>document.querySelector("#localGuide [role=status]").textContent.includes("Replay matched"));
+  await p.evaluate(()=>{
+   const key=Object.keys(localStorage).find(k=>k.startsWith("quantlab.guide.v1."));
+   const saved=JSON.parse(localStorage.getItem(key));saved.config.bp=9;
+   localStorage.setItem(key,JSON.stringify(saved));
+  });
+  await guide.getByRole("button",{name:/Replay joined/}).click();
+  assert.match(await guide.innerText(),/Saved search changed/);
+  await guide.getByRole("button",{name:/Replay joined/}).click();
+  await p.waitForFunction(()=>document.querySelector("#localGuide [role=status]").textContent.includes("Results withheld"));
+  assert.equal(await guide.locator("table").count(),0);
   await guide.getByRole("button",{name:"Remove",exact:true}).click();
   await p.fill("#localGuide input >> nth=0","21");
   assert.equal(await p.locator("#localGuide table").count(),0);

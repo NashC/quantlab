@@ -10,7 +10,7 @@ globalThis.signalSearchShortcuts=function(parent,launch){
   ["Treasuries and credit · monthly","fixedIncome","monthly","63,126","2,4"],
   ["Real assets · monthly","realAssets","monthly","21,63","1,2"]
  ];
- choices.forEach(([name],i)=>pick.add(new Option(name,String(i))));
+ choices.forEach(([name],i)=>pick.add(new Option(name+" · "+choices[i][3]+" sessions · "+choices[i][4]+" positions",String(i))));
  pick.onchange=()=>{
   if(!pick.value)return;
   const [,key,frequency,looks,sizes]=choices[Number(pick.value)];

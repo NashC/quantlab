@@ -30,12 +30,13 @@ globalThis.mountSignalGuide=function(root,pack,labels){
  const save=signalSearchShelf(button,launch);
  signalSearchShortcuts(root.querySelector(".grid"),launch);
  button.onclick=()=>launch({key:universe.value,frequency:schedule.value,looks:looks.value,sizes:sizes.value,bp:cost.valueAsNumber});
- async function launch(config,expected){
+ async function launch(config,expected,verifyRecord){
   clear();const id=generation;
   const pause=async()=>{await new Promise(resolve=>setTimeout(resolve,0));if(id!==generation||!root.contains(button))throw Error("Cancelled");};
   const start=performance.now();
   button.disabled=true;status.textContent="Testing each training configuration…";
   try{
+   verifyRecord?.();
    if(!Array.from(universe.options).some(o=>o.value===config.key))throw Error("Unknown search universe.");
    if(!expected)apply(config);
    const {panel,menu}=signalSearchUniverse(pack,config.key);
@@ -44,6 +45,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    const cycles=signalSearchCycles(panel,menu,r,config.bp);
    const check=await signalMemoCheck({data:signalDataHash,config,r,cycles});
    if(id!==generation)return;
+   verifyRecord?.();
    if(expected&&expected!==check)throw Error("Replay differs from saved search. Results withheld.");
    if(expected)apply(config);
    add("h4",r.winner?label(r.winner):"Search blocked");
@@ -57,10 +59,17 @@ globalThis.mountSignalGuide=function(root,pack,labels){
     for(const [name,v] of lines)row([name,v.reason||pct(v.cagr),pct(-v.drawdown),pct(v.turnover),v.reason?'—':(v.fees*10000).toFixed(2),v.reason?"—":(v.nav*10000).toFixed(2)]);
     chart(r.days,lines);
    }
+   if(r.winner){
+    for(const phase of ["Training","Evaluation"]){
+     const rows=cycles.filter(c=>c.period===phase);
+     if(!rows.length)add("p",phase+" cycle comparison unavailable · paired strategy and SPY paths required.");
+    }
+   }
    if(cycles.length){
     const box=add("details","");add("summary","Market cycles vs SPY",box);
     add("p","Daily means in basis points after costs, excluding each starting observation. Prior SPY trend over 126 sessions and annualized volatility over 63 sessions (high at 20% or more). Training includes selection bias. Only available paired periods appear.",box);
     const row=table(["Period","Prior SPY state","Days","Episodes","Selected","SPY","Difference","Win rate"],box);
+    add("p","A win means the strategy beat SPY that day. Episodes count uninterrupted runs of the same state. Short episodes may be noisy.",box);
     for(const c of cycles)row([c.period,c.state,c.n,c.episodes,...[c.mean,c.spy,c.edge].map(v=>(v*10000).toFixed(2)),pct(c.winRate)]);
    }
    if(r.results&&!r.reason){
