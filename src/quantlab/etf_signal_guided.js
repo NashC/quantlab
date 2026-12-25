@@ -112,6 +112,22 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    if(token===generation)await launch(imported.config,imported.search,null,imported);
   }catch(e){if(token===generation)status.textContent=e.message;}
  };
+ const groupLabel=document.createElement("label"),groupFile=document.createElement("input");
+ groupLabel.textContent="Replay comparison JSON";groupFile.type="file";groupFile.accept=".json";
+ groupLabel.append(groupFile);restore.after(groupLabel);
+ groupFile.onchange=async()=>{
+  const chosen=groupFile.files[0];groupFile.value="";
+  if(!chosen)return;
+  clear();const token=generation;
+  status.textContent="Checking every allocation against the loaded data…";
+  try{
+   const imported=await signalGroupReplay(chosen,pack,label,async()=>{
+    await new Promise(resolve=>setTimeout(resolve,0));
+    if(token!==generation)throw Error("Cancelled");
+   });
+   if(token===generation)await launch(imported.config,imported.search,null,imported);
+  }catch(e){if(token===generation)status.textContent=e.message;}
+ };
  const save=signalSearchShelf(button,launch);
  signalSearchShortcuts(root.querySelector(".grid"),launch);
  button.onclick=()=>launch({key:universe.value,frequency:schedule.value,looks:looks.value,sizes:sizes.value,bp:cost.valueAsNumber});
@@ -258,6 +274,21 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       }
       if(selected.ledger){
        mountFundPin(add("div","",output),allocationState,current,share,selected,add,table,pct,cash);
+       const rolling=add("details","",output);
+       add("summary","Rolling returns vs benchmarks",rolling);
+       rolling.ontoggle=()=>{
+        if(!rolling.open)return;
+        rolling.ontoggle=null;
+        try{
+         const rows=signalFundRolling(panel,plan,share,config.bp);
+         add("p","Overlapping close-to-close periods start after entry. Differences are net cumulative returns in percentage points. A win requires beating the benchmark.",rolling);
+         const line=table(["Benchmark","Sessions","Periods","Win rate","Mean (pp)","Worst (pp)","Worst start","Worst end"],rolling);
+         for(const v of rows){
+          const s=v.stats;
+          line(s?[v.name,v.n,s.count,pct(s.winRate),(s.mean*100).toFixed(3),(s.worst*100).toFixed(3),s.start,s.end]:[v.name,v.n,v.reason||"Insufficient history"]);
+         }
+        }catch(e){add("p",e.message,rolling);}
+       };
        mountFundSet(add("div","",output),allocationState,current,record,add,table,pct,cash);
        const risk=add("details","",output);
        add("summary","Realized risk by ETF",risk);
@@ -291,7 +322,10 @@ globalThis.mountSignalGuide=function(root,pack,labels){
     const current=signalGuideSnapshot(config,r,label(r.winner),check);
     if(imported){
      custom.open=true;percent.value=String(imported.share*100);
-     await compareAllocation(verified);
+     const previous=allocationState.rows;
+     if(imported.rows)allocationState.rows=imported.rows;
+     try{await compareAllocation(verified);}
+     catch(e){allocationState.rows=previous;throw e;}
      if(id!==generation)return;
     }
     const comparison=add("div","");
@@ -322,7 +356,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    add("p","Highest net CAGR wins, then lower drawdown, shorter lookback and fewer positions. Exact ties follow display order. Reversal buys prior losers. Low downside deviation ranks by the annualized root mean square of negative returns, with gains counted as zero. Historical membership is retrospective.",detail);
    const training=table(["Rule","Net CAGR","Drawdown","Turnover"],detail);
    for(const v of r.rows)training([label(v.s),v.reason||pct(v.net?.cagr),pct(-v.net?.drawdown),pct(v.net?.turnover)]);
-   status.textContent=(imported?"Allocation replay matched · ":expected?"Replay matched · ":"")+r.valid+" of "+r.rows.length+" training runs available · "+Math.round(performance.now()-start)+" ms."+(warm?" Reused session results.":"");
+   status.textContent=(imported?.rows?"Comparison replay matched · "+imported.rows.length+" allocations · ":imported?"Allocation replay matched · ":expected?"Replay matched · ":"")+r.valid+" of "+r.rows.length+" training runs available · "+Math.round(performance.now()-start)+" ms."+(warm?" Reused session results.":"");
   }catch(e){if(id===generation){out.replaceChildren();chart(null);status.textContent=e.message;}}
   finally{if(id===generation)button.disabled=false;}
  };

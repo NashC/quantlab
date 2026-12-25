@@ -1,5 +1,5 @@
 "use strict";
-globalThis.signalFundControl=function(panel,plan,share,bp){
+globalThis.signalFundControl=function(panel,plan,share,bp,paths){
  const days=panel.days.slice(plan.from,plan.to+1);
  const sample={days,columns:panel.columns,offset:plan.from};
  const fills=Object.keys(plan.targets);
@@ -21,6 +21,7 @@ globalThis.signalFundControl=function(panel,plan,share,bp){
   const orders=signalFundOrders(targets,days[0],fraction);
   const path=[],net=replayTargets(sample,orders,"strict",bp,path);
   const ledger=model==="Selected"&&!net.reason?signalFundLedger(sample,orders,path,net,bp):null;
+  paths?.push(path);
   accounts.push({model,start:days[0],end:days.at(-1),fee_bp:bp,...net,ledger});
  }
  return accounts;

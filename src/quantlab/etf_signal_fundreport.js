@@ -11,7 +11,7 @@ globalThis.signalFundReport=async function(config,searchCheck,winner,share,accou
 };
 globalThis.downloadFundReport=function(record){
  const link=document.createElement("a");
- link.download="QuantLab-allocation-"+record.check.slice(0,12)+".json";
+ link.download=(record.report.type==="guided-comparison"?"QuantLab-comparison-":"QuantLab-allocation-")+record.check.slice(0,12)+".json";
  link.href=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:"application/json"}));
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 };
