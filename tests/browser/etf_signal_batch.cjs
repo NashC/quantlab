@@ -426,6 +426,8 @@ assert.equal(signalBasketList(signalWindowKey("SPY EFA",2014,2019)),"EFA SPY");
  const plan={from:0,to:2,targets,equal:targets};
  const [account]=signalFundControl(panel,plan,.5,5);
  const risk=signalFundRisk(panel,plan,.5,account);
+ assert.throws(()=>signalFundRisk(panel,plan,.5,{...account,volatility:NaN}),/match/);
+ assert.throws(()=>signalFundRisk(panel,plan,.5,{...account,ledger:account.ledger.concat(account.ledger)}),/match/);
  assert.ok(risk.find(r=>r.code==="X").fraction<0);
  assert.ok(Math.abs(risk.reduce((s,r)=>s+r.contribution,0)-account.volatility)<1e-10);
  const menu={requested:["X","Y"],targets:{equal:{"2020-01-06":["2020-01-03",{X:1}]}}};

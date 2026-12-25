@@ -11,7 +11,8 @@ globalThis.signalSearchCalendar=function(panel,menu,warm,frequency){
  const months=calendar.filter(d=>panel.days.indexOf(d)>=warm&&
   (frequency==="monthly"||Number(d.slice(5,7))%3===1));
  const perYear=frequency==="monthly"?12:4;
- if(months.length<4*perYear||panel.days.at(-1)>"2020-12-31")throw Error("At least four complete years required.");
+ if(panel.days.at(-1)>"2020-12-31")throw Error("Outside the discovery period.");
+ if(months.length<4*perYear)throw Object.assign(Error("At least four complete years required."),{code:"SHORT_WINDOW"});
  const start=months[0],test=months.at(-2*perYear),cut=panel.days[panel.days.indexOf(test)-1],end=panel.days.at(-1);
  return {start,test,cut,end,months};
 };

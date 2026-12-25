@@ -20,12 +20,16 @@ globalThis.mountFundSet=function(box,state,current,record,add,table,pct,cash){
    button.disabled=true;
    add("p",diff.length?"Different "+diff.join(", ")+". Clear this group to start another.":"Comparison full. Clear the group or remove an allocation.",box);
   }
+  const remove=add("select","",add("label","Remove an allocation",box));
+  remove.add(new Option("Choose an allocation…",""));
+  rows.forEach((v,i)=>remove.add(new Option((i+1)+" · "+v.model+" · "+pct(v.share),v.id)));
+  remove.onchange=()=>{if(remove.value){state.rows=rows.filter(r=>r.id!==remove.value);draw();}};
   const first=rows[0];
   add("p","Session comparison · "+first.universe+" · "+first.start+" – "+first.end+" · "+first.frequency+" · "+first.fee_bp+" bp. In order added.",box);
-  const row=table(["Rule","Strategy share","Net CAGR","Drawdown","Volatility","Fees per $10k","End per $10k","Vs equal per $10k"],box);
+  const row=table(["Rule","Strategy share","Net CAGR","Drawdown","Volatility","Turnover","Fees per $10k","End per $10k","Vs equal per $10k"],box);
   for(const r of rows){
    const v=r.selected;
-   row([r.model,pct(r.share),pct(v.cagr),pct(-v.drawdown),pct(v.volatility),cash(v.fees),cash(v.nav),r.equal.reason||cash(v.nav-r.equal.nav)]);
+   row([r.model,pct(r.share),pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),cash(v.fees),cash(v.nav),r.equal.reason||cash(v.nav-r.equal.nav)]);
   }
  }
  draw();

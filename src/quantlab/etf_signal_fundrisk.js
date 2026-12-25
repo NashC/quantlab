@@ -12,7 +12,7 @@ globalThis.signalFundRisk=function(panel,plan,share,account){
   }
   if(orders[day]){
    const tx=account.ledger[index++],weights=orders[day][1];
-   if(tx?.date!==day)throw Error("Risk calculation needs matching trade dates.");
+   if(tx?.date!==day||tx.signal!==orders[day][0]||!Number.isFinite(tx.nav)||tx.nav<=0)throw Error("Risk calculation needs matching trade dates.");
    for(const k of new Set([...positions.keys(),...Object.keys(weights)])){
     const next=(weights[k]||0)*tx.nav;
     const fee=Math.abs(next-(positions.get(k)||0))*account.fee_bp/10000;
@@ -21,6 +21,9 @@ globalThis.signalFundRisk=function(panel,plan,share,account){
    }
   }
   const nav=[...positions.values()].reduce((a,b)=>a+b,0),daily=nav/prior-1;
+  const componentSum=[...changes.values()].reduce((a,b)=>a+b,0)/prior;
+  if(!Number.isFinite(componentSum)||Math.abs(componentSum-daily)>1e-9)
+   throw Error("Daily risk contributions do not reconcile on "+day);
   sum+=daily;squares+=daily*daily;
   for(const [code,dollars] of changes){
    const s=stats.get(code)||{total:0,cross:0};
@@ -30,7 +33,7 @@ globalThis.signalFundRisk=function(panel,plan,share,account){
   prior=nav;
  }
  const variance=Math.max(0,(squares-sum*sum/n)*252/(n-1)),vol=Math.sqrt(variance);
- if(!Number.isFinite(vol)||Math.abs(vol-account.volatility)>1e-9||Math.abs(prior-account.nav)>1e-9)
+ if(index!==account.ledger.length||![vol,account.nav,account.volatility].every(Number.isFinite)||Math.abs(vol-account.volatility)>1e-9||Math.abs(prior-account.nav)>1e-9)
   throw Error("Realized risk does not match the portfolio.");
  if(vol<1e-10)return [];
  const rows=[...stats].map(([code,s])=>{

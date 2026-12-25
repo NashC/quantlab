@@ -48,7 +48,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
     note.textContent="Checking window "+n+" of 21…";
    });
    if(token!==scan)return;
-   if(!result.start){note.textContent="No window passed all signal counts and strict benchmark checks. Inspect shortfalls or adjust the basket.";return;}
+   if(!result.start){note.textContent="No window passed. First blocker across "+result.tried+" windows · warm-up "+result.failed.warmup+" · empty membership "+result.failed.membership+" · signal shortfall "+result.failed.signals+" · benchmark pricing "+result.failed.benchmarks+".";return;}
    note.textContent="Longest passing window · "+result.start+"–"+result.end+". Most recent wins ties. Checks include evaluation coverage. The chosen strategy still needs a strict price replay.";
    const use=add("button","Apply suggested years",suggestion);use.type="button";
    use.onclick=()=>{
@@ -71,8 +71,8 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    for(const r of review.rows)row([r.lookback,r.count,r.minimum,r.training,r.evaluation,r.first||"—"]);
    if(review.shortfalls.length){
     add("h4","First shortfall by configuration",preview);
-    const cause=table(["Decision","Lookback","Needed","Valid","Outside membership","First missing return per eligible ETF"],preview);
-    for(const v of review.shortfalls)cause([v.date,v.lookback,v.count,v.valid,v.absent.join(", ")||"—",v.missing.join(", ")||"—"]);
+    const cause=table(["Decision","Signal through","Lookback","Needed","Valid","Outside membership","First missing return per eligible ETF"],preview);
+    for(const v of review.shortfalls)cause([v.date,v.through,v.lookback,v.count,v.valid,v.absent.join(", ")||"—",v.missing.join(", ")||"—"]);
    }
    const controls=table(["Strict checks","Start","End","Equal universe","SPY"],preview);
    for(const v of review.controls)controls([v.phase,v.start,v.end,v.equal.reason||"Passed",v.spy.reason||"Passed"]);

@@ -45,6 +45,8 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   await guide.getByText("Clear pinned allocation").click();
   await guide.getByText("Add to comparison",{exact:true}).click();
   assert.match(await guide.innerText(),/Session comparison/);
+  await guide.getByLabel("Remove an allocation").selectOption({index:1});
+  assert.equal(await guide.getByLabel("Remove an allocation").locator("option").count(),2);
   await guide.getByText("Clear comparison",{exact:true}).click();
   const replayAllocation=x=>guide.getByLabel("Replay allocation JSON").setInputFiles({name:"mix.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(x))});
   const altered=structuredClone(savedAllocation);
