@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","solver","estimate","optwalk","decisions"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -205,3 +205,17 @@ async function check(){
  console.log("Grid, neighborhood, fee floor, chronological selection and blocked test passed");
 }
 check().catch(e=>{console.error(e);process.exitCode=1;});
+{
+ const cov=[1,2,4,8].map((v,i)=>[0,1,2,3].map(j=>i===j?v:0));
+ const r=signalBound(cov,.4,.5);
+ for(const [j,v] of [.4,12/35,6/35,3/35].entries()){
+  assert.ok(Math.abs(r.sleeve[j]-v)<1e-9);
+  assert.ok(Math.abs(r.weights[j]-(v+[.6,.4,0,0][j])/2)<1e-9);
+ }
+ assert.ok(Math.abs(r.risk.reduce((a,b)=>a+b)-1)<1e-10);
+ assert.deepEqual(signalBound(cov,.25,1).weights,[.25,.25,.25,.25]);
+ assert.throws(()=>signalBound(cov,.24,1));
+ const p={days:["2019-12-31","2020-01-02","2020-01-03"],columns:{X:[0,.01,null]}};
+ const m={targets:{equal:{"2020-01-02":[p.days[0],{Y:1}]}}};
+ assert.deepEqual(signalEligibility(p,m,"X",p.days[1],p.days[2]),{gaps:1,excluded:1,checks:1,first:"2020-01-02 missing membership"});
+}
