@@ -4,7 +4,14 @@ globalThis.signalSearch=async function(panel,menu,options,pause){
  if(!Number.isFinite(bp)||bp<0||bp>100||!["monthly","quarterly"].includes(frequency))throw Error("Check schedule and trading cost.");
  const grid=signalGrid({rule:"momentum",frequency,buffer:0,skip:0},looks,sizes);
  const warm=Math.max(...grid.map(s=>s.lookback));
- const months=Object.keys(menu.counts).sort().filter(d=>panel.days.indexOf(d)>=warm&&
+ const calendar=panel.days.filter((d,i)=>!i||d.slice(0,7)!==panel.days[i-1].slice(0,7));
+ const month=d=>12*Number(d.slice(0,4))+Number(d.slice(5,7));
+ if(!calendar.length||panel.days.some((d,i)=>i&&d<=panel.days[i-1])||
+    calendar.at(-1).slice(5,7)!=="12"||calendar.length!==Object.keys(menu.counts).length||
+    calendar.some((d,i)=>month(d)!==month(calendar[0])+i||!menu.counts[d]||
+     (i&&menu.targets.equal[d]?.[0]!==panel.days[panel.days.indexOf(d)-1])))
+  throw Error("Expected consecutive monthly decisions with matching prior closes through December.");
+ const months=calendar.filter(d=>panel.days.indexOf(d)>=warm&&
   (frequency==="monthly"||Number(d.slice(5,7))%3===1));
  const perYear=frequency==="monthly"?12:4;
  if(months.length<4*perYear||panel.days.at(-1)>"2020-12-31")throw Error("At least four complete years required.");
@@ -26,8 +33,11 @@ globalThis.signalSearch=async function(panel,menu,options,pause){
  const result={rows,start,cut,test,end,valid:valid.length};
  if(valid.length<2)return {...result,reason:"Fewer than two valid training results."};
  const winner=valid[0].s;result.winner=winner;
+ result.lead=valid[0].net.cagr-valid[1].net.cagr;
+ result.runnerUp=valid[1].s;
  try{
   const plan=signalFamilyPlan(panel,menu,{...winner,start:test,end});
+  result.first=plan.decisions[0];
   result.results=compareSignals(panel,plan,"strict",bp);
   result.days=panel.days.slice(plan.from,plan.to+1);
   result.reason=result.results[0].reason;

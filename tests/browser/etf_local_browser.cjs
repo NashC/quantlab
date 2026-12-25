@@ -16,6 +16,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   await p.click("#localGuide button");
   await p.waitForFunction(()=>document.querySelector("#localGuide [role=status]").textContent.includes("24 of 24"),null,{timeout:12000});
   assert.match(await p.innerText("#localGuide"),/5032 cached sessions.*2019-01-02.*2020-12-31/);
+  assert.match(await p.innerText("#localGuide"),/First evaluation target · 2019-01-02 using data through 2018-12-31/);
   assert.equal(await p.locator("#localGuide table").first().locator("tbody tr").count(),3);
   assert.equal(await p.locator("#localGuide table").last().locator("tbody tr").count(),24);
   await p.fill("#localGuide input >> nth=0","21");

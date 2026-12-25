@@ -29,15 +29,17 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    if(id!==generation)return;
    add("h4",r.winner?label(r.winner):"Search blocked");
    add("p",panel.days.length+" cached sessions · train "+r.start+" – "+r.cut+" · evaluate "+r.test+" – "+r.end+". Each period starts fresh after warm-up. Repeated searches reuse the same evaluation dates.");
+   if(r.winner)add("p","Training lead over "+label(r.runnerUp)+" · "+(100*r.lead).toFixed(3)+" pp. No substitution if the winner fails evaluation.");
+   if(r.first)add("p","First evaluation target · "+r.first.fill+" using data through "+r.first.signal+" · "+r.first.selected.map(x=>x.code).join(", "));
    if(r.reason)add("p",r.reason);
    if(r.results){
-    const row=table(["Evaluation","Net CAGR","Drawdown","Turnover","End per $10k"]);
+    const row=table(["Evaluation","Net CAGR","Drawdown","Turnover","Fees per $10k","End per $10k"]);
     const lines=r.results.map((v,i)=>[["Selected","Equal universe","SPY"][i],v]);
-    for(const [name,v] of lines)row([name,v.reason||pct(v.cagr),pct(-v.drawdown),pct(v.turnover),v.reason?"—":(v.nav*10000).toFixed(2)]);
+    for(const [name,v] of lines)row([name,v.reason||pct(v.cagr),pct(-v.drawdown),pct(v.turnover),v.reason?'—':(v.fees*10000).toFixed(2),v.reason?"—":(v.nav*10000).toFixed(2)]);
     chart(r.days,lines);
    }
    const detail=add("details","");add("summary","All training attempts",detail);
-   add("p","Highest net CAGR wins, then lower drawdown, shorter lookback and fewer positions. Exact ties follow display order. Reversal buys prior losers. Downside deviation measures squared negative returns across all sessions. Historical membership is retrospective.",detail);
+   add("p","Highest net CAGR wins, then lower drawdown, shorter lookback and fewer positions. Exact ties follow display order. Reversal buys prior losers. Low downside deviation ranks by the annualized root mean square of negative returns, with gains counted as zero. Historical membership is retrospective.",detail);
    const training=table(["Rule","Net CAGR","Drawdown","Turnover"],detail);
    for(const v of r.rows)training([label(v.s),v.reason||pct(v.net?.cagr),pct(-v.net?.drawdown),pct(v.net?.turnover)]);
    status.textContent=r.valid+" of "+r.rows.length+" training runs available · "+Math.round(performance.now()-start)+" ms.";
