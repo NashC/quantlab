@@ -885,3 +885,15 @@ Holdings and drawdown review reports daily effective ETF counts from closing
 weights and exports signed trades in dollars per $10,000 of starting capital.
 A positive trade is a purchase. Fees are separate. The allocation ID links
 the export to its settings. Funds may hold overlapping underlying securities.
+
+### Reopening a comparison
+
+Add up to ten matched allocations to a group and save it on this browser.
+The library is specific to the browser profile and site, including its port.
+Keep a JSON download for transfer or recovery. Reopen with the original cache
+to rerun all distinct searches and check every allocation before showing results.
+
+Filter by rule, allocation percentage or ID. Ordering uses unrounded metrics
+and preserves insertion order for ties. The visible CSV reports fractional
+rates and positive drawdown magnitudes, with dollars per initial $10,000.
+The browser save, JSON download and limit checks always include the whole group.

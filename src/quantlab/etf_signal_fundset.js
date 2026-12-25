@@ -13,6 +13,15 @@ globalThis.mountFundSet=function(box,state,current,record,add,table,pct,cash){
    draw();
   };
   if(!rows.length)return;
+  const save=add("button","Save comparison in browser",box);save.type="button";
+  save.onclick=async()=>{
+   try{
+    const bundle=await signalGroupRecord(rows);
+    if(!save.isConnected||state.rows!==rows)return;
+    state.save(bundle);
+    save.textContent="Comparison saved";save.disabled=true;
+   }catch(e){add("p",e.message,box);}
+  };
   const download=add("button","Download comparison JSON",box);download.type="button";
   download.onclick=async()=>{
    try{
@@ -32,12 +41,27 @@ globalThis.mountFundSet=function(box,state,current,record,add,table,pct,cash){
   rows.forEach((v,i)=>remove.add(new Option((i+1)+" · "+v.model+" · "+pct(v.share),v.id)));
   remove.onchange=()=>{if(remove.value){state.rows=rows.filter(r=>r.id!==remove.value);draw();}};
   const first=rows[0];
-  add("p","Session comparison · "+first.universe+" · "+first.start+" – "+first.end+" · "+first.frequency+" · "+first.fee_bp+" bp. In order added.",box);
-  const row=table(["Rule","Strategy share","Net CAGR","Drawdown","Volatility","Turnover","Fees per $10k","End per $10k","Vs equal per $10k"],box);
-  for(const r of rows){
-   const v=r.selected;
-   row([r.model,pct(r.share),pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),cash(v.fees),cash(v.nav),r.equal.reason||cash(v.nav-r.equal.nav)]);
+  add("p","Session comparison · "+first.universe+" · "+first.start+" – "+first.end+" · "+first.frequency+" · "+first.fee_bp+" bp. Sorting and filtering affect only the table and CSV. Limits, JSON and browser saves use the whole group.",box);
+  const filter=add("input","",add("label","Filter by rule, share or ID",box));filter.type="search";
+  const order=add("select","",add("label","Order comparisons",box));
+  for(const [key,title] of Object.entries({added:"Order added",cagr:"Highest net CAGR",drawdown:"Smallest drawdown",volatility:"Lowest volatility",turnover:"Lowest turnover"}))
+   order.add(new Option(title,key));
+  const csv=add("button","Download visible comparisons CSV",box);csv.type="button";
+  const view=add("div","",box);
+  filter.oninput=order.onchange=render;
+  function render(){
+   view.replaceChildren();
+   const shown=signalGroupView(rows,order.value,filter.value);
+   add("p",shown.length+" of "+rows.length+" allocations shown. Dollar values per initial $10k.",view);
+   csv.disabled=!shown.length;
+   csv.onclick=()=>downloadSizeCSV(signalGroupCSV(shown),first.id,"comparison");
+   const row=table(["Rule","Strategy share","Net CAGR","Drawdown","Volatility","Turnover","Fees per $10k","End per $10k","Vs equal per $10k","Allocation ID"],view);
+   for(const r of shown){
+    const v=r.selected;
+    row([r.model,pct(r.share),pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),cash(v.fees),cash(v.nav),r.equal.reason||cash(v.nav-r.equal.nav),r.id.slice(0,12)]);
+   }
   }
+  render();
   mountFundLimits(box,state,rows,add,table);
  }
  draw();

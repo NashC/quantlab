@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","fixedrule","fundhold","fundbreadth","fundtrades","sizeannual","sizecadence","sizedelay","sizecsv","sizegrid","sizecapture","sizestress","sizelimits","funddaily","funddrift","fundloss","fundintervals","groupexport","groupreplay","fundrolling","fundlimits","windowfinder","shortfall","fundrisk","fundset","basketwindow","basketgaps","basketcontrols","guidecadence","peermonth","basketreview","basketshelf","peerchanges","basketkey","peerfinder","warmsearch","fundrelative","fundimport","fundpin","fundprofit","fundedge","fundcustom","fundcontrol","fundledger","fundreport","fundexposure","fundrecovery","fundcosts","fundyears","datedpeers","rotation","fundedguide","guidepair","journal","assets","cycles","quick","longhistory","families","sweep","guided","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","groupshelf","groupopen","grouprank","groupcsv","fixedrule","fundhold","fundbreadth","fundtrades","sizeannual","sizecadence","sizedelay","sizecsv","sizegrid","sizecapture","sizestress","sizelimits","funddaily","funddrift","fundloss","fundintervals","groupexport","groupreplay","fundrolling","fundlimits","windowfinder","shortfall","fundrisk","fundset","basketwindow","basketgaps","basketcontrols","guidecadence","peermonth","basketreview","basketshelf","peerchanges","basketkey","peerfinder","warmsearch","fundrelative","fundimport","fundpin","fundprofit","fundedge","fundcustom","fundcontrol","fundledger","fundreport","fundexposure","fundrecovery","fundcosts","fundyears","datedpeers","rotation","fundedguide","guidepair","journal","assets","cycles","quick","longhistory","families","sweep","guided","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -523,4 +523,16 @@ assert.equal(signalBasketList(signalWindowKey("SPY EFA",2014,2019)),"EFA SPY");
  assert.throws(()=>signalTradeRows(history),/ledger/);
  panel.columns.A[2]=null;
  assert.ok(signalFundHold(panel,plan,1,5).reason);
+}
+
+{
+ const a={model:"Fixed · Momentum",id:"abc",share:.375,selected:{cagr:.04,drawdown:.12},equal:{reason:"gap"}};
+ const b={...a,id:"def",model:"Reversal",selected:{cagr:.02,drawdown:.03}};
+ const rows=[a,b];
+ assert.deepEqual(signalGroupView(rows,"drawdown",""),[b,a]);
+ assert.deepEqual(signalGroupView(rows,"cagr","momentum"),[a]);
+ assert.deepEqual(signalGroupView(rows,"added","37.50%"),rows);
+ assert.throws(()=>signalGroupView([a,{...b,fee_bp:3}],"added",""),/differ/);
+ assert.throws(()=>signalGroupView(rows,"turnover",""),/metric/);
+ assert.deepEqual(rows,[a,b]);
 }

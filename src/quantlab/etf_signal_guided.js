@@ -132,15 +132,15 @@ globalThis.mountSignalGuide=function(root,pack,labels){
  groupLabel.append(groupFile);restore.after(groupLabel);
  groupFile.onchange=async()=>{
   const chosen=groupFile.files[0];groupFile.value="";
-  if(!chosen)return;
+  if(chosen)await reopen(chosen);
+ };
+ allocationState.save=mountGroupShelf(groupLabel,add,reopen);
+ async function reopen(chosen,unchanged){
   clear();const token=generation;
   status.textContent="Checking every allocation against the loaded data…";
   try{
-   const imported=await signalGroupReplay(chosen,pack,label,async()=>{
-    await new Promise(resolve=>setTimeout(resolve,0));
-    if(token!==generation)throw Error("Cancelled");
-   });
-   if(token===generation)await launch(imported.config,imported.search,null,imported);
+   const {result,verify}=await signalOpenGroup(chosen,pack,label,()=>token===generation&&root.contains(button),unchanged);
+   if(token===generation)await launch(result.config,result.search,verify,result);
   }catch(e){if(token===generation)status.textContent=e.message;}
  };
  const save=signalSearchShelf(button,launch);
