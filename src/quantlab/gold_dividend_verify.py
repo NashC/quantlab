@@ -13,6 +13,7 @@ import duckdb
 
 from quantlab.gold_calendar_screen import panel
 from quantlab.gold_lab import checked, fingerprint
+from quantlab.gold_issuer_acquire import JOBS, identity
 from quantlab.gold_reviewed import PARENT, TAPE
 
 # Frozen action tables and reviewed candidate inputs, in that order.
@@ -40,6 +41,8 @@ ISSUERS = {
 
 
 def validate_source(key, links):
+    if any(key == identity(name) and url == links for name, (_,url) in JOBS.items()):
+        return
     host = ISSUERS.get(key)
     if not host or not links.split():
         raise ValueError("Unreviewed issuer or share class")

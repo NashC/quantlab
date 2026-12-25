@@ -51,3 +51,16 @@ Run `python -m quantlab.gold_dividend_verify HISTORY PACKAGE CASH_FOLDER CANDIDA
 The frozen archive contributes 11,164 listing-specific events. Direct evidence is supplied through the existing issuer checks and the reviewed CSV. The program automates reconciliation, not issuer document collection. Enter gross amounts in the quote unit (GBX is pence). For a withdrawn proposal the date identifies the disputed archive row and does not assert an actual distribution. Store the source notice link. Date offsets within five days trigger review only. An exact date still requires a matching listing, currency, share class and gross amount within 0.000005 quote units. The program does not infer FX rates or shift record dates.
 
 There are 28 matched events (210 listing-months), four conflicts (27 listing-months) and 11,132 events awaiting evidence (75,115 listing-months). The four conflicts are in conflicts.csv. The per-market event files link each result to its action receipt. The matched files retain all signals, even the two with missing strict entries. Use issuer-queue.csv to prioritize further source acquisition. The matched set is retrospective and subject to issuer coverage bias. Never screen a ranking on the future availability of a fill or treat these signals as completed strategies.
+
+## Automated issuer intake
+
+Run from the checkout using a new private cache for each acquisition vintage.
+
+```sh
+uv run --no-project --with pypdf==6.21.4 python -IB src/quantlab/gold_issuer_acquire.py CACHE specs/gold_dividends.csv NEW_INTAKE --fetch
+python -m quantlab.gold_dividend_verify HISTORY PACKAGE CASH_FOLDER CANDIDATE_FOLDER NEW_INTAKE/registry.csv NEW_VERIFICATION
+```
+
+Omit --fetch for offline replay. Each market runs independently. Existing receipts are reused, and invalid or incomplete sources are held in sources.json. Check for holds before interpreting coverage. Each accepted input records its URL, timestamps and byte digest. Changed bank PDF layouts require review. Fund pages must identify the expected ticker and share class. Canadian distributions use cash paid per unit, excluding reinvestment. Other iShares tables use total distributions as published. Split adjustments and rounding differences require separate investigation.
+
+The first intake parsed 745 positive distributions from 17 series through December 2020. The combined registry and frozen issuer checks matched 78 of 11,164 candidate events, covering 556 listing-months. Of these, 554 had strict entry closes. There were 53 review events and 11,033 without independent evidence. This is a retrospective matching exercise, not permission to trade or a point-in-time universe. The new data are opt-in and leave strict Gold unchanged.

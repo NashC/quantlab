@@ -1,0 +1,204 @@
+"""Cache public issuer distributions by venue, then replay without a network."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import csv
+from datetime import date, datetime, timezone
+from decimal import Decimal, InvalidOperation
+from hashlib import sha256
+from html import unescape
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+import subprocess
+
+JOBS = {
+    "TO-XAW": ("CA46435D1096", "https://www.blackrock.com/ca/investors/en/products/272108/ishares-core-sp-us-total-market-index"),
+    "TO-XCS": ("CA46428G2009", "https://www.blackrock.com/ca/investors/en/products/239852/ishares-sptsx-small-cap-index-etf"),
+    "TO-XDV": ("CA46430W1023", "https://www.blackrock.com/ca/investors/en/products/239496/ishares-canadian-select-dividend-index-etf"),
+    "TO-XEG": ("CA46428C1005", "https://www.blackrock.com/ca/investors/en/products/239839/ishares-sptsx-capped-energy-index-etf"),
+    "TO-XEM": ("CA46430E1025", "https://www.blackrock.com/ca/investors/en/products/239636/ishares-msci-emerging-markets-index-etf"),
+    "TO-XRE": ("CA46431D1033", "https://www.blackrock.com/ca/investors/en/products/239843/ishares-sptsx-capped-reit-index-etf"),
+    "TO-XIN": ("CA46428L1004", "https://www.blackrock.com/ca/investors/en/products/239624/ishares-msci-eafe-index-etf-cadhedged-fund"),
+    "US-IEV": ("US4642878619", "https://www.ishares.com/us/products/239736/ishares-europe-etf"),
+    "US-JXI": ("US4642887115", "https://www.ishares.com/us/products/239753/ishares-global-utilities-etf"),
+    "US-IDV": ("US4642884484", "https://www.ishares.com/us/products/239499/ishares-international-select-dividend-et"),
+    "US-EWU": ("US46435G3341", "https://www.ishares.com/us/products/239690/ishares-msci-united-kingdom-etf"),
+    "LSE-INXG": ("IE00B1FZSD53", "https://www.ishares.com/uk/individual/en/products/251717/ishares-index-linked-gilts-ucits-etf"),
+    "XETRA-ISPA": ("DE000A0F5UH1", "https://www.ishares.com/de/privatanleger/de/produkte/251973/ishares-stoxx-global-select-dividend-100-ucits-etf-de-ispa"),
+    "XETRA-EXW1": ("DE0005933956", "https://www.ishares.com/de/privatanleger/de/produkte/251783/"),
+    "XETRA-EXV6": ("DE000A0F5UK5", "https://www.ishares.com/de/privatanleger/de/produkte/251936/ishares-stoxx-europe-600-basic-resources-ucits-etf-de-exv6"),
+    "TO-TD1": ("CA8911605092", "https://www.td.com/content/dam/tdcom/canada/about-td/for-investors/investor-relations/share-information/share-price-dividend-history/dividend-history.pdf"),
+    "TO-FTS2": ("CA3495531079", "https://www.fortisinc.com/docs/default-source/investor-centre/historical-dividends-1972-2019_updated-jan-2020.pdf"),
+}
+UNITS = {"US": "USD", "XETRA": "EUR", "LSE": "GBP", "TO": "CAD"}
+PDF_HASH = {
+    "TD": "3c2bc6155c8915c70c277bde7d208211c797039f0370cbf201fb3906fdb54959",
+    "FTS": "ab78220dd467eab302835d992e47f27722bcf3eb94c9ddbbc19edc2327a165bd",
+}
+
+
+def identity(name):
+    market, code = name.split("-")
+    return market, {"FTS2":"FTS", "TD1":"TD"}.get(code, code), JOBS[name][0], UNITS[market]
+
+
+def page_identity(text, code, identifier):
+    title = re.search(r"<title>(.*?)</title>", text, re.S)
+    parts = title[1].split("|") if title else []
+    if len(parts) < 2 or parts[1].strip() != code or not re.search(r"\b"+identifier+r"\b", text):
+        raise ValueError("Wrong share class")
+
+
+def fund(raw, code, isin, unit):
+    text = unescape(raw.decode("utf-8"))
+    page_identity(text, code, isin)
+    starts = list(re.finditer(r'\{"exDate":\{"name":"exDate"', text))
+    if len(starts) != 1:
+        raise ValueError("Missing or ambiguous distribution table")
+    table = json.JSONDecoder().raw_decode(text[starts[0].start():])[0]
+    amounts = table["totalDistribution"]
+    if amounts["fullName"] != "performance.distributions.table.totalDistribution":
+        raise ValueError("Unexpected distribution field")
+    for d, v, prefix in zip(table["exDate"]["value"], amounts["value"], amounts["prefix"], strict=True):
+        if prefix.strip() != ("$" if unit == "USD" else unit):
+            raise ValueError("Distribution currency mismatch")
+        yield datetime.strptime(str(d), "%Y%m%d").date(), Decimal(str(v))
+
+
+def bank(raw, code):
+    from pypdf import PdfReader
+    if sha256(raw).hexdigest() != PDF_HASH[code]:
+        raise ValueError("Changed PDF needs layout review")
+    pages = PdfReader(BytesIO(raw)).pages
+    text = "\n".join(page.extract_text() for page in pages[:2])
+    if "Ex-Dividend Date" not in text:
+        raise ValueError("No ex-date column")
+    if code == "TD":
+        stamp = r"[A-Z][a-z]{2}\. \d{2}, \d{4}"
+        for d, v in re.findall(fr"{stamp} ({stamp}) {stamp} {stamp} (\d+\.\d+) \$", text):
+            yield datetime.strptime(d, "%b. %d, %Y").date(), Decimal(v)
+    else:
+        year = None
+        for line in text.splitlines():
+            m = re.match(r"(?:(\d{4}) )?\w{3} \d{1,2} (?:\(\d{4}\) )?(\w{3} \d{1,2}) \w{3} \d{1,2} \w{3} \d{1,2} (\d+\.\d+)\$", line)
+            if m:
+                year = m[1] or year
+                yield datetime.strptime(f"{year} {m[2]}", "%Y %b %d").date(), Decimal(m[3])
+
+
+def canadian(page, table, code, isin):
+    text = page.decode("utf-8")
+    page_identity(text, code, isin[2:-1])
+    cols = re.search(r'<table[^>]+id="allDistroTable".*?</table>', text, re.S)
+    if not cols or re.findall(r'<th class="col(\w+) ', cols[0]) != [
+            "ExDate", "PayableDate", "RecordDate", "CashDistribution", "TotalDistribution", "ReinvestedDistribution"]:
+        raise ValueError("Unexpected cash column order")
+    for ex, _, _, cash, total, other in json.loads(table.decode("utf-8-sig"), parse_float=Decimal)["all.table"]["aaData"]:
+        if not all(v["display"].startswith("CAD ") for v in (cash,total,other)):
+            raise ValueError("Unexpected Canadian currency")
+        if abs(Decimal(cash["raw"])+Decimal(other["raw"])-Decimal(total["raw"])) > Decimal(".00001"):
+            raise ValueError("Reinvestment does not reconcile")
+        yield datetime.strptime(str(ex["raw"]), "%Y%m%d").date(), Decimal(cash["raw"])
+
+
+def extract(name, raw, table=None):
+    market, code, isin, unit = identity(name)
+    if code in PDF_HASH:
+        values = bank(raw, code)
+    elif market == "TO":
+        values = canadian(raw, table, code, isin)
+    else:
+        values = fund(raw, code, isin, unit)
+    result = {}
+    for day, value in values:
+        if not date(2009,12,1) <= day <= date(2020,12,31):
+            continue
+        if day in result or not value.is_finite() or value < 0:
+            raise ValueError("Duplicate or invalid payment")
+        result[day] = value
+    if not any(result.values()):
+        raise ValueError("No positive historical distributions")
+    return result
+
+
+def retrieve(cache, name, fetch, url=None):
+    url = url or JOBS[name][1]
+    path, receipt = cache/name, cache/(name+".json")
+    if path.is_symlink() or receipt.is_symlink():
+        raise ValueError("Unexpected link")
+    if not path.exists() and not receipt.exists() and fetch:
+        started = datetime.now(timezone.utc).isoformat()
+        response = subprocess.check_output(["curl", "-q", "-fsS", "--proto", "=https",
+            "--max-time", "35", "--max-filesize", "20000000", "-w", "%{http_code}", url], timeout=40)
+        if response[-3:] != b"200":
+            raise ValueError("Unexpected HTTP status")
+        raw = response[:-3]
+        meta = dict(url=url, sha256=sha256(raw).hexdigest(), started=started,
+                    received=datetime.now(timezone.utc).isoformat())
+        with path.open("xb") as f:
+            f.write(raw)
+        with receipt.open("x") as f:
+            json.dump(meta, f)
+    if not 0 < path.stat().st_size <= 20000000:
+        raise ValueError("Unexpected response size")
+    raw = path.read_bytes()
+    meta = json.loads(receipt.read_text())
+    if meta["url"] != url or meta["sha256"] != sha256(raw).hexdigest():
+        raise ValueError("Changed response or source")
+    start, end = (datetime.fromisoformat(meta[k]) for k in ("started", "received"))
+    if not start.tzinfo or not end.tzinfo or start > end:
+        raise ValueError("Invalid receipt timestamps")
+    return raw, meta
+
+
+def collect(cache, registry, out, fetch=False):
+    cache.mkdir(mode=0o700, exist_ok=True)
+    out.mkdir(mode=0o700, exist_ok=False)
+    def market_jobs(market):
+        results = {}
+        for name in JOBS:
+            if identity(name)[0] != market:
+                continue
+            try:
+                cache_key = name if name != "TO-XDV" else "TO-XDV-239496"
+                raw, meta = retrieve(cache, cache_key, fetch, JOBS[name][1])
+                table = None
+                if market == "TO" and identity(name)[1] not in PDF_HASH:
+                    page_identity(unescape(raw.decode()), identity(name)[1], JOBS[name][0][2:-1])
+                    uri, = re.findall(r'id="distroAllTable"[^>]*data-ajaxuri="([^"]+)"', raw.decode())
+                    if not re.fullmatch(r"/ca/investors/en/products/[0-9]+/[a-z0-9-]+/[0-9]+\.ajax\?tab=distributions&fileType=json&subtab=all.table", uri):
+                        raise ValueError("Unrecognized distribution link")
+                    if uri.split("/")[5] != JOBS[name][1].split("/")[7]:
+                        raise ValueError("Wrong fund distribution link")
+                    table, meta["table"] = retrieve(cache, cache_key+"-table", fetch, "https://www.blackrock.com"+uri)
+                payments = extract(name, raw, table)
+                results[name] = (meta, payments)
+            except (OSError, ValueError, InvalidOperation, KeyError, IndexError, TypeError, subprocess.SubprocessError) as exc:
+                results[name] = (dict(hold=str(exc), url=JOBS[name][1]), {})
+        return results
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = {k:v for group in pool.map(market_jobs, UNITS) for k,v in group.items()}
+    with registry.open(newline="") as f:
+        reader = csv.DictReader(f)
+        base = list(reader)
+    with (out/"registry.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=reader.fieldnames)
+        w.writeheader()
+        w.writerows(base)
+        for name, (meta, payments) in results.items():
+            for day, amount in sorted(payments.items()):
+                if amount:
+                    w.writerow(dict(zip(reader.fieldnames, (*identity(name), day, amount, "declared", meta["url"]), strict=True)))
+    summary = {k: dict(**v, distributions=sum(x>0 for x in payments.values())) for k,(v,payments) in results.items()}
+    (out/"sources.json").write_text(json.dumps(summary, indent=2))
+    for k, v in summary.items():
+        print(k, v.get("hold",v["distributions"]))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    for field in ("cache", "registry", "out"):
+        parser.add_argument(field, type=Path)
+    parser.add_argument("--fetch", action="store_true")
+    collect(**vars(parser.parse_args()))
