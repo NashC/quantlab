@@ -776,4 +776,12 @@ After recalculating a signal, choose **Weighting and robustness leaderboard**. T
 
 The score is the minimum annualized growth difference versus buy-and-hold SPY in percentage points across the selected lookback and common valid neighbors 21 sessions away, at the chosen cost and 10 additional basis points per side (maximum 100). Unavailable cases and lack of a cost or lookback alternative prevent ranking. Do not treat this retrospective score as a forward test.
 
-The separate coverage table replays the active rule with equal weights on every cached full universe covering the exact sessions. Its counts include tickers present on any scheduled fill. No extra tickers enter your selected list. The risk window and blend are temporary controls and are not included in saved signal records.
+The separate coverage table replays the active rule with equal weights on every cached full universe covering the exact sessions. Its counts include tickers present on any scheduled fill. No extra tickers enter your selected list. The standard signal record does not include the leaderboard. Use Download weighting report to persist the comparison.
+
+### Weighting reports and historical checks
+
+Each completed leaderboard creates a local research report. **Download weighting report** saves the signal configuration, selected ticker list, weighting share, estimation window, minimum-variance cap, sensitivity results, full-universe summaries and annual checks. **Restore weighting report** uses the same discovery file to recalculate the comparison and verify its checksum. Files are unencrypted. A checksum detects changes but does not establish authorship. The report omits the holdings snapshot and separately entered portfolio basket.
+
+Minimum variance uses the active rule’s selected names on each date. It estimates covariance from prior sessions, shrinks off-diagonal entries by 20%, and limits each long-only target to the requested cap. If the cap cannot fund the account or an estimate is unavailable, the comparison shows a blocker. This optimized account is separate from the sensitivity rankings.
+
+The annual check restarts each full parent universe in January, even when a ticker subset is active. It checks the chosen rule and rebalance schedule using equal sizing and strict execution and holding marks. Earlier sessions in the same panel may supply lookback history. A passing year does not establish a continuous multi-year result, complete corporate actions or point-in-time investability. Overlapping universe-years are not independent observations.
