@@ -42,7 +42,7 @@ globalThis.mountSignalOverview=function(root,context,labels,openRun){
    const carry=signalCarry(panel,menu,run,tests,share);
    const attribution=carry.reason?null:signalBreakdown(panel,carry,run.valuation);
    const risk=carry.reason?null:signalGuard(panel,carry,run,config.limit,config.cap);
-   const report=await signalBlendReport(run,config,accounts,tests,history,carry,attribution,risk);
+   const report=await signalBlendReport(run,config,accounts,tests,history,carry,attribution,risk,restored?.version);
    if(id!==generation)return;
    if(restored){
     if(restored.check!==report.check)throw Error("Recomputed portfolio differs from the report.");
@@ -80,9 +80,11 @@ globalThis.mountSignalOverview=function(root,context,labels,openRun){
     carry.accounts.forEach((r,i)=>display(["Selected","Fixed","Equal universe","SPY"][i],r));
     display("Selected with limits",risk.net||risk);
     add("p","The limited account clips each ETF to "+pct(config.cap)+" and scales down toward "+pct(config.limit)+" annual volatility using 63 prior sessions. Cash earns zero. Realized volatility may exceed the target.");
-    if(!risk.reason)add("p",risk.scaled+" of "+risk.fills+" fills reduced · average target cash "+pct(risk.meanCash)+" · largest ETF target "+pct(risk.peak));
+    if(!risk.reason)add("p",risk.scaled+" of "+risk.fills+" fills reduced · "+risk.capped+" capped · "+risk.volScaled+" volatility reductions (can overlap) · average target cash "+pct(risk.meanCash)+" · largest ETF target "+pct(risk.peak));
     const a=add("details","");add("summary","Selected account attribution per $10,000",a);
     add("p","Gross change $"+dollars(attribution.gross)+" · fees $"+dollars(attribution.fees)+" · net change $"+dollars(attribution.net)+". Contributions use holdings before each trade. Values round separately.",a);
+    const worst=attribution.monthly.reduce((a,b)=>a.net<=b.net?a:b);
+    add("p","Largest monthly dollar loss or smallest gain · "+worst.month+" · $"+dollars(worst.net)+" net",a);
     const fund=table(["ETF","Gross contribution ($)"],a);
     for(const [k,v] of attribution.funds)fund([k,dollars(v)]);
    }
