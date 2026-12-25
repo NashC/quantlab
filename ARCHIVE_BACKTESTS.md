@@ -801,3 +801,13 @@ The continuous account begins at the first annual test and ends at the last comp
 Attribution shows gross dollar changes by ETF per initial $10,000 in the continuous selected account. Deduct actual traded fees once to reconcile to the change in wealth. The separate limited account clips each ETF to the cap and scales the resulting risky basket down when its annualized volatility across 63 prior sessions exceeds the target. The defaults are a 35% position cap and 10% target. Idle cash earns zero. The limits apply at scheduled fills, with no guarantee on future volatility or drifted weights.
 
 Version 2 blend reports also bind the daily wealth paths, record monthly net changes and distinguish fills affected by position caps from those affected by volatility scaling. A fill may count toward both. Existing version 1 reports still replay with their original summary checks. The checksum verifies reproduction, not the identity of the report author.
+
+### Research command center
+
+After recalculating a signal, select **Research command center** and **Run research checks**. The three diagnostics use the active dated universe, valuation and fee settings. They do not change the active strategy.
+
+- Parameter selection compares valid combinations of the current lookback and ±21 sessions with the current position count and ±1. Each complete 24-month training period selects by net CAGR, then lower drawdown, shorter lookback and fewer positions. At least two training candidates must be available. The next 12 months compare fresh accounts for that selection and the unchanged rule. Incomplete trailing years are omitted.
+- Regimes use the prior 126-session SPY return and prior 63-session annualized volatility. A zero return is classed as up. High volatility starts at 20%. The first entry cost is excluded from the daily averages. Missing history stays unclassified.
+- The circular block bootstrap resamples paired strategy and SPY net daily returns for 500 paths of the original length. The first fill is applied once. The default block is 21 sessions with a fixed seed of 73129. Blocks can wrap across the sample boundary. Each path preserves local sequences inside a block. It does not simulate fresh signals or trades. Percentiles summarize these historical resamples only.
+
+The block length is a temporary control. All calculations stay within the discovery sample through December 2020.
