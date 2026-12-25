@@ -11,6 +11,15 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    const g=page.locator("#goldPanel");
    if(!await g.evaluate(e=>e.open))await g.locator("summary").click();
    await g.getByText(/Reviewed cash mode/).waitFor();
+   if(process.argv.includes("--expanded")){
+    const tab=g.getByText(/Issuer evidence · expanded signals/);
+    await tab.click();
+    await g.getByText(/991 added listing-months · 318 pairs · 12 newly complete · 2 newly blocked/).waitFor();
+    await g.getByText(/Expanded · Net return/).waitFor();
+    await g.getByLabel("Issuer trial").selectOption({index:12});
+    await g.getByText(/Expanded · Blocked · EXV6 · 2013-10-15/).waitFor();
+    await tab.click();
+   }
    if(process.argv.includes("--calendar")){
     await g.getByText(/Calendar trials · Bangkok/).click();
     const result=g.getByText(/Recovered · 241 sessions/);

@@ -13,6 +13,28 @@ import re
 import subprocess
 
 JOBS = {
+    "US-IYR": ("US4642877397", "https://www.ishares.com/us/products/239520/ishares-u-s-real-estate-etf"),
+    "US-ILF": ("US4642873909", "https://www.ishares.com/us/products/239761/ishares-latin-america-40-etf"),
+    "US-MXI": ("US4642886950", "https://www.ishares.com/us/products/239748/ishares-global-materials-etf"),
+    "US-ACWX": ("US4642882405", "https://www.ishares.com/us/products/239594/ishares-msci-acwi-ex-u-s-etf"),
+    "US-EPOL": ("US46429B6065", "https://www.ishares.com/us/products/239676/ishares-msci-poland-etf"),
+    "US-EPP": ("US4642866655", "https://www.ishares.com/us/products/239674/ishares-msci-pacific-ex-japan-etf"),
+    "US-EUFN": ("US4642891802", "https://www.ishares.com/us/products/239645/ishares-msci-europe-financials-etf"),
+    "US-EWL": ("US4642867497", "https://www.ishares.com/us/products/239685/ishares-msci-switzerland-etf"),
+    "TO-XHY": ("CA46430D1042", "https://www.blackrock.com/ca/investors/en/products/239858/ishares-us-high-yield-bond-index-etf-cadhedged-fund"),
+    "TO-XEC": ("CA46434U1021", "https://www.blackrock.com/ca/investors/en/products/251423/ishares-msci-emerging-markets-imi-index-etf"),
+    "TO-XSP": ("CA46428J1057", "https://www.blackrock.com/ca/investors/en/products/239727/ishares-sp-500-index-etf-cadhedged-fund"),
+    "TO-XWD": ("CA46430Y1088", "https://www.blackrock.com/ca/investors/en/products/239697/ishares-msci-world-index-etf"),
+    "TO-XIC": ("CA46430J1012", "https://www.blackrock.com/ca/investors/en/products/239837/ishares-sptsx-capped-composite-index-etf"),
+    "TO-XMA": ("CA46431E1016", "https://www.blackrock.com/ca/investors/en/products/239842/ishares-sptsx-capped-materials-index-etf"),
+    "TO-XMD": ("CA46430H1055", "https://www.blackrock.com/ca/investors/en/products/239845/ishares-sptsx-completion-index-etf"),
+    "TO-XEF": ("CA46434T1057", "https://www.blackrock.com/ca/investors/en/products/251421/ishares-msci-eafe-imi-index-etf"),
+    "XETRA-EXV1": ("DE000A0F5UJ7", "https://www.ishares.com/de/privatanleger/de/produkte/251934/ishares-stoxx-europe-600-banks-ucits-etf_44"),
+    "XETRA-EXSB": ("DE0002635273", "https://www.ishares.com/de/privatanleger/de/produkte/251763/EXSB"),
+    "XETRA-EXSA": ("DE0002635307", "https://www.ishares.com/de/privatanleger/de/produkte/251931/"),
+    "XETRA-EXXW": ("DE000A0H0744", "https://www.ishares.com/de/privatanleger/de/produkte/251764"),
+    "LSE-SLXX": ("IE00B00FV011", "https://www.ishares.com/uk/individual/en/products/251839/SLXX"),
+    "LSE-EMBE": ("IE00B9M6RS56", "https://www.ishares.com/ch/individual/en/products/254531/ishares-j-p-morgan-em-bond-eur-hedged-ucits-etf"),
     "TO-XAW": ("CA46435D1096", "https://www.blackrock.com/ca/investors/en/products/272108/ishares-core-sp-us-total-market-index"),
     "TO-XCS": ("CA46428G2009", "https://www.blackrock.com/ca/investors/en/products/239852/ishares-sptsx-small-cap-index-etf"),
     "TO-XDV": ("CA46430W1023", "https://www.blackrock.com/ca/investors/en/products/239496/ishares-canadian-select-dividend-index-etf"),
@@ -40,7 +62,7 @@ PDF_HASH = {
 
 def identity(name):
     market, code = name.split("-")
-    return market, {"FTS2":"FTS", "TD1":"TD"}.get(code, code), JOBS[name][0], UNITS[market]
+    return market, {"FTS2":"FTS", "TD1":"TD"}.get(code, code), JOBS[name][0], "EUR" if name == "LSE-EMBE" else UNITS[market]
 
 
 def page_identity(text, code, identifier):

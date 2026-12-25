@@ -64,3 +64,23 @@ python -m quantlab.gold_dividend_verify HISTORY PACKAGE CASH_FOLDER CANDIDATE_FO
 Omit --fetch for offline replay. Each market runs independently. Existing receipts are reused, and invalid or incomplete sources are held in sources.json. Check for holds before interpreting coverage. Each accepted input records its URL, timestamps and byte digest. Changed bank PDF layouts require review. Fund pages must identify the expected ticker and share class. Canadian distributions use cash paid per unit, excluding reinvestment. Other iShares tables use total distributions as published. Split adjustments and rounding differences require separate investigation.
 
 The first intake parsed 745 positive distributions from 17 series through December 2020. The combined registry and frozen issuer checks matched 78 of 11,164 candidate events, covering 556 listing-months. Of these, 554 had strict entry closes. There were 53 review events and 11,033 without independent evidence. This is a retrospective matching exercise, not permission to trade or a point-in-time universe. The new data are opt-in and leave strict Gold unchanged.
+
+## Expanded issuer trials
+
+Use a private cache and fresh output paths. Run from the checkout with the project environment.
+
+```
+python -m quantlab.gold_issuer_discovery CACHE PREVIOUS_VERIFIED/issuer-queue.csv LEADS.csv --fetch
+# Review product links and identifiers before adding any new series to JOBS.
+# Repeat issuer intake and dividend verification above with the expanded series.
+python -m quantlab.gold_expanded PACKAGE CASH_REVIEW VERIFIED EXPANDED.json
+python -m quantlab.etf_lab --gold-folder PACKAGE --gold-expanded EXPANDED.json
+```
+
+Directory links are leads only. The US and Canadian lists yielded 161 unique ticker links across 697 directory symbols. The first expansion added 22 attempted series across four venues. SLXX failed the payout currency check. The combined intake has 1,499 positive distributions from 38 series. The frozen report matches 129 events, with 109 held and 10,926 awaiting evidence. The matched events support 991 additional listing-months, including two without an entry close. A different report or replay requires reviewing its digest before changing the pins.
+
+Keep all conflicts out of signals. Of 105 amount differences, 79 are consistent with rounding to a thousandth and seven more fit after converting EWU to its historical share basis using the [2016 MIAX alert](https://www.miaxglobal.com/alert/2016/11/04/miax-corporate-action-alert-ishares-msci-united-kingdom-etf-ewu). These are hypotheses only. The remaining 19 amount differences, three date issues and one withdrawal stay on hold too.
+
+Build each signal from the preceding 252 sessions with exactly one independently supported gap. Use the issuer amount for the gross cash return. Rank the latest 63 returns before testing fill availability. Compare three equal positions in each affected venue, asset type, year and currency, with monthly or quarterly rebalancing and 5 bp per side. Expanded runs change both selection and holding marks. No use of supplemental marks to trade. No terminal liquidation, FX conversion or exit estimates. These are retrospective, selected comparisons through 2020.
+
+Across 318 paired trials, 85 target schedules changed. 127 completed in both modes, 177 in neither, 12 only with expansion and two only under strict inputs. Both newly blocked portfolios selected EXV6 in October 2013. On October 15 the issuer paid EUR 0.22005 versus archived 0.2201. The difference exceeds the fixed tolerance, so no holding price is admitted. Do not infer improved performance from completion counts.

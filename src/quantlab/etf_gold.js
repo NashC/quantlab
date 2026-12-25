@@ -86,6 +86,45 @@ globalThis.mountGold=function(root,request){
   try{
    const catalog=await request({action:"gold_catalog"});
    ({snapshot,markets,presets,reviewed}=catalog);
+   if(catalog.expandedAvailable){
+    const panel=el("details","");
+    root.insertBefore(panel,form);
+    el("summary","Issuer evidence · expanded signals",panel);
+    el("p","Retrospective · three equal positions · 63 sessions · 5 bp per side. The expanded run adds issuer-supported history and holding marks. Both require strict trades. Local currency, no liquidation. Issuer coverage can bias results.",panel);
+    const body=el("div","",panel);
+    panel.ontoggle=async()=>{
+     if(!panel.open||body.textContent)return;
+     body.textContent="Loading paired trials…";
+     try{
+      const {signals,trials}=await request({action:"gold_expanded"});
+      body.replaceChildren();
+      const recovered=r=>r.legs[0].reason&&!r.legs[1].reason;
+      const lost=r=>!r.legs[0].reason&&r.legs[1].reason;
+      el("p",Object.values(signals).reduce((a,b)=>a+b,0)+" added listing-months · "+trials.length+" pairs · "+trials.filter(recovered).length+" newly complete · "+trials.filter(lost).length+" newly blocked",body);
+      const label=el("label","Issuer trial ",body);
+      const pick=el("select","",label);
+      pick.style.maxWidth="100%";
+      const score=r=>recovered(r)?0:lost(r)?1:r.changed.length?2:3;
+      trials.sort((a,b)=>score(a)-score(b));
+      for(const r of trials){
+       const flag=recovered(r)?"Recovered":lost(r)?"New block":r.legs[1].reason?"Blocked":"Complete";
+       el("option",[flag,r.market,r.year,r.asset,r.currency,r.frequency,r.rule].join(" · "),pick);
+      }
+      const result=el("div","",body);
+      pick.onchange=()=>{
+       const r=trials[pick.selectedIndex];
+       result.replaceChildren();
+       el("p","Changed target dates · "+(r.changed.join(", ")||"None"),result);
+       const pct=x=>(100*x).toFixed(2)+"%";
+       goldReplay(r,5).forEach((a,i)=>{
+        const text=a.reason?"Blocked · "+a.reason:"Net return "+pct(a.nav-1)+" · Maximum drawdown "+pct(a.drawdown)+" · "+(r.legs[i].used_marks||[]).length+" supplemental marks";
+        el("p",(i?"Expanded":"Strict")+" · "+text,result);
+       });
+      };
+      pick.onchange();
+     }catch(error){body.textContent=error.message;}
+    };
+   }
    if(catalog.calendarTrials){
     const panel=el("details","");
     root.insertBefore(panel,form);

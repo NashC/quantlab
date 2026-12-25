@@ -123,7 +123,7 @@ def _batch(folder, cache, plan, creator, frozen, loaded):
 
 def dispatch(studio, request):
     action = request.get("action")
-    if action in ("gold_catalog","gold_replay"):
+    if action in ("gold_catalog","gold_replay","gold_expanded"):
         from quantlab.gold_lab import dispatch as gold_dispatch
         return gold_dispatch(studio, request)
     if action in ("qualify","status"):
@@ -289,6 +289,7 @@ def main():
     parser.add_argument("--no-browser",action="store_true")
     parser.add_argument("--gold-folder", help="Local frozen Gold execution package")
     parser.add_argument("--gold-readiness", help="Optional matching Gold trials CSV")
+    parser.add_argument("--gold-expanded", help="Pinned issuer signal trials")
     parser.add_argument("--gold-calendar-trials", help="Pinned market-wide calendar trials")
     parser.add_argument("--gold-recovery", help="Verified PSE calendar replay directory")
     parser.add_argument("--gold-combined", help="Pinned calendar return CSV for reviewed mode")
@@ -298,6 +299,10 @@ def main():
     if args.gold_folder:
         from pathlib import Path
         studio.gold_folder = Path(args.gold_folder).expanduser().resolve()
+    if args.gold_expanded:
+        if not args.gold_folder:
+            parser.error("--gold-expanded requires --gold-folder")
+        studio.gold_expanded = Path(args.gold_expanded).expanduser().resolve()
     if args.gold_calendar_trials:
         from pathlib import Path
         if not args.gold_folder:
