@@ -68,10 +68,13 @@ globalThis.mountSignals=function(form,detail,invalidate){
   }
  }
  el("Inspect").onchange=inspect;
- function run(panel,menu,valuation,bp){
-  const settings={rule:el("Rule").value,frequency:el("Freq").value,lookback:el("Look").valueAsNumber,
+ function read(){
+  return {rule:el("Rule").value,frequency:el("Freq").value,lookback:el("Look").valueAsNumber,
    skip:el("Rule").value==="momentum"?el("Skip").valueAsNumber:0,count:el("Count").valueAsNumber,buffer:el("Buffer").valueAsNumber,
    start:el("Start").value,end:el("End").value};
+ }
+ function run(panel,menu,valuation,bp){
+  const settings=read();
   const plan=signalTargets(panel,menu,settings);
   const results=compareSignals(panel,plan,valuation,bp);
   decisions=plan.decisions;
@@ -85,5 +88,5 @@ globalThis.mountSignals=function(form,detail,invalidate){
   el("Skip").parentNode.hidden=s.rule==="volatility";
   dates();el("Start").value=s.start;ends();el("End").value=s.end;
  }
- return {empty,reset,run,apply};
+ return {empty,reset,run,apply,read};
 };

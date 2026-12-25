@@ -10,6 +10,8 @@ globalThis.mountLocalReplay=function(root,menus,models){
  <label>Universe<select id="localUniverse"></select></label>
  <label>View<select id="localMode"><option value="cost">Net results at custom cost</option><option value="signal">Build a signal</option><option value="orders">Signal and target history</option><option value="coverage">Monthly coverage</option><option value="risk">Forecast risk and scaling</option></select></label>
  <div id="localSignal" hidden></div>
+ <div id="localScope" hidden><label>Optional strategy tickers<input type="text" id="localSubset" maxlength="1200" placeholder="SPY AGG GLD EFA"></label>
+ <small>Up to 100 tickers. Rank only dated members of this list. Equal weight uses the same dated subset. Passive controls use the parent universe. Clear the list for full-universe grid tests.</small><div id="localReady"></div></div>
  <div class="grid" id="localPricing">
  <label>Cost per side (bp)<input id="localCost" type="number" required min="0" max="100" step="any" value="5"></label>
  <label>Valuation<select id="localValuation"><option value="strict">Strict</option><option value="marked">Marked</option><option value="loss">Stale exit loss</option></select></label></div>
@@ -19,7 +21,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
  <p class="callout" id="localNote"></p>
  <div class="scroll" style="max-height:420px"><table><thead><tr id="localHead"></tr></thead><tbody id="localRows"></tbody></table></div>
  <div hidden id="localExperiments">
- <div id="localStudio"></div>
+ <div id="localStudio"></div><div hidden id="localDesk"></div>
  <button type="button" id="localKeep">Save in this browser (unencrypted)</button>
  <button type="button" id="localSave">Download experiment</button>
  <button type="button" id="localPin">Add to comparison</button>
@@ -39,7 +41,14 @@ globalThis.mountLocalReplay=function(root,menus,models){
  };
  headers.signal=headers.cost;
  let pack=null,revision=0;
- const signals=mountSignals(get("Signal"),get("Detail"),()=>{empty();get("Note").textContent="Recalculate to apply the new settings.";});
+ const desk=mountSignalDesk(get("Desk"));
+ get("Studio").resetDesk=()=>desk(null);
+ const ready=mountSignalReadiness(get("Ready"),()=>{
+  const base=pack.menus[val("Universe")];
+  return {panel:pack.panels[base.period],menu:signalSubset(base,val("Subset")).menu,settings:signals.read()};
+ });
+ get("Subset").oninput=()=>{empty();ready();get("Note").textContent="Recalculate to apply the ticker list.";};
+ const signals=mountSignals(get("Signal"),get("Detail"),()=>{empty();ready();get("Note").textContent="Recalculate to apply the new settings.";});
  let current=null,action=0,keep;
  get("Keep").onclick=async()=>{
   const run=current;
@@ -58,7 +67,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
   const menu=pack.menus[r.menu];
   signals.reset(menu,pack.panels[menu.period]);
   get("Fill").replaceChildren(...Object.keys(menu.counts).sort().map(day=>new Option(day,day)));
-  signals.apply(r.settings);render();
+  get("Subset").value=r.subset||"";signals.apply(r.settings);render();
   if(current&&r.recipe)get("Studio").restoreRecipe(r.recipe.config);
  }
  get("Pin").onclick=()=>{
@@ -84,12 +93,14 @@ globalThis.mountLocalReplay=function(root,menus,models){
   }catch(e){if(id===action)get("Message").textContent=e.message;}
  };
  function empty(){
+  desk(null);
   get("Studio").restoreRecipe=null;get("Studio").replaceChildren();get("Keep").disabled=true;clearBatch();current=null;action++;graph(null);
   get("Save").disabled=get("Pin").disabled=true;get("Message").textContent="";
   signals.empty();
   get("Head").replaceChildren();get("Rows").replaceChildren();get("Note").textContent="";
  }
  function clear(){
+  get("Subset").value="";get("Ready").querySelector("input").value="";get("Ready").querySelector("div").replaceChildren();
   get('Evidence').value='';revision++;pack=null;keep=null;get("Archive").replaceChildren();get("Find").replaceChildren();get("Library").replaceChildren();list.clear();signals.reset();empty();get("File").value="";get("View").hidden=true;
   get("Status").textContent="";get("Fill").replaceChildren();get("Cost").value="5";
   for(const id of ["Mode","Universe","Model","Valuation"])get(id).selectedIndex=0;
@@ -102,7 +113,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
   empty();if(!pack)return;
   const mode=val("Mode"),menu=pack.menus[val("Universe")],panel=pack.panels[menu.period];
   get("Pricing").hidden=get("Run").hidden=mode!=="cost"&&mode!=="signal";
-  get("Experiments").hidden=get("Saved").hidden=get("Signal").hidden=mode!=="signal";
+  get("Experiments").hidden=get("Saved").hidden=get("Scope").hidden=get("Signal").hidden=mode!=="signal";
   get("Model").parentElement.hidden=mode!=="orders";
   get("Fill").parentElement.hidden=mode==="cost"||mode==="signal";
   get("Rows").closest(".scroll").scrollTop=0;
@@ -122,7 +133,11 @@ globalThis.mountLocalReplay=function(root,menus,models){
    if(mode==="signal"){
     if(!get("Cost").checkValidity())throw Error("Choose a cost between 0 and 100 bp.");
     const start=performance.now(),bp=get("Cost").valueAsNumber;
-    const run=signals.run(panel,menu,val("Valuation"),bp);
+    ready();
+    const scope=signalSubset(menu,val("Subset"));
+    const run=signals.run(panel,scope.menu,val("Valuation"),bp);
+    run.subset=scope.subset;
+    get("Batch").hidden=!!run.subset;
     const {settings,results,count}=run;
     const names=[settings.rule==="momentum"?"Momentum":"Low volatility","Equal universe","SPY"];
     for(const [index,r] of results.entries()){
@@ -130,7 +145,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
      else put(names[index],pct(r.cagr),pct(-r.drawdown),pct(r.volatility),pct(r.turnover),money(r.nav),money(r.fees),r.drag.toFixed(2),"Available");
     }
     current={...run,menu:val("Universe"),valuation:val("Valuation"),bp};
-    get("Keep").disabled=false;mountSignalStudio(get("Studio"),panel,menu,current,()=>{action++;get("Message").textContent="";});
+    get("Keep").disabled=false;mountSignalStudio(get("Studio"),panel,menu,current,desk,()=>{action++;get("Message").textContent="";});
     graph(run.days,results.map((r,i)=>[names[i],r]));
     get("Save").disabled=get("Pin").disabled=false;
     const relative=results[0].reason?"Strategy blocked.":results.slice(1).map((r,i)=>
@@ -156,6 +171,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
   }catch(e){empty();get("Note").textContent=e.message;}
  }
  function calendar(){
+  get("Subset").value="";
   const menu=pack.menus[val("Universe")];signals.reset(menu,pack.panels[menu.period]);
   get("Fill").replaceChildren();
   for(const day of Object.keys(pack.menus[val("Universe")].counts).sort())get("Fill").add(new Option(day,day));

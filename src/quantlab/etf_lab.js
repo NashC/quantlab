@@ -788,7 +788,7 @@ const updateCoverage=globalThis.mountHoldings($("holdingsPanel"),data=>{
  text("snapshotCaption",data?"As of "+data.as_of:"Current weights and cash");
  resetMatched();snapshot=data;
  const local=document.getElementById("localStudio");
- if(local){local.snapshot=data;local.querySelector("[role=status]")?.replaceChildren();}
+ if(local){local.snapshot=data;local.resetDesk?.();local.querySelector("[role=status]")?.replaceChildren();}
  scenarios.reset();updateCoverage(coverageSymbols);
  if(!data){$("impactView").hidden=true;impactData=null;}
  showImpact();

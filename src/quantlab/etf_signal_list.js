@@ -4,14 +4,14 @@ globalThis.mountSignalList=function(root,open,chart){
  <div class="scroll"><table><thead><tr><th>Rule and settings</th><th>Net CAGR</th><th>Drawdown</th><th>Volatility</th><th>Turnover</th><th>vs SPY</th><th>vs equal</th><th>Actions</th></tr></thead><tbody id="sigCompareRows"></tbody></table></div>
  <p id="sigMatch"></p><button type="button" id="sigForget">Clear comparison</button>`;
  const rows=root.querySelector("tbody"),note=root.querySelector("p[id]");
- const conditions=r=>({universe:r.menu,start:r.settings.start,end:r.settings.end,schedule:r.settings.frequency,cost:r.bp,valuation:r.valuation});
+ const conditions=r=>({universe:signalScope(r),start:r.settings.start,end:r.settings.end,schedule:r.settings.frequency,cost:r.bp,valuation:r.valuation});
  const title=s=>s.rule+" · "+s.lookback+" sessions"+(s.rule==="momentum"?" · skip "+s.skip:"")+" · top "+s.count+" · buffer "+s.buffer;
  let list=[];
  function render(){
   root.hidden=!list.length;rows.replaceChildren();note.textContent="";
   if(!list.length){chart(null);return;}
   const first=list[0],s=first.settings;
-  note.textContent=[first.menu,s.start+" – "+s.end,s.frequency,first.bp+" bp",first.valuation].join(" · ");
+  note.textContent=[signalScope(first),s.start+" – "+s.end,s.frequency,first.bp+" bp",first.valuation].join(" · ");
   const pct=v=>(100*v).toFixed(2)+"%";
   for(const r of list){
    const [a,e,b]=r.results,tr=rows.insertRow();

@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -242,4 +242,14 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.equal(signalBasket(panel,menu,run,{CASH:1}).nav,1);
  assert.throws(()=>signalBasket(panel,menu,{...run,days:[days[1],"2021-01-01"]},{CASH:1}));
  assert.throws(()=>signalShocks({x:["prior",{SPY:.6,X:.4}]}));
+}
+{
+ const menu={targets:{equal:{a:["prior",{A:.5,B:.5}],b:["a",{B:.5,C:.5}]}}};
+ const scope=signalSubset(menu,"C, A");
+ assert.equal(scope.subset,"A C");
+ assert.deepEqual(scope.menu.targets.equal,{a:["prior",{A:1}],b:["a",{C:1}]});
+ assert.equal(menu.targets.equal.a[1].A,.5);
+ assert.throws(()=>signalSubset(menu,"B b"));
+ assert.throws(()=>signalSubset(menu,"C Z"));
+ assert.throws(()=>signalRestoreScope({version:3,subset:"C A"},menu));
 }

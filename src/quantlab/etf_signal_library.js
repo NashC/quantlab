@@ -19,7 +19,7 @@ globalThis.mountSignalLibrary=function(root,pack,openRun){
     try{
      const run=await verifySignal(new Blob([JSON.stringify(r)]),pack);
      const {menu,bp,valuation,settings:s,results:[net]}=run;
-     const group=[run.recipe?"Funded blend":"Signal",menu,s.start,s.end,s.frequency,bp+" bp",valuation].join(" · ");
+     const group=[run.recipe?"Funded blend":"Signal",signalScope(run),s.start,s.end,s.frequency,bp+" bp",valuation].join(" · ");
      const row={i,run,net:run.recipe?.net||net,label:[s.rule,s.lookback+" sessions","skip "+s.skip,"hold "+s.count,"buffer "+s.buffer].join(" · ")};
      if(run.recipe){
       const cfg=run.recipe.config;
