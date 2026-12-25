@@ -28,3 +28,14 @@ class DividendReconciliation(TestCase):
     def test_rounding_is_absolute(self):
         self.assertEqual(self.check(self.record(amount=".340005")), "matched")
         self.assertEqual(self.check(self.record(amount=".340006")), "amount review")
+
+    def test_sources_bound_to_listing_unit_and_issuer(self):
+        from quantlab.gold_dividend_verify import validate_source
+        key = ("TO", "FTS", "CA3495531079", "CAD")
+        link = "https://www.fortisinc.com/dividends.pdf"
+        validate_source(key, link)
+        for invalid in ("https://", link+" http://other.test/a", "https://www.fortisinc.com@other.test/a"):
+            with self.assertRaises(ValueError):
+                validate_source(key, invalid)
+        with self.assertRaises(ValueError):
+            validate_source((*key[:3], "USD"), link)

@@ -7,6 +7,7 @@ from decimal import Decimal
 import json
 from pathlib import Path
 import sys
+from urllib.parse import urlsplit
 
 import duckdb
 
@@ -29,10 +30,34 @@ ISSUER_CHECKS = "034a5fb46bdb882b8574af8bc71f0fa006e3fd66a75a7775fb65ec45a06670a
 EPS = Decimal("0.000005")
 
 
+# Only reviewed combinations can supply unscoped issuer records.
+ISSUERS = {
+    ("TO", "FTS", "CA3495531079", "CAD"): "www.fortisinc.com",
+    ("TO", "TD", "CA8911605092", "CAD"): "www.td.com",
+    ("LSE", "UANC", "GB00BKT04W07", "GBX"): "www.urbanandcivic.com",
+    ("XETRA", "AIR", "NL0000235190", "EUR"): "www.airbus.com",
+}
+
+
+def validate_source(key, links):
+    host = ISSUERS.get(key)
+    if not host or not links.split():
+        raise ValueError("Unreviewed issuer or share class")
+    for link in links.split():
+        url = urlsplit(link)
+        if url.scheme != "https" or url.netloc != host or url.path in ("", "/"):
+            raise ValueError("Source does not match issuer")
+
+
 def evidence(registry, checks):
     records = defaultdict(list)
     with registry.open(newline="") as stream:
-        for row in csv.DictReader(stream):
+        reader = csv.DictReader(stream)
+        if reader.fieldnames != "market code isin currency ex_date amount status source".split():
+            raise ValueError("Unexpected issuer registry columns")
+        for row in reader:
+            if None in row or None in row.values():
+                raise ValueError("Incomplete issuer record")
             day = date.fromisoformat(row["ex_date"])
             value = Decimal(row["amount"])
             if (row["market"] not in INPUTS or len(row["isin"]) != 12 or not row["code"]
@@ -41,6 +66,7 @@ def evidence(registry, checks):
                     or not row["source"].startswith("https://")):
                 raise ValueError("Invalid dividend evidence")
             key = tuple(row[f] for f in ("market", "code", "isin", "currency"))
+            validate_source(key, row["source"])
             records[key].append((day, value, row["status"], row["source"], None))
     checked(checks, ISSUER_CHECKS)
     with checks.open(newline="") as stream:
@@ -130,6 +156,7 @@ def build(history, package, review, candidates, registry, out):
     checked(package/"execution.json", PARENT)
     checked(review/"sensitivity.parquet", TAPE)
     meta = json.loads((package/"execution.json").read_text())
+    registry_digest = fingerprint(registry)
     records = evidence(registry, review/"issuer_checks.csv")
     out.mkdir(mode=0o700, exist_ok=False)
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -144,7 +171,9 @@ def build(history, package, review, candidates, registry, out):
                   sum(windows::integer) listing_months,sum(strict_fills::integer) entry_closes
                   from events where status='needs evidence' group by all
                   order by entry_closes desc,market,code,isin""").write_csv(str(out/"issuer-queue.csv"), header=True)
-    report = dict(parent=PARENT, evidence=fingerprint(registry), checks=ISSUER_CHECKS, markets=result)
+    checked(registry, registry_digest)
+    report = dict(parent=PARENT, evidence=registry_digest, checks=ISSUER_CHECKS, markets=result,
+                  outputs={file.name: fingerprint(file) for file in sorted(out.glob("*.csv"))})
     (out/"summary.json").write_text(json.dumps(report, indent=2, sort_keys=True))
     print(result)
 
