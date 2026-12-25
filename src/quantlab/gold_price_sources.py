@@ -6,13 +6,12 @@ from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
-import re
 import time
 import subprocess
 from zipfile import BadZipFile
 from zipfile import ZipFile
 
-from quantlab.gold_documents import cached
+from quantlab.gold_documents import cached, checked_queue, PRICES
 from quantlab.gold_reviewed import PARENT
 
 B3 = "https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_A2019.ZIP"
@@ -25,7 +24,10 @@ def korea(data):
     header = "['날짜', '시가', '고가', '저가', '종가', '거래량', '외국인소진율']"
     if text.count(header)!=1:
         raise ValueError("Unexpected quote fields")
-    for fields in json.loads(text.replace(header,"[]"))[1:]:
+    records=json.loads(text.replace(header,"[]"))
+    if not isinstance(records,list) or not records or records[0]!=[]:
+        raise ValueError("Malformed quote response")
+    for fields in records[1:]:
         day,op,high,low,close,vol,_ = fields
         d = date.fromisoformat(day)
         if (d in rows or any(type(n)!=int or n<0 for n in (op,high,low,close,vol))
@@ -46,7 +48,7 @@ def brazil(data):
                         or line[230:242]!=b"BRBSEVACNOR3"):
                     continue
                 d=date.fromisoformat(line[2:10].decode())
-                if d in rows or int(line[210:217])!=1:
+                if len(line.rstrip(b"\r\n"))!=245 or d.year!=2019 or d in rows or int(line[210:217])!=1:
                     raise ValueError("Ambiguous B3 quote")
                 rows[d]=(int(line[108:121])/100,int(line[152:170]))
     return rows
@@ -76,8 +78,7 @@ def compare(folder,package,fetch=False):
     if sha256(raw).hexdigest()!=PARENT:
         raise ValueError("Unexpected calendar release")
     meta=json.loads(raw)
-    with (folder/"price_review.csv").open() as f:
-        price_rows=list(csv.DictReader(f))
+    price_rows=checked_queue(folder/"price_review.csv",PRICES)
     with (folder/"source_checks.csv").open("w") as f:
         writer=csv.writer(f)
         writer.writerow("market id code day hits archive_issue check close volume sha256 source".split())
@@ -102,6 +103,8 @@ def compare(folder,package,fetch=False):
                 data=cached(path,url,fetch,limit)
                 digest=sha256(data).hexdigest()
                 quotes=reader(data)
+                if reader is korea and any(not lo<=day<=hi for day in quotes):
+                    raise ValueError("Quote outside requested window")
                 status=assess(r,quotes,meta["markets"][market]["days"])
             except (ValueError,TypeError,OSError,BadZipFile,subprocess.SubprocessError):
                 status,quotes="source unavailable or invalid",{}

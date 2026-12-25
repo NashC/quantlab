@@ -31,6 +31,18 @@ DOCUMENTS = {
 }
 
 
+PRICES = "e7312e04e5d44c417b8623e8d4f5c55353aa74e50a433f3e3be227429cb5838d"
+EVENTS = "beb2373b90ac9294a0e3c6c31ca3bd814c66ed2073022bd4ecadd0b187c0da12"
+
+
+def checked_queue(path, digest):
+    from io import StringIO
+    data = path.read_bytes()
+    if sha256(data).hexdigest()!=digest:
+        raise ValueError("Unexpected frozen review queue")
+    return list(csv.DictReader(StringIO(data.decode())))
+
+
 def cached(path, url, fetch, limit):
     if path.is_symlink():
         raise ValueError("Unexpected cache link")
@@ -74,20 +86,33 @@ def link(folder, queue):
     """Attach document findings to exact queue dates and scope closure notices by venue."""
     with (folder/"documents.csv").open() as f:
         docs=list(csv.DictReader(f))
+    allowed={(m,c,d):(src,h,label) for src,h,m,c,d,_,label in DOCUMENTS.values()}
+    seen=set()
+    for doc in docs:
+        key=doc["market"],doc["code"],doc["day"]
+        if key not in allowed or key in seen:
+            raise ValueError("Unexpected document identity")
+        seen.add(key)
+        url,digest,label=allowed[key]
+        if doc["source"]!=url or (doc["check"]=="matched" and (
+                not digest or doc["sha256"]!=digest or doc["finding"]!=label)):
+            raise ValueError("Document evidence mismatch")
+        if doc["check"]!="matched":
+            doc["finding"]="hold"
+    inputs = (checked_queue(queue,EVENTS),checked_queue(folder/"price_review.csv",PRICES))
     with (folder/"linked_evidence.csv").open("w") as f:
         w=csv.writer(f)
         w.writerow("market id code day trials finding check sha256 source".split())
-        for path in (queue,folder/"price_review.csv"):
-            with path.open() as inputs:
-                for row in csv.DictReader(inputs):
-                    for doc in docs:
-                        if (row["market"]!=doc["market"] or row["day"]!=doc["day"]
-                                or doc["code"] not in (row["code"],"*")
-                                or (doc["code"]=="*") != ("hits" in row)):
-                            continue
-                        w.writerow([row["market"],row["id"],row["code"],row["day"],
-                                    row.get("hits",row.get("trials")),doc["finding"],doc["check"],
-                                    doc["sha256"],doc["source"]])
+        for rows in inputs:
+            for row in rows:
+                for doc in docs:
+                    if (row["market"]!=doc["market"] or row["day"]!=doc["day"]
+                            or doc["code"] not in (row["code"],"*")
+                            or (doc["code"]=="*") != ("hits" in row)):
+                        continue
+                    w.writerow([row["market"],row["id"],row["code"],row["day"],
+                                row.get("hits",row.get("trials")),doc["finding"],doc["check"],
+                                doc["sha256"],doc["source"]])
 
 
 if __name__=="__main__":
