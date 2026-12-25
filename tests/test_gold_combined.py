@@ -40,3 +40,12 @@ class Recovery(unittest.TestCase):
                 snapshot("stamp", p)
             with self.assertRaises(ValueError):
                 scan(None, None, combined=p)
+
+    def test_supplement_cannot_sell_outgoing_position(self):
+        from quantlab.gold_lab import leg
+        result = leg({1: [(1, "OLD", 1)], 2: [(2, "NEW", 1)]}, "momentum_63",
+                     dict(count=1, estimate=False), dict(days=DAYS, last={"1": 4}),
+                     [1, 2], 3, {1: {1: (0, 1)}, 2: {2: (0, 1), 3: (0, 1)}}, {},
+                     mark_returns={(1, 2): .02})
+        self.assertEqual(result["blocker"]["code"], "OLD")
+        self.assertEqual(result["blocker"]["kind"], "execution")

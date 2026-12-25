@@ -16,7 +16,7 @@ import zlib
 
 import duckdb
 
-from quantlab.gold_lab import checked
+from quantlab.gold_lab import checked, fingerprint
 from quantlab.gold_reviewed import PARENT
 
 DAYS = tuple(f"2020-04-{n}" for n in (10, 13, 14, 15, 16))
@@ -48,6 +48,10 @@ def chain(bars, anchors):
 
 def recover(archive, panel, package, out):
     checked(panel/"directory.csv", DIRECTORY)
+    files = [panel/"all_actions.parquet", *sorted(panel.glob("bars-*.parquet"))]
+    manifest = "".join(f"{fingerprint(f)}  {f.name}\n" for f in files)
+    if sha256(manifest.encode()).hexdigest() != "6e6add5067e6100462540e4f19433324ccd67fb6c5a52cb332f8d4445d091e8c":
+        raise ValueError("Changed Bangkok bars or corporate actions")
     checked(package/"execution.json", PARENT)
     scope = json.loads((package/"execution.json").read_text())["markets"]["BK"]
     checked(package/"BK.parquet", scope["sha256"])
@@ -82,6 +86,8 @@ def recover(archive, panel, package, out):
         for listing in csv.DictReader(f):
             key = int(listing["id"])
             row = db.execute("select job,sha256,original_zlib from responses where rowid=?", [key]).fetchone()
+            if not row and key <= 412638:
+                raise ValueError("Missing receipt inside frozen replay")
             if not row:
                 counts["absent"] += 1
                 continue

@@ -139,8 +139,11 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
                     continue
                 # Supplemental marks only. No entry, rebalance or terminal estimates.
                 last = scope["last"].get(str(key))
+                # The outgoing holding must also trade when it is sold.
                 if (last is not None and j<=last and mark_returns is not None
                         and (key,j) in mark_returns and not p["estimate"]):
+                    if j in fills:
+                        return block(code,j,"No strict traded close for selling or rebalancing","execution",key)
                     used_marks.append((key,code,j))
                     values[str(key)][j-fills[0]] = mark_returns[key,j]
                     continue
