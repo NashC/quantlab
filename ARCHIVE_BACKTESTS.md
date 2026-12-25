@@ -736,3 +736,11 @@ Open **Compare optimized portfolios** for three long-only methods using SPY, AGG
 The default estimate uses 252 sessions and shrinks off-diagonal covariance by 20% toward zero. Stability comparisons change one assumption at a time to 126 or 504 sessions, or to zero or 50% shrinkage. Weight shift is half the absolute distance summed across ETFs between two target vectors on the same date. It is separate from realized turnover.
 
 Minimum variance and maximum Sharpe enumerate all nonempty subsets. Maximum Sharpe uses sample arithmetic means and a zero hurdle. When all expected returns are nonpositive, the best single-asset ratio is used. Equal risk contributions use positive coordinate updates with a convergence check. Singular estimates block the affected case. Results are retrospective. The report includes allocation dates, prior signals and weights for every completed case when the optimization panel has been opened since the last change.
+
+### Laptop workspace preview
+
+Open the ETF Lab replay section and load the original private ETF-replay.json. Search by exact ticker to see strict return gaps and monthly membership across five cached universes through 2020. The first signal date comes from the archive because the prior close precedes the panel. Choosing a universe preserves every dated membership list. Full-period coverage is a retrospective diagnostic only.
+
+Choose **Build a signal**, then **Portfolio workspace**. Compare the same dates and fees against SPY and passive controls. The funded account combines a capped SPY/AGG/GLD/EFA minimum-variance sleeve with 60/40 SPY/AGG before calculating trades. For example, 50% optimized with a 40% sleeve cap allows up to 50% SPY in the combined account. Risk shares use the combined target and the prior 252 sessions with 20% correlation shrinkage. A missing window blocks the blend.
+
+**Save in this browser** stores up to 30 signal configurations and replay checks in unencrypted local storage for this browser origin. Portfolio controls are temporary. Reopen the library after loading the same file to recompute results. Only matching data, dates, universes, costs, valuation and schedules share ranks. Use Download experiment for portability. Clear replay releases the loaded data. Remove entries separately in the library.
