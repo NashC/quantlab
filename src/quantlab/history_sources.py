@@ -182,7 +182,7 @@ def _issuer_cash(files):
     return state_street_cash(files["distributions.xlsx"])
 
 
-def state_street_cash(data, *, symbols=("SPY", "BIL"), payment_dates=None, components=None):
+def state_street_cash(data, *, symbols=("SPY", "BIL"), payment_dates=None, components=None, cusips=None):
     """Parse the first sheet of the State Street US ETF distribution workbook."""
     with ZipFile(BytesIO(data)) as workbook:
         def xml(name):
@@ -205,7 +205,8 @@ def state_street_cash(data, *, symbols=("SPY", "BIL"), payment_dates=None, compo
             col = re.sub(r"[0-9]+$", "", c.get("r", ""))
             if col in cells:
                 raise ValueError("Duplicate issuer column")
-            if ((payment_dates is not None and col in ("B", "D", "F")
+            if ((cusips is not None and col in ("B", "C", "D")
+                 or payment_dates is not None and col in ("B", "D", "F")
                  or components is not None and col in ("B", "D", "G", "H", "I")) and c.find("{*}f") is not None):
                 raise ValueError("Expected original State Street payment fields without formulas")
             value = c.findtext("{*}v")
@@ -227,6 +228,8 @@ def state_street_cash(data, *, symbols=("SPY", "BIL"), payment_dates=None, compo
             ):
                 raise ValueError("Invalid issuer distribution")
             result[symbol][day] = sum(values)
+            if cusips is not None:
+                cusips.setdefault(symbol, {})[day] = cells.get("C")
             if components is not None:
                 components.setdefault(symbol, {})[day] = dict(zip(("dividend", "short_term", "long_term"), values))
             if payment_dates is not None:

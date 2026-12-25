@@ -106,9 +106,10 @@ def resolve(code, key, k, bars, days, last, terms, estimate):
                 ("cash","price","source","effective")})
 
 
-def leg(selected, metric, p, scope, fills, end, data, terms, weights=None):
+def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, mark_returns=None):
     days = scope["days"]
     orders, values, events = {}, defaultdict(dict), []
+    used_marks = []
     def block(code, k, message, kind="coverage", key=None):
         return dict(reason=f"{code} · {days[k]} · {message}", events=events,
                     blocker=dict(code=code, day=days[k], kind=kind, id=key))
@@ -136,6 +137,11 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None):
                 if j in bars:
                     values[str(key)][j-fills[0]] = bars[j][0]
                     continue
+                # Offline sensitivity only. No entry, rebalance or terminal estimates.
+                if mark_returns is not None and (key,j) in mark_returns and not p["estimate"]:
+                    used_marks.append((key,code,j))
+                    values[str(key)][j-fills[0]] = mark_returns[key,j]
+                    continue
                 last = scope["last"].get(str(key))
                 event = resolve(code,key,j,bars,days,last,terms,p["estimate"])
                 if event:
@@ -147,7 +153,7 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None):
             for event in settled:
                 del held[event["id"]]
                 events.append(event)
-    return dict(orders=orders, values=values, events=events)
+    return dict(orders=orders, values=values, events=events, **({"used_marks":used_marks} if used_marks else {}))
 
 
 def dispatch(studio, request):

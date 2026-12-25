@@ -22,12 +22,22 @@ def matched(path, snapshot):
     return [(*key,sorted(rules)) for key,rules in sorted(groups.items()) if len(rules)>=2]
 
 
-def scan(root, out):
+def scan(root, out, *, sensitivity=False):
     meta = json.loads((root/"execution.json").read_text())
     stamp = fingerprint(root/"execution.json")
     checked(root/"gold.parquet", meta["signals"])
     out.mkdir(exist_ok=True, mode=0o700)
-    with duckdb.connect(config={"threads":2}) as db, (out/"trials.csv").open("w") as file:
+    demand = defaultdict(list)
+    target = out/"trials.csv"
+    if sensitivity:
+        target = out/"cash_sensitivity.csv"
+        manifest = json.loads((out/"sensitivity.json").read_text())
+        if manifest["parent"]!=stamp:
+            raise ValueError("Wrong sensitivity snapshot")
+        checked(out/"issuer_checks.csv",manifest["issuer"])
+        checked(out/"sensitivity.parquet",manifest["sha256"])
+        stamp += ":sensitivity:" + manifest["sha256"]
+    with duckdb.connect(config={"threads":2}) as db, target.open("w") as file:
         db.read_parquet(str(root/"gold.parquet")).create_view("gold")
         writer = csv.writer(file)
         writer.writerow("market asset currency year frequency rule min_eligible status code day id cash_scenario snapshot".split())
@@ -35,6 +45,13 @@ def scan(root, out):
             path = root/(market+".parquet")
             checked(path, scope["sha256"])
             db.read_parquet(str(path)).create_view("tape",replace=True)
+            options = {}
+            if sensitivity:
+                db.read_parquet(str(out/"sensitivity.parquet")).create_view("overlay_marks",replace=True)
+                rows = db.execute("select id,i,ret from overlay_marks where market=?", [market]).fetchall()
+                options["mark_returns"] = {(key,i):r for key,i,r in rows}
+                if len(options["mark_returns"])!=len(rows):
+                    raise ValueError("Duplicate sensitivity observation")
             days = scope["days"]
             for asset,currency,start,end,_ in scope["choices"]:
                 group = defaultdict(list)
@@ -59,16 +76,40 @@ def scan(root, out):
                         p["frequency"] = frequency
                         fills,stop = schedule(days,p)
                         for rule,selected in chosen.items():
-                            result = leg(selected,rule,p,scope,fills,stop,bars,{})
+                            result = leg(selected,rule,p,scope,fills,stop,bars,{},**options)
                             bad = result.get("blocker",{})
+                            used = result.get("used_marks", [])
+                            for key,code,i in used:
+                                demand[market,key,code,i].append(len(used))
                             alternate = ""
-                            if bad.get("kind")=="exit" and market=="US" and asset=="Common Stock":
+                            if not sensitivity and bad.get("kind")=="exit" and market=="US" and asset=="Common Stock":
                                 alt = leg(selected,rule,dict(p,estimate=True),scope,fills,stop,bars,meta["estimates"])
                                 alternate = alt.get("blocker",{}).get("kind","complete")
                             writer.writerow([market,asset,currency,year,frequency,rule,min(len(group[k]) for k in fills),
                                              bad.get("kind","complete"),bad.get("code"),bad.get("day"),bad.get("id"),
                                              alternate,stamp])
             file.flush()
+        if sensitivity:
+            evidence_queue(db,out,demand)
+
+
+def evidence_queue(db,out,demand):
+    db.read_csv(str(out/"issuer_checks.csv"),header=True).create_view("issuer_checks")
+    details = db.sql("""select m.market,m.id,m.i,m.ex_date::date,m.amount,m.receipt,
+                       coalesce(c.result,'unverified')
+                       from overlay_marks m left join issuer_checks c on m.market='US'
+                       and m.id=c.id and m.ex_date=c.session""").fetchall()
+    by_key = {(m,key,i):(day,amount,receipt,status)
+              for m,key,i,day,amount,receipt,status in details}
+    if len(by_key)!=len(details):
+        raise ValueError("Ambiguous issuer evidence")
+    rows = []
+    for (market,key,code,i),counts in demand.items():
+        rows.append((counts.count(1),len(counts),market,key,code,*by_key[market,key,i]))
+    with (out/"evidence_priority.csv").open("w") as f:
+        writer = csv.writer(f)
+        writer.writerow("sole_dependency trials market id code day amount receipt issuer_check".split())
+        writer.writerows(sorted(rows, key=lambda row:(-row[0],-row[1],*row[2:])))
 
 
 if __name__=="__main__":

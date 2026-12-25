@@ -140,3 +140,35 @@ The US evidence queue compares adjusted gross returns with both
 (close + cash) / prior and close / (prior - cash). These may share vendor
 errors. A convention match alone cannot resolve an issuer amount or authorize
 a Gold upgrade.
+
+## Offline cash convention sensitivity
+
+Use private, frozen inputs and a separate output directory. All dates end by
+2020-12-31. Run from the checkout with the same environment as the strict scan.
+
+```sh
+python -m quantlab.gold_issuer_check "$ISSUER_DIRECTORY" "$REPORTS/cash_review.csv" "$REVIEW" "$NEW_EXECUTION" "$FROZEN_HISTORY"
+python -m quantlab.gold_mark_audit "$FROZEN_HISTORY" "$NEW_EXECUTION" "$REPORTS/trials.csv" "$REVIEW"
+python -c 'from pathlib import Path; import sys; from quantlab.gold_scan import scan; scan(Path(sys.argv[1]), Path(sys.argv[2]), sensitivity=True)' "$NEW_EXECUTION" "$REVIEW"
+```
+
+- issuer_checks.csv compares the US Silver queue and eligible US ETF cash
+  records against the available State Street and five iShares workbooks.
+  Nonempty months identifies the Silver queue. An amount match allows half
+  a unit in the fifth decimal place. Absence of coverage remains unverified.
+- mark_audit.csv counts first blockers. A single trial can encounter further
+  blockers after a first mark is reconstructed.
+- cash_sensitivity.csv uses the same Gold ranks and strict entry requirements.
+  Only held returns, including sales, can use the alternative. It assumes
+  reinvestment on ex-date, without settlement delay or taxes. Terminal
+  estimates are disabled. The separate fingerprint prevents loading these
+  rows as strict presets.
+- evidence_priority.csv ranks unverified events by completed sensitivity
+  trials requiring just that one alternative mark. Total trial counts
+  overlap across events. Check historic units, share basis, entitlement and
+  payment terms before treating any amount as confirmed.
+
+The [GBTC filing](https://www.sec.gov/Archives/edgar/data/1588489/000119312519326175/d845671dex991.htm)
+describes a distribution of Bitcoin Gold rights to holders of record on
+December 4, 2017. That event is excluded from the cash model. The sensitivity
+does not authorize any grade change or demonstrate historical tradability.
