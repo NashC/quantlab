@@ -40,6 +40,40 @@ globalThis.mountGold=function(root,request){
  const form=el("form",""),grid=el("div","",form),fields={};
  grid.className="grid";form.hidden=true;
  const output=el("div","");
+ const library=el("details","");
+ const title=el("summary","Experiment library · 0 runs",library);
+ el("p","Completed runs stay here for this session. Save JSON and use Replay to restore a run after restarting. Groups share the same snapshot, control, dates, basket, costs and other settings. Only the strategy varies.",library);
+ const search=el("input","",el("label","Find a Gold experiment",library));
+ search.type="search";
+ const results=el("div","",library),experiments=new Map();
+ function loadPlan(p){
+  market.value=p.market;scopeOptions(p.asset+"|"+p.currency);
+  for(const [key,node] of Object.entries(fields))if(key!=="scope"){
+   if(node.type==="checkbox")node.checked=p[key];else node.value=p[key];
+  }
+ }
+ function refresh(){
+  results.replaceChildren();
+  title.textContent="Experiment library · "+experiments.size+(experiments.size===1?" run":" runs");
+  const groups=new Map();
+  for(const [id,receipt] of experiments){
+   const p=receipt.report.plan;
+   const key=JSON.stringify(Object.keys(p).sort().filter(k=>k!=="rule").map(k=>[k,p[k]]));
+   const desc=[p.market,p.asset,p.currency,p.start+"–"+p.end,p.frequency,p.bp+" bp",p.count+" positions",p.symbols||"all tickers",p.members?"historical members":"",p.unique?"unique line":"",p.estimate?"estimated exits":"strict exits","vs "+names[p.control]].filter(Boolean).join(" · ");
+   if(![desc,names[p.rule],id].join(" ").toLowerCase().includes(search.value.trim().toLowerCase()))continue;
+   if(!groups.has(key)){
+    const box=el("article","",results);el("strong",desc,box);groups.set(key,box);
+   }
+   const box=groups.get(key),[a,b]=receipt.report.accounts;
+   const row=el("div","",box);
+   el("p",names[p.rule]+" · "+id.slice(0,10)+" · Net CAGR "+(100*a.cagr).toFixed(2)+"% · Drawdown "+(-100*a.drawdown).toFixed(2)+"% · End vs control "+(10000*(a.nav-b.nav)).toFixed(2)+" "+p.currency,row);
+   el("button","Duplicate settings",row).onclick=()=>{clear();loadPlan(p);market.focus();status.textContent="Settings copied. Edit and run a new comparison.";};
+   el("button","Verify replay",row).onclick=()=>launch(p,id);
+   el("button","Export JSON",row).onclick=()=>downloadFundReport(receipt);
+  }
+  if(!groups.size)el("p","No matching experiments. Run a comparison or replay a saved JSON file.",results);
+ }
+ search.oninput=refresh;refresh();
  let snapshot,markets,presets,reviewed,version=0;
  function field(key,title,type,initial){
   const label=el("label",title,grid);
@@ -67,6 +101,24 @@ globalThis.mountGold=function(root,request){
  field("estimate","Scenario · estimate US cash acquisitions ","checkbox");
  el("p","Momentum buys the strongest returns. Reversal buys the weakest. Position count applies to those rules and low volatility. Equal weighting uses the full eligible set. Inverse volatility and risk parity use all eligible basket names, up to 50, with 63 prior sessions. Risk parity shrinks covariance 10% toward its diagonal.",form);
  el("p","Delisted names remain eligible on their historical dates. Cash-review flags are excluded. The optional scenario converts matched all-cash terms on the first missing session at or after effectiveness. It assumes immediate liquidity. Payment dates are unverified. Other unresolved exits still block results.",form);
+ const inspect=el("button","Check signal coverage",form);inspect.type="button";
+ inspect.onclick=async()=>{
+  if(!form.reportValidity())return;
+  clear();const id=version;
+  status.textContent="Checking historical eligibility…";
+  try{
+   const data=await request({action:"gold_coverage",plan:plan(),snapshot});
+   if(id!==version)return;
+   if(data.snapshot!==snapshot)throw Error("Snapshot changed.");
+   const missing=data.dates.filter(r=>r[2].length);
+   const counts=data.dates.map(r=>r[1]);
+   status.textContent=data.dates.length+" decisions · "+Math.min(...counts)+"–"+Math.max(...counts)+" eligible per decision";
+   if(missing.length)el("strong",missing.length+" dates lack requested tickers. Both rules use the eligible subset on each date.",output);
+   el("p","Signal eligibility only. A trade, holding price or exit can still fail. No future prices enter selection.",output);
+   const box=el("details","",output);el("summary","Dated signal coverage",box);
+   for(const [day,n,gaps] of data.dates)el("p",day+" · "+n+" eligible"+(gaps.length?" · Missing "+gaps.join(", "):""),box);
+  }catch(e){if(id===version)status.textContent=e.message;}
+ };
  const run=el("button","Run Gold comparison",form);run.className="primary";
  const file=el("input","",el("label","Replay Gold result JSON",form));file.type="file";file.accept=".json";
  function scopeOptions(value){
@@ -204,11 +256,23 @@ globalThis.mountGold=function(root,request){
    if(presets?.length){
     const label=el("label","Previously complete comparisons · three positions and 5 bp per side",form);
     form.prepend(label);
+    const find=el("label","Search completed presets by market, year or rule",form);
+    form.prepend(find);
+    const query=el("input","",find);query.type="search";
+    const hits=el("span","",find);hits.setAttribute("aria-live","polite");
     const choose=el("select","",label);
     choose.add(new Option("Choose a matched year and schedule…",""));
     for(const [i,[m,a,c,y,f,rules]] of presets.entries()){
      choose.add(new Option([m,a,c,y,f,rules.map(r=>names[r].split(" · ")[0]).join(" / ")].join(" · "),i));
     }
+    const all=Array.from(choose.options);
+    query.oninput=()=>{
+     const terms=query.value.toLowerCase().trim().split(/\s+/);
+     choose.replaceChildren(...all.filter((o,i)=>!i||terms.every(t=>o.text.toLowerCase().includes(t))));
+     choose.value="";
+     hits.textContent=(choose.length-1)+" matched presets · Historical completions only. Changing settings can block a run.";
+    };
+    query.oninput();
     choose.onchange=()=>{
      if(!choose.value)return;
      clear();
@@ -239,6 +303,9 @@ globalThis.mountGold=function(root,request){
  function display(p,packet,accounts,receipt){
   const blocked=accounts.some(a=>a.reason);
   const labels=[names[p.rule],names[p.control]];
+  const size=new Set(p.symbols.toUpperCase().split(/[,\s]+/).filter(Boolean)).size;
+  if(size&&packet.legs.some(l=>Object.values(l.orders||{}).some(o=>o.eligible<size)))
+   el("strong","Some requested tickers lacked signals. This run used a changing subset. Check signal coverage for dates.",output);
   const fmt=x=>(x*100).toFixed(2)+"%";
   function table(parent,headers){
    const box=el("div","",parent);box.className="scroll";
@@ -263,10 +330,12 @@ globalThis.mountGold=function(root,request){
   if(blocked){
    el("strong","Comparison blocked. No partial performance reported.",output);
    accounts.forEach((a,i)=>el("p",labels[i]+" · "+(a.reason||"Complete"),output));
+   el("p","Check the dated price or exit evidence first. To test the interface, load a previously complete preset. Keep the original failed attempt separate.",output);
   }else{
    const row=table(output,["Rule","Net CAGR","Drawdown","Volatility","Turnover","Fees","End per 10,000 "+p.currency]);
    accounts.forEach((a,i)=>row([labels[i],fmt(a.cagr),fmt(-a.drawdown),fmt(a.volatility),fmt(a.turnover),(10000*a.fees).toFixed(2),(10000*a.nav).toFixed(2)]));
    el("p","End value difference · "+(10000*(accounts[0].nav-accounts[1].nav)).toFixed(2)+" "+p.currency+". Fractional positions, no FX conversion. Final holdings marked at close.",output);
+   experiments.set(receipt.check,receipt);refresh();
    const download=el("button","Save Gold result JSON",output);download.type="button";
    download.onclick=()=>downloadFundReport(receipt);
   }
@@ -294,12 +363,7 @@ globalThis.mountGold=function(root,request){
    const check=await signalMemoCheck(report);
    if(id!==version)return;
    if(expected&&expected!==check)throw Error("Gold replay differs. Results withheld.");
-   if(expected){
-    market.value=p.market;scopeOptions(p.asset+"|"+p.currency);
-    for(const [key,node] of Object.entries(fields))if(key!=="scope"){
-     if(node.type==="checkbox")node.checked=p[key];else node.value=p[key];
-    }
-   }
+   if(expected)loadPlan(p);
    display(p,packet,accounts,{report,check});
    status.textContent=(expected?"Gold replay matched · ":"")+packet.days.length+" sessions · "+Math.round(performance.now()-begin)+" ms · "+check.slice(0,12);
   }catch(e){if(id===version){output.replaceChildren();status.textContent=e.message;}}

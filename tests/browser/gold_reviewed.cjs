@@ -51,6 +51,21 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     assert.equal(await result.locator("..").locator("details p").count(),12);
    }
    const choose=g.getByLabel(/Previously complete/);
+   if(process.argv.includes("--mvp")){
+    await g.getByLabel("Gold market").selectOption("US");
+    await g.getByLabel("Instrument and quote currency").selectOption("ETF|USD");
+    await g.getByLabel("First year").fill("2016");
+    await g.getByLabel(/Optional tickers/).fill("SPY XLB XLF XLK XLI XLY XLE XLU XLV XLP");
+    await g.getByText("Check signal coverage").click();
+    await g.getByText(/60 decisions/).waitFor();
+    await g.getByText(/dates lack requested tickers/).waitFor();
+    await g.getByText("Dated signal coverage").click();
+    assert.equal(await g.locator("details").filter({hasText:"Dated signal coverage"}).locator("p").count(),60);
+    const query=g.getByLabel(/Search completed presets/);
+    await query.fill("PA 2014 quarterly");
+    assert.ok(await choose.locator("option").count()>1);
+    await query.fill("");
+   }
    if(process.argv.includes("--combined")){
     const paris=await choose.locator("option").filter({hasText:"PA · ETF · EUR · 2014 · quarterly"}).innerText();
     await choose.selectOption({label:paris});
@@ -76,6 +91,22 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    const input=g.locator("input[type=file]");
    await input.setInputFiles(path);
    await g.getByText(/Gold replay matched/).waitFor();
+   if(process.argv.includes("--mvp")){
+    const fresh=await browser.newPage({viewport:{width,height:844}});
+    await fresh.goto(process.argv[2]);
+    const clean=fresh.locator("#goldPanel");
+    await clean.getByText(/Reviewed cash mode/).waitFor();
+    await clean.locator("input[type=file]").setInputFiles(path);
+    await clean.getByText(/Gold replay matched/).waitFor();
+    await clean.getByText("Experiment library · 1 run").waitFor();
+    await fresh.close();
+    await g.getByText("Experiment library · 2 runs").click();
+    await g.getByLabel("Find a Gold experiment").fill("NOK");
+    await g.getByText("Duplicate settings").click();
+    assert.equal(await g.getByLabel("First year").inputValue(),"2013");
+    await g.getByText("Verify replay").click();
+    await g.getByText(/Gold replay matched/).waitFor();
+   }
    notes[0].amount=0;
    await input.setInputFiles({name:"changed.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(receipt))});
    await g.getByText(/Changed report/).waitFor();

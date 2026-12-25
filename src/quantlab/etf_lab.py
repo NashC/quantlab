@@ -123,7 +123,7 @@ def _batch(folder, cache, plan, creator, frozen, loaded):
 
 def dispatch(studio, request):
     action = request.get("action")
-    if action in ("gold_catalog","gold_replay","gold_expanded"):
+    if action in ("gold_catalog","gold_replay","gold_expanded","gold_coverage"):
         from quantlab.gold_lab import dispatch as gold_dispatch
         return gold_dispatch(studio, request)
     if action in ("qualify","status"):

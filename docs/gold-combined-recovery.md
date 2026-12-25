@@ -84,3 +84,15 @@ Keep all conflicts out of signals. Of 105 amount differences, 79 are consistent 
 Build each signal from the preceding 252 sessions with exactly one independently supported gap. Use the issuer amount for the gross cash return. Rank the latest 63 returns before testing fill availability. Compare three equal positions in each affected venue, asset type, year and currency, with monthly or quarterly rebalancing and 5 bp per side. Expanded runs change both selection and holding marks. No use of supplemental marks to trade. No terminal liquidation, FX conversion or exit estimates. These are retrospective, selected comparisons through 2020.
 
 Across 318 paired trials, 85 target schedules changed. 127 completed in both modes, 177 in neither, 12 only with expansion and two only under strict inputs. Both newly blocked portfolios selected EXV6 in October 2013. On October 15 the issuer paid EUR 0.22005 versus archived 0.2201. The difference exceeds the fixed tolerance, so no holding price is admitted. Do not infer improved performance from completion counts.
+
+## MVP coverage and comparison
+
+Generate the offline dashboard with the project environment and frozen inputs.
+
+    python -m quantlab.gold_dashboard PACKAGE COMBINED_TRIALS.csv VERIFIED REPORT.html INVENTORY.json
+
+The inventory handoff is pinned to the 584,691-response report. Review provenance and update the pin before using a later cut. The Gold inventory uses the separate execution manifest, and the completed-trial rate is specific to the pinned combined scan. The later eight-series pilot held EFV and the existing SLXX series. Seven added sources brought matched distributions to 137 and supported listing-months to 1,073. These diagnostics do not change the 991-month issuer comparison or strict inputs.
+
+In Gold backtests, search completed presets or set a basket and use Check signal coverage. The US fixed basket is SPY XLB XLE XLF XLI XLK XLP XLU XLV XLY. From 2016–20 only January–March 2020 had all ten signals together. A changing eligible set is a different study from a fixed ten-name portfolio. Historical membership, holding marks, exit proceeds and economics require separate review.
+
+Run a comparison. Completed runs enter the session library. Duplicate settings to vary a rule while keeping its control. Export JSON before closing and use Replay to recheck a file in a fresh session. Search narrows the list. Groups require identical settings apart from the tested rule. Files and source packages remain private. For browser regression use tests/browser/gold_reviewed.cjs with the expanded launcher URL and --recovery --combined --calendar --expanded --mvp, plus tests/browser/gold_dashboard.cjs with the generated HTML path.

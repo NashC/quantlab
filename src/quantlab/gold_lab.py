@@ -213,6 +213,16 @@ def dispatch(studio, request):
         db.read_parquet(str(root/"gold.parquet")).create_view("gold")
         db.read_parquet(str(tape)).create_view("tape")
         book = targets(db,p,scope["days"],fills)
+        if request["action"] == "gold_coverage":
+            requested = set(p["symbols"].upper().replace(",", " ").split())
+            counts = dict(db.sql("select k,count(*) from candidates group by k").fetchall())
+            present = defaultdict(set)
+            if requested:
+                for k,code in db.sql("select k,upper(code) from candidates").fetchall():
+                    present[k].add(code)
+            return dict(snapshot=snapshot, dates=[
+                [scope["days"][k], counts.get(k,0), sorted(requested-present[k])]
+                for k in fills])
         keys = {key for group in book.values() for rows in group.values() for key,_,_ in rows}
         def interval(names,first,last):
             data = defaultdict(dict)

@@ -1,0 +1,67 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuantLab · Coverage and quality</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f5f6;color:#152c38;font:15px/1.5 system-ui;margin:0;font-variant-numeric:tabular-nums}
+header{background:#102e39;color:white;padding:30px max(5%,(100% - 1140px)/2)}
+main{max-width:1140px;width:90%;margin:24px auto}h1{font-size:clamp(27px,4vw,44px);margin:12px 0 4px;letter-spacing:-1px}h2{font-size:19px;margin:0 0 12px}
+small{color:#86e2cd;letter-spacing:2px;font-weight:700}p,footer{font-size:14px;color:#506773}header p{color:#cee1e4;margin:0}
+section,nav{display:flex;gap:14px;flex-wrap:wrap;margin:16px 0}article{flex:1 1 190px;border-radius:14px;padding:20px;background:white;border:1px solid #dce4e8;min-width:0}
+strong{display:block;font-size:32px;letter-spacing:-1px}select{font:inherit;padding:8px;background:white;color:inherit;border:1px solid #bbcbd2;border-radius:8px;max-width:100%}
+label{display:grid;gap:4px;font-size:14px}b{color:#087763}i{display:block;background:#e9eef1;height:9px;border-radius:5px;overflow:hidden;margin:6px 0 12px}em{display:block;height:100%;background:#138372}
+.line{display:flex;justify-content:space-between;gap:8px}.wide{flex-basis:350px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{text-align:right;padding:9px;border-bottom:1px solid #edf1f3}td:first-child,th:first-child{text-align:left}
+</style>
+<header><small>QUANTLAB &nbsp; / &nbsp; RESEARCH DATA</small><h1>Coverage &amp; quality</h1><p id="stamp"></p></header>
+<main><section id="archive"></section><article><h2>Common stock price intake · global</h2><div class="scroll" id="stocks"></div>
+<p>Receipt counts include incomplete histories. Calendar review repaired 1,477 months and left 187 unresolved. Global missing sessions are unmeasured.</p></article>
+<h2 style="margin-top:28px">Gold research sample</h2>Separate historical execution package. Filters apply to signals and trials only.<nav><label>Market<select id="venue"><option value="">All markets</option></select></label><label>Instrument<select id="asset"><option value="">All instruments</option><option>ETF</option><option>Common Stock</option></select></label></nav>
+<div id="report" aria-live="polite"></div>
+<article><h2>US sector check · 2016–20</h2><p id="sector"></p><details><summary>See missing signals by month</summary><div id="months" class="scroll"></div></details></article>
+<article style="margin-top:16px"><h2>Dividend verification · four markets</h2><p>Independent evidence pilot across all assets. Separate from the filters and strict signals above. A matched event can support several months.</p><div class="scroll" id="cash"></div></article>
+<footer id="foot"></footer></main>
+<script>
+const data=/*DATA*/,get=id=>document.getElementById(id),num=n=>n.toLocaleString("en-US"),sum=(a,k)=>a.reduce((s,r)=>s+r[k],0);
+function add(parent,tag,text){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+function table(parent,labels,rows){
+ const t=add(parent,"table",""),h=t.createTHead().insertRow(),body=t.createTBody();
+ for(const title of labels)add(h,"th",title);
+ for(const row of rows){const tr=body.insertRow();for(const v of row)add(tr,"td",typeof v==="number"?num(v):v)}
+}
+const info=data.inventory,lat=info.eod_reserved_to_received_ms;
+for(const [label,value,detail] of [
+ ["Archive responses",num(info.checkpoint.responses),"Including 141 directory responses"],
+ ["Daily price responses",num(info.jobs.eod),"Plus "+num(info.jobs.div)+" dividend and "+num(info.jobs.splits)+" split responses"],
+ ["Median EOD wait",Math.round(lat.median)+" ms","Reservation to receipt · p95 "+Math.round(lat.p95)+" ms"]]){
+ const c=add(get("archive"),"article","");add(c,"b",label);add(c,"strong",value);add(c,"span",detail)}
+table(get("stocks"),["Population","Listings","Received","Held","Missing","Received %"],
+ Object.entries(info.common_stock_eod_inventory).map(([key,r])=>[key,r.listings,r.received,r.held,r.missing,(100*r.received/r.listings).toFixed(1)+"%"]));
+const venues=[...new Set(data.rows.map(r=>r[0]))];
+for(const v of venues)get("venue").add(new Option(v,v));
+get("stamp").textContent="Frozen discovery · Jan 2011 – Dec 2020   /   Generated "+data.generated;
+function draw(){
+ const match=r=>(!get("venue").value||r[0]===get("venue").value)&&(!get("asset").value||r[1]===get("asset").value);
+ const a=data.rows.filter(match),t=data.scan.filter(match),n=sum(t,3),out=get("report");out.replaceChildren();
+ const count=k=>sum(t.filter(r=>r[2]===k),3);
+ const cards=add(out,"section","");
+ for(const [title,x,caption] of [["Listings",num(sum(a,2)),num(sum(a,7))+" with an unflagged month"],["Signal months",num(sum(a,3)),num(sum(a,3)-sum(a,4))+" cash flagged"],["5-year histories",num(sum(a,5)),"All 60 months · 2016–20"],["Completed trials",n?(100*count("complete")/n).toFixed(1)+"%":"—",n?num(count("complete"))+" of "+num(n)+" fixed trials":"No trials in this slice"]]){
+ const c=add(cards,"article","");add(c,"b",title);add(c,"strong",x);add(c,"span",caption)}
+ const panels=add(out,"section",""),left=add(panels,"article",""),right=add(panels,"article","");left.className=right.className="wide";
+ function bar(box,title,x,total,color){
+ const l=add(box,"div","");l.className="line";add(l,"span",title);add(l,"b",num(x));
+ const b=add(add(box,"i",""),"em","");b.style.width=(total?100*x/total:0)+"%";b.style.background=color}
+ add(left,"h2","Historical depth");
+ for(const [title,k] of [["Any unflagged month",7],["Every month in 2016–20",5],["Every month in 2011–20",6]])bar(left,title,sum(a,k),sum(a,2),"#128573");
+ add(left,"p","Each listing is counted once per market. Continuous signal coverage is a diagnostic. Never require future survival when selecting holdings.");
+ add(right,"h2","Combined trial outcomes");
+ for(const [k,title] of [["complete","Completed"],["mark","Missing holding price"],["coverage","Insufficient coverage"],["execution","Missing trade price"],["exit","Unresolved exit"]])bar(right,title,count(k),n,k==="complete"?"#128573":"#be6a36");
+ add(right,"p","Single strategy paths with reviewed cash and calendar marks. The 50% target applies to the full suite.");
+ const detail=add(out,"article","");add(detail,"h2","Market inventory");const box=add(detail,"div","");box.className="scroll";
+ table(box,["Market","Asset","Listings","Unflagged months","5 years","10 years"],[...a].sort((x,y)=>y[2]-x[2]).map(r=>[r[0],r[1],r[2],r[4],r[5],r[6]]));
+ if(!a.length)add(detail,"p","No Gold signals in this selection.");
+}
+get("venue").onchange=get("asset").onchange=draw;draw();
+get("sector").textContent="SPY and nine original sector ETFs had all ten signals in "+data.sectors.filter(r=>r[1]===10).length+" of 60 months. "+sum(data.sectors,2)+" of "+sum(data.sectors,1)+" signals had a strict entry price. Fixed basket check only. Holding prices and exits still need verification.";
+table(get("months"),["Month","Signals","Entry prices","Missing signals"],data.sectors.map(([m,n,f,g])=>[m,n,f,g.join(", ")||"—"]));
+const events=data.events.concat([["Total",...[1,2,3,4].map(k=>sum(data.events,k))]]);
+table(get("cash"),["Market","Events","Matched","Review","Awaiting evidence","Supported months"],events.map(([m,n,x,u,w])=>[m,n,x,n-x-u,u,w]));
+get("foot").textContent="Gold "+data.snapshot+" · Evidence "+data.evidence+" · Offline snapshot. Live acquisition, retrieval speed and backup freshness are not measured here.";
+</script></html>

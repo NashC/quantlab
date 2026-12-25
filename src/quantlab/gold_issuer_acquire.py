@@ -13,6 +13,14 @@ import re
 import subprocess
 
 JOBS = {
+    "US-AAXJ": ("US4642881829", "https://www.ishares.com/us/products/239601/ishares-msci-all-country-asia-ex-japan-etf"),
+    "US-EFV": ("US4642888774", "https://www.ishares.com/us/products/239628/ishares-msci-eafe-value-etf"),
+    "US-USRT": ("US4642885218", "https://www.ishares.com/us/products/239544/ishares-core-u-s-reit-etf"),
+    "US-IEMG": ("US46434G1031", "https://www.ishares.com/us/products/244050/ishares-core-msci-emerging-markets-etf"),
+    "TO-XIU": ("CA46428D1087", "https://www.blackrock.com/ca/investors/en/products/239832/ishares-sptsx-60-index-etf"),
+    "TO-XFN": ("CA46431B1076", "https://www.blackrock.com/ca/investors/en/products/239840/ishares-sptsx-capped-financials-index-etf"),
+    "TO-XTR": ("CA46431F1080", "https://www.blackrock.com/ca/investors/en/products/239495/ishares-diversified-monthly-income-etf"),
+    "TO-XFH": ("CA46435E1079", "https://www.blackrock.com/ca/investors/en/products/272102/ishares-core-msci-eafe-imi-index"),
     "US-IYR": ("US4642877397", "https://www.ishares.com/us/products/239520/ishares-u-s-real-estate-etf"),
     "US-ILF": ("US4642873909", "https://www.ishares.com/us/products/239761/ishares-latin-america-40-etf"),
     "US-MXI": ("US4642886950", "https://www.ishares.com/us/products/239748/ishares-global-materials-etf"),

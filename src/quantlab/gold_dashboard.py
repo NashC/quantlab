@@ -1,0 +1,98 @@
+"""Render a local, aggregate-only discovery dashboard from frozen reports."""
+import csv
+from collections import Counter
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sys
+
+import duckdb
+
+from quantlab.gold_lab import checked
+from quantlab.gold_reviewed import PARENT
+
+SCAN = "4e64264ae33030309b02360a8bfdaf4d9f51544f2260f4fba7db59d851096fa1"
+
+
+def coverage(db):
+    return db.sql("""
+        with per_listing as (
+            select market, asset_class, id, count(*) as rows_seen,
+                   countif(cash_flag='') as clean,
+                   count(distinct date_trunc('month',fill)) filter(where cash_flag='') as months,
+                   count(distinct date_trunc('month',fill)) filter(
+                       where cash_flag='' and year(fill)>=2016) as recent
+            from gold where year(fill) between 2011 and 2020 group by all
+        )
+        select market, asset_class, count(*), sum(rows_seen), sum(clean),
+               countif(recent=60), countif(months=120), countif(clean>0)
+        from per_listing group by all order by 1,2
+    """).fetchall()
+
+
+def sector_check(db, days):
+    """Check prior marks separately from actual fills, without screening on fills."""
+    codes = "SPY XLB XLE XLF XLI XLK XLP XLU XLV XLY".split()
+    months = {f"{y}-{m:02d}": set() for y in range(2016, 2021) for m in range(1,13)}
+    traded = Counter()
+    for code,k,signal,fill,px,prior,price in db.execute("""
+        select g.code,g.k,g.signal,g.fill,g.px,p.px,t.px from gold g
+        left join tape p on p.id=g.id and p.i=g.k-1
+        left join tape t on t.id=g.id and t.i=g.k
+        where market='US' and asset_class='ETF' and currency='USD'
+          and cash_flag='' and year(fill) between 2016 and 2020
+          and code in (select unnest(?))
+    """,[codes]).fetchall():
+        month = str(fill)[:7]
+        if (k<1 or str(signal)!=days[k-1] or str(fill)!=days[k] or prior!=px
+                or code in months[month]):
+            raise ValueError('Sector identity, dates or prior price mismatch')
+        months[month].add(code)
+        if price and price>0:
+            traded[month]+=1
+    return [[month,len(names),traded[month],sorted(set(codes)-names)]
+            for month,names in months.items()]
+
+
+def build(root, trials, verified):
+    manifest = root/'execution.json'
+    checked(manifest, PARENT)
+    checked(trials, SCAN)
+    checked(root/'gold.parquet', json.loads(manifest.read_bytes())['signals'])
+    with duckdb.connect(config={'threads': 2}) as db:
+        db.read_parquet(str(root/'gold.parquet')).create_view('gold')
+        rows = coverage(db)
+        us = json.loads(manifest.read_bytes())['markets']['US']
+        checked(root/'US.parquet',us['sha256'])
+        db.read_parquet(str(root/'US.parquet')).create_view('tape')
+        sectors = sector_check(db,us['days'])
+    with trials.open() as f:
+        scan = Counter((r['market'], r['asset'], r['status']) for r in csv.DictReader(f))
+    summary = json.loads((verified/'summary.json').read_bytes())
+    if summary['parent'] != PARENT:
+        raise ValueError('Evidence does not match discovery')
+    events = []
+    for market in ['US','TO','LSE','XETRA']:
+        path = verified/f'{market}-events.csv'
+        checked(path, summary['outputs'][path.name])
+        with path.open() as f:
+            data = list(csv.DictReader(f))
+        counts = Counter(x['status'] for x in data)
+        if counts != summary['markets'][market]['events']:
+            raise ValueError('Event totals changed')
+        events.append([market,len(data),counts['matched'],counts['needs evidence'],
+                       sum(int(x['windows']) for x in data if x['status']=='matched')])
+    return dict(rows=rows, sectors=sectors, scan=[[*key,n] for key,n in scan.items()], events=events,
+                generated=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
+                snapshot=PARENT[:12], evidence=summary['evidence'][:12])
+
+
+if __name__ == '__main__':
+    root, trials, verified, output, inventory = map(Path, sys.argv[1:])
+    checked(inventory, '9521bd7b3fc8f96107e28bd0cf9463edf169435004174bc50cdf11b5eb95e0c3')
+    info = json.loads(inventory.read_bytes())
+    if sum(info['jobs'].values()) != info['checkpoint']['responses']:
+        raise ValueError('Receipt total mismatch')
+    data = json.dumps(dict(build(root,trials,verified), inventory=info)).replace('<',r'\u003c')
+    template = Path(__file__).with_suffix('.html').read_text()
+    output.write_text(template.replace('/*DATA*/',data))
