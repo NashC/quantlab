@@ -289,6 +289,7 @@ def main():
     parser.add_argument("--no-browser",action="store_true")
     parser.add_argument("--gold-folder", help="Local frozen Gold execution package")
     parser.add_argument("--gold-readiness", help="Optional matching Gold trials CSV")
+    parser.add_argument("--gold-calendar-trials", help="Pinned market-wide calendar trials")
     parser.add_argument("--gold-recovery", help="Verified PSE calendar replay directory")
     parser.add_argument("--gold-combined", help="Pinned calendar return CSV for reviewed mode")
     parser.add_argument("--gold-reviewed", help="Pinned reviewed gross cash supplement directory")
@@ -297,6 +298,11 @@ def main():
     if args.gold_folder:
         from pathlib import Path
         studio.gold_folder = Path(args.gold_folder).expanduser().resolve()
+    if args.gold_calendar_trials:
+        from pathlib import Path
+        if not args.gold_folder:
+            parser.error("--gold-calendar-trials requires --gold-folder")
+        studio.gold_calendar_trials = Path(args.gold_calendar_trials).expanduser().resolve()
     if args.gold_recovery:
         from pathlib import Path
         studio.gold_recovery = Path(args.gold_recovery).expanduser().resolve()

@@ -86,6 +86,45 @@ globalThis.mountGold=function(root,request){
   try{
    const catalog=await request({action:"gold_catalog"});
    ({snapshot,markets,presets,reviewed}=catalog);
+   if(catalog.calendarTrials){
+    const panel=el("details","");
+    root.insertBefore(panel,form);
+    el("summary","Calendar trials · Bangkok, Manila and Bucharest",panel);
+    el("p","Experimental annual runs through 2020. Three equal positions, ranked before the first trade. Calendar marks can value holdings only. End values use the final mark without liquidation. No FX or taxes.",panel);
+    const rows=catalog.calendarTrials;
+    const completed=rows.filter(r=>r.status==="complete");
+    el("p",completed.length+" of "+rows.length+" runs completed · "+completed.filter(r=>r.original!=="complete").length+" newly completed versus the original calendar.",panel);
+    const venueNames={PSE:"Manila",BK:"Bangkok",RO:"Bucharest"};
+    function pick(title,options){
+     const label=el("label",title+" ",panel);
+     const input=el("select","",label);
+     for(const [key,value] of Object.entries(options))el("option",value,input).value=key;
+     return input;
+    }
+    const venue=pick("Trial market",venueNames);
+    const year=pick("Trial year",Object.fromEntries(Array.from({length:10},(_,i)=>[2011+i,2011+i])));
+    year.value="2020";
+    const kind=pick("Trial asset",{"Common Stock":"Common Stock",ETF:"ETF"});
+    const freq=pick("Trial frequency",{monthly:"Monthly",quarterly:"Quarterly"});
+    const label=el("label","Trial cost per side (bp) ",panel);
+    const cost=el("input","",label);
+    Object.assign(cost,{type:"number",min:"0",max:"100",step:"0.1",value:"5"});
+    const result=el("div","",panel);
+    result.setAttribute("aria-live","polite");
+    function renderTrials(){
+     result.replaceChildren();
+     if(!cost.value||!cost.checkValidity()){el("p","Choose a cost between 0 and 100 bp.",result);return;}
+     for(const r of rows.filter(r=>r.market===venue.value&&r.year===Number(year.value)&&r.asset===kind.value&&r.frequency===freq.value)){
+      el("strong",names[r.rule],result);
+      if(r.status!=="complete"){el("p","Blocked · "+r.reason,result);continue;}
+      const net=goldReplay(r,cost.valueAsNumber)[0];
+      const pct=v=>(100*v).toFixed(2)+"%";
+      el("p",(r.original==="complete"?"Completed":"Recovered")+" · "+r.days.length+" sessions · Net return "+pct(net.nav-1)+" · Maximum drawdown "+pct(net.drawdown)+" · "+r.calendar_marks+" calendar marks",result);
+     }
+    }
+    panel.addEventListener("input",renderTrials);
+    renderTrials();
+   }
    if(catalog.pse){
     const panel=el("details","");
     root.insertBefore(panel,form);
@@ -114,7 +153,7 @@ globalThis.mountGold=function(root,request){
    }
    if(reviewed){
     const note=el("p","Reviewed cash mode · Issuer-supported distributions apply to held positions. Gross cash is reinvested on the ex-date. Entries still require strict traded closes.",form);
-    if(catalog.combined)note.textContent+=" Documented Paris holiday returns apply only to existing holdings. Rankings and fills are unchanged.";
+    if(catalog.combined)note.textContent+=" Documented exchange holiday returns apply only to existing holdings. Rankings and fills are unchanged.";
     form.prepend(note);
    }
    if(presets?.length){

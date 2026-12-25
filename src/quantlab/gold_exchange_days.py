@@ -61,11 +61,26 @@ ASX = {2020: "0101 0127 0410 0413 0608 1225 1228"}
 ASX_SOURCE = "https://www.asx.com.au/content/dam/asx/markets/market-resources/t2-settlement-calendar-2020.pdf"
 
 
+EU_SCHEDULES = {
+    "XETRA": {2020: "0101 0410 0413 0501 0601 1224 1225 1231"},
+    "MC": {2019: "0101 0419 0422 0501 1225 1226", 2020: "0101 0410 0413 0501 1225"},
+}
+EU_SOURCES = {
+    ("XETRA", 2020): "https://www.deutsche-boerse.com/resource/blob/1665532/61d7d5f0793e20e0fb3afa4d5415b38a/data/Xetra-Handelskalender-2020.pdf#page=1",
+    ("MC", 2020): "https://www.bolsasymercados.es/dam/descargas/regulacion/renta-variable/sociedad-de-bolsas/instrucciones-operativas/2019/83-19uk.pdf#page=1",
+    ("MC", 2019): "https://www.bolsasymercados.es/dam/descargas/regulacion/renta-variable/sociedad-de-bolsas/instrucciones-operativas/2018/82-18-uk.pdf#page=1",
+}
+
+
 def holidays(market):
+    if market in EU_SCHEDULES:
+        return EU_SCHEDULES[market]
     return HOLIDAYS if market in CORE else {"US": NYSE, "AU": ASX}.get(market, {})
 
 
 def schedule_source(market, year):
+    if market in EU_SCHEDULES:
+        return EU_SOURCES[market, year]
     if market == "US":
         return " ".join(ICE[n] for n in {
             2014:[0], 2015:[0,1], 2016:[1], 2017:[2], 2018:[3,4], 2019:[4], 2020:[5]

@@ -20,3 +20,19 @@ For each market, compare the original signal set and 63-session momentum and vol
 | Bucharest | 36 | 38 | 2 | 0 |
 
 The strict fill column is an after-the-fact execution check. Never use it to rank securities or replace missing trades. The two Bucharest candidates lack traded closes on May 3, 2016. Keep all three scenarios separate from Gold until the calendar evidence, holdings, rebalance trades and exits pass review. Calendar corrections cover specific dates and do not establish complete exchange calendars.
+
+## Corrected calendar trials
+
+Run `python -m quantlab.gold_calendar_trials HISTORY PACKAGE BANGKOK_OUTPUT NEW_PRIVATE_OUTPUT`. Pass the result directory to the ETF Lab as `--gold-calendar-trials` alongside the original Gold execution package. The trial catalog accepts only the three pinned outputs. Use the matching readiness scan for each holiday supplement version, since Madrid and Paris together have a different snapshot from Paris alone.
+
+The fixed grid has 360 attempts across three venues, ten years (2011–2020), two asset classes, two rebalance frequencies and three rules. It deliberately includes years without enough listings. The 192 overlapping original attempts reproduce all prior statuses. Only the first blocker is reported for an incomplete run. The strategy requires three positions and never substitutes a lower-ranked listing.
+
+| Venue | Complete | Insufficient coverage | Missing holding mark | Missing execution |
+| --- | ---: | ---: | ---: | ---: |
+| Bangkok | 8 | 60 | 49 | 3 |
+| Manila | 4 | 90 | 26 | 0 |
+| Bucharest | 0 | 120 | 0 | 0 |
+
+Completed runs reconcile 8,760 held-position daily returns and 636 incoming and outgoing position checks. A retained position is checked on both sides of a rebalance. Final values are marked without liquidation. No exit proceeds are inferred. Manila 2020 monthly momentum uses nine calendar marks and matches the standalone PSE replay. It is the only additional completion against the original calendar. The twelve completions overlap existing work and must not be added to the combined Lab total.
+
+Madrid 2019 and 2020 and Xetra 2020 matched the cached calendar dates. Madrid's Christmas closures allow two additional held returns on 2019-12-27. Neither changed a fixed trial outcome. All scenarios remain retrospective.

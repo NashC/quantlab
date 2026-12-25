@@ -119,7 +119,7 @@ def signals(days, data, names, holds):
     return results
 
 
-def market_run(market, history, package, folder, out, meta):
+def market_run(market, history, package, folder, out, meta, replay=None):
     base = meta["markets"][market]["days"]
     revised = calendar(base, market)
     root = panel(history, market)
@@ -177,6 +177,10 @@ def market_run(market, history, package, folder, out, meta):
             where status=9 and not recovered and not unmatched and isfinite(ret) and ret > -1
             and px>0 and adj>0 and volume>0 and isfinite(px*volume) and isfinite(adj)
         """).fetchall()}
+    if replay is not None:
+        if discrepancies:
+            raise ValueError("Unreconciled baseline cannot be replayed")
+        replay(market, listings, base, revised, data, before, after, root, out)
     with (out/f"{market}-signals.csv").open("w") as f:
         w = csv.writer(f)
         w.writerow("fill id code baseline_mismatch original corrected momentum_63 volatility_63 strict_fill_observed".split())
@@ -193,14 +197,14 @@ def market_run(market, history, package, folder, out, meta):
                 status="investigate" if discrepancies else "experimental")
 
 
-def build(history, package, folder, out):
+def build(history, package, folder, out, *, replay=None):
     checked(package/"execution.json", PARENT)
     meta = json.loads((package/"execution.json").read_text())
     checked(package/"gold.parquet", meta["signals"])
     checked(history/"breadth-v28/CASH_WINDOW_REVIEW.csv", PANEL_FILES["../CASH_WINDOW_REVIEW.csv"])
     out.mkdir(mode=0o700, exist_ok=True)
     with ThreadPoolExecutor(max_workers=3) as pool:
-        reports = list(pool.map(lambda m: market_run(m, history, package, folder, out, meta), UNITS))
+        reports = list(pool.map(lambda m: market_run(m, history, package, folder, out, meta, replay), UNITS))
     (out/"report.json").write_text(json.dumps(reports, indent=2))
     print(reports)
 

@@ -11,6 +11,19 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    const g=page.locator("#goldPanel");
    if(!await g.evaluate(e=>e.open))await g.locator("summary").click();
    await g.getByText(/Reviewed cash mode/).waitFor();
+   if(process.argv.includes("--calendar")){
+    await g.getByText(/Calendar trials · Bangkok/).click();
+    const result=g.getByText(/Recovered · 241 sessions/);
+    const first=await result.innerText();
+    assert.match(first,/9 calendar marks/);
+    await g.getByLabel("Trial cost per side (bp)").fill("100");
+    assert.notEqual(await result.innerText(),first);
+    await g.getByLabel("Trial market").selectOption("RO");
+    await g.getByText(/Blocked .*Only 0 eligible/).first().waitFor();
+    assert.equal(await result.count(),0);
+    await g.getByLabel("Trial market").selectOption("BK");
+    await g.getByText(/Blocked .*BFIT/).first().waitFor();
+   }
    if(process.argv.includes("--recovery")){
     await g.getByText("Calendar replay · Philippines 2020").click();
     const cost=g.getByLabel("Cost per side (basis points)",{exact:true});

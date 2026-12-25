@@ -181,6 +181,9 @@ def dispatch(studio, request):
         from quantlab.gold_scan import matched
         presets = matched(studio.gold_readiness, snapshot) if hasattr(studio,"gold_readiness") else []
         recovery={}
+        if hasattr(studio, "gold_calendar_trials"):
+            from quantlab.gold_calendar_trials import catalog
+            recovery["calendarTrials"] = catalog(studio.gold_calendar_trials, sha256(raw).hexdigest())
         if hasattr(studio,"gold_recovery"):
             from quantlab.gold_reviewed import PARENT
             require(sha256(raw).hexdigest()==PARENT,"Unexpected recovery parent")
