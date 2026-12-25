@@ -788,8 +788,14 @@ The annual check restarts each full parent universe in January, even when a tick
 
 ### Portfolio research dashboard
 
-Load the private replay file, choose **Build a signal**, recalculate, then open **Portfolio research dashboard**. Choose the percentage for momentum. Low volatility receives the remainder. Each sleeve selects equally weighted positions using the current count, retention buffer and lookback. The momentum skip is zero when starting from low volatility. Common ticker targets are added before fees are assessed on net trades. The fixed mix is a temporary dashboard setting.
+Load the private replay file, choose **Build a signal**, recalculate, then open **Portfolio research dashboard**. Choose the percentage for momentum. Low volatility receives the remainder. Each sleeve selects equally weighted positions using the current count, retention buffer and lookback. The momentum skip is zero when starting from low volatility. Common ticker targets are added before fees are assessed on net trades. Use **Download portfolio blend** to retain the fixed mix, allocation limits, signal and results in an unencrypted report. **Restore portfolio blend** checks the file and recomputes the dashboard before applying its settings. These reports exclude separate holdings snapshots and typed account baskets.
 
 The annual test compares five prespecified mixes in the prior 24 months, from all low volatility to all momentum in 25-point increments. All five must be executable. The highest net CAGR wins, with ties broken by lower drawdown and then lower momentum exposure. Each subsequent 12-month test restarts with no incumbents and includes entry costs. The user-selected fixed mix is a comparison only. This rolling analysis is retrospective and leaves the post-2020 holdout closed.
 
 The coverage table independently resets a three-year fixed mix every January on each complete parent universe with strict pricing. The windows overlap, and optional ticker lists do not apply to this coverage table. A blocker is recorded without dropping the affected ticker. No new price history or corporate-action evidence is inferred.
+
+### Continuous portfolio results
+
+The continuous account begins at the first annual test and ends at the last complete test close. Ranking incumbents restart annually while holdings drift through the boundary. Each first fill of the new year trades from actual prior holdings. A missing test blocks the continuous result. The fixed control uses the same test dates and annual ranking resets. The fixed portfolio chart above the full discovery period covers a different time span.
+
+Attribution shows gross dollar changes by ETF per initial $10,000 in the continuous selected account. Deduct actual traded fees once to reconcile to the change in wealth. The separate limited account clips each ETF to the cap and scales the resulting risky basket down when its annualized volatility across 63 prior sessions exceeds the target. The defaults are a 35% position cap and 10% target. Idle cash earns zero. The limits apply at scheduled fills, with no guarantee on future volatility or drifted weights.
