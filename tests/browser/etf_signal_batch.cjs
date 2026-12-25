@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","longhistory","families","sweep","guided","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -305,4 +305,14 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.throws(()=>signalPairedPaths({...run,days:[days[0],days[0],days[1]]}),/ordered/);
  assert.equal(signalRegimes({days,columns:{}},run)[0].state,"Unknown");
  assert.equal(signalRegimes({days,columns:{}},run)[0].episodes,1);
+}
+{
+ const days=["2019-12-30","2019-12-31","2020-01-02","2020-01-03"];
+ const panel={days,columns:{A:[.04,.02,-.4,.1],B:[-.02,-.03,.1,.1],C:[.03,-.01,.2,.1]}};
+ const menu={counts:{[days[2]]:3},targets:{equal:{[days[2]]:[days[1],{A:1/3,B:1/3,C:1/3}]}}};
+ const choose=rule=>signalFamilyPlan(panel,menu,{...base,rule,lookback:2,start:days[2],end:days[3]}).decisions[0].selected[0].code;
+ assert.equal(choose("reversal"),"B");
+ assert.equal(choose("downside"),"A");
+ panel.columns.B[2]=-.9;
+ assert.equal(choose("reversal"),"B");
 }

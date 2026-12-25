@@ -1,5 +1,5 @@
 "use strict";
-globalThis.signalTargets=function(panel,menu,settings,inspect){
+globalThis.signalTargets=function(panel,menu,settings,inspect,scoreOverride){
  const {rule,lookback,skip,count,buffer,frequency,start,end}=settings;
  const integer=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
  if(!integer(lookback,2,252)||!integer(count,1,100)||!integer(buffer,0,100)||
@@ -20,7 +20,7 @@ globalThis.signalTargets=function(panel,menu,settings,inspect){
   const scored=[];
   for(const code of Object.keys(members)){
    const series=panel.columns[code];
-   const score=rule==="momentum"?signalMomentum(series,i,lookback,skip):signalVolatility(series,i,lookback);
+   const score=scoreOverride?scoreOverride(series,i,lookback):rule==="momentum"?signalMomentum(series,i,lookback,skip):signalVolatility(series,i,lookback);
    if(Number.isFinite(score))scored.push({code,score});
   }
   if(scored.length<count)throw Error("Only "+scored.length+" valid signals on "+signal+". Reduce the position count.");

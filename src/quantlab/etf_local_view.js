@@ -6,7 +6,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
  <button id="localClear" type="button">Clear replay</button>
  <p role="status" id="localStatus"></p>
  <div id="localView" hidden>
- <div id="localArchive"></div><div id="localFind"></div><div id="localLibrary"></div>
+ <div id="localGuide"></div><div id="localArchive"></div><div id="localFind"></div><div id="localLibrary"></div>
  <label>Universe<select id="localUniverse"></select></label>
  <label>View<select id="localMode"><option value="cost">Net results at custom cost</option><option value="signal">Build a signal</option><option value="orders">Signal and target history</option><option value="coverage">Monthly coverage</option><option value="risk">Forecast risk and scaling</option></select></label>
  <div id="localSignal" hidden></div>
@@ -40,7 +40,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
   risk:["Model","Target group","Target volatility","Risky allocation","Reserve allocation","Total reserve holdings"]
  };
  headers.signal=headers.cost;
- let pack=null,revision=0;
+ let pack=null,revision=0,resetGuide;
  const desk=mountSignalDesk(get("Desk"));
  get("Studio").resetDesk=()=>desk(null);
  const ready=mountSignalReadiness(get("Ready"),()=>{
@@ -105,7 +105,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
  }
  function clear(){
   get("Subset").value="";get("Ready").querySelector("input").value="";get("Ready").querySelector("div").replaceChildren();
-  get('Evidence').value='';revision++;pack=null;keep=null;get("Archive").replaceChildren();get("Find").replaceChildren();get("Library").replaceChildren();list.clear();signals.reset();empty();get("File").value="";get("View").hidden=true;
+  get('Evidence').value='';revision++;pack=null;keep=null;resetGuide?.();resetGuide=null;get("Guide").replaceChildren();get("Archive").replaceChildren();get("Find").replaceChildren();get("Library").replaceChildren();list.clear();signals.reset();empty();get("File").value="";get("View").hidden=true;
   get("Status").textContent="";get("Fill").replaceChildren();get("Cost").value="5";
   for(const id of ["Mode","Universe","Model","Valuation"])get(id).selectedIndex=0;
  }
@@ -197,6 +197,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
    if(hash!==signalDataHash)throw Error("Use the unchanged ETF-replay.json for this discovery study.");
    pack=JSON.parse(new TextDecoder().decode(bytes));
    get("Status").textContent="Five universes loaded locally in "+((performance.now()-start)/1000).toFixed(2)+" s. Data through December 2020.";
+   resetGuide=mountSignalGuide(get("Guide"),pack,menus);
    mountSignalArchive(get("Archive"));
    mountSignalUniverse(get("Find"),pack,menus,key=>{get("Universe").value=key;calendar();});
    keep=mountSignalLibrary(get("Library"),pack,openRun);
