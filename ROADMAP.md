@@ -1,25 +1,43 @@
 # QuantLab roadmap
 
-**23 December 2026 UTC · Broader coverage and self-service backtesting**
+**Integrated plan · Laptop research and portfolio decisions**
 
 [Handoff](#current-handoff) · [Next builds](#next-builds) · [Research](#research-agent) · [Data](#data-agent) · [Scorecard](#scorecard) · [Priorities](#acquisition-priorities) · [Formal studies](#from-evidence-to-the-first-result) · [History](DEVELOPMENT_HISTORY.md#p16-through-p53)
 
 ## Current handoff
 
-**Product goal.** Let the owner choose a dated universe, configure a systematic portfolio, compare it against matched controls and reproduce the result from encrypted storage without writing code. Grow the usable portion of the EODHD archive alongside acquisition. Prioritize the number of complete, identifiable histories for a specified window over the number of downloads.
+### Next release · One laptop research workspace
 
-**Proposed research effort.** Allocate 35% to wider coverage, 30% to the strategy builder, 20% to data quality and actions, 10% to historical membership and 5% to maintenance. These are planning weights. Keep the existing backup, disk, API and collection safeguards. Data owns acquisition and original receipts. Research owns simulations and the interface. Both review eligibility changes.
+Start with a question about an investment. Find an eligible universe, test a rule, compare it with a passive portfolio, measure the effect on an allocation, save the experiment and reproduce it without writing code. Optimize for time to a credible comparison. The release is complete when the owner can do this from a fresh session using private cached data, including an understandable explanation when a run is blocked.
 
-**Next four parallel deliveries**
+**Baseline.** Main through `ee46d22` includes continuous accounts, rolling comparisons, the allocation explorer and stress tests. The optimizer adds three methods and 15 sensitivity cases. [Lab guide](ARCHIVE_BACKTESTS.md#walk-forward-portfolio-construction). Existing holdings, ledger, attribution and replay tools should be connected before adding more independent screens. Merged code and installed applications have separate status.
 
-| Track | Owner and first deliverable | Acceptance check |
+**Working priorities.** Run P0 and P1 together. Keep discovery through 2020-12-31, the historical holdout closed and formal studies separate. BIL/IEF remains parked. Pause retirement and household planning. Use isolated frozen inputs for research. Maintain acquisition, encrypted recovery, disk and quota protections. Coordinate before moving shared files. Keep personal records private.
+
+| Phase | Outcome | Proof of progress |
 |---|---|---|
-| 1 · Stock coverage | Research screens the existing US stock archive for 2024–25. Data supplies missing receipts by shared cause. | Reconcile every candidate to one checkpoint and report exclusions by reason. Distinguish a complete price path from backtest eligibility. |
-| 2 · Historical universe | Research reconstructs dated membership changes and exit evidence. Data sources dated rosters and delisting records. | Show what was public at each decision, including former listings and unresolved exits. Never infer settlement from the final price or full membership from a fund holding. |
-| 3 · Corporate actions | Data and Research group splits, dividends, overlaps and unexplained returns across the same stock inventory. | Tie counts to source evidence. Prioritize recurring causes by affected listings. Keep corrections reversible and block unverified terms. |
-| 4 · Interactive strategies | Research connects the multi-year engine to Studio. | Change ranking, liquidity, number of holdings, costs and cadence. Compare on identical dates, save privately and replay. Test desktop, mobile and rejected inputs. |
+| P0 · Data and speed | Worker 1 expands usable EODHD coverage. Worker 2 makes repeated laptop runs fast. | Report requested, eligible and blocked listings by date, missing sessions, identifier and action issues, retrieval time and warm runtime. Count distinct histories separately from strategy variants. |
+| P1 · Discovery | Worker 3 checks sector inputs and validates rules against passive controls. | Publish dated peer groups, traded costs, stability and matched returns. Preserve failed attempts. |
+| P2 · Personal portfolio | Connect existing holdings and cash-flow imports to exposure and risk views. | Distinguish measured account performance from replayed weights. Flag pricing, currency, holdings overlap and basis gaps. |
+| P3 · Research library | Compare saved experiments on common terms. | A fresh session can reload, verify, filter and rank compatible results. Explain incompatible settings and missing periods. |
+| P4 · Portfolio decisions | Test funded allocations and limits. | Show marginal return, drawdown, concentration, risk contributions and trading costs versus the original account. Only calculate taxable gains with sufficient basis. |
+| P5 · Forward tracking | Freeze signals and observe future outcomes separately. | Time-stamp decisions before fills, record the benchmark, reconcile subsequent outcomes and document review criteria. |
+| P6 · Later research | Evaluate factors, fundamentals, regimes and international strategies. | Advance only with suitable coverage and an unresolved investment question. |
 
-**Integration sequence.** Run the four tracks against the same frozen inputs. The browser starts with the verified seven-stock basket. Only expand its selectable universe after identity, full session coverage, action completeness and exits pass for the same dates. Report evaluated, blocked and runnable counts separately at each checkpoint. Preserve the original denominator and avoid carrying surviving names backward. Verify independent accounting and encrypted recovery before merging a release. Then prioritize chronological testing and attempt tracking before additional factors, markets or paper observation.
+Plan effort around 30% data coverage and quality, 25% interface and workflow, 20% portfolio construction, 15% research validation, 5% forward tracking and 5% maintenance. Keep maintenance tied to concrete risks.
+
+### Four parallel initiatives
+
+| Track | First implementation | Acceptance check |
+|---|---|---|
+| A · Unified Studio | Worker 2 connects research, portfolio comparisons and saved experiments in one workspace. | Load once, change a strategy and inspect a matching portfolio without reimport. Edits invalidate stale results. Verify keyboard, mobile and desktop use. |
+| B · Search and eligibility | Worker 1 supplies dated coverage and timing. Worker 2 adds local search and selection. Worker 3 cross-checks the sector sample. | Show eligible dates, gaps, exclusions and the first blocker. A listing with prices alone cannot enter a historical universe. |
+| C · Portfolio construction | Worker 2 adds bounded weights, risk contributions and funded passive blends. Worker 3 checks independent calculations. | Each target respects its cap, weights and risk shares reconcile, and net wealth reflects actual trades. Match passive dates and costs. |
+| D · Library and leaderboard | Worker 2 connects local experiments to replay and comparison. Worker 3 supplies compatible results. | Save and reopen, reject edits, group by data, universe, dates, pricing, fees and schedule. Show blocked and unmatched records without ranking them. |
+
+Use the common fields `model`, `start`, `end`, `fee_bp`, `cagr`, `drawdown`, `volatility` and `turnover`. Record data and settings identifiers, valuation and validation status. Keep signal dates distinct from fills. First demonstrate A–D on existing discovery data. Then expand supported coverage and link personal imports. Before formal use, reproduce the same inputs and results from encrypted storage. The earlier work below records dependencies and past decisions. It does not reopen later dates for discovery.
+
+### Earlier stock coverage work
 
 **First delivery on the four tracks.** [Pi inventory and exit review](STOCK_RESEARCH.md#archive-screening-and-exits) found 5,367 complete price paths among 50,982 listings. Of 3,981 preliminary candidates, 231 have action exceptions. None is automatically eligible. Studio now runs the matched multi-year comparison for the original seven stocks. The [100-stock pilot](STOCK_RESEARCH.md#liquidity-preview-and-adjustment-investigation) supports liquidity checks only. All 4,474 flags across 115 names remain open. Next, investigate the 1,362 intervals inconsistent with rounding across an action-free period, verify the opening roster and link former listings to dated security IDs and exit payments. Require a sample fixed from information available at the start before enabling broader backtests.
 

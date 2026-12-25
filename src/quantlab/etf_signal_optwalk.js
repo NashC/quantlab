@@ -4,6 +4,9 @@ globalThis.signalOptWalk=function(ctx){
  const codes=["SPY","AGG","GLD","EFA"],days=panel.days.slice(from,to+1);
  const dates=days.filter((d,j)=>(!j||days[j-1].slice(0,7)!==d.slice(0,7))&&
   (frequency==="monthly"||Number(d.slice(5,7))%3===1));
+ if(!["monthly","quarterly"].includes(frequency)||from<1||to<=from||to>=panel.days.length||
+    days.at(-1)>"2020-12-31"||dates[0]!==days[0]||panel.days[from-1].slice(0,7)===days[0].slice(0,7))
+  throw Error("Invalid optimization window or frequency.");
  const cases=[],cache=new Map();
  for(const method of ["Minimum variance","Maximum Sharpe","Risk parity"]){
   let reference;
@@ -27,6 +30,7 @@ globalThis.signalOptWalk=function(ctx){
     if(sessions===252&&shrink===.2)reference=orders;
     row.net={...net,...signalRatios(path,net.cagr)};
     row.orders=orders;row.shift=reference?signalAllocationShift(reference,orders):null;
+    row.concentrated=Object.values(orders).filter(([,w])=>Math.max(...Object.values(w))>.8+1e-12).length;
     row.peak=Math.max(...Object.values(orders).map(([,w])=>Math.max(...Object.values(w))));
    }catch(e){row.reason=e.message;}
   }

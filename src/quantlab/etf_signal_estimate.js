@@ -1,6 +1,6 @@
 "use strict";
 globalThis.signalEstimate=function(panel,codes,i,sessions,shrink){
- if(i<sessions||sessions<2||!(shrink>=0&&shrink<=1))throw Error("Insufficient risk history.");
+ if(!Number.isInteger(i)||!Number.isInteger(sessions)||i<sessions||sessions<2||!Number.isFinite(shrink)||shrink<0||shrink>1)throw Error("Insufficient risk history.");
  const x=codes.map(k=>{
   const values=panel.columns[k]?.slice(i-sessions,i);
   if(values?.length!==sessions||!values.every(v=>Number.isFinite(v)&&v> -1))throw Error("Incomplete prior returns for "+k+" at "+panel.days[i]);

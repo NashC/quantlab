@@ -168,6 +168,11 @@ assert.deepEqual(signalSolve(diag,[-1,-2,1,-3],"Maximum Sharpe"),[0,0,1,0]);
 assert.throws(()=>signalSolve(diag.map(r=>r.map(()=>1)),[1,2,3,4],"Minimum variance"));
 assert.equal(signalAllocationShift({d:["s",{A:1}]},{d:["s",{B:1}]}).mean,1);
 assert.deepEqual(signalEstimate({columns:{A:[.1,.2,.9]}},["A"],2,2,.2),signalEstimate({columns:{A:[.1,.2,-.9]}},["A"],2,2,.2));
+const asymmetric=diag.map(r=>r.slice());asymmetric[0][1]=.1;
+assert.throws(()=>signalSolve(asymmetric,[1,2,3,4],"Minimum variance"),/Asymmetric/);
+assert.throws(()=>signalEstimate(market,["A"],63,12.5,.2));
+assert.throws(()=>signalOptWalk({...ctx,frequency:"daily"}));
+assert.deepEqual(signalSolve(diag,[-1,-3,-4,-5],"Maximum Sharpe"),[1,0,0,0]);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){

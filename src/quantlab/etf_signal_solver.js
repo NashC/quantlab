@@ -9,6 +9,8 @@ globalThis.signalSolve=function(cov,means,method){
  const scale=Math.max(...ids.map(i=>cov[i][i]));
  if(!ids.every(i=>cov[i].length===n&&cov[i].every(Number.isFinite)&&cov[i][i]>1e-20))
   throw Error("Each asset needs positive variance.");
+ if(!ids.every(i=>ids.every(j=>Math.abs(cov[i][j]-cov[j][i])<=1e-12*scale)))
+  throw Error("Asymmetric covariance estimate.");
  const c=cov.map(row=>row.map(v=>v/scale));
  // Reject singular estimates instead of silently switching objectives.
  const L=ids.map(()=>ids.map(()=>0));

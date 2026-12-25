@@ -24,8 +24,8 @@ globalThis.mountSignalDecision=function(root,ctx,portfolios){
   }
   el("h4",details,"Allocation stability");
   el("p",details,"Shift is the share of capital that would move between a method’s default target and its alternative on the same date. Peak weight is the largest single ETF allocation at any fill. Each variant uses the full comparison period or shows its blocking reason.");
-  const sensitivity=table(["Method","Sessions","Shrinkage","Mean shift","Max shift","Peak weight","Net CAGR","Drawdown"]);
-  for(const r of analysis.cases)sensitivity([r.method,r.sessions,pct(r.shrink),pct(r.shift?.mean),pct(r.shift?.max),pct(r.peak),r.reason||pct(r.net?.cagr),pct(-r.net?.drawdown)]);
+  const sensitivity=table(["Method","Sessions","Shrinkage","Mean shift","Max shift","Peak weight","Fills above 80%","Net CAGR","Drawdown"]);
+  for(const r of analysis.cases)sensitivity([r.method,r.sessions,pct(r.shrink),pct(r.shift?.mean),pct(r.shift?.max),pct(r.peak),r.orders?r.concentrated+' / '+Object.keys(r.orders).length:'—',r.reason||pct(r.net?.cagr),pct(-r.net?.drawdown)]);
   const dates=Object.keys(defaults.find(r=>r.orders)?.orders||{});
   if(!dates.length)return;
   const picker=el("select",details);picker.setAttribute("aria-label","Inspect allocation date");
