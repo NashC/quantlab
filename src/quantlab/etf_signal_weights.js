@@ -14,6 +14,18 @@ globalThis.mountSignalWeights=function(root,calculate,metadata){
   label.textContent=name+" (%)";input.type="number";input.min=0;input.max=100;input.step="any";input.value=[40,30,0,10,20][i];
   label.append(input);grid.append(label);input.oninput=reset;return input;
  });
+ const presets=document.createElement("select");
+ presets.setAttribute("aria-label","Start from portfolio");
+ presets.add(new Option("Choose starting weights",""));
+ const choices=signalMixes([40,30,0,10,20]);
+ choices.forEach(([name],i)=>presets.add(new Option(name==="Custom"?"Reset custom weights":name,String(i))));
+ grid.before(presets);
+ presets.onchange=()=>{
+  if(!presets.value)return;
+  const weights=choices[+presets.value][1];
+  fields.forEach((input,i)=>input.value=+(100*(weights[names[i]]||0)).toFixed(8));
+  presets.value="";reset();
+ };
  function reset(){
   result=null;save.disabled=true;out.replaceChildren();
   const total=fields.reduce((sum,x)=>sum+x.valueAsNumber,0);
@@ -40,9 +52,9 @@ globalThis.mountSignalWeights=function(root,calculate,metadata){
      net?"$"+(net.fees*10000).toFixed(2):"—",net?net.recovery??"Open":"—"]);
    }
    const caption=document.createElement("p");caption.textContent="Overlapping month-end windows use net wealth. The first month-end is the initial anchor. Wins compare annualized returns with SPY.";out.append(caption);
-   const rolling=table(["Portfolio","Years","Windows","Wins vs SPY","Worst CAGR","Best CAGR"]);
+   const rolling=table(["Portfolio","Years","Windows","Wins vs SPY","Worst CAGR","Worst period","Best CAGR","Best period"]);
    for(const row of rows)for(const [i,x] of (row.rolling||[]).entries())
-    rolling([row.name,i?5:3,x.rows.length,x.rows.length&&row.name!=="SPY"?x.wins:"—",pct(x.worst),pct(x.best)]);
+    rolling([row.name,i?5:3,x.rows.length,x.rows.length&&row.name!=="SPY"?x.wins:"—",pct(x.worst),x.low?x.low.start+" – "+x.low.end:"—",pct(x.best),x.high?x.high.start+" – "+x.high.end:"—"]);
    if(!rows[0].net)caption.textContent="Rolling comparisons unavailable because SPY is blocked.";
    save.disabled=false;
   }catch(e){note.textContent=e.message;}

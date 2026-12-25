@@ -142,6 +142,11 @@ const growth=ends.map((_,i)=>1.01**i);
 assert.equal(signalRolling(ends,growth,growth,36).rows.length,25);
 assert.equal(signalRolling(ends,growth,growth,60).wins,0);
 assert.equal(signalRolling(ends,growth,growth,60).rows.length,1);
+assert.throws(()=>signalMixes(new Array(5)));
+assert.throws(()=>signalRolling(ends,growth,growth.map((v,i)=>i?v:0),36));
+const gap=ends.filter((_,i)=>i!==5);
+assert.throws(()=>signalRolling(gap,growth.slice(1),growth.slice(1),36));
+assert.equal(signalRolling(ends,growth,growth,60).low.start,ends[0]);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){
