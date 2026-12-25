@@ -1,0 +1,13 @@
+"use strict";
+globalThis.signalFundReport=async function(config,searchCheck,winner,share,accounts){
+ const report={type:"guided-allocation",version:1,data:signalDataHash,searchCheck,config,trainingWinner:winner,
+  share,valuation:"strict",units:"Fractional returns and weights. Account and ledger amounts per initial dollar.",
+  scope:"Retrospective discovery through 2020-12-31. Excludes personal holdings.",accounts};
+ return {report,check:await signalMemoCheck(report)};
+};
+globalThis.downloadFundReport=function(record){
+ const link=document.createElement("a");
+ link.download="QuantLab-allocation-"+record.check.slice(0,12)+".json";
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:"application/json"}));
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};

@@ -120,6 +120,38 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       years([share,first,last,pct(change),pct(spy),Number.isFinite(spy)?((change-spy)*100).toFixed(2):"—"]);
      }
     }
+    const custom=group("Custom allocation vs equal weight");
+    add("p","Fund the same percentage of each rule from SPY at each scheduled fill. Equal weight uses all dated eligible members. SPY alone is buy and hold. Changing the allocation reuses the selected rule.",custom);
+    const field=add("label","Strategy allocation (%)",custom);
+    const percent=add("input","",field);
+    Object.assign(percent,{type:"number",min:"0",max:"100",step:"any",value:"20"});
+    const go=add("button","Compare allocation",custom);go.type="button";
+    const output=add("div","",custom);
+    let revision=0;
+    percent.oninput=()=>{revision++;output.replaceChildren();};
+    go.onclick=async()=>{
+     const token=++revision;output.replaceChildren();
+     try{
+      const share=signalCustomShare(percent.valueAsNumber);
+      const accounts=signalFundControl(panel,plan,share,config.bp);
+      const record=await signalFundReport(config,check,r.winner,share,accounts);
+      if(token!==revision||id!==generation)return;
+      const cash=x=>(10000*x).toFixed(2);
+      const row=table(["Portfolio","Net CAGR","Drawdown","Volatility","Turnover","Fees per $10k","End per $10k"],output);
+      for(const v of accounts)row(v.reason?[v.model,v.reason]:[v.model,pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),cash(v.fees),cash(v.nav)]);
+      const [selected,equal]=accounts;
+      if(!selected.reason&&!equal.reason)add("p","Selected minus equal weight · $"+cash(selected.nav-equal.nav)+" per $10k at "+pct(share)+" allocation.",output);
+      if(selected.ledger){
+       const ledger=add("details","",output);
+       add("summary","Selected portfolio trade ledger",ledger);
+       add("p","Dollars per initial $10k, after combining overlapping ETF orders. The first purchase uses starting capital.",ledger);
+       const trade=table(["Signal","Fill","Buys","Sales","Cost","After trade"],ledger);
+       for(const t of selected.ledger)trade([t.signal,t.date,cash(t.buys),cash(t.sells),cash(t.fee),cash(t.nav)]);
+      }
+      const download=add("button","Download allocation JSON",output);download.type="button";
+      download.onclick=()=>downloadFundReport(record);
+     }catch(e){if(token===revision){output.replaceChildren();add("p",e.message,output);}}
+    };
     const current=signalGuideSnapshot(config,r,label(r.winner),check);
     const comparison=add("div","");
     function redraw(){
