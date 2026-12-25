@@ -13,7 +13,7 @@ globalThis.signalScorecard=function(panel,menu,plan,fold,valuation,bp){
   if(reason){rows.push({id,name,reason});return;}
   try{
    const net=replayTargets(sample,orders,valuation,bp);
-   rows.push({...compact(id,name,net),orders});
+   rows.push({...compact(id,name,net),orders,switches:item.switches,fills:item.fills});
   }catch(e){rows.push({id,name,reason:e.message});}
  }
  for(const item of [...signalPassive(panel,menu,plan),...signalAlternatives(panel,menu,plan,fold.winner)])add(item.name,item);
@@ -36,18 +36,19 @@ globalThis.signalStandings=function(folds){
   const valid=windows.map(w=>w.find(x=>x.id===id)?.net).filter(Boolean);
   const edges=windows.flatMap(w=>{
    const a=w.find(x=>x.id===id)?.net,b=w.find(x=>x.id==="SPY")?.net;
-   return a&&b?[a.cagr-b.cagr]:[];
+   return Number.isFinite(a?.cagr)&&Number.isFinite(b?.cagr)?[a.cagr-b.cagr]:[];
   });
   return {id,name,n:valid.length,matched:edges.length,wins:edges.filter(v=>v>1e-12).length,
    cagr:median(valid.map(x=>x.cagr)),vol:median(valid.map(x=>x.volatility)),fees:median(valid.map(x=>x.fees)),
    drawdown:valid.length?Math.max(...valid.map(x=>x.drawdown)):null,edge:median(edges),
    worst:edges.length?Math.min(...edges):null};
  });
- const complete=summary.filter(r=>r.matched===folds.length).sort((a,b)=>b.worst-a.worst||b.edge-a.edge);
+ const rounded=v=>Math.round(v*1e12);
+ const complete=summary.filter(r=>r.matched===folds.length).sort((a,b)=>rounded(b.worst)-rounded(a.worst)||rounded(b.edge)-rounded(a.edge));
  let rank=0;
  for(const [i,r] of complete.entries()){
   const p=complete[i-1];
-  if(!p||p.worst!==r.worst||p.edge!==r.edge)rank=i+1;
+  if(!p||rounded(p.worst)!==rounded(r.worst)||rounded(p.edge)!==rounded(r.edge))rank=i+1;
   r.rank=rank;
  }
  return [...complete,...summary.filter(r=>!r.rank)];

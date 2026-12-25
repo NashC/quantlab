@@ -130,6 +130,10 @@ assert.equal(signalPassive(px,pm,pp)[1].orders.c[1].AGG,.4);
 delete pm.targets.equal.c[1].BIL;
 assert.ok(signalPassive(px,pm,pp)[0].reason);
 assert.ok(signalAlternatives(px,pm,pp,{rule:"momentum",lookback:2,skip:0})[1].reason);
+assert.equal(alt[0].switches,1);assert.equal(alt[1].switches,1);
+assert.ok(signalPassive(px,pm,pp,[["bad",{A:.9}]])[0].reason);
+const rankingExample=signalStandings([{scorecard:{rows:[{id:"SPY",net:{cagr:.1}},{id:"near",net:{cagr:.1+1e-15}},{id:"gap",reason:"gap"}]}}]);
+assert.deepEqual(rankingExample.map(r=>r.rank),[1,1,undefined]);
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){

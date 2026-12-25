@@ -3,10 +3,11 @@
 globalThis.signalAlternatives=function(panel,menu,plan,winner){
  if(winner.rule!=="momentum")return [];
  return ["Absolute SPY","Dual momentum"].map(name=>{
-  const orders={};
+  const orders={};let switches=0;
   try{
    for(const [fill,[signal,selected]] of Object.entries(plan.targets)){
-    const i=panel.days.indexOf(fill),members=menu.targets.equal[fill][1];
+    const i=panel.days.indexOf(fill),[date,members]=menu.targets.equal[fill]||[];
+    if(i<1||signal!==panel.days[i-1]||date!==signal||!members)throw Error("Unmatched signal on "+fill);
     const score=k=>{
      if(!panel.columns[k]||!(members[k]>0))throw Error(k+" outside universe on "+fill);
      const value=signalMomentum(panel.columns[k],i,winner.lookback,winner.skip);
@@ -18,9 +19,10 @@ globalThis.signalAlternatives=function(panel,menu,plan,winner){
      const key=score(k)>hurdle+1e-12?k:"BIL";
      weights[key]=(weights[key]||0)+w;
     }
+    if((weights.BIL||0)>(name==="Absolute SPY"?0:selected.BIL||0)+1e-12)switches++;
     orders[fill]=[signal,weights];
    }
-   return {name,orders:signalBillOrders(panel,menu,plan,orders)};
+   return {name,switches,fills:Object.keys(orders).length,orders:signalBillOrders(panel,menu,plan,orders)};
   }catch(e){return {name,reason:e.message};}
  });
 };
