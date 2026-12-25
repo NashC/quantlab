@@ -19,7 +19,9 @@ globalThis.signalResample=async function(run,block,pause){
    }
   }
   const rate=x**(1/years)-1;
-  growth.push(rate);loss.push(dd);difference.push(rate-(y**(1/years)-1));
+  const edge=rate-(y**(1/years)-1);
+  if(!(x>0&&y>0)||![rate,dd,edge].every(Number.isFinite))throw Error("Simulated wealth is outside the numeric range.");
+  growth.push(rate);loss.push(dd);difference.push(edge);
  }
  const quantiles=values=>{
   values.sort((x,y)=>x-y);
@@ -28,6 +30,6 @@ globalThis.signalResample=async function(run,block,pause){
    return values[j]+(i-j)*(values[j+1]-values[j]);
   });
  };
- return {trials:growth.length,block,seed:73129,beat:difference.filter(v=>v>1e-12).length,
+ return {trials:growth.length,block,seed:73129,losses:growth.filter(v=>v< -1e-12).length,ties:difference.filter(v=>Math.abs(v)<=1e-12).length,beat:difference.filter(v=>v>1e-12).length,
   growth:quantiles(growth),drawdown:quantiles(loss),edge:quantiles(difference)};
 };

@@ -32,27 +32,29 @@ globalThis.mountSignalCenter=function(root,context){
     add("p",r.grid.length+" settings · Lookback ±21 sessions and position count ±1 within valid bounds. Highest net CAGR over 24 months selects the next 12 months. Ties favor smaller drawdowns, shorter lookbacks and fewer positions. Each test starts fresh.");
     if(!r.tests.length)add("p","Choose at least 36 full months.");
     else{
-     add("p",r.wins+" wins against unchanged settings in "+r.matched+" matched years · median difference "+pp(r.median)+" pp. Unmatched years stay visible.");
-     const row=table(["Training end","Test","Eligible","Lookback / count","Train CAGR","Test CAGR","vs unchanged (pp)","SPY CAGR"]);
-     for(const t of r.tests)row([t.cut,t.test+" – "+t.last,t.valid+" / "+r.grid.length,t.winner?t.winner.lookback+" / "+t.winner.count:"—",fmt(t.score),t.reason||fmt(t.cagr),t.fixed.reason||pp(t.edge),fmt(t.spy)]);
+     add("p",r.wins+" wins, "+r.ties+" ties and "+(r.matched-r.wins-r.ties)+" losses against unchanged settings in "+r.matched+" matched years · median difference "+pp(r.median)+" pp. Unmatched years stay visible.");
+     const row=table(["Training end","Test","Eligible","Lookback / count","Train CAGR","Training lead (pp)","Test CAGR","vs unchanged (pp)","SPY CAGR"]);
+     for(const t of r.tests)row([t.cut,t.test+" – "+t.last,t.valid+" / "+r.grid.length,t.winner?t.winner.lookback+" / "+t.winner.count:"—",fmt(t.score),pp(t.margin),t.reason||fmt(t.cagr),t.fixed.reason||pp(t.edge),t.spyReason||fmt(t.spy)]);
     }
    }
    add("h4","Market regimes");
    add("p","Active signal by prior SPY trend over 126 sessions and prior 63-session volatility. High starts at 20% annualized. Daily means exclude the initial fill. Missing history stays unknown.");
    if(regimes.status==="rejected")add("p",regimes.reason.message);
    else{
-    const row=table(["Prior state","Days","Strategy (bp)","SPY (bp)","Difference (bp)","Days ahead"]);
-    for(const r of regimes.value)row([r.state,r.n,bp(r.mean),bp(r.spy),bp(r.edge),fmt(r.winRate)]);
+    const row=table(["Prior state","Days","Episodes","Strategy (bp)","SPY (bp)","Difference (bp)","Days ahead"]);
+    for(const r of regimes.value)row([r.state,r.n,r.episodes,bp(r.mean),bp(r.spy),bp(r.edge),fmt(r.winRate)]);
    }
    add("h4","Robustness simulations");
    if(sim.status==="rejected")add("p",sim.reason.message);
    else{
     const r=sim.value;
-    add("p",r.beat+" of "+r.trials+" paths beat SPY. Paired "+r.block+"-session blocks wrap at the sample boundary. Seed "+r.seed+". Resamples realized net returns with one entry fee. This exercise does not forecast probabilities or rerun signals.");
+    add("p",r.beat+" of "+r.trials+" paths beat SPY, "+r.ties+" tied. "+r.losses+" paths ended below starting wealth. Paired "+r.block+"-session blocks wrap at the sample boundary. Seed "+r.seed+". Resamples realized net returns with one entry fee. This exercise does not forecast probabilities or rerun signals.");
     const row=table(["Metric","5th percentile","Median","95th percentile"]);
     row(["Net CAGR",...r.growth.map(x=>fmt(x))]);row(["Drawdown depth",...r.drawdown.map(x=>fmt(x))]);row(["vs SPY (pp)",...r.edge.map(pp)]);
    }
-   status.textContent=[tune,regimes,sim].filter(x=>x.status==="fulfilled").length+" of 3 checks completed.";
+   const completed=Number(tune.status==="fulfilled"&&tune.value.matched>0)+
+    Number(regimes.status==="fulfilled"&&regimes.value.some(r=>r.state!=="Unknown"))+Number(sim.status==="fulfilled");
+   status.textContent=completed+" of 3 checks completed.";
   }catch(e){if(id===generation)status.textContent=e.message;}
   finally{if(id===generation)button.disabled=false;}
  };

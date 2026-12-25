@@ -302,4 +302,7 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.deepEqual(signalRegimes(p,run),result);
  p.columns.SPY[126]=-.9;
  assert.match(signalRegimes(p,run)[0].state,/Down/);
+ assert.throws(()=>signalPairedPaths({...run,days:[days[0],days[0],days[1]]}),/ordered/);
+ assert.equal(signalRegimes({days,columns:{}},run)[0].state,"Unknown");
+ assert.equal(signalRegimes({days,columns:{}},run)[0].episodes,1);
 }
