@@ -58,7 +58,8 @@ globalThis.mountGold=function(root,request){
   const groups=new Map();
   for(const [id,receipt] of experiments){
    const p=receipt.report.plan;
-   const key=JSON.stringify(Object.keys(p).sort().filter(k=>k!=="rule").map(k=>[k,p[k]]));
+   const key=JSON.stringify(Object.keys(p).sort().filter(k=>k!=="rule").map(k=>
+    [k,k==="symbols"?[...new Set(p.symbols.toUpperCase().split(/[,\s]+/).filter(Boolean))].sort():p[k]]));
    const desc=[p.market,p.asset,p.currency,p.start+"–"+p.end,p.frequency,p.bp+" bp",p.count+" positions",p.symbols||"all tickers",p.members?"historical members":"",p.unique?"unique line":"",p.estimate?"estimated exits":"strict exits","vs "+names[p.control]].filter(Boolean).join(" · ");
    if(![desc,names[p.rule],id].join(" ").toLowerCase().includes(search.value.trim().toLowerCase()))continue;
    if(!groups.has(key)){
@@ -266,6 +267,7 @@ globalThis.mountGold=function(root,request){
      choose.add(new Option([m,a,c,y,f,rules.map(r=>names[r].split(" · ")[0]).join(" / ")].join(" · "),i));
     }
     const all=Array.from(choose.options);
+    query.onkeydown=e=>{if(e.key==="Enter")e.preventDefault();};
     query.oninput=()=>{
      const terms=query.value.toLowerCase().trim().split(/\s+/);
      choose.replaceChildren(...all.filter((o,i)=>!i||terms.every(t=>o.text.toLowerCase().includes(t))));
@@ -374,7 +376,7 @@ globalThis.mountGold=function(root,request){
   const input=file.files[0];file.value="";if(!input)return;
   clear();const id=version;
   try{
-   if(input.size>2000000)throw Error("Choose a Gold result under 2 MB.");
+   if(input.size>6*1024*1024)throw Error("Choose a Gold result up to 6 MiB.");
    const {report,check}=JSON.parse(await input.text());
    if(report.type!=="gold"||report.snapshot!==snapshot||await signalMemoCheck(report)!==check)
     throw Error("Changed report or different Gold snapshot.");

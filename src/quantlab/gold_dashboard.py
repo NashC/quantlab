@@ -3,6 +3,7 @@ import csv
 from collections import Counter
 from datetime import datetime, timezone
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -35,8 +36,9 @@ def sector_check(db, days):
     codes = "SPY XLB XLE XLF XLI XLK XLP XLU XLV XLY".split()
     months = {f"{y}-{m:02d}": set() for y in range(2016, 2021) for m in range(1,13)}
     traded = Counter()
-    for code,k,signal,fill,px,prior,price in db.execute("""
-        select g.code,g.k,g.signal,g.fill,g.px,p.px,t.px from gold g
+    identities = {}
+    for ticker_id,code,k,signal,fill,px,prior,price in db.execute("""
+        select g.id,g.code,g.k,g.signal,g.fill,g.px,p.px,t.px from gold g
         left join tape p on p.id=g.id and p.i=g.k-1
         left join tape t on t.id=g.id and t.i=g.k
         where market='US' and asset_class='ETF' and currency='USD'
@@ -44,11 +46,11 @@ def sector_check(db, days):
           and code in (select unnest(?))
     """,[codes]).fetchall():
         month = str(fill)[:7]
-        if (k<1 or str(signal)!=days[k-1] or str(fill)!=days[k] or prior!=px
+        if (identities.setdefault(code,ticker_id)!=ticker_id or not 1<=k<len(days) or str(signal)!=days[k-1] or str(fill)!=days[k] or prior!=px
                 or code in months[month]):
             raise ValueError('Sector identity, dates or prior price mismatch')
         months[month].add(code)
-        if price and price>0:
+        if price and math.isfinite(price) and price>0:
             traded[month]+=1
     return [[month,len(names),traded[month],sorted(set(codes)-names)]
             for month,names in months.items()]
@@ -68,6 +70,7 @@ def build(root, trials, verified):
         sectors = sector_check(db,us['days'])
     with trials.open() as f:
         scan = Counter((r['market'], r['asset'], r['status']) for r in csv.DictReader(f))
+    checked(verified/'summary.json','e206fb5f444601fed2fde171201543fd4f469afbe49b0bf9e2a1b1045613e032')
     summary = json.loads((verified/'summary.json').read_bytes())
     if summary['parent'] != PARENT:
         raise ValueError('Evidence does not match discovery')

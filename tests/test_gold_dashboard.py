@@ -34,3 +34,11 @@ class DashboardChecks(unittest.TestCase):
         self.assertEqual(coverage(self.db)[0][2:], (1,60,60,1,0,1))
         self.db.sql("update gold set cash_flag='review' where fill=date '2019-02-01'")
         self.assertEqual(coverage(self.db)[0][2:], (1,60,59,0,0,1))
+
+    def test_ticker_reuse_in_another_month_is_not_continuous(self):
+        self.db.sql("""insert into gold select * replace
+          (2 as id, 2 as k, date '2020-01-02' as signal, date '2020-02-03' as fill)
+          from gold""")
+        self.db.sql('insert into tape values (2,1,10)')
+        with self.assertRaises(ValueError):
+            sector_check(self.db,self.days+['2020-02-03'])
