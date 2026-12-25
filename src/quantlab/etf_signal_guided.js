@@ -64,7 +64,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    if(config.key==="custom"||(!signalBasketList(config.key)&&!Array.from(universe.options).some(o=>o.value===config.key)))throw Error("Unknown search universe.");
    if(!expected)apply(config);
    const {panel,menu}=signalSearchUniverse(pack,config.key);
-   const {r,cycles,warm}=await search(panel,menu,config,pause,!!expected);
+   const {r,cycles,warm}=await search(panel,menu,config,pause,!!expected,pack);
    if(id!==generation)return;
    const check=await signalMemoCheck({data:signalDataHash,config,r,cycles});
    if(id!==generation)return;

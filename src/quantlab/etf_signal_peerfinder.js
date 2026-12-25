@@ -9,8 +9,9 @@ globalThis.signalPeerIndex=function(menu){
   }
  }
  return [...byCode.keys()].sort().map(code=>{
-  const active=byCode.get(code);
-  return {code,first:active[0],last:active.at(-1),count:active.length,total:dates.length};
+  const active=byCode.get(code),seen=new Set(active);
+  const gaps=dates.filter(d=>d>active[0]&&d<active.at(-1)&&!seen.has(d));
+  return {code,first:active[0],last:active.at(-1),count:active.length,total:dates.length,gaps};
  });
 };
 globalThis.mountPeerFinder=function(box,menu,field,add){
@@ -25,10 +26,15 @@ globalThis.mountPeerFinder=function(box,menu,field,add){
   add("p",matches.length+" matches · showing up to 12. Dates are first and last eligible decisions. Counts include only eligible months.",list);
   for(const r of matches.slice(0,12)){
    const pick=add("button",r.code+" · "+r.count+"/"+r.total+" · "+r.first+" – "+r.last,list);
+   if(r.gaps.length)add('p',r.code+' · missing inside this span · '+r.gaps.join(', '),list);
    pick.type="button";
    pick.onclick=()=>{
     const chosen=field.value.trim().toUpperCase().split(/[\s,]+/).filter(Boolean);
-    if(!chosen.includes(r.code))chosen.push(r.code);
+    if(chosen.includes(r.code))return;
+    if(chosen.length>=100||chosen.concat(r.code).join(" ").length>1200){
+     add("p","Basket full. Remove a ticker before adding another.",list);return;
+    }
+    chosen.push(r.code);
     field.value=chosen.join(" ");field.dispatchEvent(new Event("input"));
    };
   }

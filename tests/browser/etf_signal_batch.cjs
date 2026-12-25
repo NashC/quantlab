@@ -396,9 +396,17 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.equal(signalBasketKey("spy, GLD"),"list:GLD SPY");
  assert.throws(()=>signalBasketKey("SPY spy"));
  const targets={a:["0",{X:1}],b:["a",{Y:1}],c:["b",{X:1}]};
- assert.deepEqual(signalPeerIndex({targets:{equal:targets}})[0],{code:"X",first:"a",last:"c",count:2,total:3});
+ assert.deepEqual(signalPeerIndex({targets:{equal:targets}})[0],{code:"X",first:"a",last:"c",count:2,total:3,gaps:["b"]});
  const panel={days:["2020-01-02","2020-01-03"],columns:{SPY:[0,0],X:[0,.2],Y:[0,-.1]}};
  const plan={from:0,to:1,targets:{"2020-01-02":["2019-12-31",{X:1}]},equal:{"2020-01-02":["2019-12-31",{X:.5,Y:.5}]}};
  const rows=signalFundRelative(panel,plan,1,signalFundControl(panel,plan,1,0));
  assert.ok(Math.abs(rows.find(r=>r.code==="Y").change-.05)<1e-12);
+}
+{
+ const panel={days:["2020-01-02","2020-01-03"],columns:{SPY:[0,.1]}};
+ const targets={"2020-01-02":["2019-12-31",{SPY:1}]};
+ const plan={from:0,to:1,targets,equal:targets};
+ const [selected,equal]=signalFundControl(panel,plan,.5,5);
+ assert.throws(()=>signalFundRelative(panel,plan,.5,[selected,{...equal,fees:1}]),/differs/);
+ assert.throws(()=>signalBasketKey(Array.from({length:101},(_,i)=>"X"+i).join(" ")));
 }
