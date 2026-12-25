@@ -327,3 +327,15 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  }
  assert.deepEqual(signalGuideDifferences({fee_bp:1,start:"a"},{fee_bp:2,start:"b"}),["fee_bp","start"]);
 }
+{
+ const d={fill:"2020-02-03",signal:"2020-01-31",selected:[{code:"A",rank:1}],eligible:1,valid:1};
+ const plan={decisions:[d],targets:{[d.fill]:[d.signal,{A:1}]},equal:{[d.fill]:[d.signal,{A:1}]}};
+ assert.deepEqual(signalDatedPeers(plan,["A","B"])[0].absent,["B"]);
+ assert.deepEqual(signalGuideRotation(plan)[0].entries,["A"]);
+ d.valid=0;
+ assert.throws(()=>signalDatedPeers(plan),/reconcile/);
+ plan.targets[d.fill][1]={A:1.1,B:-.1};
+ assert.throws(()=>signalGuideRotation(plan),/targets/);
+ assert.throws(()=>signalFundedGuide({},plan,5),/Invalid funded/);
+ assert.deepEqual(signalGuideDifferences({sessions:"a,b,c"},{sessions:"a,c"}),["sessions"]);
+}

@@ -74,17 +74,18 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    }
    if(r.results&&!r.reason){
     const plan=signalFamilyPlan(panel,menu,{...r.winner,start:r.test,end:r.end});
+    const peers=signalDatedPeers(plan,menu.requested),changes=signalGuideRotation(plan);
     const group=title=>{
      const box=add("details","");add("summary",title,box);return box;
     };
     const coverage=group("Dated eligibility");
     add("p","Eligible counts the dated universe. Valid requires a usable signal for the selected rule. Exclusions list requested basket members outside that universe.",coverage);
     const peer=table(["Decision","Eligible","Valid","Missing signals","Basket exclusions"],coverage);
-    for(const d of signalDatedPeers(plan,menu.requested))peer([d.date,d.eligible,d.valid,d.missing,d.absent.join(", ")||"—"]);
+    for(const d of peers)peer([d.date,d.eligible,d.valid,d.missing,d.absent.join(", ")||"—"]);
     const trades=group("Rebalance history");
-    add("p","Ranked targets at each close. Entries and exits show changes in membership. Retained positions can also trade.",trades);
+    add("p",changes.length+" decisions · "+changes.slice(1).reduce((sum,d)=>sum+d.entries.length,0)+" replacements after entry. Ranked targets at each close. Entries and exits show changes in membership. Retained positions can also trade.",trades);
     const rotation=table(["Signal through","Fill","Ranked targets","Each","Entered","Exited"],trades);
-    for(const d of signalGuideRotation(plan))rotation([d.signal,d.date,d.ranks.join(", "),pct(d.weight),d.entries.join(", ")||"—",d.exits.join(", ")||"—"]);
+    for(const d of changes)rotation([d.signal,d.date,d.ranks.join(", "),pct(d.weight),d.entries.join(", ")||"—",d.exits.join(", ")||"—"]);
     const funding=group("Fund the strategy from SPY");
     add("p","The remainder stays in SPY. Each mix resets at the selected rebalance dates. Fees apply to net ETF trades, including entry. The 0% reference holds SPY throughout. These scenarios reuse evaluation data.",funding);
     const funded=table(["Strategy share","Net CAGR","Drawdown","Volatility","Turnover","Fees per $10k","End vs SPY per $10k"],funding);
@@ -104,6 +105,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       add("p","Comparison withheld. Different "+differences.join(", ")+".",comparison);
       return;
      }
+     add("p","Current minus pinned · "+((current.nav-pinned.nav)*10000).toFixed(2)+" dollars per $10k · "+((pinned.drawdown-current.drawdown)*100).toFixed(2)+" pp drawdown improvement.",comparison);
      const paired=table(["Search","Selected rule","Net CAGR","Drawdown","Volatility","Turnover","End per $10k"],comparison);
      for(const [name,v] of [["Pinned",pinned],["Current",current]])paired([name,v.model,pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),(v.nav*10000).toFixed(2)]);
     }
@@ -119,7 +121,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    const training=table(["Rule","Net CAGR","Drawdown","Turnover"],detail);
    for(const v of r.rows)training([label(v.s),v.reason||pct(v.net?.cagr),pct(-v.net?.drawdown),pct(v.net?.turnover)]);
    status.textContent=(expected?"Replay matched · ":"")+r.valid+" of "+r.rows.length+" training runs available · "+Math.round(performance.now()-start)+" ms.";
-  }catch(e){if(id===generation)status.textContent=e.message;}
+  }catch(e){if(id===generation){out.replaceChildren();chart(null);status.textContent=e.message;}}
   finally{if(id===generation)button.disabled=false;}
  };
  return clear;
