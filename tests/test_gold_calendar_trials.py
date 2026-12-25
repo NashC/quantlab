@@ -33,9 +33,18 @@ class CalendarTrials(unittest.TestCase):
         def check():
             return audit(result, selected, [1], 3, tape, days, marks)
         self.assertEqual(check()["holding_checks"], 6)
+        result["orders"]["first"]["ids"]["4"] = "extra"
+        with self.assertRaises(ValueError):
+            check()
+        del result["orders"]["first"]["ids"]["4"]
+        result["orders"]["last"] = result["orders"]["first"]
+        with self.assertRaises(ValueError):
+            check()
+        del result["orders"]["last"]
         result["values"]["1"][2] = .04
         with self.assertRaises(ValueError):
             check()
         result["values"]["1"][2] = .02
+        result["orders"]["interior"] = dict(signal="first", ids=result["orders"]["first"]["ids"])
         with self.assertRaisesRegex(ValueError, "traded entry or sale"):
             audit(result, selected, [1, 2], 3, tape, days, marks)

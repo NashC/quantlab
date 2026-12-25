@@ -118,8 +118,14 @@ globalThis.mountGold=function(root,request){
       el("strong",names[r.rule],result);
       if(r.status!=="complete"){el("p","Blocked · "+r.reason,result);continue;}
       const net=goldReplay(r,cost.valueAsNumber)[0];
+      const gross=goldReplay(r,0)[0];
       const pct=v=>(100*v).toFixed(2)+"%";
       el("p",(r.original==="complete"?"Completed":"Recovered")+" · "+r.days.length+" sessions · Net return "+pct(net.nav-1)+" · Maximum drawdown "+pct(net.drawdown)+" · "+r.calendar_marks+" calendar marks",result);
+      el("p","Gross return "+pct(gross.nav-1)+" · Fees per 10,000 "+r.currency+" "+(net.fees*10000).toFixed(2)+" · "+r.holding_checks+" daily position returns checked",result);
+      const orders=el("details","",result);
+      el("summary","Signal and trade dates",orders);
+      for(const [day,order] of Object.entries(r.legs[0].orders))
+       el("p",order.signal+" → "+day+" · "+Object.values(order.ids).join(", "),orders);
      }
     }
     panel.addEventListener("input",renderTrials);

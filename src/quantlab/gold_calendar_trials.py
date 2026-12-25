@@ -16,16 +16,19 @@ RULES = (("momentum_63", 0, -1), ("reversal_63", 0, 1), ("volatility_63", 1, 1))
 
 def audit(result, selected, fills, end, tape, days, marks):
     """Independently trace outgoing and incoming holdings through the final mark."""
+    if (not fills or fills != sorted(set(fills)) or not 0 < fills[0] <= fills[-1] <= end < len(days)
+            or set(result["orders"]) != {days[i] for i in fills}):
+        raise ValueError("Unexpected trading schedule")
     expected = {}
     trades = held = 0
     used = []
     for start, stop in zip(fills, fills[1:] + [end], strict=True):
         order = result["orders"][days[start]]
-        if order["signal"] != days[start-1] or len(selected[start]) != 3:
+        ids = {str(k): code for k, code, _ in selected[start]}
+        if (order["signal"] != days[start-1] or len(selected[start]) != 3 or len(ids) != 3
+                or order["ids"] != ids or "weights" in order):
             raise ValueError("Invalid ranking window")
         for key, code, _ in selected[start]:
-            if order["ids"].get(str(key)) != code:
-                raise ValueError("Unexpected holding")
             for i in range(start, stop+1):
                 if i in fills:
                     if i not in tape[key]:
@@ -92,6 +95,8 @@ def replay(market, listings, base, revised, data, before, after, root, out):
     trials = []
     for old, new in zip(simulate(base, data[0], before, directory, strict),
                         simulate(revised, data[1], after, directory, strict), strict=True):
+        if any(old[k] != new[k] for k in ("year", "frequency", "asset", "rule")):
+            raise ValueError("Unmatched trial")
         new.update(original=old["status"], market=market, currency=UNITS[market])
         trials.append(new)
     (out/f"{market}-trials.json").write_text(json.dumps(trials, allow_nan=False, sort_keys=True))
