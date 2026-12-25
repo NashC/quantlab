@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -280,4 +280,12 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.throws(()=>signalMinWeights([[1,.2],[.1,1]],.6),/Asymmetric/);
  assert.throws(()=>signalMinWeights([[1,2],[2,1]],.6),/positive definite/);
  assert.throws(()=>signalProfile({share:1.2,window:63,cap:.6}));
+}
+{
+ const plan=w=>({from:2,to:6,targets:{day:["prior",w]}});
+ const plans=[plan({A:.5,B:.5}),plan({B:.5,C:.5})];
+ assert.deepEqual(signalBlendPlan(plans,.4).targets.day[1],{A:.2,B:.5,C:.3});
+ assert.deepEqual(signalBlendPlan([plans[0],{reason:"blocked"}],1).targets.day[1],{A:.5,B:.5});
+ assert.throws(()=>signalBlendPlan([plans[0],{reason:"blocked"}],.5));
+ assert.throws(()=>signalBlendPlan(plans,-.1));
 }
