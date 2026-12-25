@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from hashlib import sha256
 from io import BytesIO
 import json
+import re
 from pathlib import Path
 import time
 import subprocess
@@ -73,13 +74,14 @@ def assess(row, quotes, days):
     return "candidate only"
 
 
-def compare(folder,package,fetch=False):
+def compare(folder,package,fetch=False,expand=False):
     raw=(package/"execution.json").read_bytes()
     if sha256(raw).hexdigest()!=PARENT:
         raise ValueError("Unexpected calendar release")
     meta=json.loads(raw)
     price_rows=checked_queue(folder/"price_review.csv",PRICES)
-    with (folder/"source_checks.csv").open("w") as f:
+    output = "expanded_checks.csv" if expand else "source_checks.csv"
+    with (folder/output).open("w") as f:
         writer=csv.writer(f)
         writer.writerow("market id code day hits archive_issue check close volume sha256 source".split())
         for r in price_rows:
@@ -87,7 +89,7 @@ def compare(folder,package,fetch=False):
             d=date.fromisoformat(r["day"])
             if d>date(2020,12,31):
                 raise ValueError("Outside discovery")
-            if market=="KO" and code in PILOT:
+            if (market=="KO" and code in PILOT) or (expand and market in {"KO","KQ"} and re.fullmatch(r"[0-9]{6}",code)):
                 lo,hi=d-timedelta(days=8),min(date(2020,12,31),d+timedelta(days=8))
                 url=(f"https://api.finance.naver.com/siseJson.naver?symbol={code}&requestType=1"
                      f"&startTime={lo:%Y%m%d}&endTime={hi:%Y%m%d}&timeframe=day")
@@ -106,7 +108,10 @@ def compare(folder,package,fetch=False):
                 if reader is korea and any(not lo<=day<=hi for day in quotes):
                     raise ValueError("Quote outside requested window")
                 status=assess(r,quotes,meta["markets"][market]["days"])
-            except (ValueError,TypeError,OSError,BadZipFile,subprocess.SubprocessError):
+            except subprocess.SubprocessError:
+                fetch=False
+                status,quotes="fetch stopped",{}
+            except (ValueError,TypeError,OSError,BadZipFile):
                 status,quotes="source unavailable or invalid",{}
             writer.writerow([market,r["id"],code,d,r["hits"],r["reason"],status,
                              *quotes.get(d,("","")),digest,url])
@@ -117,5 +122,6 @@ if __name__=="__main__":
     parser.add_argument("folder",type=Path)
     parser.add_argument("package",type=Path)
     parser.add_argument("--fetch",action="store_true")
+    parser.add_argument("--expand-korea",action="store_true")
     args=parser.parse_args()
-    compare(args.folder,args.package,args.fetch)
+    compare(args.folder,args.package,args.fetch,args.expand_korea)

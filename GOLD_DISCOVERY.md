@@ -228,3 +228,28 @@ document hash and text confirm only that the expected evidence is present.
 Unfamiliar bytes require review. An exchange closure requires rebuilding
 the affected calendar and signals. Neither reader writes to the execution
 package, changes grades or issues new trading permissions.
+
+## Requalification sandbox
+
+The expanded price screen includes the frozen KOSPI and KOSDAQ queues.
+Use a separate private report directory with the original price_review.csv.
+The optional fetch stops on request failure. Source candidates are never
+added to the engine automatically.
+
+```sh
+python -m quantlab.gold_price_sources "$RECOVERY" "$NEW_EXECUTION" --expand-korea
+python -m quantlab.gold_requalify "$FROZEN_HISTORY" "$NEW_EXECUTION" "$RECOVERY" "$REPORTS/trials.csv" "$RECOVERY/pse"
+```
+
+For the second command supply the pinned exchange files in RECOVERY.
+Use PSE.pdf from the document pilot, PSE-March.pdf from the
+[exchange quarterly report](https://documents.pse.com.ph/wp-content/uploads/sites/4/2021/02/Quarterly-Report-2Q2020.pdf#page=98)
+and PSE-November.pdf from the [November notice](https://documents.pse.com.ph/CircularOPSPDF/CN-2020-0096.pdf).
+
+The isolated Philippine 2020 replay checks the original signals and first
+blockers before removing four closed sessions. It excludes listings with
+bars on those dates and bridges only adjacent traded closes without actions
+or adjustment conflicts. It recomputes 252-session eligibility and peer
+exclusions, reranks on 63 sessions and records outcomes for common stocks
+and ETFs. The experimental packets are inputs for numerical checks only.
+The calendar and trial files do not replace the strict or reviewed packages.

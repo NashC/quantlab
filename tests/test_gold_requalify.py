@@ -1,0 +1,15 @@
+from unittest import TestCase
+from quantlab.gold_requalify import bridge
+
+
+class CalendarRepair(TestCase):
+    def test_only_traded_gap_after_strict_close(self):
+        a=(10,5,50,9,False,False,0)
+        b=(11,5.5,30,3,False,False,None)
+        self.assertAlmostEqual(bridge(a,b),.1)
+        for i,value in [(0,0),(1,5.3),(2,0),(3,9),(4,True),(5,True),(1,float("nan"))]:
+            with self.subTest(field=i):
+                self.assertIsNone(bridge(a,b[:i]+(value,)+b[i+1:]))
+        self.assertIsNone(bridge(None,b))
+        self.assertIsNone(bridge(b,b))
+        self.assertIsNone(bridge(a,(20,10,30,3,False,False,None)))
