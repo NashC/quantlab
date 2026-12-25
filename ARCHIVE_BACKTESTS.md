@@ -819,3 +819,9 @@ Load ETF-replay.json and open **Guided strategy search**. Its universe and costs
 Use 2–12 lookback and position-count combinations. Each tests momentum, low volatility, reversal and low downside deviation. Reversal selects the lowest compounded trailing returns. Downside deviation is the annualized root mean squared negative daily return, counting nonnegative days as zero. Signals end at the prior close. Selected holdings are equal weighted without a retention buffer.
 
 The search uses common dates after the longest warm-up and ranks by strict net CAGR before the last two years. Lower drawdown, shorter lookback, fewer positions and then display order break ties. The winner alone is tested against equal weight and SPY on the final two years from a fresh account. A failed winner stays blocked. All attempts remain visible until settings change. Repeating a search reuses the same evaluation period. It is exploratory, and the post-2020 holdout stays closed.
+
+The preset menu immediately starts a search at 5 bp per side and shows its settings. Multi-asset, Treasuries and credit, and real assets use retrospective lists intersected with each dated broad universe in 2011–2020. The equal benchmark follows that intersection. Check the displayed tickers for overlapping exposures.
+
+**Market cycles vs SPY** separates training from evaluation. Each daily change after the initial observation uses the preceding 126-session compounded SPY return and 63-session annualized sample volatility. A nonnegative trend counts as up. Volatility of at least 20% counts as high. Episodes are consecutive runs of a state within the period.
+
+**Save search in browser** stores the settings, data identifier and result checksum in local browser storage for this site and port. Reopen the same cache and select Replay to recompute and check the results. A mismatch withholds the output. This convenience copy is unencrypted and clearing site data removes it.
