@@ -1,0 +1,21 @@
+market,code,isin,currency,ex_date,amount,status,source
+TO,TD,CA8911605092,CAD,2011-10-03,.68,declared,https://www.td.com/content/dam/tdcom/canada/about-td/for-investors/investor-relations/share-information/share-price-dividend-history/dividend-history.pdf#page=1
+TO,TD,CA8911605092,CAD,2015-10-02,.51,declared,https://www.td.com/content/dam/tdcom/canada/about-td/for-investors/investor-relations/share-information/share-price-dividend-history/dividend-history.pdf#page=1
+TO,TD,CA8911605092,CAD,2016-07-06,.55,declared,https://www.td.com/content/dam/tdcom/canada/about-td/for-investors/investor-relations/share-information/share-price-dividend-history/dividend-history.pdf#page=1
+TO,TD,CA8911605092,CAD,2019-01-09,.67,declared,https://www.td.com/content/dam/tdcom/canada/about-td/for-investors/investor-relations/share-information/share-price-dividend-history/dividend-history.pdf#page=1
+TO,TD,CA8911605092,CAD,2020-04-08,.79,declared,https://www.td.com/content/dam/tdcom/canada/about-td/for-investors/investor-relations/share-information/share-price-dividend-history/dividend-history.pdf#page=1
+TO,FTS,CA3495531079,CAD,2010-11-09,.28,declared,https://www.fortisinc.com/docs/default-source/investor-centre/historical-dividends-1972-2019_updated-jan-2020.pdf#page=1
+TO,FTS,CA3495531079,CAD,2011-11-09,.29,declared,https://www.fortisinc.com/docs/default-source/investor-centre/historical-dividends-1972-2019_updated-jan-2020.pdf#page=1
+TO,FTS,CA3495531079,CAD,2012-11-14,.30,declared,https://www.fortisinc.com/docs/default-source/investor-centre/historical-dividends-1972-2019_updated-jan-2020.pdf#page=1
+TO,FTS,CA3495531079,CAD,2015-05-14,.34,declared,https://www.fortisinc.com/docs/default-source/investor-centre/historical-dividends-1972-2019_updated-jan-2020.pdf#page=1
+TO,FTS,CA3495531079,CAD,2016-11-16,.40,declared,https://www.fortisinc.com/docs/default-source/investor-centre/historical-dividends-1972-2019_updated-jan-2020.pdf#page=1
+TO,FTS,CA3495531079,CAD,2017-11-17,.425,declared,https://www.fortisinc.com/docs/default-source/investor-centre/historical-dividends-1972-2019_updated-jan-2020.pdf#page=1
+TO,FTS,CA3495531079,CAD,2018-02-14,.425,declared,https://www.fortisinc.com/docs/default-source/investor-centre/historical-dividends-1972-2019_updated-jan-2020.pdf#page=1
+TO,FTS,CA3495531079,CAD,2019-08-19,.45,declared,https://www.fortisinc.com/docs/default-source/investor-centre/historical-dividends-1972-2019_updated-jan-2020.pdf#page=1
+LSE,UANC,GB00BKT04W07,GBX,2017-01-12,1.8,declared,https://www.urbanandcivic.com/application/files/6615/7348/1099/UrbanCivic_plc_Annual_Report_and_Accounts_2016_indexed.pdf#page=181 https://www.urbanandcivic.com/application/files/9115/7348/1059/UANC_Annual_Report_and_Accounts_2017.pdf#page=150
+XETRA,AIR,NL0000235190,EUR,2011-06-01,.22,declared,https://www.airbus.com/sites/g/files/jlcbta136/files/2021-09/dividend-notice-ev-2011.pdf#page=1
+XETRA,AIR,NL0000235190,EUR,2012-06-04,.45,declared,https://www.airbus.com/sites/g/files/jlcbta136/files/2021-06/dividend-notice-01-june-2012-ev.pdf#page=1
+XETRA,AIR,NL0000235190,EUR,2013-05-31,.60,declared,https://www.airbus.com/sites/g/files/jlcbta136/files/2021-06/dividend-notice-agm-2013.pdf#page=1
+XETRA,AIR,NL0000235190,EUR,2015-06-01,1.20,declared,https://www.airbus.com/sites/g/files/jlcbta136/files/2021-06/dividend-notice-agm-2015.pdf#page=1
+XETRA,AIR,NL0000235190,EUR,2017-04-18,1.35,declared,https://www.airbus.com/sites/g/files/jlcbta136/files/2021-06/dividend-notice-agm-2017-airbus-se.pdf#page=1
+XETRA,AIR,NL0000235190,EUR,2020-04-20,1.80,withdrawn,https://www.airbus.com/en/newsroom/press-releases/2020-03-airbus-announces-measures-to-bolster-liquidity-and-balance-sheet-in
