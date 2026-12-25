@@ -811,3 +811,11 @@ After recalculating a signal, select **Research command center** and **Run resea
 - The circular block bootstrap resamples paired strategy and SPY net daily returns for 500 paths of the original length. The first fill is applied once. The default block is 21 sessions with a fixed seed of 73129. Blocks can wrap across the sample boundary. Each path preserves local sequences inside a block. It does not simulate fresh signals or trades. Percentiles summarize these historical resamples only.
 
 The block length is a temporary control. All calculations stay within the discovery sample through December 2020.
+
+### Guided strategy search
+
+Load ETF-replay.json and open **Guided strategy search**. Its universe and costs are independent of the advanced controls. Choose a cached universe or the combined nine-sector panel. The latter joins the two cached return histories only after checking the December 2010 prior close, monthly membership, 5,032 ordered sessions and strict returns for all nine ETFs and SPY. This adds no new listings or provider data.
+
+Use 2–12 lookback and position-count combinations. Each tests momentum, low volatility, reversal and low downside deviation. Reversal selects the lowest compounded trailing returns. Downside deviation is the annualized root mean squared negative daily return, counting nonnegative days as zero. Signals end at the prior close. Selected holdings are equal weighted without a retention buffer.
+
+The search uses common dates after the longest warm-up and ranks by strict net CAGR before the last two years. Lower drawdown, shorter lookback, fewer positions and then display order break ties. The winner alone is tested against equal weight and SPY on the final two years from a fresh account. A failed winner stays blocked. All attempts remain visible until settings change. Repeating a search reuses the same evaluation period. It is exploratory, and the post-2020 holdout stays closed.
