@@ -39,7 +39,8 @@ class ReviewTest(unittest.TestCase):
             def load():
                 return gold_reviewed.reviewed(db,Path(tmp),"AS",["2018-01-02","2018-01-03"])
             self.assertEqual(load()[0],{(1,1):.01})
-            for change in ["update gold set isin='other'","update gold set currency='USD'",
+            for change in ["insert into gold select 1,'AS','ABC','OTHER','EUR','Common Stock'",
+                           "update gold set isin='other'","update gold set currency='USD'",
                            "update tape set px=98","insert into tape values (1,1,99)"]:
                 db.execute("begin")
                 db.execute(change)

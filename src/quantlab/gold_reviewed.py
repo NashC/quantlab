@@ -38,6 +38,9 @@ def reviewed(db, directory, market, days):
         rows = db.execute("""select m.px,m.prior_px,m.ret from reviewed_cash m
             join tape t on t.id=m.id and t.i=m.i-1 and t.px=m.prior_px
             where m.market=? and m.id=? and m.i=? and m.ex_date::date=? and m.amount=?
+            and m.px>0 and m.prior_px>0 and isfinite(m.ret) and m.ret> -1
+            and (select count(distinct (code,isin,currency,asset_class)) from gold g
+                 where g.id=m.id and g.market=m.market)=1
             and exists (select 1 from gold g where g.id=m.id and g.market=m.market
                          and g.code=? and g.isin=? and g.currency=? and g.asset_class='Common Stock')
             and not exists (select 1 from tape where id=m.id and i=m.i)""",

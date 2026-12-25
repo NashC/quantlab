@@ -1,0 +1,35 @@
+"use strict";
+// Supply an isolated Lab launched with the reviewed cash package.
+const {chromium}=require("playwright"),assert=require("node:assert/strict");
+(async()=>{
+ const browser=await chromium.launch({channel:"chrome"});
+ try{
+  for(const width of [1280,390]){
+   const page=await browser.newPage({viewport:{width,height:844}});
+   page.setDefaultTimeout(12000);
+   await page.goto(process.argv[2]);
+   const g=page.locator("#goldPanel");
+   if(!await g.evaluate(e=>e.open))await g.locator("summary").click();
+   await g.getByText(/Reviewed cash mode/).waitFor();
+   const choose=g.getByLabel(/Previously complete/);
+   const label=await choose.locator("option").filter({hasText:"OL · Common Stock · NOK · 2013 · monthly"}).innerText();
+   await choose.selectOption({label});
+   await g.getByText("Run Gold comparison").click();
+   await g.getByText(/Reviewed cash used/).waitFor();
+   const downloaded=page.waitForEvent("download");
+   await g.getByText("Save Gold result JSON").click();
+   const path=await (await downloaded).path();
+   const receipt=JSON.parse(require("node:fs").readFileSync(path,"utf8"));
+   const notes=receipt.report.reviewedCash.flat();
+   assert.ok(notes.length>0);
+   assert.ok(notes.every(e=>e.day==="2013-04-26"&&e.amount===1.5&&e.code==="SRBNK"&&e.sources.length===2));
+   const input=g.locator("input[type=file]");
+   await input.setInputFiles(path);
+   await g.getByText(/Gold replay matched/).waitFor();
+   notes[0].amount=0;
+   await input.setInputFiles({name:"changed.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(receipt))});
+   await g.getByText(/Changed report/).waitFor();
+   await page.close();
+  }
+ }finally{await browser.close();}
+})();

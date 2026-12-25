@@ -138,11 +138,12 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
                     values[str(key)][j-fills[0]] = bars[j][0]
                     continue
                 # Supplemental marks only. No entry, rebalance or terminal estimates.
-                if mark_returns is not None and (key,j) in mark_returns and not p["estimate"]:
+                last = scope["last"].get(str(key))
+                if (last is not None and j<=last and mark_returns is not None
+                        and (key,j) in mark_returns and not p["estimate"]):
                     used_marks.append((key,code,j))
                     values[str(key)][j-fills[0]] = mark_returns[key,j]
                     continue
-                last = scope["last"].get(str(key))
                 event = resolve(code,key,j,bars,days,last,terms,p["estimate"])
                 if event:
                     settled.append(event)

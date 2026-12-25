@@ -35,17 +35,19 @@ def review(history, package, baseline, out):
         writer.writerow("market id code day reason hits trading_lines prior close next classification canonical_close".split())
         db.read_parquet(str(history/"canonical-v3/daily-*.parquet")).create_view("canonical")
         db.read_parquet(str(history/"canonical-v3/feeds.parquet")).create_view("feeds")
-        db.execute("""create temp table alternate as select market,code,session,close_price
+        db.execute("""create temp table alternate as select id,market,code,session,close_price
             from canonical join feeds using(id) semi join
             (select distinct market,code,day from read_csv_auto(?) where status='mark') t
             on t.market=feeds.market and t.code=feeds.code and t.day=session
-            where not recovered qualify count(*) over(partition by market,code,session)=1""",[str(baseline)])
+            where not recovered qualify count(*) over(partition by id,market,code,session)=1""",[str(baseline)])
         for market, scope in meta["markets"].items():
             checked(package/(market+".parquet"),scope["sha256"])
             folder = history/f"breadth-v{versions[market]}"
             if market != "US":
                 folder /= market
             days = scope["days"]
+            if max(days)>"2020-12-31":
+                raise ValueError("Outside discovery")
             rows = [(int(r["id"]),days.index(r["day"]),r["code"],r["day"]) for r in trials
                     if r["market"]==market and r["status"]=="mark"]
             if not rows:
@@ -54,7 +56,7 @@ def review(history, package, baseline, out):
             db.executemany("insert into need values (?,?,?,?)",rows)
             db.read_parquet(str(folder/"bars-*.parquet"),union_by_name=True).create_view("bars",replace=True)
             results = db.execute("""with requests as (select id,i,code,day,count(*) hits from need group by all),
-              nearby as (select id,i,px,volume,volume>0 and px>0 and not recovered as traded
+              nearby as (select id,i,px,volume,volume>0 and px>0 and isfinite(px*volume) and not recovered as traded
                   from bars where i in (select i+delta from need cross join range(-1,2) d(delta))),
               active as (select i,count(distinct id) n from nearby where traded group by i)
               select r.id,r.code,r.day,case when b.id is null then 'absent'
@@ -64,7 +66,7 @@ def review(history, package, baseline, out):
               left join nearby a on a.id=r.id and a.i=r.i-1 and a.traded
               left join nearby c on c.id=r.id and c.i=r.i+1 and c.traded
               left join active on active.i=r.i
-              left join alternate v on v.market=? and v.code=r.code and v.session=r.day
+              left join alternate v on v.id=r.id and v.market=? and v.code=r.code and v.session=r.day
               order by r.id,r.i""",[market]).fetchall()
             if len(results)!=len(set(rows)):
                 raise ValueError("Ambiguous listing")

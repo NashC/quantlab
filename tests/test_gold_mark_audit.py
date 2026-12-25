@@ -16,6 +16,9 @@ class SensitivityTests(unittest.TestCase):
         self.assertEqual(run({1:(0,10),2:(.07,11)})["values"]["1"][1],.07)
         self.assertEqual(run({1:(0,10)},True)["blocker"]["kind"],"mark")
 
+        scope["last"]["1"] = 1
+        self.assertEqual(run({1:(0,10)})["blocker"]["kind"],"exit")
+
     def test_reconstruct_only_unambiguous_cash(self):
         with duckdb.connect() as db:
             db.execute("""
