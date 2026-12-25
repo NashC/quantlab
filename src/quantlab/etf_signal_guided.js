@@ -141,14 +141,14 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    if(config.key==="custom"&&!expected)config.key=signalWindowKey(tickers.value,+firstYear.value,+lastYear.value);
    if(config.key==="custom"||(!signalBasketList(config.key)&&!Array.from(universe.options).some(o=>o.value===config.key)))throw Error("Unknown search universe.");
    if(!expected)apply(config);
-   const {panel,menu}=signalSearchUniverse(pack,config.key);
-   const {r,cycles,warm}=await search(panel,menu,config,pause,!!expected,pack);
+   const {panel,menu}=imported?.verifiedSearch??signalSearchUniverse(pack,config.key);
+   const {r,cycles,warm}=imported?.verifiedSearch??await search(panel,menu,config,pause,!!expected,pack);
    if(id!==generation)return;
    const check=await signalMemoCheck({data:signalDataHash,config,r,cycles});
    if(id!==generation)return;
    verifyRecord?.();
    if(expected&&expected!==check)throw Error("Replay differs from saved search. Results withheld.");
-   const verified=imported?await verifyFundImport(imported,panel,menu,r):null;
+   const verified=imported?.rows?.[0].record??(imported?await verifyFundImport(imported,panel,menu,r):null);
    if(id!==generation)return;
    if(expected)apply(config);
    add("h4",r.winner?label(r.winner):"Search blocked");
@@ -282,10 +282,10 @@ globalThis.mountSignalGuide=function(root,pack,labels){
         try{
          const rows=signalFundRolling(panel,plan,share,config.bp);
          add("p","Overlapping close-to-close periods start after entry. Differences are net cumulative returns in percentage points. A win requires beating the benchmark.",rolling);
-         const line=table(["Benchmark","Sessions","Periods","Win rate","Mean (pp)","Worst (pp)","Worst start","Worst end"],rolling);
+         const line=table(["Benchmark","Sessions","Periods","Win rate","Mean (pp)","Worst (pp)","Worst start","Worst end","Selected in worst period","Benchmark in worst period"],rolling);
          for(const v of rows){
           const s=v.stats;
-          line(s?[v.name,v.n,s.count,pct(s.winRate),(s.mean*100).toFixed(3),(s.worst*100).toFixed(3),s.start,s.end]:[v.name,v.n,v.reason||"Insufficient history"]);
+          line(s?[v.name,v.n,s.count,pct(s.winRate),(s.mean*100).toFixed(3),(s.worst*100).toFixed(3),s.start,s.end,pct(s.selectedReturn),pct(s.benchmarkReturn)]:[v.name,v.n,v.reason||"Insufficient history"]);
          }
         }catch(e){add("p",e.message,rolling);}
        };

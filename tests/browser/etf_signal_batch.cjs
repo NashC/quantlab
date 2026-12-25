@@ -444,3 +444,9 @@ assert.equal(signalBasketList(signalWindowKey("SPY EFA",2014,2019)),"EFA SPY");
  assert.ok(Math.abs(result.worst+.1)<1e-12);
  assert.deepEqual(signalLimitBreaches({drawdown:.1,volatility:.2},{drawdown:10,volatility:19,turnover:""}),["volatility"]);
 }
+{
+ const edge=signalRollingEdges(["a","b","c"],[1,1.1,.99],[1,1,1.01],1);
+ assert.ok(Math.abs(edge.selectedReturn+.1)<1e-12&&Math.abs(edge.benchmarkReturn-.01)<1e-12);
+ assert.throws(()=>signalRollingEdges(["a","a"],[1,1],[1,1],1));
+ assert.deepEqual(signalLimitBreaches({turnover:1.5},{turnover:150}),[]);
+}

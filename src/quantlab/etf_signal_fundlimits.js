@@ -20,15 +20,18 @@ globalThis.mountFundLimits=function(parent,state,rows,add,table){
  const results=add("div","",box);
  function render(){
   results.replaceChildren();
+  const next={};
   for(const [k,f] of Object.entries(fields)){
    if(f.validity.badInput||!f.checkValidity()){add("p","Use nonnegative percentages.",results);return;}
-   limits[k]=f.value===""?"":f.valueAsNumber;
+   next[k]=f.value===""?"":f.valueAsNumber;
   }
+  Object.assign(limits,next);
   if(Object.values(limits).every(x=>x===""))return;
-  const line=table(["Portfolio","Strategy share","Limits exceeded"],results);
+  const line=table(["Portfolio","Strategy share","Limits exceeded","Actual vs limit"],results);
   for(const item of rows){
    const failed=signalLimitBreaches(item.selected,limits);
-   line([item.model,(item.share*100).toFixed(2)+"%",failed.join(", ")||"None"]);
+   line([item.model,(item.share*100).toFixed(2)+"%",failed.join(", ")||"None",failed.map(k=>Number.isFinite(item.selected[k])?
+    (Math.abs(item.selected[k])*100).toFixed(2)+"% vs "+limits[k]+"%":"Unavailable").join(", ")||"—"]);
   }
  }
  render();
