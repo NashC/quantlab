@@ -283,18 +283,16 @@ globalThis.mountSignalGuide=function(root,pack,labels){
         try{
          const history=signalFundDaily(panel,plan,share,config.bp);
          const intervals=signalFundIntervals(panel,plan,history);
-         const contributions=signalFundLoss(history.sessions,intervals[0]);
+         const valid=intervals.filter(v=>v.trough);
          add("h4","Returns over the same decline",body);
-         add("p","Each row uses one portfolio’s worst peak-to-trough dates. Recovery belongs to that portfolio. Entry capital includes the initial purchase fee.",body);
+         add("p","Each row uses one portfolio’s worst peak-to-trough dates. Recovery belongs to that portfolio. A decline starting from entry capital includes the initial purchase fee.",body);
          const period=table(["Decline in","Peak","Trough","Selected","Equal universe","SPY","Recovered"],body);
          for(const v of intervals)period(v.reason?[v.model,v.reason]:[v.model,v.peak,v.trough,...v.returns.map(pct),v.recovered||"Still below peak"]);
-         if(contributions.length){
-          add("h4","Selected portfolio loss by ETF",body);
-          add("p","Dollars per initial $10k during the decline. Percentage points use wealth at the peak. Positive amounts cushioned the decline.",body);
-          const line=table(["ETF","Before fees","Fees","Net","Impact (pp)"],body);
-          for(const v of contributions)line([v.code,cash(v.gain),cash(v.fee),cash(v.net),(100*v.impact).toFixed(3)]);
-          add("p","Total drawdown · "+pct(-intervals[0].depth),body);
-         }
+         const periodSelect=add("select","",add("label","Explain selected returns during decline in",body));
+         for(const v of valid)periodSelect.add(new Option(v.model,v.model));
+         periodSelect.parentElement.hidden=!valid.length;
+         const attribution=add("div","",body);
+         const impacts=valid.map(v=>signalFundLoss(history.sessions,v));
          const field=add("label","Holdings at close",body),picker=add("select","",field);
          for(const s of history.sessions)picker.add(new Option(s.day,s.day));
          picker.value=intervals[0].trough||history.days.at(-1);
@@ -306,7 +304,19 @@ globalThis.mountSignalGuide=function(root,pack,labels){
           const line=table(["ETF","Value","Weight","Last target","Drift (pp)"],holdings);
           for(const h of s.holdings)line([h.code,cash(h.value),pct(h.weight),pct(h.target),(100*(h.weight-h.target)).toFixed(3)]);
          };
-         picker.onchange();
+         periodSelect.onchange=()=>{
+          attribution.replaceChildren();
+          const v=valid[periodSelect.selectedIndex];
+          picker.value=v?.trough||history.days.at(-1);picker.onchange();
+          if(!v)return;
+          add("h4","Selected portfolio · "+v.peak+" to "+v.trough,attribution);
+          add("p","Net change per initial $10k. Impact uses the selected portfolio balance at the start of this interval.",attribution);
+          const line=table(["ETF","Before fees","Fees","Net","Impact (pp)"],attribution);
+          const rows=impacts[periodSelect.selectedIndex];
+          for(const r of rows)line([r.code,cash(r.gain),cash(r.fee),cash(r.net),(100*r.impact).toFixed(3)]);
+          line(["Total",...["gain","fee","net"].map(k=>cash(rows.reduce((s,r)=>s+r[k],0))),(100*v.returns[0]).toFixed(3)]);
+         };
+         periodSelect.onchange();
          add("h4","Largest closing weight drift",body);
          add("p","Largest absolute departure from the most recent target for each held ETF. Positive drift means overweight. Closing positions include that day’s trades.",body);
          const drift=table(["ETF","Close","Last rebalance","Target","Weight","Drift (pp)"],body);

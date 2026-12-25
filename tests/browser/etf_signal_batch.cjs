@@ -462,3 +462,11 @@ assert.equal(signalBasketList(signalWindowKey("SPY EFA",2014,2019)),"EFA SPY");
  const fees=signalFundDaily(panel,plan,.5,10);
  assert.ok(signalFundLoss(fees.sessions,signalFundIntervals(panel,plan,fees)[0]).some(v=>v.fee>0));
 }
+{
+ const panel={days:["2020-01-02","2020-01-03","2020-01-06"],columns:{SPY:[0,-.1,.15],X:[0,.05,-.2]}};
+ const targets={"2020-01-02":["2019-12-31",{X:1}]};
+ const plan={from:0,to:2,targets,equal:targets};
+ const h=signalFundDaily(panel,plan,1,0),v=signalFundIntervals(panel,plan,h)[2];
+ assert.ok(Math.abs(signalFundLoss(h.sessions,v)[0].impact-.05)<1e-12);
+ assert.throws(()=>signalFundLoss(h.sessions,{...v,low:2}),/dates/);
+}

@@ -49,6 +49,8 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   const reviewLoss=guidedSection("Holdings and drawdown review");
   await reviewLoss.getByText("Selected portfolio loss by ETF").waitFor();
   assert.equal(await reviewLoss.locator("table").count(),4);
+  await reviewLoss.getByLabel("Explain selected returns during decline in").selectOption("SPY");
+  assert.equal(await reviewLoss.getByLabel("Holdings at close").inputValue(),await reviewLoss.locator("table").first().locator("tbody tr").last().locator("td").nth(2).innerText());
   await reviewLoss.getByLabel("Holdings at close").selectOption({index:0});
   assert.match(await reviewLoss.innerText(),/last rebalance 2019-01-02/);
   await guide.getByText("Rolling returns vs benchmarks").click();
