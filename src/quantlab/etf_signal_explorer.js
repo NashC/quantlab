@@ -7,22 +7,22 @@ globalThis.signalExplorer=function(root,ctx,custom,apply){
  const label=w=>Object.entries(w).map(([k,v])=>k+" "+pct(v)).join(" · ");
  const heading=el("h4",root,"Rebalancing and stress");
  const display=el("div",root);
- function render(weights){
+ function render(weights,preview=false){
   display.replaceChildren();
-  heading.textContent="Rebalancing and stress · "+label(weights);
-  el("p",display,"Schedules start at the first fill. The drift rule checks monthly and resets all weights when any allocation moves at least 5 percentage points from target. All variants use strict returns.");
+  heading.textContent=(preview?"Preview · ":"Applied · ")+"Rebalancing and stress · "+label(weights);
+  el("p",display,"Schedules start at the first fill. The drift rule checks monthly and resets all weights when any allocation moves at least the specified number of percentage points from target. All variants use strict returns.");
   const wrap=el("div",display);wrap.className="scroll";
   const t=el("table",wrap),head=t.createTHead().insertRow(),body=t.createTBody();
-  for(const title of ["Schedule","Fills","CAGR","Volatility","Drawdown","Turnover","Fees per $10k","Peak","Trough","Recovery","Sessions from trough","Worst joint day","Portfolio return"])el("th",head,title);
+  for(const title of ["Schedule","Fills","CAGR","Volatility","Drawdown","Turnover","Fees per $10k","Peak","Trough","Recovery","Sessions from trough","Worst joint day","Portfolio return","SPY","AGG"])el("th",head,title);
   const schedules=[];
-  for(const mode of ["monthly","quarterly","annual","drift"]){
-   const {net,reason,path,fills}=signalSchedule(ctx,weights,mode);
+  for(const [mode,band] of [["monthly"],["quarterly"],["annual"],["drift",.02],["drift",.05],["drift",.10]]){
+   const {net,reason,path,fills}=signalSchedule(ctx,weights,mode,band);
    const s=signalEpisodes(ctx,weights,path);
    const row=body.insertRow();
-   for(const v of [mode,fills?.length??"—",reason||pct(net.cagr),pct(net?.volatility),pct(-net?.drawdown),pct(net?.turnover),
+   for(const v of [band?"Drift "+Math.round(band*100)+" pp":mode,fills?.length??"—",reason||pct(net.cagr),pct(net?.volatility),pct(-net?.drawdown),pct(net?.turnover),
     net?"$"+(net.fees*10000).toFixed(2):"—",s?.peak??"—",s?.trough??"—",s?.recovered??(s?.trough?"Open":"—"),
-    s?.elapsed??"—",s?.worst?.day??"—",pct(s?.worst?.change)])row.insertCell().textContent=v;
-   schedules.push({mode,fills,net,reason,stress:s});
+    s?.elapsed??"—",s?.worst?.day??"—",pct(s?.worst?.change),pct(s?.worst?.equity),pct(s?.worst?.bond)])row.insertCell().textContent=v;
+   schedules.push({mode,band,fills,net,reason,stress:s});
   }
   const s=schedules.find(x=>x.stress)?.stress;
   if(s)el("p",display,(s.joint==null?"Joint history unavailable.":s.joint+" sessions saw both SPY and AGG decline. The table shows the worst portfolio return on those dates.")+
@@ -39,16 +39,16 @@ globalThis.signalExplorer=function(root,ctx,custom,apply){
  let rows,chosen;
  use.onclick=()=>{if(chosen)apply(chosen.weights);};
  section.ontoggle=()=>{
-  if(!section.open)return;
-  if(rows){if(chosen)render(chosen.weights);return;}
+  if(!section.open){render(custom);return;}
+  if(rows){if(chosen)render(chosen.weights,true);return;}
   rows=signalAllocations(ctx);
   const valid=rows.filter(x=>x.net);
-  el("p",chart,valid.length+" eligible · "+(rows.length-valid.length)+" blocked · "+ctx.frequency+" rebalancing");
+  el("p",chart,valid.length+" eligible · "+valid.filter(r=>r.frontier).length+" on frontier · "+(rows.length-valid.length)+" blocked · "+ctx.frequency+" rebalancing");
   if(valid.length<rows.length)el("p",chart,"Exclusions include "+[...new Set(rows.filter(r=>r.reason).map(r=>r.reason))].join(", "));
   signalScatter(chart,rows,r=>{
    chosen=r;use.disabled=false;
-   result.textContent=label(r.weights)+" · CAGR "+pct(r.net.cagr)+" · volatility "+pct(r.net.volatility)+" · drawdown "+pct(-r.net.drawdown);
-   render(r.weights);
+   result.textContent=(r.frontier?"On frontier · ":"Off frontier · ")+label(r.weights)+" · CAGR "+pct(r.net.cagr)+" · volatility "+pct(r.net.volatility)+" · drawdown "+pct(-r.net.drawdown);
+   render(r.weights,true);
   });
  };
  return ()=>({customSchedules:schedules,grid:rows});

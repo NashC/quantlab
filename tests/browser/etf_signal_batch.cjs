@@ -155,6 +155,9 @@ assert.deepEqual(drift.fills,[cal[1],cal[3]]);
 assert.ok(Math.abs(drift.net.nav-.97)<1e-12);
 assert.equal(signalEpisodes(ctx,{SPY:.5,AGG:.5},drift.path).joint,1);
 assert.equal(signalAllocations(ctx).filter(r=>r.net).length,6);
+assert.deepEqual(signalSchedule(ctx,{SPY:.5,AGG:.5},"drift",.1).fills,[cal[1]]);
+assert.throws(()=>signalSchedule(ctx,{SPY:1},"drift",0));
+assert.throws(()=>signalEpisodes(ctx,{SPY:1},[1,1,NaN,1,1]));
 async function check(){
  const days=[],menu={counts:{},targets:{equal:{}}};
  for(let i=0;i<37;i++){

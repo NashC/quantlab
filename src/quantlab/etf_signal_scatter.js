@@ -24,6 +24,9 @@ globalThis.signalScatter=function(root,rows,choose){
  }
  const edge=valid.filter(r=>r.frontier).sort((a,b)=>x(a)-x(b));
  draw("polyline",{points:edge.map(r=>x(r)+","+y(r)).join(" "),fill:"none",stroke:"#087166","stroke-width":2});
+ const toggle=document.createElement("button");toggle.type="button";
+ toggle.textContent="Show frontier only";root.append(toggle);
+ let filtered=false;
  const picker=document.createElement("select");picker.setAttribute("aria-label","Inspect allocation");root.append(picker);
  const marks=[];
  function pick(i){
@@ -38,5 +41,15 @@ globalThis.signalScatter=function(root,rows,choose){
   dot.style.cursor="pointer";dot.onclick=()=>pick(i);marks.push(dot);
  });
  picker.onchange=()=>pick(picker.selectedIndex);
+ toggle.onclick=()=>{
+  filtered=!filtered;
+  toggle.textContent=filtered?"Show all allocations":"Show frontier only";
+  marks.forEach((m,i)=>{
+   const hide=filtered&&!valid[i].frontier;
+   m.style.display=hide?"none":"";
+   picker.options[i].hidden=hide;picker.options[i].disabled=hide;
+  });
+  if(filtered&&!valid[picker.selectedIndex].frontier)pick(valid.indexOf(edge[0]));
+ };
  pick(Math.max(0,valid.findIndex(r=>r.weights.SPY===.6&&r.weights.AGG===.4)));
 };
