@@ -284,6 +284,17 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   assert.equal(await p.inputValue("#localSubset"),"AGG EFA GLD SPY");
   assert.equal(await rows.first().innerText(),subsetNav);
   assert.ok(await p.isVisible("#localDesk"));
+  await p.click("#localResearch summary");
+  await p.click("#localResearch button");
+  await p.waitForFunction(()=>document.querySelector("#localResearch [role=status]").textContent.includes("7 annual tests"),null,{timeout:7000});
+  const tables=p.locator("#localResearch table");
+  assert.equal(await tables.count(),4);
+  for(const [i,n] of [6,7,4,4].entries())assert.equal(await tables.nth(i).locator("tbody tr").count(),n);
+  assert.match(await tables.last().innerText(),/2002-04-01.*2010-12-31/);
+  await tables.first().locator("button").nth(1).click();
+  assert.equal(await p.inputValue("#localSubset"),"AGG EFA GLD SPY");
+  assert.equal(await p.inputValue("#sigRule"),"volatility");
+  assert.equal(await tables.count(),0);
   await p.evaluate(()=>{
    const key="quantlab.signal.library.v1",saved=JSON.parse(localStorage.getItem(key));
    saved[0].subset="AGG EFA GLD SPY XLC";localStorage.setItem(key,JSON.stringify(saved));

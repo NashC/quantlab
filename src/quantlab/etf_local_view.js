@@ -21,7 +21,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
  <p class="callout" id="localNote"></p>
  <div class="scroll" style="max-height:420px"><table><thead><tr id="localHead"></tr></thead><tbody id="localRows"></tbody></table></div>
  <div hidden id="localExperiments">
- <div id="localStudio"></div><div hidden id="localDesk"></div>
+ <div id="localResearch"></div><div id="localStudio"></div><div hidden id="localDesk"></div>
  <button type="button" id="localKeep">Save in this browser (unencrypted)</button>
  <button type="button" id="localSave">Download experiment</button>
  <button type="button" id="localPin">Add to comparison</button>
@@ -58,6 +58,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
    if(current===run&&token===action)get("Message").textContent="Saved in the experiment library above.";
   }catch(e){if(current===run)get("Message").textContent=e.message;}
  };
+ const clearResearch=mountSignalResearch(get("Research"),()=>({pack,current}),openRun);
  const clearBatch=mountSignalBatch(get("Batch"),()=>({pack,current}),openRun);
  const graph=mountSignalChart(get("Graph"));
  const list=mountSignalList(get("List"),openRun,mountSignalChart(get("Overlay")));
@@ -94,7 +95,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
  };
  function empty(){
   desk(null);
-  get("Studio").restoreRecipe=null;get("Studio").replaceChildren();get("Keep").disabled=true;clearBatch();current=null;action++;graph(null);
+  get("Studio").restoreRecipe=null;get("Studio").replaceChildren();get("Keep").disabled=true;clearResearch();clearBatch();current=null;action++;graph(null);
   get("Save").disabled=get("Pin").disabled=true;get("Message").textContent="";
   signals.empty();
   get("Head").replaceChildren();get("Rows").replaceChildren();get("Note").textContent="";
