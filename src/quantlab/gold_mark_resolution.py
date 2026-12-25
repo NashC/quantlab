@@ -53,7 +53,7 @@ def investigate(market, listings, base, days, data, before, after, root, out, *,
         if k not in data[1] or not i or status.get((k,d)) != 10:
             continue
         prices, returns = data[1][k]
-        if (prices.get(i) != px or prices.get(i-1) != prior or i-1 not in returns
+        if (not 0 < amount < prior or prices.get(i) != px or prices.get(i-1) != prior or i-1 not in returns
                 or (k,days[i-1]) not in strict or i in returns
                 or not abs((px+amount)/prior-1-ret) < 1e-10
                 or not abs(px/(prior-amount)-1-vendor) <= .0001):
@@ -63,7 +63,7 @@ def investigate(market, listings, base, days, data, before, after, root, out, *,
             continue
         scenario[k,i] = ret
         if ((market,k,d,amount) == ("PSE",564139,"2016-06-24",.63)
-                and directory[k]["isin"] == "PHY7318T1017" and directory[k]["currency"] == "PHP"):
+                and directory[k]["code"] == "RRHI" and directory[k]["isin"] == "PHY7318T1017" and directory[k]["currency"] == "PHP"):
             reviewed[k,i] = ret
     def rerun(additions):
         series = data[1].copy()
@@ -76,9 +76,15 @@ def investigate(market, listings, base, days, data, before, after, root, out, *,
     evidence, exploratory = rerun(reviewed), rerun(scenario)
     diagnostics, packets = [], []
     for row, verified, trial in zip(reference, evidence, exploratory, strict=True):
+        for field in ("year", "asset", "frequency", "rule"):
+            if not row[field] == verified[field] == trial[field]:
+                raise ValueError("Mismatched trial")
         if row["status"] != "mark":
             continue
         if verified["status"] == "complete":
+            used = verified["legs"][0]["used_marks"]
+            if [(k, days[i]) for k, _, i in used if (k, i) in reviewed] != [(564139, "2016-06-24")]:
+                raise ValueError("Missing RRHI evidence on recovered path")
             verified["supplemental_marks"] = verified.pop("calendar_marks")
             verified.update(market=market, sources=RRHI, currency="PHP", amount=.63,
                             ex_date="2016-06-24", code="RRHI", isin="PHY7318T1017")
@@ -87,6 +93,8 @@ def investigate(market, listings, base, days, data, before, after, root, out, *,
         k, day = b["id"], b["day"]
         amount, prior = amounts.get((k,day),(None,None))
         label = classify(status.get((k,day)), amount, prior, (k,revised[day]) in reviewed)
+        if label == "cash scenario" and (k, revised[day]) not in scenario:
+            label = "convention review"
         diagnostics.append([market, row["year"], row["frequency"], row["asset"], row["rule"],
                             k,b["code"],day,label,amount,verified["status"],verified.get("reason",""),
                             trial["status"],trial.get("reason","")])

@@ -47,14 +47,14 @@ def build(history, package, review, out):
                        [scope["days"]])
             us = m == "US"
             db.read_parquet(str(root/("ratings.parquet" if us else "signals.parquet"))).create_view("source", replace=True)
-            criteria = ("grade='Silver' and identity_ok and clean and liquid and traded and not peer"
-                        if us else "tier='Cash5' and gap_bp between 0 and 5")
+            criteria = ("grade='Silver' and identity_ok and clean and liquid and traded and not peer and q.k=s.i"
+                        if us else "tier='Cash5' and gap_bp between 0 and 5 and q.code=d.code and q.currency=d.currency")
             db.execute(f"""create or replace temp table targets as
                 select q.id, s.i k, s.day as fill,d.code,d.isin,d.asset_class,d.currency
                 from source q join directory d on d.id::bigint=q.id
                 join sessions s on s.day=q.fill::date
                 where {criteria} and year(s.day) between 2011 and 2020 and s.i>=252
-                and d.identity_status='directory_only' and length(d.isin)=12
+                and q.asset_class=d.asset_class and d.identity_status='directory_only' and length(d.isin)=12
                 and not exists(select 1 from holds h where market=? and h.code=d.code and h.fill=s.day)
                 and not exists(select 1 from gold g where g.market=? and g.id=q.id and g.k=s.i)
                 qualify count(*) over(partition by q.id,s.i)=1""", [m,m])
@@ -64,6 +64,8 @@ def build(history, package, review, out):
                 join tape p on p.id=c.id and p.i=c.i-1 and p.px=c.prior_px
                 anti join tape t on t.id=c.id and t.i=c.i
                 where c.market=? and c.amount>0 and c.amount<=.05*c.prior_px
+                and c.px>0 and isfinite(c.px) and c.ret> -1 and isfinite(c.ret)
+                and abs(c.px/(c.prior_px-c.amount)-1-c.vendor_return)<=.0001
                 and abs((c.px+c.amount)/c.prior_px-1-c.ret)<1e-10
                 and abs(c.ret-c.vendor_return)<=.0005
                 qualify count(*) over(partition by c.id,c.i)=1""",[m])
@@ -83,7 +85,7 @@ def build(history, package, review, out):
                 select q.*,f.ex_date,f.momentum_63,f.volatility_63,t.id is not null strict_fill
                 from factors f join targets q using(id,k)
                 left join tape t on q.id=t.id and q.k=t.i
-                where f.n=252 and f.events=1 order by q.k,q.id""")
+                where f.n=252 and f.events=1 and f.ex_date<q.fill order by q.k,q.id""")
             print(m,db.sql("select count(*),count(distinct id),countif(strict_fill) from expanded").fetchone(),flush=True)
             db.sql("""select id,code,isin,currency,ex_date,count(*) windows,countif(strict_fill) tradable
                       from expanded group by all order by tradable desc,id,ex_date""").write_csv(
