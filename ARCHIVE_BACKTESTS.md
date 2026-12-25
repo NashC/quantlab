@@ -785,3 +785,11 @@ Each completed leaderboard creates a local research report. **Download weighting
 Minimum variance uses the active rule’s selected names on each date. It estimates covariance from prior sessions, shrinks off-diagonal entries by 20%, and limits each long-only target to the requested cap. If the cap cannot fund the account or an estimate is unavailable, the comparison shows a blocker. This optimized account is separate from the sensitivity rankings.
 
 The annual check restarts each full parent universe in January, even when a ticker subset is active. It checks the chosen rule and rebalance schedule using equal sizing and strict execution and holding marks. Earlier sessions in the same panel may supply lookback history. A passing year does not establish a continuous multi-year result, complete corporate actions or point-in-time investability. Overlapping universe-years are not independent observations.
+
+### Portfolio research dashboard
+
+Load the private replay file, choose **Build a signal**, recalculate, then open **Portfolio research dashboard**. Choose the percentage for momentum. Low volatility receives the remainder. Each sleeve selects equally weighted positions using the current count, retention buffer and lookback. The momentum skip is zero when starting from low volatility. Common ticker targets are added before fees are assessed on net trades. The fixed mix is a temporary dashboard setting.
+
+The annual test compares five prespecified mixes in the prior 24 months, from all low volatility to all momentum in 25-point increments. All five must be executable. The highest net CAGR wins, with ties broken by lower drawdown and then lower momentum exposure. Each subsequent 12-month test restarts with no incumbents and includes entry costs. The user-selected fixed mix is a comparison only. This rolling analysis is retrospective and leaves the post-2020 holdout closed.
+
+The coverage table independently resets a three-year fixed mix every January on each complete parent universe with strict pricing. The windows overlap, and optional ticker lists do not apply to this coverage table. A blocker is recorded without dropping the affected ticker. No new price history or corporate-action evidence is inferred.
