@@ -37,12 +37,12 @@ globalThis.mountSignalLab=function(root,context,labels){
    add("h4","Matched strategy leaderboard");
    add("p",[signalScope(run),s.start+" – "+s.end,s.frequency,s.count+" positions",s.lookback+" sessions","momentum skip "+s.skip,"buffer "+s.buffer,run.valuation,run.bp+" bp per side",risk+" risk sessions"].join(" · "));
    add("p","Rank uses the lowest net CAGR difference versus SPY across the active lookback and valid ±21-session neighbors, at the selected fee and 10 bp more (up to 100 bp). Incomplete comparisons are unranked. This is a sensitivity test on the same historical sample.");
-   const top=table(["Rank","Rule","Inverse share","Net CAGR","Drawdown","Turnover","Worst vs SPY (pp)","Status"]);
+   const top=table(["Rank","Rule","Inverse share","Net CAGR","Drawdown","Turnover","Worst vs SPY (pp)","Worst case","Status"]);
    const detail=add("details","");add("summary","Inspect every sensitivity case",detail);
    const item=table(["Rule","Inverse share","Lookback","Cost (bp)","Net CAGR","vs SPY (pp)"],detail);
    for(const r of rows){
     const name=r.settings.rule==="volatility"?"Low volatility":"Momentum";
-    top([r.rank??"—",name,pct(r.share),pct(r.net?.cagr),pct(-r.net?.drawdown),pct(r.net?.turnover),pp(r.floor),r.reason||r.cases.length+" cases"]);
+    top([r.rank??"—",name,pct(r.share),pct(r.net?.cagr),pct(-r.net?.drawdown),pct(r.net?.turnover),pp(r.floor),r.worst?r.worst.lookback+' sessions at '+r.worst.cost+' bp':'—',r.reason||r.cases.length+" cases"]);
     for(const c of r.cases)item([name,pct(r.share),c.lookback,c.cost??"—",c.reason||pct(c.net?.cagr),pp(c.edge)]);
    }
    add("h4","Other universes on these dates");

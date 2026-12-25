@@ -9,10 +9,10 @@ globalThis.signalLeague=async function(panel,menu,run,share,window,pause){
   }
  }
  rows.sort((a,b)=>Number.isFinite(b.floor)-Number.isFinite(a.floor)||(b.floor??0)-(a.floor??0));
- let rank=null;
+ let rank=null,anchor=null;
  rows.forEach((row,i)=>{
   if(!Number.isFinite(row.floor))return;
-  if(!i||Math.abs(rows[i-1].floor-row.floor)>1e-12)rank=i+1;
+  if(anchor===null||Math.abs(anchor-row.floor)>1e-12){rank=i+1;anchor=row.floor;}
   row.rank=rank;
  });
  return rows;
