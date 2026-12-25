@@ -137,7 +137,7 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
                 if j in bars:
                     values[str(key)][j-fills[0]] = bars[j][0]
                     continue
-                # Offline sensitivity only. No entry, rebalance or terminal estimates.
+                # Supplemental marks only. No entry, rebalance or terminal estimates.
                 if mark_returns is not None and (key,j) in mark_returns and not p["estimate"]:
                     used_marks.append((key,code,j))
                     values[str(key)][j-fills[0]] = mark_returns[key,j]
@@ -164,10 +164,14 @@ def dispatch(studio, request):
     meta = json.loads(raw)
     require(meta["version"]==1, "Unsupported Gold package")
     snapshot = sha256(raw).hexdigest()
+    review = getattr(studio,"gold_reviewed",None)
+    if review is not None:
+        from quantlab import gold_reviewed
+        snapshot = gold_reviewed.snapshot(snapshot,review)
     if request["action"]=="gold_catalog":
         from quantlab.gold_scan import matched
         presets = matched(studio.gold_readiness, snapshot) if hasattr(studio,"gold_readiness") else []
-        return dict(snapshot=snapshot, presets=presets, markets={m:s["choices"] for m,s in meta["markets"].items()})
+        return dict(snapshot=snapshot, reviewed=review is not None, presets=presets, markets={m:s["choices"] for m,s in meta["markets"].items()})
     require(request.get("snapshot")==snapshot, "Gold snapshot changed. Reload the Lab.")
     p = request["plan"]
     scope = validate(p,meta)
@@ -194,8 +198,14 @@ def dispatch(studio, request):
         data = (interval if len(keys)*(end-fills[0]+1)>500000 else
                 interval([(key,None,None) for key in keys],fills[0],end))
         from quantlab.gold_weights import risk_orders
+        marks = notes = None
+        if review is not None:
+            marks,notes = gold_reviewed.reviewed(db,review,p["market"],scope["days"])
         legs = []
         for metric,rows in book.items():
             weights = risk_orders(db,rows,fills,metric) if metric in RISK else None
-            legs.append(leg(rows,metric,p,scope,fills,end,data,meta["estimates"],weights))
+            result = leg(rows,metric,p,scope,fills,end,data,meta["estimates"],weights,mark_returns=marks)
+            if notes is not None:
+                result["distributions"] = [notes[key,i] for key,_,i in result.pop("used_marks",[])]
+            legs.append(result)
         return dict(snapshot=snapshot,days=scope["days"][fills[0]:end+1],legs=legs)

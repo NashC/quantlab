@@ -40,7 +40,7 @@ globalThis.mountGold=function(root,request){
  const form=el("form",""),grid=el("div","",form),fields={};
  grid.className="grid";form.hidden=true;
  const output=el("div","");
- let snapshot,markets,presets,version=0;
+ let snapshot,markets,presets,reviewed,version=0;
  function field(key,title,type,initial){
   const label=el("label",title,grid);
   const control=fields[key]=el(type==="select"?"select":"input","",label);
@@ -84,7 +84,11 @@ globalThis.mountGold=function(root,request){
   if(!root.open||markets)return;
   status.textContent="Opening local Gold catalog…";
   try{
-   ({snapshot,markets,presets}=await request({action:"gold_catalog"}));
+   ({snapshot,markets,presets,reviewed}=await request({action:"gold_catalog"}));
+   if(reviewed){
+    const note=el("p","Reviewed cash mode · Only issuer-supported ex-date returns are available for held positions. Gross cash is reinvested on the ex-date. Entries still require strict traded closes.",form);
+    form.prepend(note);
+   }
    if(presets?.length){
     const label=el("label","Previously complete comparisons · three positions and 5 bp per side",form);
     form.prepend(label);
@@ -103,7 +107,7 @@ globalThis.mountGold=function(root,request){
      fields.bp.value=5;fields.count.value=3;fields.symbols.value="";
      fields.members.checked=fields.unique.checked=fields.estimate.checked=false;
      choose.value="";
-     status.textContent="Loaded strict settings. Run to recalculate on the current package.";
+     status.textContent=reviewed?"Loaded reviewed cash settings. Run to recalculate.":"Loaded strict settings. Run to recalculate on the current package.";
     };
    }
    options(market,Object.fromEntries(Object.keys(markets).map(k=>[k,k])),"US");
@@ -131,6 +135,17 @@ globalThis.mountGold=function(root,request){
    return values=>{const tr=b.insertRow();for(const value of values)tr.insertCell().textContent=value;};
   }
   el("p",p.market+" · "+p.asset+" · "+packet.days[0]+" – "+packet.days.at(-1)+" · "+p.bp+" bp · "+(p.estimate?"Estimated cash scenario":"Strict exits"),output);
+  if(reviewed&&!blocked){
+   const events=packet.legs.flatMap((leg,i)=>leg.distributions.map(e=>[labels[i],e]));
+   el("p",events.length?"Reviewed cash used · gross reinvestment on the ex-date":"No supplemental cash returns used.",output);
+   for(const [name,e] of events){
+    const line=el("p",[name,e.code,e.isin,e.day,e.amount+" "+e.currency].join(" · "),output);
+    e.sources.forEach((href,i)=>{
+     const link=el("a"," Source "+(i+1),line);
+     link.href=href;link.target="_blank";link.rel="noopener noreferrer";
+    });
+   }
+  }
   if(p.estimate&&!packet.legs.some(leg=>leg.events.length))
    el("p","No estimated cash proceeds applied before completion or the first blocker.",output);
   if(blocked){
@@ -163,6 +178,7 @@ globalThis.mountGold=function(root,request){
    if(packet.snapshot!==snapshot)throw Error("Snapshot changed.");
    const accounts=goldReplay(packet,p.bp);
    const report={type:"gold",version:1,snapshot,plan:p,accounts,inputs:await signalMemoCheck(packet)};
+   if(reviewed)report.reviewedCash=packet.legs.map(leg=>leg.distributions);
    const check=await signalMemoCheck(report);
    if(id!==version)return;
    if(expected&&expected!==check)throw Error("Gold replay differs. Results withheld.");

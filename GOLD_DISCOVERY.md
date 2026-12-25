@@ -172,3 +172,31 @@ The [GBTC filing](https://www.sec.gov/Archives/edgar/data/1588489/00011931251932
 describes a distribution of Bitcoin Gold rights to holders of record on
 December 4, 2017. That event is excluded from the cash model. The sensitivity
 does not authorize any grade change or demonstrate historical tradability.
+
+## Reviewed cash comparisons
+
+The opt-in supplement pins the execution release, the offline sensitivity
+file and the reviewed event list. A different release needs a new review.
+The default remains strict. Rebuild with the untouched files from the offline
+cash scan and a separate private output folder.
+
+```sh
+python -m quantlab.gold_gap_review "$FROZEN_HISTORY" "$NEW_EXECUTION" "$REPORTS/trials.csv" "$RECOVERY"
+python -c 'from pathlib import Path; import sys; from quantlab.gold_scan import scan; scan(Path(sys.argv[1]),Path(sys.argv[2]),review=Path(sys.argv[3]))' "$NEW_EXECUTION" "$RECOVERY" "$REVIEW"
+python -m quantlab.etf_lab --gold-folder "$NEW_EXECUTION" --gold-readiness "$RECOVERY/reviewed_trials.csv" --gold-reviewed "$REVIEW"
+```
+
+Only the listed issuer-supported ex-dates in gold_reviewed.py can supplement
+held returns. The formula assumes gross cash reinvestment at the ex-date
+close, including the cash option for DSM. Payment timing, taxes and stock
+elections are outside this model. The Oslo review pairs the announced date
+with the subsequent annual report. Ordina's 2019 minutes contain an
+inconsistent payment year, which is unused. The sources appear beside each
+applied event in the Lab. No signal grades, fills or estimated exit terms
+change. The reviewed snapshot is distinct even when no cash is used.
+
+price_review.csv groups repeated first blockers by listing and day. Hits
+count trials. Trading lines count positive volume observations in that
+market panel on the same date. Adjacent prices are diagnostic only.
+A matching canonical close lacks volume proof and may share upstream
+data. No replacement trade is inferred.
