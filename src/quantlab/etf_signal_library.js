@@ -19,9 +19,13 @@ globalThis.mountSignalLibrary=function(root,pack,openRun){
     try{
      const run=await verifySignal(new Blob([JSON.stringify(r)]),pack);
      const {menu,bp,valuation,settings:s,results:[net]}=run;
-     const group=[menu,s.start,s.end,s.frequency,bp+" bp",valuation].join(" · ");
-     const row={i,run,net,label:[s.rule,s.lookback+" sessions","skip "+s.skip,"hold "+s.count,"buffer "+s.buffer].join(" · ")};
-     if(net.reason)blocked.push({...row,label:group+" · "+row.label+" · "+net.reason});
+     const group=[run.recipe?"Funded blend":"Signal",menu,s.start,s.end,s.frequency,bp+" bp",valuation].join(" · ");
+     const row={i,run,net:run.recipe?.net||net,label:[s.rule,s.lookback+" sessions","skip "+s.skip,"hold "+s.count,"buffer "+s.buffer].join(" · ")};
+     if(run.recipe){
+      const cfg=run.recipe.config;
+      row.label+=" · cap "+cfg.cap*100+"% · blend "+cfg.blend*100+"% "+cfg.custom;
+     }
+     if(row.net.reason)blocked.push({...row,label:group+" · "+row.label+" · "+row.net.reason});
      else{if(!groups.has(group))groups.set(group,[]);groups.get(group).push(row);}
     }catch(e){blocked.push({i,label:"Unverified · "+e.message});}
    }

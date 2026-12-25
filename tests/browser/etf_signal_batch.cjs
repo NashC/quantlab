@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -222,4 +222,16 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  const p={days:["2019-12-31","2020-01-02","2020-01-03"],columns:{X:[0,.01,null]}};
  const m={targets:{equal:{"2020-01-02":[p.days[0],{Y:1}]}}};
  assert.deepEqual(signalEligibility(p,m,"X",p.days[1],p.days[2]),{gaps:1,excluded:1,checks:1,first:"2020-01-02 missing membership"});
+}
+{
+ const weights=signalCustom("SPY=50 CASH=50");
+ assert.throws(()=>signalCustom("SPY=40 spy=60"));
+ const days=["2019-12-31","2020-01-02","2020-01-03"],targets={[days[1]]:[days[0],{SPY:1}]};
+ const run={days:days.slice(1),targets,bp:0,valuation:"strict"};
+ const result=signalBasket({days,columns:{SPY:[0,0,.1]}},{targets:{equal:targets}},run,weights);
+ assert.equal(result.nav,1.05);
+ assert.throws(()=>signalBasket({days,columns:{}},{targets:{equal:targets}},run,{X:1}));
+ const [shock]=signalShocks(targets);
+ assert.equal(shock.change,-.35);
+ assert.ok(Math.abs(shock.base+.19)<1e-12);
 }

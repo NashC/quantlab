@@ -786,7 +786,10 @@ globalThis.mountBreadth($("breadthPanel"));
 const updateCoverage=globalThis.mountHoldings($("holdingsPanel"),data=>{
  text("snapshotHeadline",data?Object.keys(data.weights).filter(k=>k!=="CASH").length+" positions · "+pct(data.weights.CASH||0)+" cash":"Open a snapshot");
  text("snapshotCaption",data?"As of "+data.as_of:"Current weights and cash");
- resetMatched();snapshot=data;scenarios.reset();updateCoverage(coverageSymbols);
+ resetMatched();snapshot=data;
+ const local=document.getElementById("localStudio");
+ if(local){local.snapshot=data;local.querySelector("[role=status]")?.replaceChildren();}
+ scenarios.reset();updateCoverage(coverageSymbols);
  if(!data){$("impactView").hidden=true;impactData=null;}
  showImpact();
 });

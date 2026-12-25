@@ -6,7 +6,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
  <button id="localClear" type="button">Clear replay</button>
  <p role="status" id="localStatus"></p>
  <div id="localView" hidden>
- <div id="localFind"></div><div id="localLibrary"></div>
+ <div id="localArchive"></div><div id="localFind"></div><div id="localLibrary"></div>
  <label>Universe<select id="localUniverse"></select></label>
  <label>View<select id="localMode"><option value="cost">Net results at custom cost</option><option value="signal">Build a signal</option><option value="orders">Signal and target history</option><option value="coverage">Monthly coverage</option><option value="risk">Forecast risk and scaling</option></select></label>
  <div id="localSignal" hidden></div>
@@ -45,8 +45,8 @@ globalThis.mountLocalReplay=function(root,menus,models){
   const run=current;
   if(!run)return;
   try{
-   await keep(run,()=>current===run);
-   if(current===run)get("Message").textContent="Saved in the experiment library above.";
+   const token=action;await keep(run,()=>current===run&&token===action);
+   if(current===run&&token===action)get("Message").textContent="Saved in the experiment library above.";
   }catch(e){if(current===run)get("Message").textContent=e.message;}
  };
  const clearBatch=mountSignalBatch(get("Batch"),()=>({pack,current}),openRun);
@@ -59,6 +59,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
   signals.reset(menu,pack.panels[menu.period]);
   get("Fill").replaceChildren(...Object.keys(menu.counts).sort().map(day=>new Option(day,day)));
   signals.apply(r.settings);render();
+  if(current&&r.recipe)get("Studio").restoreRecipe(r.recipe.config);
  }
  get("Pin").onclick=()=>{
   try{list.add(current);get("Message").textContent="Added to the comparison below.";}
@@ -83,13 +84,13 @@ globalThis.mountLocalReplay=function(root,menus,models){
   }catch(e){if(id===action)get("Message").textContent=e.message;}
  };
  function empty(){
-  get("Studio").replaceChildren();get("Keep").disabled=true;clearBatch();current=null;action++;graph(null);
+  get("Studio").restoreRecipe=null;get("Studio").replaceChildren();get("Keep").disabled=true;clearBatch();current=null;action++;graph(null);
   get("Save").disabled=get("Pin").disabled=true;get("Message").textContent="";
   signals.empty();
   get("Head").replaceChildren();get("Rows").replaceChildren();get("Note").textContent="";
  }
  function clear(){
-  get('Evidence').value='';revision++;pack=null;keep=null;get("Find").replaceChildren();get("Library").replaceChildren();list.clear();signals.reset();empty();get("File").value="";get("View").hidden=true;
+  get('Evidence').value='';revision++;pack=null;keep=null;get("Archive").replaceChildren();get("Find").replaceChildren();get("Library").replaceChildren();list.clear();signals.reset();empty();get("File").value="";get("View").hidden=true;
   get("Status").textContent="";get("Fill").replaceChildren();get("Cost").value="5";
   for(const id of ["Mode","Universe","Model","Valuation"])get(id).selectedIndex=0;
  }
@@ -129,7 +130,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
      else put(names[index],pct(r.cagr),pct(-r.drawdown),pct(r.volatility),pct(r.turnover),money(r.nav),money(r.fees),r.drag.toFixed(2),"Available");
     }
     current={...run,menu:val("Universe"),valuation:val("Valuation"),bp};
-    get("Keep").disabled=false;mountSignalStudio(get("Studio"),panel,menu,current);
+    get("Keep").disabled=false;mountSignalStudio(get("Studio"),panel,menu,current,()=>{action++;get("Message").textContent="";});
     graph(run.days,results.map((r,i)=>[names[i],r]));
     get("Save").disabled=get("Pin").disabled=false;
     const relative=results[0].reason?"Strategy blocked.":results.slice(1).map((r,i)=>
@@ -177,6 +178,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
    if(hash!==signalDataHash)throw Error("Use the unchanged ETF-replay.json for this discovery study.");
    pack=JSON.parse(new TextDecoder().decode(bytes));
    get("Status").textContent="Five universes loaded locally in "+((performance.now()-start)/1000).toFixed(2)+" s. Data through December 2020.";
+   mountSignalArchive(get("Archive"));
    mountSignalUniverse(get("Find"),pack,menus,key=>{get("Universe").value=key;calendar();});
    keep=mountSignalLibrary(get("Library"),pack,openRun);
    get("View").hidden=false;calendar();

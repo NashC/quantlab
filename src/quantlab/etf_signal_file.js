@@ -1,10 +1,12 @@
 "use strict";
 globalThis.signalDataHash="2d6a43d8db51275863d8c605ad01f46a0ab212424da46b32c6d21d85cd8aad47";
 globalThis.signalRecord=async function(run){
+ if(run.recipePending)throw Error("Compare valid portfolio settings first or uncheck Include portfolio.");
  const {menu,valuation,bp,settings,targets,results}=run;
- const inputs={version:1,data:signalDataHash,menu,valuation,bp,settings};
+ const inputs={version:run.recipe?2:1,data:signalDataHash,menu,valuation,bp,settings};
+ if(run.recipe)inputs.portfolio=run.recipe.config;
  // Persist settings and a digest only. Compare normalized paths at 10 decimal places.
- const proof=JSON.stringify([inputs,targets,results],(k,v)=>typeof v==="number"&&Number.isFinite(v)?+v.toFixed(10):v);
+ const proof=JSON.stringify([inputs,targets,results,...(run.recipe?[run.recipe]:[])],(k,v)=>typeof v==="number"&&Number.isFinite(v)?+v.toFixed(10):v);
  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify(inputs)+"\n"+proof));
  return {...inputs,check:Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("")};
 };

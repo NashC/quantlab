@@ -5,10 +5,12 @@ globalThis.verifySignal=async function(file,pack){
  try{saved=JSON.parse(await file.text());}catch{throw Error("Unreadable experiment JSON.");}
  const exact=(obj,keys)=>obj&&typeof obj==="object"&&!Array.isArray(obj)&&
   Object.keys(obj).length===keys.split(" ").length&&keys.split(" ").every(k=>Object.hasOwn(obj,k));
- if(!exact(saved,"version data menu valuation bp settings check")||saved.version!==1||
+ const portfolio=saved?.version===2;
+ if(!exact(saved,"version data menu valuation bp settings check"+(portfolio?" portfolio":""))||
+    (portfolio?!exact(saved.portfolio,"cap blend custom"):saved.version!==1)||
     typeof saved.check!=="string"||!/^[a-f0-9]{64}$/.test(saved.check)||saved.data!==signalDataHash||typeof saved.menu!=="string"||!Object.hasOwn(pack.menus,saved.menu)||
     !exact(saved.settings,"rule frequency lookback skip count buffer start end"))
-  throw Error("Use a version 1 experiment for the loaded discovery file.");
+  throw Error("Use a version 1 or 2 experiment for the loaded discovery file.");
  const {menu,valuation,bp}=saved,m=pack.menus[menu],p=pack.panels[m.period];
  const {rule,frequency,lookback,skip,count,buffer,start,end}=saved.settings;
  const settings={rule,frequency,lookback,skip,count,buffer,start,end};
@@ -18,6 +20,7 @@ globalThis.verifySignal=async function(file,pack){
  const plan=signalTargets(p,m,settings);
  const results=compareSignals(p,plan,valuation,bp);
  const run={menu,valuation,bp,settings,targets:plan.targets,results,days:p.days.slice(plan.from,plan.to+1)};
+ if(portfolio)run.recipe=signalRecipe(p,m,run,saved.portfolio);
  if((await signalRecord(run)).check!==saved.check)throw Error("Replay mismatch. Settings or computed results changed.");
  return run;
 };
