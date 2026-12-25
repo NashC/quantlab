@@ -21,7 +21,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
  <p class="callout" id="localNote"></p>
  <div class="scroll" style="max-height:420px"><table><thead><tr id="localHead"></tr></thead><tbody id="localRows"></tbody></table></div>
  <div hidden id="localExperiments">
- <div id="localOverview"></div><div id="localResearch"></div><div id="localLeague"></div><div id="localStudio"></div><div hidden id="localDesk"></div>
+ <div id="localCenter"></div><div id="localOverview"></div><div id="localResearch"></div><div id="localLeague"></div><div id="localStudio"></div><div hidden id="localDesk"></div>
  <button type="button" id="localKeep">Save in this browser (unencrypted)</button>
  <button type="button" id="localSave">Download experiment</button>
  <button type="button" id="localPin">Add to comparison</button>
@@ -58,6 +58,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
    if(current===run&&token===action)get("Message").textContent="Saved in the experiment library above.";
   }catch(e){if(current===run)get("Message").textContent=e.message;}
  };
+ const clearCenter=mountSignalCenter(get("Center"),()=>({pack,current}));
  const clearOverview=mountSignalOverview(get("Overview"),()=>({pack,current}),menus,openRun);
  const clearLeague=mountSignalLab(get("League"),()=>({pack,current}),menus,openRun);
  const clearResearch=mountSignalResearch(get("Research"),()=>({pack,current}),openRun);
@@ -97,7 +98,7 @@ globalThis.mountLocalReplay=function(root,menus,models){
  };
  function empty(){
   desk(null);
-  get("Studio").restoreRecipe=null;get("Studio").replaceChildren();get("Keep").disabled=true;clearOverview();clearLeague();clearResearch();clearBatch();current=null;action++;graph(null);
+  get("Studio").restoreRecipe=null;get("Studio").replaceChildren();get("Keep").disabled=true;clearCenter();clearOverview();clearLeague();clearResearch();clearBatch();current=null;action++;graph(null);
   get("Save").disabled=get("Pin").disabled=true;get("Message").textContent="";
   signals.empty();
   get("Head").replaceChildren();get("Rows").replaceChildren();get("Note").textContent="";

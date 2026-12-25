@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -290,4 +290,16 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.throws(()=>signalBlendPlan(plans,-.1));
  assert.throws(()=>signalBlendPlan([plan({A:1.2}),plan({B:.8})],.5),/Invalid sleeve/);
  assert.throws(()=>signalBlendPlan([plans[0]],1),/two sleeves/);
+}
+{
+ const days=Array.from({length:129},(_,i)=>new Date(Date.UTC(2019,0,i+1)).toISOString().slice(0,10));
+ const p={days,columns:{SPY:Array(129).fill(.001)}};
+ const run={days:days.slice(126),results:[{path:[1,1.1,1.21]},null,{path:[1,1,1]}]};
+ const result=signalRegimes(p,run);
+ assert.equal(result[0].state,"Up · low vol");
+ assert.equal(result[0].n,2);
+ p.columns.SPY[128]=-.9;
+ assert.deepEqual(signalRegimes(p,run),result);
+ p.columns.SPY[126]=-.9;
+ assert.match(signalRegimes(p,run)[0].state,/Down/);
 }
