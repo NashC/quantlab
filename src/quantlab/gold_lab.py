@@ -11,7 +11,9 @@ from quantlab.gold_execution import fingerprint
 from quantlab.gold_universe import CAL
 from quantlab.historian import require
 
-METRICS = {"momentum_63", "momentum_126", "momentum_252", "volatility_63"}
+RISK = {"inverse_volatility","risk_parity"}
+BROAD = RISK | {"equal"}
+METRICS = BROAD | {"reversal_63","reversal_126","reversal_252","momentum_63", "momentum_126", "momentum_252", "volatility_63"}
 FIELDS = {"market", "asset", "currency", "start", "end", "rule", "control", "count",
           "frequency", "bp", "members", "unique", "estimate", "symbols"}
 
@@ -34,7 +36,7 @@ def validate(p, meta):
     scope = meta["markets"][m]
     require(any([p["asset"], p["currency"]] == row[:2] for row in scope["choices"]),
             "Unavailable asset or currency")
-    require(p["rule"] in METRICS and p["control"] in METRICS | {"equal"} and p["rule"] != p["control"],
+    require(p["rule"] in METRICS and p["control"] in METRICS and p["rule"] != p["control"],
             "Choose two different rules")
     require(p["frequency"] in ("monthly", "quarterly"), "Check schedule")
     require(all(type(p[k]) is int for k in ("start","end","count")) and
@@ -77,11 +79,13 @@ def targets(db, p, days, fills):
         db.execute("delete from candidates where upper(code) not in (select unnest(?))", [codes])
     book = {}
     for metric in (p["rule"],p["control"]):
-        order = "id" if metric=="equal" else metric+(" asc" if metric=="volatility_63" else " desc")+",id"
+        column = metric.replace("reversal_", "momentum_")
+        direction = " asc" if metric.startswith(("reversal_", "volatility_")) else " desc"
+        order = "id" if metric in BROAD else column+direction+",id"
         selected = defaultdict(list)
         rows = db.sql(f"""select k,id,code,signal,fill,count(*) over(partition by k) as n
             from candidates qualify row_number() over(partition by k order by {order}) <=
-            {100000 if metric=="equal" else p['count']} order by k,id""")
+            {'count(*) over(partition by k)' if metric in BROAD else p['count']} order by k,id""")
         for k,key,code,signal,fill,n in rows.fetchall():
             require(str(signal)==days[k-1] and str(fill)==days[k], "Mismatched signal calendar")
             selected[k].append((key,code,n))
@@ -102,7 +106,7 @@ def resolve(code, key, k, bars, days, last, terms, estimate):
                 ("cash","price","source","effective")})
 
 
-def leg(selected, metric, p, scope, fills, end, data, terms):
+def leg(selected, metric, p, scope, fills, end, data, terms, weights=None):
     days = scope["days"]
     orders, values, events = {}, defaultdict(dict), []
     def block(code, k, message, kind="coverage", key=None):
@@ -110,11 +114,13 @@ def leg(selected, metric, p, scope, fills, end, data, terms):
                     blocker=dict(code=code, day=days[k], kind=kind, id=key))
     for k, until in zip(fills, fills[1:]+[end], strict=True):
         names = selected[k]
-        if not names or (metric!="equal" and len(names)!=p["count"]):
+        if not names or (metric not in BROAD and len(names)!=p["count"]):
             return block(metric,k,f"Only {len(names)} eligible. No substitution.")
         ids = {str(key):code for key,code,_ in names}
         require(len(ids)==len(names), "Duplicate receipt")
         orders[days[k]] = dict(signal=days[k-1], eligible=names[0][2], ids=ids)
+        if weights is not None:
+            orders[days[k]]["weights"] = weights[k]
         current = data(names,k,until) if callable(data) else data
         held = {}
         for key,code,_ in names:
@@ -153,7 +159,9 @@ def dispatch(studio, request):
     require(meta["version"]==1, "Unsupported Gold package")
     snapshot = sha256(raw).hexdigest()
     if request["action"]=="gold_catalog":
-        return dict(snapshot=snapshot, markets={m:s["choices"] for m,s in meta["markets"].items()})
+        from quantlab.gold_scan import matched
+        presets = matched(studio.gold_readiness, snapshot) if hasattr(studio,"gold_readiness") else []
+        return dict(snapshot=snapshot, presets=presets, markets={m:s["choices"] for m,s in meta["markets"].items()})
     require(request.get("snapshot")==snapshot, "Gold snapshot changed. Reload the Lab.")
     p = request["plan"]
     scope = validate(p,meta)
@@ -179,6 +187,9 @@ def dispatch(studio, request):
         # may stop on an unresolved exit in its first holding interval.
         data = (interval if len(keys)*(end-fills[0]+1)>500000 else
                 interval([(key,None,None) for key in keys],fills[0],end))
-        return dict(snapshot=snapshot,days=scope["days"][fills[0]:end+1],
-                    legs=[leg(rows,metric,p,scope,fills,end,data,meta["estimates"])
-                          for metric,rows in book.items()])
+        from quantlab.gold_weights import risk_orders
+        legs = []
+        for metric,rows in book.items():
+            weights = risk_orders(db,rows,fills,metric) if metric in RISK else None
+            legs.append(leg(rows,metric,p,scope,fills,end,data,meta["estimates"],weights))
+        return dict(snapshot=snapshot,days=scope["days"][fills[0]:end+1],legs=legs)

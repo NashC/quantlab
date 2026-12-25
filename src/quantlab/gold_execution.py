@@ -37,6 +37,20 @@ def cash_terms(root):
             if r["last_trade"] <= r["effective"] <= "2020-12-31":
                 terms[key] = dict(code=r["code"], last=r["last_trade"], effective=r["effective"],
                                   cash=cash, price=price, source=r["source"])
+    # Earlier research has separate reviewed cash terms. Require a matching
+    # issuer, one cash leg, and the final raw price before admitting a scenario.
+    with (root / "breadth-v2/terminal.csv").open() as f:
+        for r in csv.DictReader(f):
+            if (r["status"]!="cash_terms" or r["large_change"]!="False" or
+                    not r["panel_cik"] or r["panel_cik"]!=r["cik"] or not r["source"] or
+                    r["first"] or r["second"] or float(r["units"]) or float(r["other"]) or
+                    not r["last_trade"] <= r["day"] <= "2020-12-31"):
+                continue
+            cash,price=float(r["cash"]),float(r["prior_close"])
+            if r["id"] in terms or not all(math.isfinite(x) and x>0 for x in (cash,price)):
+                raise ValueError("Conflicting historical cash terms")
+            terms[r["id"]]=dict(code=r["code"], last=r["last_trade"], effective=r["day"],
+                                cash=cash, price=price, source=r["source"])
     return terms
 
 

@@ -106,3 +106,37 @@ the account paths before displaying results. Checksums use the Lab's existing
 ten-decimal normalization. Run the integration check against a local Lab with
 the v3 signal package using `node tests/browser/gold_lab.cjs "$LAB_URL"`
 without the URL fragment.
+
+## Readiness and evidence
+
+Build into a new private report folder. Run the first three jobs in parallel
+from the frozen discovery and execution packages, then render the dashboard.
+
+```sh
+python -m quantlab.gold_scan "$NEW_EXECUTION" "$REPORTS"
+python -m quantlab.gold_exits "$NEW_EXECUTION" "$REPORTS"
+python -m quantlab.gold_cash_review "$FROZEN_HISTORY" "$NEW_OUTPUT" "$REPORTS"
+python -m quantlab.gold_readiness "$REPORTS"
+python -m quantlab.etf_lab --gold-folder "$NEW_EXECUTION" --gold-readiness "$REPORTS/trials.csv"
+```
+
+Readiness.html filters single-year, three-position, equal-weight trials using
+63-session momentum, reversal and low volatility. Each market, asset and
+currency is scanned from its first through last year of coverage, including
+incomplete years. The Lab offers settings where at least two rules completed
+on identical dates. These are retrospective feasibility filters, with possible
+selection bias. The Lab recalculates orders, daily wealth and costs.
+
+Reversal ranks lower trailing returns first. Equal weighting, inverse volatility
+and risk parity use the eligible basket without momentum selection. Risk rules
+require at most 50 eligible names and positive sample variance using 63 sessions
+before each fill. Risk parity uses 10% shrinkage toward diagonal covariance.
+The older execution package remains available for replay. Version two adds
+estimated cash terms from the earlier breadth-v2 terminal register, requiring
+matching issuer IDs, single cash consideration and matching final quotes.
+No estimate is applied in strict mode.
+
+The US evidence queue compares adjusted gross returns with both
+(close + cash) / prior and close / (prior - cash). These may share vendor
+errors. A convention match alone cannot resolve an issuer amount or authorize
+a Gold upgrade.

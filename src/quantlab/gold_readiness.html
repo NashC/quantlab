@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuantLab · Backtest readiness</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f2;color:#153835;font:15px/1.5 system-ui}
+main,header div{max-width:1240px;margin:auto;padding:24px}header{background:#123c38;color:white}h1{margin:6px 0;font-size:clamp(24px,4vw,36px)}
+nav,aside{display:flex;gap:12px;flex-wrap:wrap}section,article{background:white;border-radius:12px;padding:16px;border:1px solid #d3dfdc}
+article{flex:1;min-width:140px}section,aside{margin-top:16px}b{display:block;font-size:28px;color:#116952}
+small{letter-spacing:1.5px}label{font-size:13px;font-weight:600}select{display:block;border:1px solid #9bb4ac;padding:8px;border-radius:6px;background:white;color:inherit;max-width:100%}
+table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+td,th{padding:8px;border-bottom:1px solid #dce4df}th{position:sticky;top:0;background:#eaf1ed}
+.scroll{overflow:auto;max-height:48vh}h2{font-size:19px;margin:0 0 10px}p{margin:8px 0}
+@media(max-width:600px){main,header div{padding:12px}section{padding:10px}article{padding:10px}}
+</style>
+<header><div><small>QUANTLAB / GOLD DISCOVERY</small><h1>Which backtests can run?</h1>
+<p>One year at a time · 2011–2020 · three equal positions · 63-session signals</p></div></header>
+<main><nav></nav><aside></aside>
+<section><h2>Execution paths</h2><p id="description"></p><div class="scroll"><table><thead><tr>
+<th>Market</th><th>Asset</th><th>Currency</th><th>Year</th><th>Schedule</th><th>Rule</th><th>Minimum eligible</th><th>Outcome</th><th>First blocker</th>
+</tr></thead><tbody></tbody></table></div></section>
+<section><h2>First blockers in this selection</h2><div id="causes"></div></section>
+<section><h2>Archive evidence · all markets</h2><p id="evidence"></p>
+<p>Each trial checks dated membership, strict marks and exits for one rule. A matched comparison needs both paths to pass. Complete paths can overlap. Annual resets do not establish a continuous multi-year result.</p>
+<p>Only years between the first and last eligible year for each market, asset and currency are scanned. The universe excludes flagged cash windows. Retrospective directories and delisted-only populations can bias results.</p><p id="source"></p></section></main>
+<script>
+const data=__REPORT__,fields={},labels={complete:"Complete",mark:"Holding or sale",execution:"Entry",exit:"Unresolved exit",coverage:"Too few signals",momentum_63:"Momentum",reversal_63:"Reversal",volatility_63:"Low volatility"};
+function put(parent,tag,text){const node=document.createElement(tag);node.textContent=text;parent.append(node);return node;}
+for(const [k,title] of Object.entries({market:"Market",asset:"Asset",currency:"Currency",year:"Year",frequency:"Schedule",rule:"Rule",status:"Outcome"})){
+ const f=fields[k]=put(put(document.querySelector("nav"),"label",title),"select","");
+ f.add(new Option("All",""));
+ for(const x of [...new Set(data.rows.map(row=>row[k]))].sort())f.add(new Option(labels[x]||x,x));
+ f.onchange=draw;
+}
+function draw(){
+ const all=data.rows.filter(r=>Object.entries(fields).every(([k,f])=>k==="status"||!f.value||r[k]===f.value));
+ const rows=all.filter(r=>!fields.status.value||r.status===fields.status.value);
+ const cards=document.querySelector("aside"),body=document.querySelector("tbody"),causes=document.querySelector("#causes");
+ cards.replaceChildren();body.replaceChildren();causes.replaceChildren();
+ for(const [k,title] of Object.entries({complete:"Complete",coverage:"Too few signals",execution:"Entry blocked",mark:"Missing marks",exit:"Exit unresolved"}))
+  put(put(cards,"article",title),"b",all.filter(r=>r.status===k).length.toLocaleString());
+ document.querySelector("#description").textContent=rows.length+" of "+all.length+" trials shown. Outcome filters the table and blockers. Counts cover every outcome.";
+ const counts=new Map();
+ for(const r of rows){
+  const tr=body.insertRow();
+  const key=r.id?[r.market,r.code,r.day,labels[r.status]].join(" · "):"";
+  if(key)counts.set(key,(counts.get(key)||0)+1);
+  for(const v of [r.market,r.asset,r.currency,r.year,r.frequency,labels[r.rule],r.min_eligible,labels[r.status],r.id?r.code+" · "+r.day:r.day])tr.insertCell().textContent=v;
+ }
+ if(!counts.size)put(causes,"p","No individual listing blockers in this selection.");
+ for(const [key,n] of [...counts].sort((a,b)=>b[1]-a[1]).slice(0,10))put(causes,"p",key+" · "+n+" trials");
+}
+document.querySelector("#evidence").textContent=(data.exits["scenario only"]||0)+" potential cash scenarios with matched terminal prices. "+
+(data.cash["discount convention"]||0).toLocaleString()+" US Silver months match the discount convention. Neither is a strict upgrade.";
+document.querySelector("#source").textContent="Snapshot "+data.rows[0].snapshot.slice(0,12);
+draw();
+</script></html>

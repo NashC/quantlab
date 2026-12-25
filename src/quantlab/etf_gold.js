@@ -8,7 +8,10 @@ globalThis.goldReplay=function(packet,bp){
   for(const [day,order] of Object.entries(leg.orders)){
    const keys=Object.keys(order.ids);
    if(!keys.length||order.signal>=day)throw Error("Invalid Gold signal.");
-   targets[day]=[order.signal,Object.fromEntries(keys.map(id=>[id,1/keys.length]))];
+   const weights=order.weights??Object.fromEntries(keys.map(id=>[id,1/keys.length]));
+   if(Object.keys(weights).length!==keys.length||keys.some(id=>!Number.isFinite(weights[id])||weights[id]<=0)||
+      Math.abs(keys.reduce((sum,id)=>sum+weights[id],0)-1)>1e-10)throw Error("Invalid Gold target weights.");
+   targets[day]=[order.signal,weights];
   }
   for(const e of leg.events){
    const events=cashExits[e.day]??={};
@@ -27,7 +30,9 @@ globalThis.mountGold=function(root,request){
   const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;
  };
  const names={momentum_63:"Momentum · 63 sessions",momentum_126:"Momentum · 126 sessions",
-  momentum_252:"Momentum · 252 sessions",volatility_63:"Low volatility · 63 sessions",equal:"Equal eligible universe"};
+  momentum_252:"Momentum · 252 sessions",volatility_63:"Low volatility · 63 sessions",
+  reversal_63:"Reversal · 63 sessions",reversal_126:"Reversal · 126 sessions",reversal_252:"Reversal · 252 sessions",
+  equal:"Equal eligible universe",inverse_volatility:"Inverse volatility",risk_parity:"Risk parity"};
  el("summary","Gold backtests · 2011–2020");
  el("p","Monthly Gold signals use 252 prior local sessions. Orders require a traded close on the scheduled fill date. There is no substitution or forward filling. Missing prices block the run. Historical directories can contain later information and incomplete delisted coverage.");
  el("p","Retrospective discovery only. Leveraged and inverse ETFs can enter the rankings. Quote amounts use local units. Results omit FX, taxes and market impact.");
@@ -35,7 +40,7 @@ globalThis.mountGold=function(root,request){
  const form=el("form",""),grid=el("div","",form),fields={};
  grid.className="grid";form.hidden=true;
  const output=el("div","");
- let snapshot,markets,version=0;
+ let snapshot,markets,presets,version=0;
  function field(key,title,type,initial){
   const label=el("label",title,grid);
   const control=fields[key]=el(type==="select"?"select":"input","",label);
@@ -51,7 +56,7 @@ globalThis.mountGold=function(root,request){
  const market=field("market","Gold market","select"),scope=field("scope","Instrument and quote currency","select");
  const start=field("start","First year","number",2020),end=field("end","Last year","number",2020);
  for(const node of [start,end])Object.assign(node,{min:2011,max:2020,required:true});
- options(field("rule","Gold strategy","select"),Object.fromEntries(Object.entries(names).slice(0,-1)),"momentum_63");
+ options(field("rule","Gold strategy","select"),names,"momentum_63");
  options(field("control","Gold comparison","select"),names,"volatility_63");
  Object.assign(field("count","Positions per ranked rule","number",3),{min:1,max:50,required:true});
  options(field("frequency","Gold schedule","select"),{monthly:"Monthly",quarterly:"Quarterly"});
@@ -60,6 +65,7 @@ globalThis.mountGold=function(root,request){
  field("unique","Require a single identified ISIN line worldwide ","checkbox");
  field("members","Historical US stock members only ","checkbox");
  field("estimate","Scenario · estimate US cash acquisitions ","checkbox");
+ el("p","Momentum buys the strongest returns. Reversal buys the weakest. Position count applies to those rules and low volatility. Equal weighting uses the full eligible set. Inverse volatility and risk parity use all eligible basket names, up to 50, with 63 prior sessions. Risk parity shrinks covariance 10% toward its diagonal.",form);
  el("p","Delisted names remain eligible on their historical dates. Cash-review flags are excluded. The optional scenario converts matched all-cash terms on the first missing session at or after effectiveness. It assumes immediate liquidity. Payment dates are unverified. Other unresolved exits still block results.",form);
  const run=el("button","Run Gold comparison",form);run.className="primary";
  const file=el("input","",el("label","Replay Gold result JSON",form));file.type="file";file.accept=".json";
@@ -78,7 +84,28 @@ globalThis.mountGold=function(root,request){
   if(!root.open||markets)return;
   status.textContent="Opening local Gold catalog…";
   try{
-   ({snapshot,markets}=await request({action:"gold_catalog"}));
+   ({snapshot,markets,presets}=await request({action:"gold_catalog"}));
+   if(presets?.length){
+    const label=el("label","Previously complete comparisons · three positions and 5 bp per side",form);
+    form.prepend(label);
+    const choose=el("select","",label);
+    choose.add(new Option("Choose a matched year and schedule…",""));
+    for(const [i,[m,a,c,y,f,rules]] of presets.entries()){
+     choose.add(new Option([m,a,c,y,f,rules.map(r=>names[r].split(" · ")[0]).join(" / ")].join(" · "),i));
+    }
+    choose.onchange=()=>{
+     if(!choose.value)return;
+     clear();
+     const [m,a,c,y,f,rules]=presets[+choose.value];
+     market.value=m;scopeOptions(a+"|"+c);
+     start.value=end.value=y;fields.frequency.value=f;
+     fields.rule.value=rules[0];fields.control.value=rules.at(-1);
+     fields.bp.value=5;fields.count.value=3;fields.symbols.value="";
+     fields.members.checked=fields.unique.checked=fields.estimate.checked=false;
+     choose.value="";
+     status.textContent="Loaded strict settings. Run to recalculate on the current package.";
+    };
+   }
    options(market,Object.fromEntries(Object.keys(markets).map(k=>[k,k])),"US");
    scopeOptions("ETF|USD");form.hidden=false;status.textContent=Object.keys(markets).length+" markets with qualifying signals.";
   }catch(e){status.textContent=e.message;}
@@ -121,7 +148,10 @@ globalThis.mountGold=function(root,request){
    if(!leg.orders)return;
    const box=el("details","",output);el("summary",labels[i]+" · signal and fill history",box);
    const row=table(box,["Signal","Fill","Eligible","Positions","Tickers"]);
-   for(const [day,v] of Object.entries(leg.orders))row([v.signal,day,v.eligible,Object.keys(v.ids).length,Object.values(v.ids).join(", ")]);
+   for(const [day,v] of Object.entries(leg.orders)){
+    const holdings=Object.entries(v.ids).map(([key,symbol])=>v.weights?symbol+" "+fmt(v.weights[key]):symbol);
+    row([v.signal,day,v.eligible,holdings.length,holdings.join(", ")]);
+   }
   });
  }
  async function launch(p,expected){

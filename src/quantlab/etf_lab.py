@@ -288,11 +288,15 @@ def main():
     parser.add_argument("--port",type=int,default=0)
     parser.add_argument("--no-browser",action="store_true")
     parser.add_argument("--gold-folder", help="Local frozen Gold execution package")
+    parser.add_argument("--gold-readiness", help="Optional matching Gold trials CSV")
     args = parser.parse_args()
     studio = explore_studio.Studio(explore_studio.DEFAULT_ROOT)
     if args.gold_folder:
         from pathlib import Path
         studio.gold_folder = Path(args.gold_folder).expanduser().resolve()
+    if args.gold_readiness:
+        from pathlib import Path
+        studio.gold_readiness = Path(args.gold_readiness).expanduser().resolve()
     with explore_studio.server(studio,args.port) as http:
         url = http.url+"/etf-lab"+("#goldPanel" if args.gold_folder else "")
         print(url,flush=True)
