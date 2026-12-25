@@ -769,3 +769,11 @@ Under **Build a signal**, recalculate the desired full or custom universe. Open 
 - Each complete 24-month training window selects by net CAGR, then smaller drawdown, shorter lookback and momentum for exact ties. Every candidate is tried during training, regardless of its full-period outcome. The next 12 months start with a fresh account and no retained positions. Incomplete final years are excluded. Median differences use matched years only.
 - The active rule is repriced at zero, the chosen fee, and 10 and 25 additional basis points per side, capped at 100. Duplicate levels are collapsed. Each control incurs costs on its own trades.
 - Sector history compares April 2002 through December 2010 and April 2012 through December 2020. It uses three positions among the same nine sectors with zero retention buffer. This is separate exploratory evidence. Custom tickers are never backfilled into an earlier period.
+
+### Weighting and robustness leaderboard
+
+After recalculating a signal, choose **Weighting and robustness leaderboard**. The comparison tests equal weights, inverse volatility and an optional intermediate mix within each rule. The default blend allocates half to each method. Standard deviations use only the previous 63 sessions by default. Missing or constant risk estimates block affected allocations.
+
+The score is the minimum annualized growth difference versus buy-and-hold SPY in percentage points across the selected lookback and common valid neighbors 21 sessions away, at the chosen cost and 10 additional basis points per side (maximum 100). Unavailable cases and lack of a cost or lookback alternative prevent ranking. Do not treat this retrospective score as a forward test.
+
+The separate coverage table replays the active rule with equal weights on every cached full universe covering the exact sessions. Its counts include tickers present on any scheduled fill. No extra tickers enter your selected list. The risk window and blend are temporary controls and are not included in saved signal records.

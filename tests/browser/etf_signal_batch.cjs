@@ -253,3 +253,18 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.throws(()=>signalSubset(menu,"C Z"));
  assert.throws(()=>signalRestoreScope({version:3,subset:"C A"},menu));
 }
+{
+ const days=["2019-12-30","2019-12-31","2020-01-02","2020-01-03"];
+ const panel={days,columns:{A:[0,.01,0,.01],B:[0,.02,.02,.01],SPY:[0,.01,.01,.01]}};
+ const menu={counts:{[days[2]]:2},targets:{equal:{[days[2]]:[days[1],{A:.5,B:.5}]}}};
+ const settings={...base,start:days[2],end:days[3],lookback:2,count:2};
+ const weight=()=>signalWeightedPlan(panel,menu,settings,.5,2).targets[days[2]][1].A;
+ assert.ok(Math.abs(weight()-7/12)<1e-12);
+ panel.columns.A[2]=.9;
+ assert.ok(Math.abs(weight()-7/12)<1e-12);
+ const row=signalResilience(panel,menu,{settings,bp:100,valuation:"strict"},settings,.5,2);
+ assert.equal(row.floor,null);
+ panel.columns.A[1]=0;
+ assert.throws(weight,/Unavailable risk estimate/);
+ assert.equal(signalWeightedPlan(panel,menu,settings,0,2).targets[days[2]][1].A,.5);
+}
