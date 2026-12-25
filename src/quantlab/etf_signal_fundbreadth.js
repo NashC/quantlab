@@ -4,7 +4,10 @@ globalThis.signalFundBreadth=function(sessions){
  let low=null,high=null,total=0;
  for(const {day,holdings} of sessions){
   let sum=0,squares=0;
-  for(const {weight} of holdings){
+  const seen=new Set();
+  for(const {code,weight} of holdings){
+   if(!code||seen.has(code))throw Error("Expected one combined weight per ETF.");
+   seen.add(code);
    if(!Number.isFinite(weight)||weight<=0)throw Error("Invalid closing weight.");
    sum+=weight;squares+=weight*weight;
   }

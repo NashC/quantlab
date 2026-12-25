@@ -266,10 +266,10 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       const cash=x=>(10000*x).toFixed(2);
       add("p","Target allocation · "+pct(share)+" strategy and "+pct(1-share)+" SPY before combining overlapping positions. "+r.test+" – "+r.end+" · "+config.bp+" bp per side.",output);
       const row=table(["Portfolio","Net CAGR","Drawdown","Volatility","Turnover","Fees per $10k","End per $10k"],output);
-      for(const v of accounts)row(v.reason?[v.model,v.reason]:[v.model,pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),cash(v.fees),cash(v.nav)]);
       const hold=signalFundHold(panel,plan,share,config.bp);
+      for(const v of [...accounts,hold])row(v.reason?[v.model,v.reason]:[v.model,pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),cash(v.fees),cash(v.nav)]);
       add("p","Buy and hold · initial equal universe plus SPY at the same split, with entry costs and no rebalancing. "+
-       (hold.reason?hold.reason:"Net CAGR "+pct(hold.cagr)+" · drawdown "+pct(-hold.drawdown)+" · end $"+cash(hold.nav)+" per $10k."),output);
+       (hold.reason||accounts[0].reason?"":"Selected minus buy and hold · $"+cash(accounts[0].nav-hold.nav)+" per $10k."),output);
       const [selected,equal]=accounts;
       if(!selected.reason&&!equal.reason)add("p","Selected minus equal weight · $"+cash(selected.nav-equal.nav)+" per $10k at "+pct(share)+" allocation.",output);
       const edge=signalFundEdge(panel,plan,share,accounts);
@@ -494,8 +494,8 @@ globalThis.mountSignalGuide=function(root,pack,labels){
      catch{keep.textContent="Storage unavailable · retry";}
     };
    }
-   const detail=add("details","");add("summary","All training attempts",detail);
-   add("p","Highest net CAGR wins, then lower drawdown, shorter lookback and fewer positions. Exact ties follow display order. Reversal buys prior losers. Low downside deviation ranks by the annualized root mean square of negative returns, with gains counted as zero. Historical membership is retrospective.",detail);
+   const detail=add("details","");add("summary",config.fixed?"Fixed rule feasibility":"All training attempts",detail);
+   add("p",(config.fixed?"One specified rule.":"Highest net CAGR wins, then lower drawdown, shorter lookback and fewer positions. Exact ties follow display order.")+" Reversal buys prior losers. Low downside deviation ranks by the annualized root mean square of negative returns, with gains counted as zero. Historical membership is retrospective.",detail);
    const training=table(["Rule","Net CAGR","Drawdown","Turnover"],detail);
    for(const v of r.rows)training([label(v.s),v.reason||pct(v.net?.cagr),pct(-v.net?.drawdown),pct(v.net?.turnover)]);
    status.textContent=(imported?.rows?"Comparison replay matched · "+imported.rows.length+" allocations · ":imported?"Allocation replay matched · ":expected?"Replay matched · ":"")+r.valid+" of "+r.rows.length+" training runs available · "+Math.round(performance.now()-start)+" ms."+(warm?" Reused session results.":"");

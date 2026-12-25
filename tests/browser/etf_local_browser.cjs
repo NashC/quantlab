@@ -180,6 +180,8 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   await guide.getByText("Search strategies",{exact:true}).click();
   await guide.getByText("Fixed rule · no training selection.",{exact:true}).waitFor();
   assert.match(await guide.innerText(),/1 of 1 training runs/);
+  await guide.getByText("Fixed rule feasibility").click();
+  assert.doesNotMatch(await guide.innerText(),/Highest net CAGR wins/);
   await guide.getByText("Save search in browser").click();
   await guide.getByRole("button",{name:/Replay .* · momentum ·/}).click();
   await guide.getByText(/Replay matched · 1 of 1/).waitFor();
