@@ -1,0 +1,100 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuantLab · Gold discovery</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f2;color:#172f32;font:15px/1.5 system-ui}
+main,header div{max-width:1250px;margin:auto;padding:24px}header{background:#123538;color:#fff}small{color:#b8dfcf;letter-spacing:2px}
+h1{font-size:clamp(25px,4vw,37px);margin:8px 0}p{margin:8px 0}section{background:white;border:1px solid #dae3df;padding:18px;border-radius:12px}
+nav,aside{display:flex;gap:14px;flex-wrap:wrap;align-items:end;margin-bottom:15px}
+label{font-size:13px;font-weight:600}select,input,button{font:inherit;padding:9px;border:1px solid #9db2b1;background:white;border-radius:6px;color:inherit;max-width:100%}
+select,input[type=search]{display:block;margin-top:4px}button{background:#10645c;color:white;cursor:pointer}button:disabled{opacity:.55}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums;width:100%;white-space:nowrap;font-size:14px}
+th,td{padding:9px;text-align:right;border-bottom:1px solid #e4ebe8}th{background:#e9efeb;position:sticky;top:0}td:first-child,th:first-child{text-align:left;font-weight:bold}
+.scroll{overflow:auto;max-height:53vh}strong{color:#126055}details{margin:18px 0}summary{font-weight:600;cursor:pointer}
+@media(max-width:650px){main,header div{padding:12px}section{padding:10px}nav{gap:10px}label{max-width:100%}}
+</style>
+<header><div><small>QUANTLAB / DISCOVERY · 2011–2020</small><h1>Gold signal explorer</h1>
+<p id="summary"></p></div></header>
+<main><section><nav>
+<label>Market<select id="market"></select></label><label>Fill month<select id="month"></select></label>
+<label>Asset<select id="asset"><option>ETF</option><option>Common Stock</option></select></label>
+<label>Currency<select id="unit"></select></label>
+<label>Rank by<select id="rank"><option value="7">Momentum · 63 sessions</option><option value="8">Momentum · 126 sessions</option><option value="9">Momentum · 252 sessions</option><option value="10">Low volatility · 63 sessions</option></select></label>
+<label>Symbol or ISIN<input type="search" id="query"></label></nav>
+<aside><label><input type="checkbox" id="cash" checked> Exclude cash reviews</label>
+<label><input type="checkbox" id="unique"> Require one identified line worldwide</label>
+<label><input type="checkbox" id="member"> US stock member screen</label>
+<button id="save" disabled>Export visible signals</button></aside>
+<p role="status" id="status"></p>
+<p id="explain"></p><div class="scroll"><table><thead><tr><th>Symbol</th><th>ISIN</th><th>63 sessions</th><th>126 sessions</th><th>252 sessions</th><th>Volatility</th><th>Close</th><th>63-day value traded</th><th>ISIN lines</th><th>Cash review</th></tr></thead><tbody></tbody></table></div>
+</section>
+<details open><summary>How to use these signals</summary>
+<p>Each row passed 252 trailing traded sessions. Momentum compounds prior returns. Volatility is the sample standard deviation of the last 63 returns annualized by √252. Trading value is a daily average in local quote units.</p>
+<p>Historical listing identities may be retrospective. Markets can omit active or delisted names. One ISIN may have several listings. A blank identifier cannot establish uniqueness. Cash review flags describe unresolved currency evidence. Signal eligibility alone does not verify membership, execution, distributions or exit proceeds.</p>
+<p id="source"></p></details></main>
+<script>
+"use strict";
+const data=__DATA__,get=id=>document.getElementById(id),val=id=>get(id).value;
+const fmt=x=>x.toLocaleString("en-US"),pct=x=>(100*x).toFixed(2)+"%";
+const meta=data.coverage;
+get("summary").textContent=fmt(meta.months)+" listing-months · "+fmt(meta.listings)+" listings · "+meta.markets+" markets with coverage · "+fmt(meta.cash_review)+" flagged months";
+get("source").textContent=data.scope+" · Gold snapshot "+data.id.slice(0,12);
+for(const k of Object.keys(data.panels))get("market").add(new Option(k,k));
+get("market").value="US";
+for(let y=2011;y<=2020;y++)for(let m=1;m<=12;m++)get("month").add(new Option(y+"-"+String(m).padStart(2,"0")));
+get("month").value="2020-12";
+let rows=[],silver=[],visible=[],token=0;
+async function unpack(text){
+ if(!text)return [];
+ const bytes=Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+ return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).json();
+}
+async function load(){
+ const id=++token;rows=[];silver=[];draw();
+ const market=val("market"),month=val("month");
+ try{
+  const pair=await Promise.all([unpack(data.panels[market][month]),unpack(market==="US"?data.reasons[month]:null)]);
+  if(id!==token)return;
+  [rows,silver]=pair;
+  units();
+ }catch{if(id===token)get("status").textContent="Could not decode signals. Open the complete file in a recent Chrome browser.";}
+
+}
+function units(){
+ const unit=get("unit"),prev=unit.value;
+ const codes=[...new Set(rows.filter(r=>r[2]===val("asset")).map(r=>r[3]))].sort();
+ unit.replaceChildren(...codes.map(c=>new Option(c,c)));
+ if(codes.includes(prev))unit.value=prev;
+ draw();
+}
+function draw(){
+ const start=performance.now(),n=+val("rank"),q=val("query").trim().toUpperCase();
+ get("member").disabled=val("market")!=="US"||val("asset")!=="Common Stock";
+ const all=rows.filter(r=>r[2]===val("asset")&&r[3]===val("unit"));
+ visible=all.filter(r=>(!get("cash").checked||!r[11])&&(!get("unique").checked||r[12]===1)&&
+ (get("member").disabled||!get("member").checked||r[13])&&(r[0].includes(q)||(r[1]||"").includes(q)))
+ .sort((a,b)=>(n===10?1:-1)*(a[n]-b[n])||a[14]-b[14]);
+ const reasons=silver.filter(r=>q&&r[0]===q&&r[1]===val("asset")).map(r=>
+  q+" · US Silver, excluded from Gold. "+(r[2]?"Matching price history with another listing. ":"")+
+  (r[3]?"Check returns on "+r[3]+".":""));
+ if(q&&all.some(r=>r[0]===q)&&!visible.some(r=>r[0]===q))
+  reasons.push(q+" passed the signal screen and was hidden by the current filters.");
+ get("explain").textContent=reasons.join(" ");
+ const body=document.querySelector("tbody");body.replaceChildren();
+ for(const r of visible){
+  const row=body.insertRow();
+  for(const v of [r[0],r[1]||"—",pct(r[7]),pct(r[8]),pct(r[9]),pct(r[10]),r[6],fmt(Math.round(r[15])),r[12]??"—",r[11]||"—"])row.insertCell().textContent=v;
+ }
+ get("save").disabled=!visible.length;
+ get("status").textContent=visible.length+" of "+all.length+" signals shown · "+(all.length?"Signal "+all[0][4]+" · fill "+all[0][5]:"No qualifying rows for this selection")+" · "+(performance.now()-start).toFixed(1)+" ms to build table";
+}
+get("save").onclick=()=>{
+ const fields="code,isin,asset_class,currency,signal,fill,px,momentum_63,momentum_126,momentum_252,volatility_63,cash_flag,isin_lines,us_member,id,adv,market,snapshot";
+ const cell=x=>typeof x==="number"?String(x):'"'+(/^[=+@-]/.test(x)?"'":"")+String(x??"").replaceAll('"','""')+'"';
+ const csv=[fields,...visible.map(r=>[...r,val("market"),data.id].map(cell).join(","))].join("\r\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="Gold-"+val("market")+"-"+val("month")+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+};
+for(const id of ["market","month"])get(id).onchange=load;
+get("asset").onchange=units;
+for(const id of ["unit","rank","query","cash","unique","member"])get(id).oninput=draw;
+load();
+</script></html>
