@@ -15,15 +15,16 @@ from quantlab.gold_scan import scan
 
 
 def intervals(quotes, window, bars):
-    if len(window)!=3 or not all(day in quotes and quotes[day][1]>0 for day in window):
+    if (len(window)!=3 or not window[0]<window[1]<window[2]
+            or not all(day in quotes and all(isfinite(n) and n>0 for n in quotes[day]) for day in window)):
         raise ValueError("Untraded reference")
     a,b,c=[quotes[d][0] for d in window]
     left,mid,right=bars
     if (not left or not right or left[2]!=9 or min(a,b,c)<=0
-            or left[0]!=a or right[0]!=c or min(left[3],right[3])<=0
+            or left[0]!=a or right[0]!=c or not all(row[3] and isfinite(row[3]) and row[3]>0 for row in (left,right))
             or any(row and (row[4] or row[5]) for row in bars)):
         raise ValueError("Unmatched neighbors")
-    if any(row and (not isfinite(row[1]) or row[1]<=0) for row in bars):
+    if any(row and (not row[1] or not isfinite(row[1]) or row[1]<=0) for row in bars):
         raise ValueError("Invalid adjustment")
     if mid is None:
         if right[2]!=3:
@@ -73,8 +74,11 @@ def candidates(history,package,folder):
                 raise ValueError("Overlapping action")
             path=folder/f"{code}-{day}.txt"
             checked(path,r["sha256"])
-            bars={j:fields for j,*fields in db.execute("""select i,px,adj,status,volume,recovered,unmatched
-                    from bars where id=? and i between ? and ?""",[key,i-1,i+1]).fetchall()}
+            observations=db.execute("""select i,px,adj,status,volume,recovered,unmatched
+                    from bars where id=? and i between ? and ?""",[key,i-1,i+1]).fetchall()
+            bars={j:fields for j,*fields in observations}
+            if len(bars)!=len(observations):
+                raise ValueError("Duplicate Korean bar")
             before,after=intervals(korea(path.read_bytes()),window,[bars.get(j) for j in range(i-1,i+2)])
             yield "KO",key,i,before,after
 

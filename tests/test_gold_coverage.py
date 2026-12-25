@@ -16,7 +16,7 @@ class RecoveryTests(unittest.TestCase):
         right=(12,6,2,2,False,False)
         a,b=intervals(quotes,range(3),(left,mid,right))
         self.assertAlmostEqual((1+a)*(1+b),1.2)
-        for bad in [(left,None,right),(left,mid,(12,7,2,2,False,False)),
+        for bad in [((10,5,9,float("nan"),False,False),mid,right),(left,None,right),(left,mid,(12,7,2,2,False,False)),
                     (left,(10,5,2,0,False,False),right)]:
             with self.assertRaises(ValueError):
                 intervals(quotes,range(3),bad)

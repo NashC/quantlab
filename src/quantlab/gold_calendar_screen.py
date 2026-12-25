@@ -46,7 +46,7 @@ def audit(history,package,out):
             if days!=sorted(set(days)) or days[-1]>"2020-12-31":
                 raise ValueError("Invalid release calendar")
             db.read_parquet(str(panel(history,market)/"bars-*.parquet"),union_by_name=True).create_view("bars",replace=True)
-            counts=dict(db.sql("""select i,count(*) from bars where not recovered
+            counts=dict(db.sql("""select i,count(distinct id) from bars where not recovered
                 and volume>0 and px>0 and isfinite(px*volume) group by i""").fetchall())
             flags=list(screen([counts.get(i,0) for i in range(len(days))]))
             for i,n,m in flags:

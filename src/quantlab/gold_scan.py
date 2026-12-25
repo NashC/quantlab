@@ -33,6 +33,8 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None):
         from hashlib import sha256
         if review is not None or sensitivity or not supplements:
             raise ValueError("Isolate supplements")
+        if set(supplements)-set(meta["markets"]) or not all(supplements.values()):
+            raise ValueError("Empty or unknown supplement market")
         payload=sorted((m,k,i,r) for m,marks in supplements.items() for (k,i),r in marks.items())
         stamp+=":supplement:"+sha256(json.dumps(payload,allow_nan=False).encode()).hexdigest()
         target=out/"supplement_trials.csv"
@@ -61,7 +63,9 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None):
             options = {}
             if supplements is not None and market in supplements:
                 marks=supplements[market]
-                if any(not 0<i<len(scope["days"]) or not -0.5<r<1 or
+                if any(type(i)!=int or type(k)!=int or type(r) not in (int,float)
+                       or not 0<i<len(scope["days"]) or not -0.5<r<1
+                       or i>scope["last"].get(str(k),-1) or
                        db.execute("select count(*) from tape where id=? and i=?",[k,i]).fetchone()[0]
                        for (k,i),r in marks.items()):
                     raise ValueError("Invalid or redundant supplement")

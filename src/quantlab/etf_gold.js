@@ -103,7 +103,7 @@ globalThis.mountGold=function(root,request){
      if(!cost.value||!cost.checkValidity()){result.textContent="Enter a cost from 0 to 100 bp.";return;}
      const net=goldReplay(packet,cost.valueAsNumber)[0];
      result.textContent=[packet.days.length+" trading days","Gross return "+fmt(gross.nav-1),
-      "Net return "+fmt(net.nav-1),"Maximum drawdown "+fmt(net.drawdown),
+      "Net return "+fmt(net.nav-1),"Maximum drawdown "+fmt(net.drawdown),"Trading fees PHP "+(10000*net.fees).toFixed(2),
       "End value per PHP 10,000 · "+(net.nav*10000).toFixed(2)].join(" · ");
     };
     cost.oninput();
