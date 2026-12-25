@@ -416,3 +416,4 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.deepEqual(signalPeerMonth(index,menu,"X","b"),[]);
  assert.deepEqual(signalPeerChanges(menu)[1],{day:"b",count:1,entered:["Y"],left:["X"]});
 }
+assert.deepEqual(signalPeerChanges({targets:{equal:{a:["0",{}],b:["a",{}]}}}),[{day:"a",entered:[],left:[],count:0}]);

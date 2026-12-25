@@ -21,14 +21,18 @@ globalThis.mountPeerFinder=function(box,menu,field,add){
  for(const d of Object.keys(menu.targets.equal).sort())date.add(new Option(d,d));
  box.append(list);
  let index;
- function show(){
+ function show(offset=0){
   list.replaceChildren();
   const prefix=q.value.trim().toUpperCase();
   if(!prefix&&!date.value)return;
   index??=signalPeerIndex(menu);
   const matches=signalPeerMonth(index,menu,prefix,date.value);
-  add("p",matches.length+" matches · showing up to 12. Dates are first and last eligible decisions. Counts include only eligible months.",list);
-  for(const r of matches.slice(0,12)){
+  add("p",matches.length?"Showing "+(offset+1)+"–"+Math.min(offset+12,matches.length)+" of "+matches.length+". Dates show first and last eligibility.":"No matches for this filter.",list);
+  for(const [name,to] of [["Previous matches",offset-12],["Next matches",offset+12]]){
+   if(to<0||to>=matches.length)continue;
+   const nav=add("button",name,list);nav.type="button";nav.onclick=()=>show(to);
+  }
+  for(const r of matches.slice(offset,offset+12)){
    const pick=add("button",r.code+" · "+r.count+"/"+r.total+" · "+r.first+" – "+r.last,list);
    if(r.gaps.length)add('p',r.code+' · missing inside this span · '+r.gaps.join(', '),list);
    pick.type="button";
@@ -43,6 +47,6 @@ globalThis.mountPeerFinder=function(box,menu,field,add){
    };
   }
  }
- date.onchange=show;q.type="search";q.oninput=show;
+ date.onchange=()=>show();q.type="search";q.oninput=()=>show();
  return ()=>{date.value="";q.value="";list.replaceChildren();};
 };

@@ -1,9 +1,6 @@
 "use strict";
-globalThis.signalSearch=async function(panel,menu,options,pause){
- const {looks,sizes,frequency,bp}=options;
- if(!Number.isFinite(bp)||bp<0||bp>100||!["monthly","quarterly"].includes(frequency))throw Error("Check schedule and trading cost.");
- const grid=signalGrid({rule:"momentum",frequency,buffer:0,skip:0},looks,sizes);
- const warm=Math.max(...grid.map(s=>s.lookback));
+globalThis.signalSearchCalendar=function(panel,menu,warm,frequency){
+ if(!["monthly","quarterly"].includes(frequency))throw Error("Check schedule.");
  const calendar=panel.days.filter((d,i)=>!i||d.slice(0,7)!==panel.days[i-1].slice(0,7));
  const month=d=>12*Number(d.slice(0,4))+Number(d.slice(5,7));
  if(!calendar.length||panel.days.some((d,i)=>i&&d<=panel.days[i-1])||
@@ -16,6 +13,14 @@ globalThis.signalSearch=async function(panel,menu,options,pause){
  const perYear=frequency==="monthly"?12:4;
  if(months.length<4*perYear||panel.days.at(-1)>"2020-12-31")throw Error("At least four complete years required.");
  const start=months[0],test=months.at(-2*perYear),cut=panel.days[panel.days.indexOf(test)-1],end=panel.days.at(-1);
+ return {start,test,cut,end,months};
+};
+globalThis.signalSearch=async function(panel,menu,options,pause){
+ const {looks,sizes,frequency,bp}=options;
+ if(!Number.isFinite(bp)||bp<0||bp>100||!["monthly","quarterly"].includes(frequency))throw Error("Check schedule and trading cost.");
+ const grid=signalGrid({rule:"momentum",frequency,buffer:0,skip:0},looks,sizes);
+ const warm=Math.max(...grid.map(s=>s.lookback));
+ const {start,test,cut,end}=signalSearchCalendar(panel,menu,warm,frequency);
  const rows=[];
  for(const rule of ["momentum","volatility","reversal","downside"]){
   for(const base of grid){

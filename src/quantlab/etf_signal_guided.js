@@ -37,8 +37,8 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    const review=signalBasketReview(pack,tickers.value,looks.value,sizes.value,schedule.value);
    if(review.empty)add("p","Search blocked · no eligible members on "+review.empty+". Add a member covering that month.",preview);
    add("p",review.decisions+" scheduled decisions after warm-up. Counts check prior signal data only. Execution prices and held positions are checked during replay.",preview);
-   const row=table(["Lookback","Positions","Fewest valid signals","Shortfalls","First shortfall"],preview);
-   for(const r of review.rows)row([r.lookback,r.count,r.minimum,r.blocked,r.first||"—"]);
+   const row=table(["Lookback","Positions","Fewest valid signals","Training shortfalls","Evaluation shortfalls","First shortfall"],preview);
+   for(const r of review.rows)row([r.lookback,r.count,r.minimum,r.training,r.evaluation,r.first||"—"]);
    const details=add("details","",preview);
    add("summary","Monthly eligibility changes",details);
    add("p","Opening members and changes in eligibility, including months without a scheduled trade.",details);

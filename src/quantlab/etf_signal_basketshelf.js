@@ -14,10 +14,15 @@ globalThis.mountBasketShelf=function(parent,pack,field,add){
     use.onclick=()=>{
      try{
       if(signalBasketKey(text)!=="list:"+text)throw Error("Invalid basket.");
+      if(localStorage.getItem(k)!=="1"){refresh();throw Error("Basket changed or removed. Check the refreshed list.");}
+      signalSubset(pack.menus.broad,text);
       field.value=text;field.dispatchEvent(new Event("input"));note.textContent="Basket loaded.";
      }catch(e){note.textContent=e.message;}
     };
-    remove.onclick=()=>{localStorage.removeItem(k);refresh();note.textContent="Basket removed.";};
+    remove.onclick=()=>{
+     try{localStorage.removeItem(k);refresh();note.textContent="Basket removed.";}
+     catch{note.textContent="Could not remove basket.";}
+    };
    }
   }catch{note.textContent="Local storage unavailable.";}
  }
