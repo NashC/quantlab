@@ -20,14 +20,23 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   assert.equal(await p.locator("#localGuide table").first().locator("tbody tr").count(),3);
   assert.equal(await p.locator("#localGuide table").last().locator("tbody tr").count(),24);
   const guide=p.locator("#localGuide");
+  const section=name=>guide.locator("details").filter({has:p.getByText(name,{exact:true})}).last();
+  for(const [name,n] of [["Dated eligibility",24],["Rebalance history",24],["Fund the strategy from SPY",5]])
+   assert.equal(await section(name).locator("tbody tr").count(),n);
+  await guide.getByText("Pin search for comparison").click();
   await guide.getByText("Save search in browser").click();
   await guide.locator("select").first().selectOption("1");
   await p.waitForFunction(()=>document.querySelector("#localGuide [role=status]").textContent.includes("24 of 24"));
   assert.match(await guide.innerText(),/SPY EFA EEM/);
+  assert.match(await guide.innerText(),/Comparison withheld/);
   const cycleRows=await guide.locator("table").nth(1).locator("tbody tr").allTextContents();
   assert.ok(cycleRows.some(v=>v.startsWith("Training"))&&cycleRows.some(v=>v.startsWith("Evaluation")));
   await guide.getByRole("button",{name:/Replay joined/}).click();
   await p.waitForFunction(()=>document.querySelector("#localGuide [role=status]").textContent.includes("Replay matched"));
+  await p.fill("#localGuide input >> nth=1","2,4");
+  await guide.getByText("Search strategies",{exact:true}).click();
+  await guide.getByText("Pinned",{exact:true}).waitFor();
+  await guide.getByText("Clear pinned search").click();
   await p.evaluate(()=>{
    const key=Object.keys(localStorage).find(k=>k.startsWith("quantlab.guide.v1."));
    const saved=JSON.parse(localStorage.getItem(key));saved.config.bp=9;

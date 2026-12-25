@@ -7,7 +7,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
  const names={momentum:"Momentum",volatility:"Low volatility",reversal:"Reversal",downside:"Low downside deviation"};
  const label=s=>names[s.rule]+" · "+s.lookback+" sessions · "+s.count+" positions";
  const pct=x=>Number.isFinite(x)?(100*x).toFixed(2)+"%":"—";
- let generation=0;
+ let generation=0,pinned=null;
  function clear(){generation++;out.replaceChildren();status.textContent="";button.disabled=false;chart(null);}
  for(const e of [universe,schedule,looks,sizes,cost])e.oninput=clear;
  function add(tag,value,parent=out){const el=document.createElement(tag);el.textContent=value;parent.append(el);return el;}
@@ -73,6 +73,41 @@ globalThis.mountSignalGuide=function(root,pack,labels){
     for(const c of cycles)row([c.period,c.state,c.n,c.episodes,...[c.mean,c.spy,c.edge].map(v=>(v*10000).toFixed(2)),pct(c.winRate)]);
    }
    if(r.results&&!r.reason){
+    const plan=signalFamilyPlan(panel,menu,{...r.winner,start:r.test,end:r.end});
+    const group=title=>{
+     const box=add("details","");add("summary",title,box);return box;
+    };
+    const coverage=group("Dated eligibility");
+    add("p","Eligible counts the dated universe. Valid requires a usable signal for the selected rule. Exclusions list requested basket members outside that universe.",coverage);
+    const peer=table(["Decision","Eligible","Valid","Missing signals","Basket exclusions"],coverage);
+    for(const d of signalDatedPeers(plan,menu.requested))peer([d.date,d.eligible,d.valid,d.missing,d.absent.join(", ")||"—"]);
+    const trades=group("Rebalance history");
+    add("p","Ranked targets at each close. Entries and exits show changes in membership. Retained positions can also trade.",trades);
+    const rotation=table(["Signal through","Fill","Ranked targets","Each","Entered","Exited"],trades);
+    for(const d of signalGuideRotation(plan))rotation([d.signal,d.date,d.ranks.join(", "),pct(d.weight),d.entries.join(", ")||"—",d.exits.join(", ")||"—"]);
+    const funding=group("Fund the strategy from SPY");
+    add("p","The remainder stays in SPY. Each mix resets at the selected rebalance dates. Fees apply to net ETF trades, including entry. The 0% reference holds SPY throughout. These scenarios reuse evaluation data.",funding);
+    const funded=table(["Strategy share","Net CAGR","Drawdown","Volatility","Turnover","Fees per $10k","End vs SPY per $10k"],funding);
+    const mixes=signalFundedGuide(panel,plan,config.bp),base=mixes[0].net;
+    for(const {share,net:v} of mixes)funded([pct(share),v.reason||pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),v.reason?"—":(v.fees*10000).toFixed(2),v.reason||base.reason?"—":((v.nav-base.nav)*10000).toFixed(2)]);
+    const current=signalGuideSnapshot(config,r,label(r.winner),check);
+    const comparison=add("div","");
+    function redraw(){
+     comparison.replaceChildren();
+     const toggle=add("button",pinned?"Clear pinned search":"Pin search for comparison",comparison);
+     toggle.type="button";toggle.onclick=()=>{pinned=pinned?null:current;redraw();};
+     if(!pinned)return;
+     add("p","Pinned in this session · "+pinned.model+" · "+pinned.universe+" · "+pinned.frequency+" · "+pinned.fee_bp+" bp. Run or replay another search.",comparison);
+     if(pinned.check===check)return;
+     const differences=signalGuideDifferences(pinned,current);
+     if(differences.length){
+      add("p","Comparison withheld. Different "+differences.join(", ")+".",comparison);
+      return;
+     }
+     const paired=table(["Search","Selected rule","Net CAGR","Drawdown","Volatility","Turnover","End per $10k"],comparison);
+     for(const [name,v] of [["Pinned",pinned],["Current",current]])paired([name,v.model,pct(v.cagr),pct(-v.drawdown),pct(v.volatility),pct(v.turnover),(v.nav*10000).toFixed(2)]);
+    }
+    redraw();
     const keep=add("button","Save search in browser");keep.type="button";
     keep.onclick=()=>{
      try{save(config,check);keep.textContent="Saved";keep.disabled=true;}
