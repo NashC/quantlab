@@ -25,13 +25,18 @@ globalThis.mountSignalLibrary=function(root,pack,openRun){
      else{if(!groups.has(group))groups.set(group,[]);groups.get(group).push(row);}
     }catch(e){blocked.push({i,label:"Unverified · "+e.message});}
    }
-   if(token!==revision)return;
+   if(token!==revision||!root.contains(out))return;
    out.textContent=records.length?"":"No saved experiments.";
    function display({i,run,label,net},rank){
     const p=document.createElement("p");out.append(p);
     p.textContent=(rank?rank+". ":"")+label+(net&&!net.reason?" · CAGR "+(100*net.cagr).toFixed(2)+"% · drawdown "+(-100*net.drawdown).toFixed(2)+"%":"");
     const button=(title,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=title;b.onclick=fn;p.append(b);};
-    if(run)button("Reopen",()=>openRun(run));
+    if(run)button("Reopen",()=>{
+     try{
+      if(JSON.stringify(read())!==JSON.stringify(records))return void refresh();
+      openRun(run);
+     }catch(e){out.textContent=e.message;}
+    });
     button("Remove",()=>{
      try{
       if(JSON.stringify(read())!==JSON.stringify(records))return void refresh();
@@ -56,6 +61,8 @@ globalThis.mountSignalLibrary=function(root,pack,openRun){
    if(records.length>=30)throw Error("Remove a saved run first. Library limit is 30.");
    localStorage.setItem(key,JSON.stringify([...records,record]));
   }
-  root.querySelector("details").open=true;await refresh();
+  const details=root.querySelector("details");
+  if(details.open)await refresh();
+  else details.open=true;
  };
 };

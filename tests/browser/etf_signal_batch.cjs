@@ -215,6 +215,10 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.ok(Math.abs(r.risk.reduce((a,b)=>a+b)-1)<1e-10);
  assert.deepEqual(signalBound(cov,.25,1).weights,[.25,.25,.25,.25]);
  assert.throws(()=>signalBound(cov,.24,1));
+ const d=["2019-12-31","2020-01-02","2020-01-03"];
+ const passive=signalFunded({days:d,columns:{SPY:[0,0,.1],AGG:[0,0,0]}},
+  {targets:{equal:{[d[1]]:[d[0],{SPY:.5,AGG:.5}]}}},{days:d.slice(1),targets:{[d[1]]:[d[0],{}]}},.4,0);
+ assert.deepEqual(passive.orders[d[1]][1],{SPY:.6,AGG:.4});
  const p={days:["2019-12-31","2020-01-02","2020-01-03"],columns:{X:[0,.01,null]}};
  const m={targets:{equal:{"2020-01-02":[p.days[0],{Y:1}]}}};
  assert.deepEqual(signalEligibility(p,m,"X",p.days[1],p.days[2]),{gaps:1,excluded:1,checks:1,first:"2020-01-02 missing membership"});

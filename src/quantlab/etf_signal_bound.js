@@ -22,6 +22,15 @@ globalThis.signalBound=function(cov,cap,blend){
  throw Error("Bounded allocation failed to converge.");
 };
 globalThis.signalFunded=function(panel,menu,run,cap,blend){
+ const fills=Object.keys(run.targets);
+ if(!fills.length||fills[0]!==run.days[0]||run.days.at(-1)>"2020-12-31"||
+    fills.some((d,j)=>!run.days.includes(d)||(j&&d<=fills[j-1])))throw Error("Invalid blend schedule.");
+ if(blend===0){
+  const from=panel.days.indexOf(run.days[0]);
+  const [base]=signalPassive(panel,menu,{from,to:from+run.days.length-1,targets:run.targets},[["60/40",{SPY:.6,AGG:.4}]]);
+  if(base.reason)throw Error(base.reason);
+  return {orders:base.orders,last:null};
+ }
  const codes=["SPY","AGG","GLD","EFA"],orders={};
  let last;
  for(const [fill,[signal]] of Object.entries(run.targets)){
