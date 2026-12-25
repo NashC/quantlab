@@ -29,16 +29,20 @@ globalThis.mountSignalOverview=function(root,context,labels){
    if(id!==generation)return;
    const accounts=[["Fixed blend",net],["Momentum",signalBlendNet(panel,plans,1,run,true)[0]],["Low volatility",signalBlendNet(panel,plans,0,run,true)[0]],["SPY",spy||run.results[2]],["Equal universe",equal||run.results[1]]];
    add("h4","Fixed portfolios");
-   add("p",[signalScope(run),s.start+" – "+s.end,pct(share)+" momentum",s.lookback+" sessions",s.frequency,run.bp+" bp per side",run.valuation].join(" · "));
+   add("p",[signalScope(run),s.start+" – "+s.end,pct(share)+" momentum",s.count+" positions per rule","buffer "+s.buffer,"momentum skip "+s.skip,s.lookback+" sessions",s.frequency,run.bp+" bp per side",run.valuation].join(" · "));
    const line=table(["Portfolio","Net CAGR","Drawdown","Turnover","Fees per $10k","End per $10k"]);
    for(const [name,r] of accounts)line([name,r.reason||pct(r.cagr),pct(-r.drawdown),pct(r.turnover),r.reason?"—":(10000*r.fees).toFixed(2),r.reason?"—":(10000*r.nav).toFixed(2)]);
    add("h4","Chronological validation");
    add("p","Each 24-month training period chooses among 0%, 25%, 50%, 75% and 100% momentum by net CAGR, then lower drawdown and lower momentum share. All five must pass. The next 12 months restart with entry costs. Only complete test years appear. This retrospective exercise leaves the historical holdout closed.");
    if(!tests.length)add("p","Choose at least 36 months.");
-   const annual=table(["Train","Test","Momentum","Training CAGR","Test CAGR","Drawdown","vs fixed (pp)","vs SPY (pp)"]);
+   const annual=table(["Train","Test","Momentum","Training CAGR","Training lead (pp)","Test CAGR","Drawdown","vs fixed (pp)","vs SPY (pp)"]);
    for(const t of tests){
     const [a,,b,f]=t.results||[];
-    annual([t.train+" – "+t.cut,t.test+" – "+t.last,pct(t.weight),pct(t.score),t.reason||pct(a?.cagr),pct(-a?.drawdown),f?.reason||edge(a,f),b?.reason||edge(a,b)]);
+    annual([t.train+" – "+t.cut,t.test+" – "+t.last,pct(t.weight),pct(t.score),Number.isFinite(t.margin)?(100*t.margin).toFixed(2):"—",t.reason||pct(a?.cagr),pct(-a?.drawdown),f?.reason||edge(a,f),b?.reason||edge(a,b)]);
+   }
+   if(tests.length){
+    const last=tests.at(-1).last,tail=run.days.filter((d,i)=>d>last&&d.slice(0,7)!==run.days[i-1].slice(0,7)).length;
+    if(tail)add("p",tail+" trailing months excluded from annual tests.");
    }
    const detail=add("details","");add("summary","Inspect three-year coverage",detail);
    add("p","Overlapping windows reset each January on each full parent universe, using the fixed blend and strict marks. The optional ticker list does not apply. These are dependent exploratory observations.",detail);

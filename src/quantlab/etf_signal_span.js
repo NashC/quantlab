@@ -13,6 +13,8 @@ globalThis.signalBlendHistory=async function(pack,run,share,pause){
     if(!start||!end)throw Error("Incomplete window.");
     const months=days.filter((d,i)=>d>=start&&d<=end&&(!i||days[i-1].slice(0,7)!==d.slice(0,7)));
     if(months.length!==36||months.some(d=>!menu.counts[d]||!menu.targets.equal[d]))throw Error("Incomplete monthly history.");
+    if(days.indexOf(start)<run.settings.lookback)throw Error("Insufficient prior sessions for the initial lookback.");
+    if(months.some(d=>menu.targets.equal[d][0]!==days[days.indexOf(d)-1]))throw Error("Unmatched prior close.");
     const plans=signalSleeves(panel,menu,{...run.settings,start,end});
     const plan=signalBlendPlan(plans,share);
     const fills=months.filter(d=>run.settings.frequency==="monthly"||Number(d.slice(5,7))%3===1);

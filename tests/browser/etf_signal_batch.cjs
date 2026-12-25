@@ -288,4 +288,6 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.deepEqual(signalBlendPlan([plans[0],{reason:"blocked"}],1).targets.day[1],{A:.5,B:.5});
  assert.throws(()=>signalBlendPlan([plans[0],{reason:"blocked"}],.5));
  assert.throws(()=>signalBlendPlan(plans,-.1));
+ assert.throws(()=>signalBlendPlan([plan({A:1.2}),plan({B:.8})],.5),/Invalid sleeve/);
+ assert.throws(()=>signalBlendPlan([plans[0]],1),/two sleeves/);
 }

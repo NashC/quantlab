@@ -8,6 +8,7 @@ globalThis.signalSleeves=function(panel,menu,s){
 };
 globalThis.signalBlendPlan=function(plans,share){
  if(!Number.isFinite(share)||share<0||share>1)throw Error("Momentum weight must be between 0 and 100%.");
+ if(plans.length!==2)throw Error("Expected two sleeves.");
  const active=plans.map((plan,i)=>({plan,w:i?1-share:share})).filter(x=>x.w>0);
  for(const {plan} of active)if(plan.reason)throw Error(plan.reason);
  const {from,to,equal,targets:base}=active[0].plan,targets={};
@@ -19,6 +20,9 @@ globalThis.signalBlendPlan=function(plans,share){
   for(const {plan,w} of active){
    const item=plan.targets[day];
    if(item?.[0]!==signal)throw Error("Unmatched sleeve on "+day);
+   const values=Object.values(item[1]);
+   if(values.some(x=>!Number.isFinite(x)||x<=0)||Math.abs(values.reduce((a,b)=>a+b,0)-1)>1e-10)
+    throw Error("Invalid sleeve allocation on "+day);
    for(const [k,v] of Object.entries(item[1]))weights.set(k,(weights.get(k)||0)+v*w);
   }
   if(Math.abs([...weights.values()].reduce((a,b)=>a+b,0)-1)>1e-10||[...weights.values()].some(v=>!Number.isFinite(v)||v<=0))
