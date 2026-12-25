@@ -41,3 +41,13 @@ class MarketRebuild(unittest.TestCase):
         self.assertEqual(run(), before)
         del clean[0]
         self.assertEqual(run(), {})
+
+    def test_no_sessions_outside_supplied_period(self):
+        days = ["2018-01-03", "2018-01-04"]
+        self.assertEqual(calendar(days, "BK"), days)
+
+    def test_unknown_review_flags_are_not_clean(self):
+        day = "2020-02-03"
+        for flags in ((False, None), (None, False)):
+            _, clean = observations({day: [1, 1, 10, 9, *flags, 0]}, set(), [day], [day], ({}, {}))
+            self.assertFalse(clean)

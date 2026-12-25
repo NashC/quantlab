@@ -1,6 +1,7 @@
 """Parallel calendar and rolling eligibility scenarios. Never replace the Gold release."""
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
 import csv
 import json
 from itertools import chain, groupby
@@ -13,17 +14,32 @@ import duckdb
 
 from quantlab.gold_calendar_screen import panel
 from quantlab.gold_exchange_days import CLOSED, OPEN
-from quantlab.gold_lab import checked
-from quantlab.gold_requalify import bridge
+from quantlab.gold_lab import checked, fingerprint
+from quantlab.gold_requalify import PANEL_FILES, bridge
 from quantlab.gold_reviewed import PARENT
 
 UNITS = {"BK": "THB", "PSE": "PHP", "RO": "RON"}
 
 
+PANELS = {
+    "BK": "9b5056b76384e69c5d2a7776e95152129fe1581719955728a1154f91e869e3af",
+    "PSE": "c7e4cb7fbed2f30b59ceb36d8476f697004f4a9e5fe5f9bea1498abe183536b6",
+    "RO": "fb7945e6c937d1d0f2751f2fa4fea805b7cfdc2ea62fb231ae573c5f66075c8c",
+}
+
+
+def verify_panel(root, market):
+    files = [root/"directory.csv", root/"all_actions.parquet", *sorted(root.glob("bars-*.parquet"))]
+    manifest = "".join(f"{fingerprint(f)}  {f.name}\n" for f in files)
+    if sha256(manifest.encode()).hexdigest() != PANELS[market]:
+        raise ValueError("Changed market directory, bars or actions")
+
+
 def calendar(days, market):
     if not days or days != sorted(set(days)) or days[-1] > "2020-12-31":
         raise ValueError("Invalid discovery sessions")
-    return sorted((set(days) - CLOSED[market]) | OPEN.get(market, set()))
+    additions = {d for d in OPEN.get(market, set()) if days[0] <= d <= days[-1]}
+    return sorted((set(days) - CLOSED[market]) | additions)
 
 
 def recovered(folder):
@@ -68,7 +84,7 @@ def observations(bars, actions, days, original, extra):
                 if value is not None:
                     clean[i] = value
                 continue
-        if (status == 9 and not recovered_bar and not unmatched and value is not None
+        if (status == 9 and recovered_bar is False and unmatched is False and value is not None
                 and isfinite(value) and value > -1 and all(
                     x and isfinite(x) and x > 0 for x in (px, adj, volume, px*volume))):
             clean[i] = value
@@ -107,6 +123,7 @@ def market_run(market, history, package, folder, out, meta):
     base = meta["markets"][market]["days"]
     revised = calendar(base, market)
     root = panel(history, market)
+    verify_panel(root, market)
     with (root/"directory.csv").open() as stream:
         listings = list(csv.DictReader(stream))
     names = {int(r["id"]): r["code"] for r in listings if r["identity_status"] == "directory_only"
@@ -145,11 +162,14 @@ def market_run(market, history, package, folder, out, meta):
     discrepancies.update(k for k in before.keys() & ref.keys()
                          if any(not isclose(x, y, rel_tol=1e-10, abs_tol=1e-12)
                                 for x, y in zip(before[k], ref[k], strict=True)))
+    # Never certify a raw fill past a closure conflict or broken corrected chain.
+    revised_index = {day: i for i, day in enumerate(revised)}
     fill_index = {day: i for i, day in enumerate(base)}
     with duckdb.connect(config={"threads": 1}) as db:
         db.read_parquet(str(root/"bars-*.parquet"), union_by_name=True).create_view("bars")
         db.execute("create table candidates(id bigint, i int)")
-        pairs = [(key, fill_index[day]) for day, key in after if day in fill_index]
+        pairs = [(key, fill_index[day]) for day, key in after
+                 if day in fill_index and revised_index[day] in data[1][key][1]]
         if pairs:
             db.executemany("insert into candidates values (?,?)", pairs)
         strict = {(base[i], key) for key, i in db.sql("""
@@ -177,6 +197,7 @@ def build(history, package, folder, out):
     checked(package/"execution.json", PARENT)
     meta = json.loads((package/"execution.json").read_text())
     checked(package/"gold.parquet", meta["signals"])
+    checked(history/"breadth-v28/CASH_WINDOW_REVIEW.csv", PANEL_FILES["../CASH_WINDOW_REVIEW.csv"])
     out.mkdir(mode=0o700, exist_ok=True)
     with ThreadPoolExecutor(max_workers=3) as pool:
         reports = list(pool.map(lambda m: market_run(m, history, package, folder, out, meta), UNITS))
