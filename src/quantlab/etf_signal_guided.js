@@ -274,6 +274,45 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       }
       if(selected.ledger){
        mountFundPin(add("div","",output),allocationState,current,share,selected,add,table,pct,cash);
+       const loss=add("details","",output);
+       add("summary","Holdings and drawdown review",loss);
+       loss.ontoggle=()=>{
+        if(!loss.open)return;
+        loss.ontoggle=null;
+        const body=add("div","",loss);
+        try{
+         const history=signalFundDaily(panel,plan,share,config.bp);
+         const intervals=signalFundIntervals(panel,plan,history);
+         const contributions=signalFundLoss(history.sessions,intervals[0]);
+         add("h4","Returns over the same decline",body);
+         add("p","Each row uses one portfolio’s worst peak-to-trough dates. Recovery belongs to that portfolio. Entry capital includes the initial purchase fee.",body);
+         const period=table(["Decline in","Peak","Trough","Selected","Equal universe","SPY","Recovered"],body);
+         for(const v of intervals)period(v.reason?[v.model,v.reason]:[v.model,v.peak,v.trough,...v.returns.map(pct),v.recovered||"Still below peak"]);
+         if(contributions.length){
+          add("h4","Selected portfolio loss by ETF",body);
+          add("p","Dollars per initial $10k during the decline. Percentage points use wealth at the peak. Positive amounts cushioned the decline.",body);
+          const line=table(["ETF","Before fees","Fees","Net","Impact (pp)"],body);
+          for(const v of contributions)line([v.code,cash(v.gain),cash(v.fee),cash(v.net),(100*v.impact).toFixed(3)]);
+          add("p","Total drawdown · "+pct(-intervals[0].depth),body);
+         }
+         const field=add("label","Holdings at close",body),picker=add("select","",field);
+         for(const s of history.sessions)picker.add(new Option(s.day,s.day));
+         picker.value=intervals[0].trough||history.days.at(-1);
+         const holdings=add("div","",body);
+         picker.onchange=()=>{
+          holdings.replaceChildren();
+          const s=history.sessions[picker.selectedIndex];
+          add("p","After trading · $"+cash(s.nav)+" per initial $10k · last rebalance "+s.lastFill,holdings);
+          const line=table(["ETF","Value","Weight","Last target","Drift (pp)"],holdings);
+          for(const h of s.holdings)line([h.code,cash(h.value),pct(h.weight),pct(h.target),(100*(h.weight-h.target)).toFixed(3)]);
+         };
+         picker.onchange();
+         add("h4","Largest closing weight drift",body);
+         add("p","Largest absolute departure from the most recent target for each held ETF. Positive drift means overweight. Closing positions include that day’s trades.",body);
+         const drift=table(["ETF","Close","Last rebalance","Target","Weight","Drift (pp)"],body);
+         for(const h of signalFundDrift(history.sessions))drift([h.code,h.day,h.lastFill,pct(h.target),pct(h.weight),(h.drift*100).toFixed(3)]);
+        }catch(e){body.textContent=e.message;}
+       };
        const rolling=add("details","",output);
        add("summary","Rolling returns vs benchmarks",rolling);
        rolling.ontoggle=()=>{

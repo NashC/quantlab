@@ -859,3 +859,7 @@ After comparing a custom allocation, use **Add to comparison** to keep up to ten
 **Download comparison JSON** saves the matched allocation reports together. **Replay comparison JSON** recomputes all searches and funded accounts against the loaded cache. It replaces the session group only after all reports pass. The first allocation opens for inspection. Files contain unencrypted research settings and results. Limits are session preferences and are excluded from the file.
 
 **Check portfolio limits** flags historical drawdown, volatility and turnover above optional percentage limits for each allocation. **Rolling returns vs benchmarks** shows overlapping 63-, 126- and 252-session compounded return differences from equal weight and SPY. Starting wealth is measured after entry. Periods overlap and are not independent observations.
+
+**Holdings and drawdown review** opens on the selected account’s worst trough. Pick any evaluation close to inspect simulated positions after trading. Drift compares each closing weight with the last funded target. The largest absolute drift retains its direction. It excludes intraday and pre-rebalance extremes.
+
+The decline table measures all portfolios over the same dates for each reference drawdown. Recovery is the reference portfolio’s first return to its peak. ETF contributions use net gains after the selected peak through the trough, including trade fees. When the peak is entry capital, entry fees are included. Dollar changes use $10,000 of initial capital and percentage points use peak wealth.

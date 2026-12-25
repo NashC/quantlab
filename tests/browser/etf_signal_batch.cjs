@@ -1,6 +1,6 @@
 "use strict";
 const assert=require("node:assert/strict");
-for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","groupexport","groupreplay","fundrolling","fundlimits","windowfinder","shortfall","fundrisk","fundset","basketwindow","basketgaps","basketcontrols","guidecadence","peermonth","basketreview","basketshelf","peerchanges","basketkey","peerfinder","warmsearch","fundrelative","fundimport","fundpin","fundprofit","fundedge","fundcustom","fundcontrol","fundledger","fundreport","fundexposure","fundrecovery","fundcosts","fundyears","datedpeers","rotation","fundedguide","guidepair","journal","assets","cycles","quick","longhistory","families","sweep","guided","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
+for(const k of ["momentum","volatility","targets","compare","grid","neighbors","ranking","forward","ties","matched","stability","report","direction","friction","fixed","months","contributions","gearing","overlap","sectors","limits","correlation","exclusions","diversify","sensitivity","sizing","targeting","robustness","controls","reserve","ratios","ladder","passivecontrols","bridge","alternatives","scorecard","mixes","rolling","continuous","weights","allocations","schedule","episodes","scatter","explorer","funddaily","funddrift","fundloss","fundintervals","groupexport","groupreplay","fundrolling","fundlimits","windowfinder","shortfall","fundrisk","fundset","basketwindow","basketgaps","basketcontrols","guidecadence","peermonth","basketreview","basketshelf","peerchanges","basketkey","peerfinder","warmsearch","fundrelative","fundimport","fundpin","fundprofit","fundedge","fundcustom","fundcontrol","fundledger","fundreport","fundexposure","fundrecovery","fundcosts","fundyears","datedpeers","rotation","fundedguide","guidepair","journal","assets","cycles","quick","longhistory","families","sweep","guided","tune","regime","resample","center","carry","breakdown","guard","blendfile","multi","span","chronology","overview","profile","qualification","minimum","memo","reach","weighted","resilience","league","lab","paired","validation","eras","fees","research","scope","ready","subset","desk","archive","basket","shocks","recipe","studio","universe","bound","library","solver","estimate","optwalk","decisions"])
  require("../../src/quantlab/etf_signal_"+k+".js");
 require("../../src/quantlab/etf_local_cost.js");
 const base={rule:"momentum",frequency:"monthly",skip:0,count:1,buffer:0};
@@ -449,4 +449,16 @@ assert.equal(signalBasketList(signalWindowKey("SPY EFA",2014,2019)),"EFA SPY");
  assert.ok(Math.abs(edge.selectedReturn+.1)<1e-12&&Math.abs(edge.benchmarkReturn-.01)<1e-12);
  assert.throws(()=>signalRollingEdges(["a","a"],[1,1],[1,1],1));
  assert.deepEqual(signalLimitBreaches({turnover:1.5},{turnover:150}),[]);
+}
+{
+ const panel={days:["2020-01-02","2020-01-03","2020-01-06"],columns:{SPY:[0,.1,-.2],X:[0,-.3,.5]}};
+ const targets={"2020-01-02":["2019-12-31",{X:1}]};
+ const plan={from:0,to:2,targets,equal:targets};
+ const h=signalFundDaily(panel,plan,.5,0),periods=signalFundIntervals(panel,plan,h);
+ assert.equal(periods[0].trough,"2020-01-03");
+ assert.ok(Math.abs(periods[0].returns[2]-.1)<1e-12);
+ assert.ok(Math.abs(signalFundLoss(h.sessions,periods[0])[0].impact+.15)<1e-12);
+ assert.ok(Math.abs(signalFundDrift(h.sessions).find(r=>r.code==="X").weight-.35/.9)<1e-12);
+ const fees=signalFundDaily(panel,plan,.5,10);
+ assert.ok(signalFundLoss(fees.sessions,signalFundIntervals(panel,plan,fees)[0]).some(v=>v.fee>0));
 }
