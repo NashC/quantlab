@@ -27,8 +27,8 @@ def profile(history,package,out):
                 from bars),
                 paired as (
                  select i, count(*) filter(where valid) traded,
-                 count(*) filter(where valid and status=3 and prev_idx=i-1) broken
-                 from (select *,lag(i) over(partition by id order by i) prev_idx from s)
+                 count(*) filter(where valid and status=3 and prev_valid and prev_idx=i-1) broken
+                 from (select *,lag(valid) over(partition by id order by i) prev_valid,lag(i) over(partition by id order by i) prev_idx from s)
                  group by i),
                 neighbors as (
                  select a.i+1 i,count(*) n,count(*) filter(where b.id is null) absent,

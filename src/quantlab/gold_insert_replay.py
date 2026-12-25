@@ -1,6 +1,7 @@
 """Replay frozen flat-insert evidence separately from strict Gold."""
 from collections import defaultdict
 from hashlib import sha256
+from datetime import timedelta
 import csv
 import json
 from pathlib import Path
@@ -12,6 +13,18 @@ from quantlab.gold_lab import checked, fingerprint
 from quantlab.gold_exchange_days import confirmed
 from quantlab.gold_reviewed import PARENT
 from quantlab.gold_scan import scan
+
+
+def classify(market,prev,day,inserted):
+    if not inserted or len(set(inserted))!=len(inserted) or not all(prev<x<day for x in inserted):
+        raise ValueError("Invalid insert dates")
+    # A single observed placeholder cannot establish a whole multi-day gap.
+    interior=[prev+timedelta(days=n) for n in range(1,(day-prev).days)]
+    if all(confirmed(market,x) for x in interior):
+        return "documented"
+    if all(x.isoweekday()>=6 for x in interior):
+        return "weekend"
+    return "hold"
 
 
 def repairs(history,package):
@@ -46,7 +59,7 @@ def repairs(history,package):
                 where e.market=? and b.status=3 and p.status=9 and not b.recovered and not p.recovered
                 and not b.unmatched and not p.unmatched and b.volume>0 and p.volume>0
                 and isfinite(b.px*b.volume) and isfinite(p.px*p.volume)
-                and b.adj>0 and p.adj>0 and b.px/p.px between .5000000001 and 1.9999999999
+                and b.adj>0 and p.adj>0 and b.px/p.px>.5 and b.px/p.px<2
                 and abs(b.px/p.px-1-e.ret)<1e-12 and abs(b.px/p.px-b.adj/p.adj)<=.0001
                 and not exists (select 1 from actions a where a.id=e.id and a.ex_date>d.left_day
                                 and a.ex_date<=d.next_session)
@@ -55,11 +68,7 @@ def repairs(history,package):
             for key,i,day,prev,inserted,ret in sorted(rows):
                 if not (0<i<len(days) and [str(prev),str(day)]==days[i-1:i+1] and all(prev<x<day for x in inserted)):
                     raise ValueError("Inconsistent interval")
-                method="hold"
-                if all(confirmed(market,x) for x in inserted):
-                    method="documented"
-                elif all(x.isoweekday()>=6 for x in inserted):
-                    method="weekend"
+                method=classify(market,prev,day,inserted)
                 yield market,key,i,day,method,ret
 
 
