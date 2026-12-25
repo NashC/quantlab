@@ -837,3 +837,11 @@ Each funded mix shows direct target concentration, worst drawdown and recovery, 
 **Custom allocation vs equal weight** compares any allocation from 0% to 100% with the same allocation to the dated equal-weight universe. Both use SPY for the remainder, the same schedule and the same fee rate. The SPY reference buys once. The selected account ledger shows aggregate purchases, sales, costs and balances per initial $10,000. Editing the percentage clears the previous comparison. Download allocation JSON for a snapshot including search settings, result identifiers, normalized amounts per initial dollar and a checksum. Use **Replay allocation JSON** with the same cache to rerun the search and compare the rebuilt allocation report before showing results. The checksum is a reproducibility check rounded to ten decimal places. It does not authenticate the author.
 
 Pin one allocation to compare with another during this session. The same universe, pricing, schedule, sessions, training and evaluation periods and fees are required. Profit and loss by ETF adds up to final wealth less starting capital. The cost comparison replays both portfolios at zero fees with unchanged targets, so it captures the compounding impact of costs.
+
+### Custom guided baskets
+
+Choose **Custom ETF basket** in Guided strategy search. Type up to 100 unique tickers or search by ticker prefix and select results. The finder shows the first and last eligible decision and a count of eligible months in the cached 2011–2020 broad universe. Gaps can occur inside those dates. The basket needs at least one eligible member each month and enough valid signals at each trade. Choose smaller position counts for small lists.
+
+Each loaded guide keeps its three most recent successful manual searches in memory. An identical search can reuse training and cycle results. Saved searches and imported allocation reports always recompute. Baskets with the same tickers in a different order count as the same universe.
+
+Under **Custom allocation vs equal weight**, run a comparison and open **ETF contributions vs equal weight**. The Lab computes each ETF's net contribution in both portfolios, including the shared SPY holding. The differences sum to the ending wealth gap per initial $10,000 before display rounding.
