@@ -253,3 +253,32 @@ or adjustment conflicts. It recomputes 252-session eligibility and peer
 exclusions, reranks on 63 sessions and records outcomes for common stocks
 and ETFs. The experimental packets are inputs for numerical checks only.
 The calendar and trial files do not replace the strict or reviewed packages.
+
+## Calendar checks and supplemental return trials
+
+Use the verified PSE replay folder for the optional standalone Lab view.
+The Lab checks the frozen release and exact replay bytes before offering
+gross and net returns. No same-period benchmark completed. The normal
+strict and reviewed catalogs stay separate from this replay.
+
+```sh
+python -m quantlab.gold_calendar_screen "$FROZEN_HISTORY" "$NEW_EXECUTION" "$RECOVERY"
+python -m quantlab.gold_supplements "$FROZEN_HISTORY" "$NEW_EXECUTION" "$RECOVERY" "$REPORTS/trials.csv"
+python -m quantlab.etf_lab --gold-folder "$NEW_EXECUTION" --gold-recovery "$RECOVERY/pse"
+```
+
+The calendar screen looks for sessions with at most 5% of the surrounding
+median traded lines, requiring a median of at least ten. It cannot detect
+an omitted trading session. Sparse calendars and provider outages require
+separate investigation. The [Bucharest announcement](https://m.bvb.ro/info/Anunturi/Announcement%20Trading%20sessions%20schedule_December_24%20and%2031_13112020.pdf)
+supports the two December 2020 flags. No Romanian or Thai calendars are changed.
+
+The Korean replay needs the expanded checks and original cached windows,
+plus 123310-2017-09-22.txt and 145670-2017-09-22.txt from the same Naver
+request format. It validates both sides of each missing or untraded close
+against the frozen release, checks action overlap and restricts supplements
+to holding returns. Naver symbols do not independently establish historical
+share-class identity. The output therefore remains exploratory. changes.csv
+compares first blockers with the pinned original trial list. The first
+2015 ETF conflict remains unresolved. On 27 November 2017, 250780 has
+a matching close but a sequence gap that requires raw receipt review.

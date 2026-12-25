@@ -172,7 +172,15 @@ def dispatch(studio, request):
     if request["action"]=="gold_catalog":
         from quantlab.gold_scan import matched
         presets = matched(studio.gold_readiness, snapshot) if hasattr(studio,"gold_readiness") else []
-        return dict(snapshot=snapshot, reviewed=review is not None, presets=presets, markets={m:s["choices"] for m,s in meta["markets"].items()})
+        recovery={}
+        if hasattr(studio,"gold_recovery"):
+            from quantlab.gold_reviewed import PARENT
+            require(sha256(raw).hexdigest()==PARENT,"Unexpected recovery parent")
+            source=(studio.gold_recovery/"experimental_packets.json").read_bytes()
+            require(sha256(source).hexdigest()=="fa82d4803b4f06227111b61bc05cec1cf98415da395b4724c945e2c8ff509378",
+                    "Unrecognized calendar replay")
+            recovery["pse"],=json.loads(source)
+        return dict(**recovery,snapshot=snapshot, reviewed=review is not None, presets=presets, markets={m:s["choices"] for m,s in meta["markets"].items()})
     require(request.get("snapshot")==snapshot, "Gold snapshot changed. Reload the Lab.")
     p = request["plan"]
     scope = validate(p,meta)

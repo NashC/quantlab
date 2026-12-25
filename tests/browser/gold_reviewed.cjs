@@ -11,6 +11,20 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    const g=page.locator("#goldPanel");
    if(!await g.evaluate(e=>e.open))await g.locator("summary").click();
    await g.getByText(/Reviewed cash mode/).waitFor();
+   if(process.argv.includes("--recovery")){
+    await g.getByText("Calendar replay · Philippines 2020").click();
+    const cost=g.getByLabel("Cost per side (basis points)",{exact:true});
+    const result=g.getByText(/241 trading days/);
+    const initial=await result.innerText();
+    await cost.fill("0");
+    assert.notEqual(await result.innerText(),initial);
+    await cost.fill("101");
+    await g.getByText("Enter a cost from 0 to 100 bp.").waitFor();
+    await cost.fill("5");
+    assert.equal(await result.innerText(),initial);
+    await g.getByText("Rebalance dates and holdings").click();
+    assert.equal(await result.locator("..").locator("details p").count(),12);
+   }
    const choose=g.getByLabel(/Previously complete/);
    const label=await choose.locator("option").filter({hasText:"OL · Common Stock · NOK · 2013 · monthly"}).innerText();
    await choose.selectOption({label});

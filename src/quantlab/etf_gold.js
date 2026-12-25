@@ -84,7 +84,34 @@ globalThis.mountGold=function(root,request){
   if(!root.open||markets)return;
   status.textContent="Opening local Gold catalog…";
   try{
-   ({snapshot,markets,presets,reviewed}=await request({action:"gold_catalog"}));
+   const catalog=await request({action:"gold_catalog"});
+   ({snapshot,markets,presets,reviewed}=catalog);
+   if(catalog.pse){
+    const panel=el("details","");
+    root.insertBefore(panel,form);
+    el("summary","Calendar replay · Philippines 2020",panel);
+    el("p","Exploratory replay of three equally weighted stocks selected monthly by 63-session momentum. Four exchange closures removed. No matched benchmark completed. This replay is separate from Gold presets.",panel);
+    const label=el("label","Cost per side (basis points) ",panel);
+    const cost=el("input","",label);
+    Object.assign(cost,{type:"number",min:"0",max:"100",step:"0.1",value:"5"});
+    const result=el("p","",panel);
+    result.setAttribute("aria-live","polite");
+    const packet=catalog.pse;
+    const gross=goldReplay(packet,0)[0];
+    const fmt=v=>(100*v).toFixed(2)+"%";
+    cost.oninput=()=>{
+     if(!cost.value||!cost.checkValidity()){result.textContent="Enter a cost from 0 to 100 bp.";return;}
+     const net=goldReplay(packet,cost.valueAsNumber)[0];
+     result.textContent=[packet.days.length+" trading days","Gross return "+fmt(gross.nav-1),
+      "Net return "+fmt(net.nav-1),"Maximum drawdown "+fmt(net.drawdown),
+      "End value per PHP 10,000 · "+(net.nav*10000).toFixed(2)].join(" · ");
+    };
+    cost.oninput();
+    const history=el("details","",panel);
+    el("summary","Rebalance dates and holdings",history);
+    for(const [day,order] of Object.entries(packet.legs[0].orders))
+     el("p",day+" · "+Object.values(order.ids).join(", "),history);
+   }
    if(reviewed){
     const note=el("p","Reviewed cash mode · Only issuer-supported ex-date returns are available for held positions. Gross cash is reinvested on the ex-date. Entries still require strict traded closes.",form);
     form.prepend(note);

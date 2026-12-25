@@ -22,13 +22,20 @@ def matched(path, snapshot):
     return [(*key,sorted(rules)) for key,rules in sorted(groups.items()) if len(rules)>=2]
 
 
-def scan(root, out, *, sensitivity=False, review=None):
+def scan(root, out, *, sensitivity=False, review=None, supplements=None):
     meta = json.loads((root/"execution.json").read_text())
     stamp = fingerprint(root/"execution.json")
     checked(root/"gold.parquet", meta["signals"])
     out.mkdir(exist_ok=True, mode=0o700)
     demand = defaultdict(list)
     target = out/"trials.csv"
+    if supplements is not None:
+        from hashlib import sha256
+        if review is not None or sensitivity or not supplements:
+            raise ValueError("Isolate supplements")
+        payload=sorted((m,k,i,r) for m,marks in supplements.items() for (k,i),r in marks.items())
+        stamp+=":supplement:"+sha256(json.dumps(payload,allow_nan=False).encode()).hexdigest()
+        target=out/"supplement_trials.csv"
     if review is not None:
         from quantlab import gold_reviewed
         if sensitivity:
@@ -52,6 +59,13 @@ def scan(root, out, *, sensitivity=False, review=None):
             checked(path, scope["sha256"])
             db.read_parquet(str(path)).create_view("tape",replace=True)
             options = {}
+            if supplements is not None and market in supplements:
+                marks=supplements[market]
+                if any(not 0<i<len(scope["days"]) or not -0.5<r<1 or
+                       db.execute("select count(*) from tape where id=? and i=?",[k,i]).fetchone()[0]
+                       for (k,i),r in marks.items()):
+                    raise ValueError("Invalid or redundant supplement")
+                options["mark_returns"]=marks
             if review is not None:
                 options["mark_returns"],_ = gold_reviewed.reviewed(db,review,market,scope["days"])
             if sensitivity:
