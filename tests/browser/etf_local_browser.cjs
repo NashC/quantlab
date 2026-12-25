@@ -21,7 +21,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   assert.equal(await p.locator("#localGuide table").last().locator("tbody tr").count(),24);
   const guide=p.locator("#localGuide");
   const guidedSection=name=>guide.locator("details").filter({has:p.getByText(name,{exact:true})}).last();
-  for(const [name,n] of [["Dated eligibility",24],["Rebalance history",24],["Fund the strategy from SPY",5]])
+  for(const [name,n] of [["Dated eligibility",24],["Rebalance history",24],["Fund the strategy from SPY",5],["Target concentration",5],["Drawdown and recovery",5],["Trading cost sensitivity",5],["Calendar returns vs SPY",10]])
    assert.equal(await guidedSection(name).locator("tbody tr").count(),n);
   await guide.getByText("Pin search for comparison").click();
   await guide.getByText("Save search in browser").click();

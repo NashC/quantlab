@@ -15,6 +15,10 @@ globalThis.signalFundedGuide=function(panel,plan,bp){
    if(Math.abs(Object.values(weights).reduce((a,b)=>a+b,0)-1)>1e-10)throw Error("Unfunded allocation.");
    orders[date]=[signal,weights];
   }
-  return {share,net:replayTargets(sample,orders,"strict",bp)};
+  const path=[],net=replayTargets(sample,orders,"strict",bp,path);
+  if(net.reason)return {share,net};
+  return {share,net,exposure:signalFundExposure(orders),
+   recovery:signalFundRecovery(panel,plan,path,net),
+   costs:signalFundCosts(sample,orders,bp,net),years:signalFundYears(sample.days,path)};
  });
 };
