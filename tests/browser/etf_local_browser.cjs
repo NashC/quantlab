@@ -74,7 +74,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
   await p.getByText("Show frontier only").click();
   assert.equal(await p.locator("#sigExplorer circle:visible").count(),22);
   await p.getByText("Show all allocations").click();
-  await p.getByLabel("Inspect allocation").selectOption({index:2});
+  await p.getByLabel("Inspect allocation",{exact:true}).selectOption({index:2});
   const continuousDownload=p.waitForEvent("download",{timeout:8000});
   await section.getByText("Download continuous report").click();
   const continuous=JSON.parse(require("node:fs").readFileSync(await (await continuousDownload).path(),"utf8"));
