@@ -44,6 +44,21 @@ class HistoricalExecution(unittest.TestCase):
         result = leg(self.selected,"momentum_63",self.plan,self.scope,[1,3],3,self.data,{})
         self.assertIn("selling",result["reason"])
 
+    def test_first_blocker_follows_time_not_ticker_order(self):
+        self.plan["count"] = 2
+        self.data[42][2] = (.1, 11)
+        self.selected[1].append((43,"BBB",2))
+        self.data[43][1] = (.2, 10)
+        self.scope["last"].update({"42":3,"43":3})
+        self.assertEqual(self.replay()["blocker"], dict(code="BBB",day=self.days[2],kind="mark",id=43))
+        self.data[43].clear()
+        self.assertEqual(self.replay()["blocker"]["kind"], "execution")
+
+    def test_quarterly_cannot_hide_missing_calendar_month(self):
+        days = ["2019-12-31"]+[f"2020-{i:02}-01" for i in range(1,13) if i!=5]
+        with self.assertRaises(ValueError):
+            schedule(days,dict(start=2020,end=2020,frequency="quarterly"))
+
     def test_schedule_requires_all_months(self):
         with self.assertRaises(ValueError):
             schedule(self.days,dict(start=2020,end=2020,frequency="monthly"))

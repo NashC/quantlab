@@ -1,6 +1,7 @@
 """Translate the frozen Gold ranks and executable closes to local Lab replay inputs."""
 from collections import defaultdict
 from functools import lru_cache
+from hashlib import sha256
 import json
 from pathlib import Path
 
@@ -49,8 +50,12 @@ def validate(p, meta):
 
 def schedule(days, p):
     start, end = str(p["start"]), str(p["end"])
+    require(all(a < b for a,b in zip(days,days[1:])), "Unordered calendar")
     active = [i for i,d in enumerate(days) if start <= d[:4] <= end]
     require(len(active)>1 and active[0]>0 and days[active[-1]] <= "2020-12-31", "Invalid calendar")
+    expected = {f"{year}-{month:02}" for year in range(p["start"],p["end"]+1)
+                for month in range(1,13)}
+    require({days[i][:7] for i in active} == expected, "Incomplete monthly calendar")
     fills = [i for i in active if days[i][:7] != days[i-1][:7] and
              (p["frequency"]=="monthly" or days[i][5:7] in ("01","04","07","10"))]
     require(len(fills)==(p["end"]-p["start"]+1)*(12 if p["frequency"]=="monthly" else 4)
@@ -60,6 +65,7 @@ def schedule(days, p):
 
 def targets(db, p, days, fills):
     codes = sorted(set(p["symbols"].upper().replace(",", " ").split()))
+    require(codes or not p["symbols"].strip(), "Enter ticker symbols or leave the basket blank")
     db.execute("""create temp table candidates as select * from gold where market=? and asset_class=?
                and currency=? and cash_flag='' and (not ? or us_member) and (not ? or isin_lines=1)
                and k in (select unnest(?))""",
@@ -99,8 +105,9 @@ def resolve(code, key, k, bars, days, last, terms, estimate):
 def leg(selected, metric, p, scope, fills, end, data, terms):
     days = scope["days"]
     orders, values, events = {}, defaultdict(dict), []
-    def block(code, k, message):
-        return dict(reason=f"{code} · {days[k]} · {message}", events=events)
+    def block(code, k, message, kind="coverage", key=None):
+        return dict(reason=f"{code} · {days[k]} · {message}", events=events,
+                    blocker=dict(code=code, day=days[k], kind=kind, id=key))
     for k, until in zip(fills, fills[1:]+[end], strict=True):
         names = selected[k]
         if not names or (metric!="equal" and len(names)!=p["count"]):
@@ -109,24 +116,31 @@ def leg(selected, metric, p, scope, fills, end, data, terms):
         require(len(ids)==len(names), "Duplicate receipt")
         orders[days[k]] = dict(signal=days[k-1], eligible=names[0][2], ids=ids)
         current = data(names,k,until) if callable(data) else data
+        held = {}
         for key,code,_ in names:
-            bars = current[key]
-            if k not in bars:
-                return block(code,k,"No strict traded close for entry or rebalance")
-            # The fill return belongs to the previous position, including a sale.
+            if k not in current[key]:
+                return block(code,k,"No strict traded close for entry or rebalance","execution",key)
+            # A rebalance must preserve the previous position's return on the fill.
             values[str(key)].setdefault(k-fills[0], 0.0)
-            for j in range(k+1,until+1):
+            held[key] = code
+        for j in range(k+1,until+1):
+            settled = []
+            for key,code in held.items():
+                bars = current[key]
                 if j in bars:
                     values[str(key)][j-fills[0]] = bars[j][0]
                     continue
                 last = scope["last"].get(str(key))
                 event = resolve(code,key,j,bars,days,last,terms,p["estimate"])
                 if event:
-                    events.append(event)
-                    break
+                    settled.append(event)
+                    continue
                 if last is not None and j>last:
-                    return block(code,j,"History ended. Unresolved exit or delisting proceeds")
-                return block(code,j,"Missing strict traded close while held or selling")
+                    return block(code,j,"History ended. Unresolved exit or delisting proceeds","exit",key)
+                return block(code,j,"Missing strict traded close while held or selling","mark",key)
+            for event in settled:
+                del held[event["id"]]
+                events.append(event)
     return dict(orders=orders, values=values, events=events)
 
 
@@ -134,9 +148,10 @@ def dispatch(studio, request):
     root = Path(getattr(studio,"gold_folder",studio.root/"gold-execution"))
     manifest = root/"execution.json"
     require(manifest.is_file(), "No Gold execution package. Start the Lab with --gold-folder.")
-    meta = json.loads(manifest.read_text())
+    raw = manifest.read_bytes()
+    meta = json.loads(raw)
     require(meta["version"]==1, "Unsupported Gold package")
-    snapshot = fingerprint(manifest)
+    snapshot = sha256(raw).hexdigest()
     if request["action"]=="gold_catalog":
         return dict(snapshot=snapshot, markets={m:s["choices"] for m,s in meta["markets"].items()})
     require(request.get("snapshot")==snapshot, "Gold snapshot changed. Reload the Lab.")
