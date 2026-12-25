@@ -60,7 +60,7 @@ globalThis.mountSignalGuide=function(root,pack,labels){
    if(id!==generation)return;
    verifyRecord?.();
    if(expected&&expected!==check)throw Error("Replay differs from saved search. Results withheld.");
-   if(imported)await verifyFundImport(imported,panel,menu,r);
+   const verified=imported?await verifyFundImport(imported,panel,menu,r):null;
    if(id!==generation)return;
    if(expected)apply(config);
    add("h4",r.winner?label(r.winner):"Search blocked");
@@ -144,12 +144,12 @@ globalThis.mountSignalGuide=function(root,pack,labels){
     const output=add("div","",custom);
     let revision=0;
     percent.oninput=()=>{revision++;output.replaceChildren();};
-    go.onclick=async()=>{
+    async function compareAllocation(replay){
      const token=++revision;output.replaceChildren();
      try{
-      const share=signalCustomShare(percent.valueAsNumber);
-      const accounts=signalFundControl(panel,plan,share,config.bp);
-      const record=await signalFundReport(config,check,r.winner,share,accounts);
+      const share=replay?.report.share??signalCustomShare(percent.valueAsNumber);
+      const accounts=replay?.report.accounts??signalFundControl(panel,plan,share,config.bp);
+      const record=replay??await signalFundReport(config,check,r.winner,share,accounts);
       if(token!==revision||id!==generation)return;
       const cash=x=>(10000*x).toFixed(2);
       add("p","Target allocation · "+pct(share)+" strategy and "+pct(1-share)+" SPY before combining overlapping positions. "+r.test+" – "+r.end+" · "+config.bp+" bp per side.",output);
@@ -179,12 +179,13 @@ globalThis.mountSignalGuide=function(root,pack,labels){
       const download=add("button","Download allocation JSON",output);download.type="button";
       add("p","Report "+record.check.slice(0,12)+" · normalized per initial dollar. The checksum rounds numbers to ten decimal places.",output);
       download.onclick=()=>downloadFundReport(record);
-     }catch(e){if(token===revision){output.replaceChildren();add("p",e.message,output);}}
+     }catch(e){if(replay)throw e;if(token===revision){output.replaceChildren();add("p",e.message,output);}}
     };
+    go.onclick=()=>compareAllocation(null);
     const current=signalGuideSnapshot(config,r,label(r.winner),check);
     if(imported){
      custom.open=true;percent.value=String(imported.share*100);
-     await go.onclick();
+     await compareAllocation(verified);
      if(id!==generation)return;
     }
     const comparison=add("div","");

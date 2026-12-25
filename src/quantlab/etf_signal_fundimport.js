@@ -1,9 +1,11 @@
 "use strict";
 globalThis.readFundFile=async function(file){
  if(!file||file.size>1000000)throw Error("Choose an allocation JSON under 1 MB.");
- const record=JSON.parse(await file.text());
+ let record;
+ try{record=JSON.parse(await file.text());}catch{throw Error("Expected a valid allocation JSON file.");}
+ if(!record?.report?.config||typeof record.check!=="string")throw Error("Missing allocation report or settings.");
  const {report:r,check}=record;
- if(r?.type!=="guided-allocation"||r.version!==1||r.data!==signalDataHash||r.valuation!=="strict"||
+ if(r?.type!=="guided-allocation"||r.version!==1||r.data!==signalDataHash||r.valuation!=="strict"||typeof r.searchCheck!=="string"||
     !/^[a-f0-9]{64}$/.test(r.searchCheck)||!Number.isFinite(r.share)||r.share<0||r.share>1||
     await signalMemoCheck(r)!==check)throw Error("Allocation file is incompatible or has been edited.");
  const {key,frequency,looks,sizes,bp}=r.config;
@@ -17,4 +19,5 @@ globalThis.verifyFundImport=async function(input,panel,menu,r){
  const accounts=signalFundControl(panel,plan,input.share,input.config.bp);
  const rebuilt=await signalFundReport(input.config,input.search,r.winner,input.share,accounts);
  if(rebuilt.check!==input.check)throw Error("Allocation replay differs. Results withheld.");
+ return rebuilt;
 };

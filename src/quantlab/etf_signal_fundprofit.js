@@ -11,7 +11,7 @@ globalThis.signalFundProfit=function(panel,plan,share,account){
   const date=panel.days[i];
   if(!orders[date])continue;
   const tx=account.ledger[n++],weights=orders[date][1];
-  if(tx.date!==date)throw Error("Unexpected trade date.");
+  if(!tx||tx.date!==date||tx.signal!==orders[date][0]||!Number.isFinite(tx.nav))throw Error("Unexpected trade date.");
   for(const code of new Set([...holdings.keys(),...Object.keys(weights)])){
    const value=(weights[code]||0)*tx.nav;
    if(!rows.has(code))rows.set(code,{code,gross:0,fees:0});
@@ -21,6 +21,9 @@ globalThis.signalFundProfit=function(panel,plan,share,account){
  }
  const result=[...rows.values()].map(r=>({...r,net:r.gross-r.fees}));
  const total=result.reduce((v,r)=>v+r.net,0);
- if(!Number.isFinite(total)||Math.abs(total+1-account.nav)>1e-9)throw Error("ETF contributions do not reconcile.");
+ const paid=result.reduce((v,r)=>v+r.fees,0);
+ if(n!==account.ledger.length||!Number.isFinite(account.fees)||Math.abs(paid-account.fees)>1e-9)
+  throw Error("ETF fees do not reconcile.");
+ if(!Number.isFinite(account.nav)||!Number.isFinite(total)||Math.abs(total+1-account.nav)>1e-9)throw Error("ETF contributions do not reconcile.");
  return result.sort((a,b)=>a.net-b.net);
 };

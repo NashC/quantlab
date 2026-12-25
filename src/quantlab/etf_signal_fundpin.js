@@ -11,10 +11,10 @@ globalThis.mountFundPin=function(box,state,current,share,account,add,table,pct,c
   if(pinned.check===here.check&&pinned.share===share)return;
   const mismatch=signalGuideDifferences(pinned,here);
   if(mismatch.length){add("p","Allocation comparison withheld. Different "+mismatch.join(", ")+".",box);return;}
-  const row=table(["Allocation","Rule","Share","Net CAGR","Drawdown","End per $10k"],box);
+  const row=table(["Allocation","Rule","Share","Net CAGR","Drawdown","Volatility","Turnover","Fees per $10k","End per $10k"],box);
   for(const [name,item] of [["Earlier",pinned],["Current",here]])
-   row([name,item.model,pct(item.share),pct(item.account.cagr),pct(-item.account.drawdown),cash(item.account.nav)]);
-  add("p","Change vs pinned allocation · $"+cash(account.nav-pinned.account.nav)+" per $10k.",box);
+   row([name,item.model,pct(item.share),pct(item.account.cagr),pct(-item.account.drawdown),pct(item.account.volatility),pct(item.account.turnover),cash(item.account.fees),cash(item.account.nav)]);
+  add("p","Change vs pinned allocation · $"+cash(account.nav-pinned.account.nav)+" per $10k · "+((pinned.account.drawdown-account.drawdown)*100).toFixed(2)+" pp reduction in maximum drawdown.",box);
  }
  draw();
 };

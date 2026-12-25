@@ -382,3 +382,13 @@ check().catch(e=>{console.error(e);process.exitCode=1;});
  assert.throws(()=>signalFundOrders({a:["0",{X:.1}]},"a",0),/source/);
  assert.throws(()=>signalFundLedger({...panel,offset:0},targets,[1,1],{nav:1,fees:0,turnover:0},0),/value differs/);
 }
+{
+ const panel={days:["2020-01-02","2020-01-03"],columns:{SPY:[0,.1],X:[0,-.1]}};
+ const targets={"2020-01-02":["2019-12-31",{X:1}]};
+ const plan={from:0,to:1,targets,equal:targets};
+ const accounts=signalFundControl(panel,plan,.5,5);
+ const [a]=accounts;
+ assert.throws(()=>signalFundProfit(panel,plan,.5,{...a,fees:a.fees+.01}),/fees/);
+ assert.throws(()=>signalFundProfit(panel,plan,.5,{...a,ledger:a.ledger.concat(a.ledger)}),/fees/);
+ assert.equal(signalFundEdge(panel,plan,.5,[a,a,{reason:"blocked"}]).net,0);
+}
