@@ -4,11 +4,21 @@ async function digestRun(run){
  const bytes=new TextEncoder().encode(JSON.stringify(run));
  return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
 }
+function runLabel(p,f){
+ return [data.quarters[p.first].days[0],data.quarters[p.last].days.at(-1),f,p.rule,p.count+" positions",p.policy,p.bp+" bp"].join(" · ");
+}
 function listRuns(){
  savedBox.replaceChildren();
  try{
   for(const key of Object.keys(localStorage).filter(k=>k.startsWith(prefix)).sort()){
-   const saved=JSON.parse(localStorage.getItem(key));
+   let saved;
+   try{
+    saved=JSON.parse(localStorage.getItem(key));
+    if(!saved||typeof saved.label!=="string"||saved.label!==runLabel(saved.p,saved.f))throw Error();
+   }catch{
+    add(savedBox,"p","One damaged entry was skipped. Other runs are still available.","hold");
+    continue;
+   }
    if(!saved.label.toLowerCase().includes(query.value.toLowerCase()))continue;
    const row=add(savedBox,"p","");
    add(row,"span",saved.label+" ");
@@ -41,7 +51,7 @@ function offerSave(p,f,a,b){
  save.onclick=async()=>{
   try{
    const key=prefix+await digestRun(payload(p,f,a,b));
-   const label=[a.days[0],a.days.at(-1),f,p.rule,p.count+" positions",p.policy,p.bp+" bp"].join(" · ");
+   const label=runLabel(p,f);
    localStorage.setItem(key,JSON.stringify({label,p,f}));
    listRuns();save.textContent="Saved in this browser";
   }catch{save.textContent="Could not save · export JSON instead"}

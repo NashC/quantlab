@@ -13,5 +13,5 @@ function recovery(a,b,f){
  const box=add(root,"details","");
  add(box,"summary","Worst drawdown and recovery");
  table(box,[["Account","Peak","Trough","Recovered","Sessions below peak"],["Strategy",...episode(a)],[f,...episode(b)]]);
- add(box,"p","Counts closing marks below the prior peak, including the trough. Unrecovered declines stop at the end of the test.");
+ add(box,"p","The latest equal peak starts the decline. The first recovery close ends it. Counts closing marks below the prior peak, including the trough. Unrecovered declines stop at the end of the test.");
 }

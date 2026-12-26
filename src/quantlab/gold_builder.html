@@ -141,12 +141,12 @@ if(data.tradeChecks){
  add(box,"p","Across the frozen US review sample, independent of your settings. Matching cash alone does not clear a price or authorize execution.");
  const filter=add(box,"select","");
  filter.setAttribute("aria-label","Dividend evidence status");
- for(const status of ["All",...new Set(data.tradeChecks.map(x=>x[3]))])filter.add(new Option(status,status));
+ for(const status of ["All","Needs review",...new Set(data.tradeChecks.map(x=>x[3]))])filter.add(new Option(status,status));
  const panel=add(box,"div","");
  panel.style.overflow="auto";
  filter.onchange=()=>{
   panel.replaceChildren();
-  const rows=data.tradeChecks.filter(x=>filter.value==="All"||filter.value===x[3]);
+  const rows=data.tradeChecks.filter(x=>filter.value==="All"||filter.value===x[3]||(filter.value==="Needs review"&&x[3]!=="exact amount"));
   add(panel,"p",rows.length+" events");
   table(panel,[["Date","Ticker","Listing","Evidence"],...rows]);
  };
