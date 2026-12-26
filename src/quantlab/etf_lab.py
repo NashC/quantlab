@@ -295,6 +295,7 @@ def main():
     parser.add_argument("--gold-combined", help="Pinned calendar return CSV for reviewed mode")
     parser.add_argument("--gold-reviewed", help="Pinned reviewed gross cash supplement directory")
     parser.add_argument("--gold-deliveries",help="Read published local discovery reports")
+    parser.add_argument("--gold-periods",help="Frozen fixed-basket comparison report")
     parser.add_argument("--gold-long",help="Five- and ten-year member comparison report")
     parser.add_argument("--gold-continuous",help="Reviewed continuous scan directory")
     parser.add_argument("--gold-workspace", help="Private recipes and verified dashboard sources")
@@ -326,6 +327,11 @@ def main():
     if args.gold_readiness:
         from pathlib import Path
         studio.gold_readiness = Path(args.gold_readiness).expanduser().resolve()
+    if args.gold_periods:
+        from pathlib import Path
+        if not args.gold_folder:
+            parser.error("Period comparison requires the Gold package")
+        studio.gold_periods=Path(args.gold_periods).resolve()
     if args.gold_long:
         if not args.gold_folder:
             parser.error("Long comparisons require the Gold package")

@@ -255,6 +255,11 @@ def dispatch(studio, request):
                 screen=json.loads(equity.read_bytes())
                 require(screen["snapshot"]==snapshot,"Different equity screen snapshot")
                 recovery["equity"]=screen["rows"]
+        if hasattr(studio,"gold_periods"):
+            checked(studio.gold_periods,"79905cdaa89a95814f01f5e3baf844f3b7ff8d35e317efe59aa58e76be89327d")
+            periods=json.loads(studio.gold_periods.read_bytes())
+            require(periods["snapshot"]==snapshot,"Different fixed basket snapshot")
+            recovery["periods"]=periods["rows"]
         if hasattr(studio,"gold_long"):
             checked(studio.gold_long,"a73e79046f556cb60ac0956d7606b6af45d2595a921b1108fa3afa7309c64892")
             report=json.loads(studio.gold_long.read_bytes())

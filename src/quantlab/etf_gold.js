@@ -494,6 +494,23 @@ globalThis.mountGold=function(root,request){
       status.textContent="Includes historical members and delisted listings. Missing trades or unresolved exits block results.";
      };
     }
+    if(catalog.periods){
+     const pick=el("select","",el("label","Fixed baskets by period",guide));
+     pick.add(new Option("Choose a completed fixed basket…",""));
+     const held=el("details","",guide);
+     el("summary",catalog.periods.filter(x=>x.reason).length+" blocked fixed baskets and rule combinations",held);
+     el("p","Retrospective selection. Many baskets overlap and reuse four stocks. These are examples, not independent tests. Each preset requires every ticker at every quarterly selection.",guide);
+     catalog.periods.forEach(({plan:p,reason},i)=>{
+      const label=[p.start+"–"+p.end,p.symbols,ruleName(p),"top "+p.count].join(" · ");
+      if(reason)el("p",label+" · "+reason,held);
+      else pick.add(new Option(label,i));
+     });
+     pick.onchange=()=>{
+      if(!pick.value)return;
+      clear();loadPlan(catalog.periods[+pick.value].plan);pick.value="";
+      status.textContent="Fixed basket loaded. Editing settings can change coverage.";
+     };
+    }
     if(catalog.longScreen){
      const pick=el("select","",el("label","Five- and ten-year equity studies",guide));
      pick.add(new Option("Select a retrospective equity study…",""));
@@ -595,6 +612,28 @@ globalThis.mountGold=function(root,request){
   }
   el("p",p.market+" · "+p.asset+" · "+packet.days[0]+" – "+packet.days.at(-1)+" · "+p.bp+" bp · "+(p.estimate?"Estimated cash scenario":"Strict exits"),output);
   if(limits(p))el("p","Both portfolios · "+limits(p),output);
+  const periods=el("button","Compare historical periods",output);
+  periods.type="button";
+  periods.onclick=async()=>{
+   periods.disabled=true;
+   const id=version;
+   el("p","Each window starts fresh with identical settings and its own opening costs. The decade overlaps both five-year periods. These trials are not saved.",output);
+   const add=table(output,["Years","Strategy CAGR","Control CAGR","Growth gap","Drawdown","Control drawdown","Status"]);
+   for(const [start,end] of [[2011,2015],[2016,2020],[2011,2020]]){
+    const span=start+"–"+end;
+    try{
+     const trial=start===p.start&&end===p.end?packet:await request({action:"gold_replay",plan:{...p,start,end},snapshot});
+     if(id!==version)return;
+     if(trial.snapshot!==snapshot)throw Error("Snapshot changed");
+     if(size&&trial.legs.some(l=>Object.values(l.orders||{}).some(o=>o.eligible!==size)))
+      throw Error("Incomplete fixed basket");
+     const [a,b]=goldReplay(trial,p.bp);
+     if(a.reason||b.reason)throw Error([a.reason,b.reason].filter(Boolean).join(" / "));
+     add([span,fmt(a.cagr),fmt(b.cagr),((a.cagr-b.cagr)*100).toFixed(2)+" pp",fmt(-a.drawdown),fmt(-b.drawdown),"Complete"]);
+    }catch(e){if(id!==version)return;add([span,"—","—","—","—","—",e.message]);}
+   }
+   periods.textContent="Period comparison complete";
+  };
   if(reviewed&&!blocked){
    const events=packet.legs.flatMap((leg,i)=>leg.distributions.map(e=>[labels[i],e]));
    el("p",events.some(([,e])=>e.kind==="calendar")?"Documented holiday returns used":events.length?"Reviewed cash used · gross reinvestment on the ex-date":"No supplemental cash returns used.",output);

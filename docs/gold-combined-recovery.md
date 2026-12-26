@@ -164,3 +164,30 @@ Of 441 first failure marks, 54 were in scope. Seven had positive volume and
 matching adjacent closes, 21 had no source volume, 15 need neighbor review and
 11 lacked valid evidence. Source adjustment conventions and identity need
 independent confirmation. The report cannot modify execution prices.
+
+### Period comparisons through 2020
+
+Run `python -m quantlab.gold_period_screen PACKAGE REVIEW CALENDAR OUTPUT_JSON`
+and supply the resulting file to the Lab with `--gold-periods`. The frozen report
+checks all 16 baskets across three windows and three rules. Quarterly selection
+uses one position at 5 bp per side against equal weight. Every ticker must qualify
+on each selection date. Of 144 combinations, 42 passed in 2011–15, 39 in 2016–20
+and 39 in 2011–20. These are overlapping examples, including subsets of four
+stocks known to have usable histories. They do not establish broad coverage.
+The period button starts each window independently. Trials do not enter the
+library. A changed basket or a missing exit cannot generate a partial result.
+
+Run `python -m quantlab.gold_holding_audit PACKAGE DIVIDEND_REVIEW STRATEGY7 BREADTH_V14 OUT`
+with the original frozen quote CSV, its cached inputs, and the four markets'
+dividend verification files. The output joins the 441 first gaps to the available
+evidence. It never edits the package. Of 23 dates overlapping dividend reviews,
+22 need evidence and one has an amount discrepancy. Ex-date references for
+AXP and CSCO are identified in the audit code. Record and payment dates are
+not substitutes for ex-dates. An isolated holding-only sensitivity check moved
+the 2011 control blocker from AXP to ARTG (unfiltered) or LOW (filtered).
+CSCO still lacks a strict entry. CEMP has no matching event in the frozen
+action table on 2016-01-04. Do not infer a split from a large price change.
+Cempra's [2015 amended annual report, Item 5](https://www.sec.gov/Archives/edgar/data/1461993/000119312516625012/d199753d10ka.htm)
+gives a fourth-quarter range of $15.43–34.79. The archive's December 31 value
+of $155.65 is outside that range. This establishes a price basis conflict but
+does not establish an exact replacement close.

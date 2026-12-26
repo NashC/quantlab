@@ -23,6 +23,16 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    await g.getByText("Verify replay").click();
    await g.getByText(/Gold replay matched/).waitFor();
    assert.equal(await g.getByLabel("Ranked position weights").inputValue(),"risk_parity");
+   if(process.argv.includes("--periods")){
+    const pick=g.getByLabel("Fixed baskets by period");
+    assert.equal(await pick.locator("option").count(),121);
+    await pick.selectOption({index:1});
+    await g.getByText("Run Gold comparison").click();
+    await g.getByText("Compare historical periods").click();
+    await g.getByText("Period comparison complete").waitFor();
+    const rows=g.locator("table").filter({hasText:"Control drawdown"}).locator("tbody tr");
+    assert.equal(await rows.filter({hasText:"Complete"}).count(),3);
+   }
    await g.getByText("Load dated US stock universe").click();
    assert.equal(await g.getByLabel("Minimum 63-session").inputValue(),"");
    assert.equal(await g.getByLabel("Ranked position weights").inputValue(),"equal");
