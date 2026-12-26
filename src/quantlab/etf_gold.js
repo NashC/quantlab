@@ -71,7 +71,24 @@ globalThis.mountGold=function(root,request){
  rank.add(new Option("Net growth · highest first","cagr"));
  rank.add(new Option("Drawdown · lowest first","drawdown"));
  rank.add(new Option("Turnover · lowest first","turnover"));
+ rank.add(new Option("Volatility · lowest first","volatility"));
  rank.onchange=refresh;
+ function metrics(parent,accounts,labels){
+  const box=el("div","",parent);box.className="grid";
+  for(const [key,name] of [["cagr","Net CAGR"],["volatility","Volatility"],["drawdown","Drawdown depth"],["turnover","Annual turnover"]]){
+   const tile=el("div","",box);el("strong",name,tile);
+   const values=accounts.map(a=>a[key]*100);
+   const ceiling=Math.max(1,...values.map(Math.abs));
+   values.forEach((v,i)=>{
+    const line=el("div",labels[i]+" · "+v.toFixed(2)+"%",tile);
+    const track=el("div","",line);
+    Object.assign(track.style,{height:"8px",background:"#dde6e9",position:"relative",margin:"3px 0 10px"});
+    const bar=el("div","",track),signed=key==="cagr";
+    const width=Math.abs(v)/ceiling*(signed?50:100);
+    Object.assign(bar.style,{position:"absolute",height:"100%",left:(signed?50-(v<0?width:0):0)+"%",width:width+"%",background:i?"#b24b1e":"#087166"});
+   });
+  }
+ }
  function chart(row,a,b,days){
   const details=el("details","",row);
   el("summary","Explore account paths",details);
@@ -124,6 +141,9 @@ globalThis.mountGold=function(root,request){
    if(Number(box.dataset.previous)!==current)box.dataset.place=number;
    box.dataset.previous=current;box.dataset.total=number;
    el("p","#"+box.dataset.place+" · "+names[p.rule]+" · "+id.slice(0,10)+" · Net CAGR "+(100*a.cagr).toFixed(2)+"% · Drawdown "+(-100*a.drawdown).toFixed(2)+"% · Turnover "+(100*a.turnover).toFixed(2)+"% · End vs control "+(10000*(a.nav-b.nav)).toFixed(2)+" "+p.currency,row);
+   const breakdown=el("details","",row);
+   el("summary","Risk, return and trading comparison",breakdown);
+   metrics(breakdown,[a,b],["Strategy","Control"]);
    chart(row,a,b,receipt.days);
    el("button","Duplicate settings",row).onclick=()=>{clear();loadPlan(p);market.focus();status.textContent="Settings copied. Edit and run a new comparison.";};
    el("button","Verify replay",row).onclick=()=>launch(p,id);
@@ -344,6 +364,24 @@ globalThis.mountGold=function(root,request){
     const guide=el("div","");
     root.insertBefore(guide,status);
     el("strong","Start a comparison",guide);
+    if(catalog.fiveYear){
+     const examples=el("select","",el("label","Five-year ETF basket examples",guide));
+     examples.add(new Option("Choose a five-year comparison…",""));
+     const failures=el("details","",guide);
+     const blocked=catalog.fiveYear.filter(x=>x.reason);
+     el("summary",blocked.length+" blocked basket attempts",failures);
+     catalog.fiveYear.forEach(({plan:p,reason,minimum,maximum},i)=>{
+      const desc=[p.symbols,p.start+"–"+p.end,p.frequency,names[p.rule],"vs equal weight"].join(" · ");
+      if(reason)el("p",desc+" · "+reason,failures);
+      else examples.add(new Option(desc+" · "+minimum+"–"+maximum+" eligible",i));
+     });
+     el("p","Separate basket screen. All 12 complete examples share one five-fund Treasury basket. The broad five-year scan has no matched pair.",guide);
+     examples.onchange=()=>{
+      if(!examples.value)return;
+      clear();loadPlan(catalog.fiveYear[+examples.value].plan);examples.value="";
+      status.textContent="Five-year settings loaded. Check signals or run the comparison.";
+     };
+    }
     el("p","Pick a completed example or set a market and basket. Check which listings qualify before running. Examples are selected for data availability and can introduce selection bias.",guide);
     el("button","1 · Choose a dataset",guide).onclick=()=>query.focus();
     el("button","2 · Inspect signals",guide).onclick=()=>{inspect.click();status.scrollIntoView();};
@@ -408,6 +446,12 @@ globalThis.mountGold=function(root,request){
    accounts.forEach((a,i)=>el("p",labels[i]+" · "+(a.reason||"Complete"),output));
    el("p","Check the dated price or exit evidence first. To test the interface, load a previously complete preset. Keep the original failed attempt separate.",output);
   }else{
+   const headline=el("div","",output);
+   el("strong",p.frequency+" · "+(p.symbols||"All eligible listings")+" · "+p.bp+" bp per side",headline);
+   el("p","Strategy minus control · "+((accounts[0].cagr-accounts[1].cagr)*100).toFixed(2)+" percentage points of annual growth · "+((accounts[0].drawdown-accounts[1].drawdown)*100).toFixed(2)+" points of drawdown depth",headline);
+   metrics(headline,accounts,["Strategy","Control"]);
+   const edit=el("button","Adjust strategy",headline);
+   edit.onclick=()=>fields.rule.focus();
    const row=table(output,["Rule","Net CAGR","Drawdown","Volatility","Turnover","Fees","End per 10,000 "+p.currency]);
    accounts.forEach((a,i)=>row([labels[i],fmt(a.cagr),fmt(-a.drawdown),fmt(a.volatility),fmt(a.turnover),(10000*a.fees).toFixed(2),(10000*a.nav).toFixed(2)]));
    el("p","End value difference · "+(10000*(accounts[0].nav-accounts[1].nav)).toFixed(2)+" "+p.currency+". Fractional positions, no FX conversion. Final holdings marked at close.",output);

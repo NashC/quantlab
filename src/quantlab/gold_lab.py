@@ -200,6 +200,12 @@ def dispatch(studio, request):
                 path=studio.gold_continuous/f"continuous-{span}.csv"
                 checked(path,digest)
                 presets.extend([*entry,span] for entry in matched(path,snapshot))
+            five=studio.gold_continuous/"five.json"
+            if five.exists():
+                checked(five,"632e2cfbc55300dd4d79cecccfd04a90c3c8c0dd9da78f9796d345a6cb03b1fd")
+                trial=json.loads(five.read_bytes())
+                require(trial["snapshot"]==snapshot,"Different five-year snapshot")
+                recovery["fiveYear"]=trial["rows"]
         if hasattr(studio,"gold_expanded"):
             recovery["expandedAvailable"] = True
         if hasattr(studio, "gold_calendar_trials"):

@@ -13,6 +13,14 @@ import re
 import subprocess
 
 JOBS = {
+    "US-EWM": ("US46434G8143", "https://www.ishares.com/us/products/239669/ishares-msci-malaysia-etf"),
+    "US-EWN": ("US4642868149", "https://www.ishares.com/us/products/239671/ishares-msci-netherlands-etf"),
+    "US-DVYE": ("US4642863199", "https://www.ishares.com/us/products/239526/ishares-emerging-markets-dividend-etf"),
+    "US-IJJ": ("US4642877058", "https://www.ishares.com/us/products/239764/ishares-s-p-mid-cap-400-value-etf"),
+    "TO-CYH": ("CA46433E1097", "https://www.blackrock.com/ca/investors/en/products/239556/ishares-global-monthly-dividend-index-etf"),
+    "TO-XLB": ("CA46430M1041", "https://www.blackrock.com/ca/investors/en/products/239489/ishares-canadian-long-term-bond-index-etf"),
+    "TO-CIF": ("CA46433R1001", "https://www.blackrock.com/ca/investors/en/products/239554/ishares-global-infrastructure-index-fund"),
+    "TO-CDZ": ("CA46433F1062", "https://www.blackrock.com/ca/investors/en/products/239834/ishares-sptsx-canadian-dividend-aristocrats-index-fund"),
     "US-IGF": ("US4642883726", "https://www.ishares.com/us/products/239746/ishares-global-infrastructure-etf"),
     "US-ENZL": ("US4642891232", "https://www.ishares.com/us/products/239672/ishares-msci-new-zealand-etf"),
     "US-EIDO": ("US46429B3096", "https://www.ishares.com/us/products/239661/ishares-msci-indonesia-etf"),

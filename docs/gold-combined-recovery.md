@@ -114,3 +114,11 @@ Build the continuous scans using gold_scan.scan(package, output, review=cash_fol
 Restore saved recipes before comparing results. Within each settings group choose a ranking metric and inspect strategy and control balances by trading session. Browser checks use --guided in addition to --workspace. Keep test databases isolated from personal experiments.
 
 The latest issuer pilot matched 152 events across 1,170 signal months. XPF, EFV and SLXX remain held. Combined plus issuer holding marks still completed 521 paths. The baseline is unchanged.
+
+## Comparison insights pilot
+
+Use the guided launcher with five.json in the continuous directory. Rebuild with python -m quantlab.gold_five_year PACKAGE CASH_FOLDER COMBINED_RETURNS.csv OUTPUT.json. The screen tests five predefined ETF baskets over 2011–15 and 2016–20, monthly and quarterly, with three rules versus equal weighting at 5 bp per side. A missing eligible ticker at a decision can change the basket, so check the dated coverage. Only the five Treasury funds completed both legs. All five had signals at every scheduled decision for the 12 completed examples. The other 48 attempts remain visible. No research on the parked two-fund study is implied.
+
+The library shows annualized net growth, volatility, drawdown depth and turnover against the control. Scales are local to each metric and pair. The delivery panel charts up to 30 verified checkpoints and raises an in-page alert on a decline in US listing or signal-month counts. An unchanged panel is labeled separately. These checks run while the workspace is open.
+
+The next eight issuer requests contributed seven accepted series. CYH failed the Canadian currency check. The new pilot matches 154 events and 1,189 windows. Use gold_scan.scan with issuer and span=5 to produce issuer-continuous-5.csv separately. All 1,686 broad-market selections were held fixed. XEG on 2015-03-18 supplied the additional holding mark for the Toronto quarterly 2011–15 reversal path. 13 experimental paths complete versus 12 baseline. No additional paired setting qualified.

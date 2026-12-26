@@ -110,8 +110,12 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    if(process.argv.includes("--mvp")){
     const fresh=await browser.newPage({viewport:{width,height:844}});
     if(process.argv.includes("--workspace")){
-     await g.locator("p").filter({hasText:process.argv.includes("--guided")?"Saved locally · 3 recipes":"Saved locally · 2 recipes"}).waitFor({state:"attached"});
+     await g.locator("p").filter({hasText:process.argv.includes("--guided")?/Saved locally · [34] recipes/:"Saved locally · 2 recipes"}).waitFor({state:"attached"});
      await fresh.goto(new URL("/data-quality",process.argv[2]).href);
+     if(process.argv.includes("--insights")){
+      assert.equal(await fresh.locator("#deliveries canvas").count(),3);
+      await fresh.locator("#deliveries [role]").first().waitFor();
+     }
      if(process.argv.includes("--guided"))await fresh.getByText(/Verified deliveries · US signal coverage/).waitFor();
      await fresh.getByText(/521 completions/).waitFor();
      await fresh.getByText(/584,691/).first().waitFor();
@@ -136,6 +140,20 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    notes[0].amount=0;
    await input.setInputFiles({name:"changed.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(receipt))});
    await g.getByText(/Changed report/).waitFor();
+   if(process.argv.includes("--insights")){
+    await g.getByText("Risk, return and trading comparison").click();
+    await g.getByText("Drawdown depth",{exact:true}).first().waitFor();
+    const basket=g.getByLabel("Five-year ETF basket examples");
+    assert.equal(await basket.locator("option").count(),13);
+    await basket.selectOption({index:1});
+    await g.getByText("3 · Run and compare").click();
+    await g.getByText("Adjust strategy").waitFor();
+    await g.getByText(/Strategy minus control/).waitFor();
+    assert.equal(await g.getByLabel("Last year").inputValue(),"2015");
+    await g.getByText("Adjust strategy").click();
+    await g.getByLabel("Trading cost per side (bp)").fill("10");
+    assert.equal(await g.getByText("Adjust strategy").count(),0);
+   }
    await page.close();
   }
  }finally{await browser.close();}

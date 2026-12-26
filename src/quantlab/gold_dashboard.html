@@ -29,6 +29,25 @@ function table(parent,labels,rows){
 if(data.deliveries?.length){
  const panel=add(get("deliveries"),"article",""),rows=data.deliveries;
  add(panel,"h2","Verified deliveries · US signal coverage");
+ const previous=rows.at(-2),current=rows.at(-1);
+ const notice=add(panel,"p","");notice.setAttribute("role","status");
+ if(previous){
+  const down=current[1]<previous[1]||current[2]<previous[2];
+  notice.textContent=down?"Alert · US listings or signal months fell. Review exclusions before using the new panel.":current[2]===previous[2]?"Coverage unchanged · additional responses have not added US signal months.":"US signal coverage grew.";
+  if(down){notice.style.color="#9a3217";notice.setAttribute("role","alert");}
+ }
+ const graphs=add(panel,"section","");
+ for(const [k,label] of [[0,"Responses"],[1,"US listings"],[2,"US signal months"]]){
+  const card=add(graphs,"article","");add(card,"b",label);add(card,"strong",num(current[k]));
+  const canvas=add(card,"canvas","");canvas.width=320;canvas.height=90;canvas.style.width="100%";
+  canvas.setAttribute("aria-label",label+" by checkpoint. Values in table below.");
+  const ctx=canvas.getContext("2d"),values=rows.map(r=>r[k]),low=Math.min(...values),hi=Math.max(...values);
+  ctx.strokeStyle="#087166";ctx.lineWidth=3;ctx.beginPath();
+  const points=values.map((v,i)=>[6+308*i/Math.max(1,values.length-1),hi===low?45:82-74*(v-low)/(hi-low)]);
+  points.forEach(([x,y])=>ctx.lineTo(x,y));ctx.stroke();ctx.fillStyle="#087166";
+  for(const [x,y] of points){ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);ctx.fill()}
+  add(card,"span","Since first checkpoint · "+num(current[k]-rows[0][k]));
+ }
  const box=add(panel,"div","");box.className="scroll";
  table(box,["Receipt checkpoint","US listings","Signal months","Change in months"],rows.map(([n,l,m],i)=>[n,l,m,i?m-rows[i-1][2]:"—"]));
  add(panel,"p","Latest published checkpoint and earlier verified deliveries. More receipts may leave the US signal sample unchanged. Detailed intake below uses its own frozen report.");

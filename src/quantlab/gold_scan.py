@@ -25,7 +25,7 @@ def matched(path, snapshot):
 def scan(root, out, *, sensitivity=False, review=None, supplements=None, combined=None, issuer=None, span=1):
     if type(span) is not int or span not in (1,2,3,5):
         raise ValueError("Unsupported continuous period")
-    if span>1 and (combined is None or issuer is not None):
+    if span>1 and combined is None:
         raise ValueError("Use the combined baseline for continuous scans")
     if issuer is not None and combined is None:
         raise ValueError("Issuer overlay requires the combined baseline")
@@ -59,14 +59,14 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None, combine
             if issuer is not None:
                 from hashlib import sha256
                 digest = fingerprint(issuer/"summary.json")
-                if digest not in ("70170e8386c5061968ee6fe6b4d49e7c7d084088240ed9b22fa8d873eac54030","1ed946c7608bd4a3e1ed9291b80c6b3b2924d4e10805faf0808c3075b7bae8d4"):
+                if digest not in ("70170e8386c5061968ee6fe6b4d49e7c7d084088240ed9b22fa8d873eac54030","1ed946c7608bd4a3e1ed9291b80c6b3b2924d4e10805faf0808c3075b7bae8d4","a17bdc90236ee1ec9f80d74aa92629cebecd227805492f5c15216177a3668b4a"):
                     raise ValueError("Unreviewed issuer scan")
                 checked(issuer/"summary.json",digest)
                 evidence = json.loads((issuer/"summary.json").read_bytes())
                 stamp = sha256((stamp+digest).encode()).hexdigest()
                 target = out/"issuer_trials.csv"
     if span>1:
-        target=out/f"continuous-{span}.csv"
+        target=out/(("issuer-" if issuer is not None else "")+f"continuous-{span}.csv")
     if sensitivity:
         target = out/"cash_sensitivity.csv"
         manifest = json.loads((out/"sensitivity.json").read_text())
