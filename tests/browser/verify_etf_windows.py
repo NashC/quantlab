@@ -76,6 +76,13 @@ for mark in d["reviewedRuns"]["marks"].values():
   if (m["key"],m["day"]) in approved:
    revised["quarters"][m["quarter"]]["tape"][m["key"]][m["offset"]]=m["value"]
  touched=index.update(index.release,approved)
+ expected=set()
+ for rule,i,j,_ in records:
+  held=revised["quarters"][i:j+1]
+  if all(None not in q["tape"][key][:len(q["days"])+int(k<j-i and key!=22492)]
+         for k,q in enumerate(held) for key,_ in q["picks"][rule]+[[22492,"SPY"]]):
+   expected.add((rule,i,j))
+ assert index.ready==expected
  full=window_gaps(revised)
  for group in full:
   assert group["ready"]==sum(x[0]==group["rule"] for x in index.ready)

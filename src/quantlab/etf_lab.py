@@ -357,7 +357,8 @@ def main():
         assets = refresh(studio)
     with explore_studio.server(studio,args.port) as http:
         http.assets.update(assets)
-        url = http.url+"/etf-lab"+("#goldPanel" if args.gold_folder else "")
+        route = "/etf-lab" + ("#goldPanel" if args.gold_folder else "")
+        url = http.url + ("/gold-research#etf" if args.gold_research else route)
         print(url,flush=True)
         if not args.no_browser:
             webbrowser.open(url)

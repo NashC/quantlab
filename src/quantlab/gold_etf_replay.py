@@ -1,4 +1,7 @@
 """Held-only ETF research replays with separate diagnostic and qualified results."""
+from decimal import Decimal, ROUND_HALF_UP
+from math import isfinite
+from quantlab.gold_etf_events import REFERENCES
 from quantlab.gold_incremental import QualificationIndex
 from quantlab.gold_mark_replay import account
 from quantlab.gold_quarter_lab import require, PARENT
@@ -18,7 +21,13 @@ def corrections(data):
         code,day,key=event["code"],event["day"],event["key"]
         if code not in ("RXL","TNA","SPY"):
             continue
-        require(event["fits"] and event["check"]=="Agrees at stated precision")
+        require((code,day) in REFERENCES and event["authorized"] is False)
+        amount, places, _, url = REFERENCES[code,day]
+        require(event["reference"] == amount and event["url"] == url)
+        expected = Decimal(amount).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+        require(Decimal(str(event["cash"])) == expected)
+        require(all(isfinite(event[k]) and event[k]>0 for k in ("close","prior","cash")))
+        require(event["fits"] is True and event["check"]=="Agrees at stated precision")
         require((key,day) in index.interior and day not in marks)
         require(key=={"SPY":22492,"RXL":20878,"TNA":23656}[code])
         i=next(i for i,q in enumerate(data["quarters"]) if day in q["days"])
@@ -51,4 +60,4 @@ def corrections(data):
                           dates=[m["day"] for m in fixes],strategy=a,control=b))
     require(len(qualified)==80 and len(cases)==206)
     return dict(marks=marks,cases=cases,affected=touched,strict=len(base),
-                combined=len(qualified)-64)
+                combined=sum(len(index.missing[w])>1 for w in qualified))
