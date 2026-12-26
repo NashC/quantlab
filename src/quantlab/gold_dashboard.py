@@ -83,6 +83,9 @@ def build(root, trials, verified):
         checked(path,'1f610fb162023f2d0e2f8b701e2cbb74ffc139b30b35497f07e475abff55ccd6' if digest==guided else '08c09bc9c6d1124d9c6858f6b47aaae748e84f8c96f2c8c728780d7cdf188e25' if digest==latest else '0aa875d7b2cf0819b836e7b959b2c89c323e5d81aa3c2c3a3f45a4e9972bac71')
         with trials.open() as original, path.open() as updated:
             pairs = list(zip(csv.DictReader(original),csv.DictReader(updated),strict=True))
+        keys=("market","asset","currency","year","frequency","rule","min_eligible")
+        if any(a[k]!=b[k] for a,b in pairs for k in keys):
+            raise ValueError("Unmatched trial controls")
         pilot = dict(completed=sum(b['status']=='complete' for a,b in pairs),
                      recovered=sum(a['status']=='mark' and b['status']=='complete' for a,b in pairs),
                      distinct=len({(a['market'],a['id'],a['day']) for a,b in pairs if a['status']=='mark'}))

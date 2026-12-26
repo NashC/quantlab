@@ -65,6 +65,10 @@ def schedule(days, p):
     return fills, active[-1]
 
 
+class BasketUnavailable(ValueError):
+    """A requested ticker has no unique eligible history."""
+
+
 def targets(db, p, days, fills):
     codes = sorted(set(p["symbols"].upper().replace(",", " ").split()))
     require(codes or not p["symbols"].strip(), "Enter ticker symbols or leave the basket blank")
@@ -75,7 +79,8 @@ def targets(db, p, days, fills):
     if codes:
         known = dict(db.sql("select upper(code),count(distinct id) from candidates group by all").fetchall())
         missing = [code for code in codes if known.get(code)!=1]
-        require(not missing, "No eligible history or ambiguous ticker · "+", ".join(missing[:8]))
+        if missing:
+            raise BasketUnavailable("No eligible history or ambiguous ticker · "+", ".join(missing[:8]))
         db.execute("delete from candidates where upper(code) not in (select unnest(?))", [codes])
     book = {}
     for metric in (p["rule"],p["control"]):

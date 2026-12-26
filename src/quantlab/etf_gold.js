@@ -84,6 +84,10 @@ globalThis.mountGold=function(root,request){
     const track=el("div","",line);
     Object.assign(track.style,{height:"8px",background:"#dde6e9",position:"relative",margin:"3px 0 10px"});
     const bar=el("div","",track),signed=key==="cagr";
+    if(signed){
+     const zero=el("div","",track);
+     Object.assign(zero.style,{position:"absolute",left:"50%",width:"1px",height:"100%",background:"#395268"});
+    }
     const width=Math.abs(v)/ceiling*(signed?50:100);
     Object.assign(bar.style,{position:"absolute",height:"100%",left:(signed?50-(v<0?width:0):0)+"%",width:width+"%",background:i?"#b24b1e":"#087166"});
    });
@@ -375,7 +379,9 @@ globalThis.mountGold=function(root,request){
       if(reason)el("p",desc+" · "+reason,failures);
       else examples.add(new Option(desc+" · "+minimum+"–"+maximum+" eligible",i));
      });
-     el("p","Separate basket screen. All 12 complete examples share one five-fund Treasury basket. The broad five-year scan has no matched pair.",guide);
+     const complete=catalog.fiveYear.filter(x=>!x.reason);
+     const baskets=new Set(complete.map(x=>[x.plan.market,x.plan.symbols].join("|")));
+     el("p","Separate basket screen · "+complete.length+" complete comparisons across "+baskets.size+" distinct baskets. The broad five-year scan has no matched pair.",guide);
      examples.onchange=()=>{
       if(!examples.value)return;
       clear();loadPlan(catalog.fiveYear[+examples.value].plan);examples.value="";

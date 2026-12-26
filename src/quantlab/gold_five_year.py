@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import json
 import sys
 
-from quantlab.gold_lab import dispatch
+from quantlab.gold_lab import BasketUnavailable, dispatch
 
 BASKETS = (
     ("US","USD","SPY AGG BIL GLD EFA"),
@@ -29,7 +29,7 @@ def screen(studio):
                     rows.append(item)
                     try:
                         result=dispatch(studio,dict(action="gold_replay",plan=p,snapshot=snapshot))
-                    except ValueError as error:
+                    except BasketUnavailable as error:
                         item["reason"]=str(error)
                         continue
                     item["reason"]=" / ".join(x["reason"] for x in result["legs"] if "reason" in x)

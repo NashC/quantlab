@@ -1,7 +1,7 @@
 from unittest import TestCase
 from unittest.mock import patch
 
-from quantlab.gold_five_year import screen
+from quantlab.gold_five_year import BasketUnavailable, screen
 
 
 class FiveYear(TestCase):
@@ -13,7 +13,7 @@ class FiveYear(TestCase):
             p=request["plan"]
             plans.append(p)
             if p["start"]==2011:
-                raise ValueError("No eligible history")
+                raise BasketUnavailable("No eligible history")
             if p["rule"]=="momentum_63":
                 return {"legs":[{},{"reason":"Missing holding price"}]}
             return {"legs":[{},{"orders":{"a":{"eligible":4},"b":{"eligible":3}}}]}
@@ -25,3 +25,9 @@ class FiveYear(TestCase):
         self.assertEqual(sum(not r["reason"] for r in rows),20)
         self.assertTrue(all((r["minimum"],r["maximum"])==(3,4)
                             for r in rows if not r["reason"]))
+
+    def test_integrity_failure_aborts_instead_of_becoming_a_blocked_basket(self):
+        with patch("quantlab.gold_five_year.dispatch",side_effect=[
+                {"snapshot":"sample"},ValueError("Execution inputs changed")]):
+            with self.assertRaisesRegex(ValueError,"inputs changed"):
+                screen(None)
