@@ -6,10 +6,23 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),fs=r
    const p=await browser.newPage({viewport:{width,height:880}});
    const errors=[];p.on("pageerror",e=>errors.push(String(e)));p.setDefaultTimeout(6000);
    const start=Date.now();
-   await p.goto(require("node:url").pathToFileURL(process.argv[2]).href+"#etf");
+   const target=process.argv[2];
+   const url=target.startsWith("http://127.0.0.1:")?target:require("node:url").pathToFileURL(target).href;
+   await p.goto(url+"#etf");
    const answer=p.locator("#answer");
    await answer.getByText(/strict dated universe/).waitFor();
    const cold=Date.now()-start;
+   for(const [id,n,scope] of [["etfQualified",80,"qualified_holding"],["etfSensitivity",126,"sensitivity_only"]]){
+    const panel=p.locator("#"+id);
+    await panel.locator("summary").click();
+    assert.equal(await panel.locator("tr").count(),n+1,await panel.innerText().then(x=>x.slice(0,260)));
+    const [csv]=await Promise.all([p.waitForEvent("download"),panel.locator("button").click()]);
+    const rows=fs.readFileSync(await csv.path(),"utf8").trim().split(/\r?\n/).slice(1);
+    assert.equal(rows.length,n);
+    assert(rows.every(x=>x.endsWith(","+scope)));
+    if(width===1280&&process.env.QL_REPLAYS)await csv.saveAs(require("path").join(process.env.QL_REPLAYS,csv.suggestedFilename()));
+    await panel.locator("summary").click();
+   }
    assert.equal(await p.locator("#mode option").count(),1);
    assert.match(await p.locator("#funnel").innerText(),/359 \/ 3280/);
    await p.locator("#funnel summary").click();

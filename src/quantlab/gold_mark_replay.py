@@ -32,6 +32,7 @@ def qualify(data, row):
 
 def account(quarters, rule, mark, spy=None):
     """Independent dollar holdings, with costs solved by bisection."""
+    allowed = mark if isinstance(mark,list) else [mark]
     values = {}
     fees = turnover = 0.
     peak, loss = 1., 0.
@@ -43,8 +44,9 @@ def account(quarters, rule, mark, spy=None):
                 for key in values:
                     move = q["tape"][key][j] if j else quarters[i-1]["tape"][key][-1]
                     if move is None:
-                        require(key == mark["key"] and day == mark["day"] and j > 0)
-                        move = mark["value"]
+                        supplied = [x["value"] for x in allowed if x.get("key")==key and x.get("day")==day]
+                        require(len(supplied)==1 and j>0)
+                        move=supplied[0]
                         uses += 1
                     values[key] *= 1 + move
             if j == 0 and (not i or spy is None):

@@ -48,5 +48,5 @@ def isolated(folder, data, days):
     for (k,c,d),n in by_key.most_common():
         record=inspect(rows[k,days.index(d)],c,d) if rows else dict(reason="Unclassified")
         queue.append([c,d,k,record["reason"],n])
-        evidence.append(dict(record,code=c,day=d,windows=n))
+        evidence.append(dict(record,key=k,code=c,day=d,windows=n))
     return dict(queue=queue,counts=dict(Counter(r[3] for r in queue)),total=len(queue),evidence=evidence)

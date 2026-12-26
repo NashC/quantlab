@@ -57,7 +57,7 @@ def assemble(package,folder,*,etf=False):
     return data
 
 
-def build(package,folder):
+def html(package,folder):
     base=Path(__file__).parent
     if (folder/"third-wave.json").exists() and not (folder/"cash-progress-3.json").exists():
         raise ValueError("Rebuild dividend reports through --third before rendering the strategy builder.")
@@ -81,18 +81,27 @@ def build(package,folder):
     etf["windows"]=window_gaps(etf)
     days=json.loads((package/"execution.json").read_bytes())["markets"]["US"]["days"]
     etf["review"]=isolated(folder,etf,days)
+    if (folder/"etf-events.json").exists():
+        from quantlab.gold_etf_replay import corrections
+        etf["reviewedRuns"]=corrections(etf)
     etf_json=json.dumps(etf,separators=(",",":"),allow_nan=False).replace("<",r"\u003c")
     payload=json.dumps(data,separators=(",",":"),allow_nan=False).replace("<",r"\u003c")
     page=(base/"gold_builder.html").read_text().replace("/*DATA*/",payload).replace("/*ETF*/",etf_json)
     for name in ("etf_local_cost","gold_continuous","gold_costs","gold_drawdown","gold_saved","gold_evidence","gold_funnel"):
         page=page.replace("/*"+name+"*/",(base/(name+".js")).read_text())
-    from quantlab.gold_quarter_dashboard import render
-    render(folder)
-    template=(folder/"Quarterly Lab.html").read_text()
+    from quantlab.gold_quarter_dashboard import html as dashboard
+    template=dashboard(folder)
     page=template.replace("<h1>Quarterly readiness</h1>",page+'<div id="stockQuarterly">'+"<h2>Quarterly readiness · independent tests</h2>")
     page=page.replace("</script></html>","</script></div></html>")
     page=page.replace("QuantLab · Quarterly readiness","QuantLab · Strategy builder")
     require("/*DATA*/" not in page and "id=\"builder\"" in page)
+    return page
+
+
+def build(package,folder):
+    from quantlab.gold_quarter_dashboard import render
+    page=html(package,folder)
+    render(folder)
     with NamedTemporaryFile("w",dir=folder,delete=False) as f:
         f.write(page)
     Path(f.name).replace(folder/"Strategy Builder.html")

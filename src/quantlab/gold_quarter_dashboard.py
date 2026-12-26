@@ -6,7 +6,7 @@ import sys
 from quantlab.gold_quarter_lab import PARENT,BATCH,COST,RULES,POLICIES,require
 
 
-def render(folder):
+def html(folder):
     data=json.loads((folder/"quarters.json").read_bytes())
     rows=data["runs"]
     require(data["snapshot"]==PARENT and data["batch"]==BATCH and data["fee_bp"]==COST
@@ -18,7 +18,11 @@ def render(folder):
                 for x in rows))
     payload=json.dumps(rows,allow_nan=False,separators=(",",":")).replace("<",r"\u003c")
     page=Path(__file__).with_name("gold_quarters.html").read_text().replace("/*RUNS*/",payload)
-    (folder/"Quarterly Lab.html").write_text(page)
+    return page
+
+
+def render(folder):
+    (folder/"Quarterly Lab.html").write_text(html(folder))
 
 
 if __name__=="__main__":

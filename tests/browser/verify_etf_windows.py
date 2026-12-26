@@ -60,3 +60,28 @@ for rule,i,j,legs in records:
 assert dict(hits)=={x["rule"]:x["ready"] for x in d["windows"]}
 assert len(records)==3280 and len(d["stats"]["months"])==120
 print(len(records),hits,days,d["review"]["counts"])
+
+from quantlab.gold_incremental import QualificationIndex
+from quantlab.gold_window_gaps import window_gaps
+from copy import deepcopy
+index=QualificationIndex(d)
+approved=set()
+initial=index.ready.copy()
+for mark in d["reviewedRuns"]["marks"].values():
+ if mark["code"]!="SPY":
+  continue
+ approved.add((mark["key"],mark["day"]))
+ revised=deepcopy(d)
+ for m in d["reviewedRuns"]["marks"].values():
+  if (m["key"],m["day"]) in approved:
+   revised["quarters"][m["quarter"]]["tape"][m["key"]][m["offset"]]=m["value"]
+ touched=index.update(index.release,approved)
+ full=window_gaps(revised)
+ for group in full:
+  assert group["ready"]==sum(x[0]==group["rule"] for x in index.ready)
+ assert index.update(index.release,approved)==0
+ print(len(approved),touched,len(index.ready))
+assert index.ready-initial=={(x["rule"],x["first"],x["last"]) for x in d["reviewedRuns"]["cases"] if x["day"] in {day for key,day in approved}}
+index.update(index.release,[])
+assert index.ready==initial
+print("Incremental additions, idempotence and revocations match the original grid")

@@ -14,8 +14,8 @@ DIGEST = "83df21fc1c1d54bba24d216024fed9dd7c45f32abade695c278bf390020907ca"
 REFERENCES = {
     ("TNA","2013-12-12"): ("1.187180",3,"Short-term capital gain",
         "https://www.miaxglobal.com/sites/default/files/alert-files/TNA%20Distribution-33713.pdf"),
-    ("RXL","2011-09-21"): ("0.0074",None,"Verify share basis",
-        "https://www.financecharts.com/etfs/RXL/dividends/dividends"),
+    ("RXL","2011-09-21"): ("0.11808",5,"Original cash · adjusted amount 0.00738",
+        "https://www.dividendvision.com/assets/tickers?ticker=RXL"),
     ("SPY","2015-12-18"): ("1.21155",5,"Distribution","https://app.tiingo.com/spy/dividends"),
     ("SPY","2018-12-21"): ("1.435429",5,"Distribution",
         "https://www.ssga.com/library-content/announcements/etfs/au/distribution-announcement-au-en_gb-spy-20181221.pdf"),
@@ -65,7 +65,7 @@ def inspect(row,code,day):
     gross=(close+cash)/prior-1
     factor=close/(prior-cash)
     fits=abs(adj-adj0*factor)<=0.00005*(1+factor)
-    out=dict(reason="Cash event",cash=cash,gap_bp=(gross-(adj/adj0-1))*10000,
+    out=dict(reason="Cash event",prior=prior,close=close,cash=cash,gap_bp=(gross-(adj/adj0-1))*10000,
              fits=fits,authorized=False)
     if (code,day) in REFERENCES:
         amount,places,label,url=REFERENCES[code,day]

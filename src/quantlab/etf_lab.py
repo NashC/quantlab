@@ -287,6 +287,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port",type=int,default=0)
     parser.add_argument("--no-browser",action="store_true")
+    parser.add_argument("--gold-research", help="Frozen Strategy Builder input folder, opened read-only")
     parser.add_argument("--gold-folder", help="Local frozen Gold execution package")
     parser.add_argument("--gold-readiness", help="Optional matching Gold trials CSV")
     parser.add_argument("--gold-expanded", help="Pinned issuer signal trials")
@@ -304,6 +305,10 @@ def main():
     if args.gold_folder:
         from pathlib import Path
         studio.gold_folder = Path(args.gold_folder).expanduser().resolve()
+    if args.gold_research:
+        if not args.gold_folder:
+            parser.error("--gold-research requires --gold-folder")
+        studio.gold_research=Path(args.gold_research).expanduser().resolve()
     if args.gold_expanded:
         if not args.gold_folder:
             parser.error("--gold-expanded requires --gold-folder")

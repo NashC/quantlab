@@ -279,6 +279,9 @@ def server(studio, port=0):
     assets["/rotation.js"] = ((ASSETS / "rotation.js").read_bytes(), "text/javascript")
     assets["/experiments"] = ((ASSETS / "experiment_library.html").read_text().replace("__SESSION_TOKEN__", token).encode(), "text/html")
     assets["/experiment_library.js"] = ((ASSETS / "experiment_library.js").read_bytes(), "text/javascript")
+    if getattr(studio,"gold_research",None):
+        from quantlab.gold_studio_research import attach
+        attach(assets,studio.gold_folder,studio.gold_research)
     builder_sha = studio_builder.script_hash()
     script = (ASSETS / "explore_workspace.js").read_text().encode()
     sha = base64.b64encode(hashlib.sha256(script).digest()).decode()

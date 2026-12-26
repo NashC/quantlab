@@ -492,3 +492,40 @@ Run from the repository root with PYTHONPATH=src and the project Python:
 orders candidates with SQL, scans every comparison for missing returns and
 checks completed paths with the bisection solver. Run the desktop and mobile
 browser check with `node tests/browser/gold_etf_builder.cjs "FOLDER/Strategy Builder.html"`.
+
+### ETF holding review and incremental checks
+
+The frozen ETF event extract adds two independent panels under US ETFs.
+The original strict grid stays at 359 of 3,280. The first panel covers
+80 more SPY comparisons, including 16 with two affected sessions. The prior
+December 2015 and 2018 close pairs plus the March 19–20, 2020 pair
+($240.51 and $228.80) agree with [daily prices](https://finance.yahoo.com/quote/SPY/history/).
+Use [State Street's March distribution](https://www.ssga.com/library-content/announcements/etfs/au/20200320-SPY-Distribution-Announcement.pdf)
+of $1.405559. Only interim holding returns are replaced. The exports
+list multiple corrections in date order, separated by a vertical bar.
+
+The second panel is sensitivity only. The [TNA OCC notice](https://www.miaxglobal.com/sites/default/files/alert-files/TNA%20Distribution-33713.pdf)
+gives $1.187180 per share, a short-term capital gain. The
+[RXL cash history](https://www.dividendvision.com/assets/tickers?ticker=RXL)
+shows $0.11808 originally and $0.00738 after subsequent share adjustments.
+Using original cash with archived closes supplies 93 TNA and 33 RXL
+sensitivities. Independent closing pairs in consistent share units are
+still required for December 11–12, 2013 and September 20–21, 2011 respectively.
+Do not add these 126 windows to qualified totals.
+
+QualificationIndex indexes missing observations by rule and date range.
+An update takes the complete approved set for the same snapshot and panel.
+Only ranges depending on added or withdrawn observations are reconsidered.
+It is an in-memory availability check. Source verification and reviewed
+account replay remain mandatory. A changed panel requires a new index.
+Run the independent window verifier above to compare with full recomputation.
+
+### Optional Studio integration
+
+Add `--gold-research FOLDER` to the ETF Lab command with
+`--gold-folder PACKAGE`. The Studio and ETF comparison pages link to
+`/gold-research#etf`. The server generates the view in memory from frozen
+inputs, serves scripts from its own origin and leaves the original folder
+unchanged. Only approved asset routes are served. Without the option,
+existing Studio routes are unchanged. A new port or browser profile
+has a separate local library. Use JSON export and replay to move runs.
