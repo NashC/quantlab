@@ -27,8 +27,15 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),fs=r
    assert.equal(await p.locator("#mode option").count(),1);
    assert.match(await p.locator("#funnel").innerText(),/359 \/ 3280/);
    await p.locator("#funnel summary").click();
-   assert.equal(await p.locator("#funnel option").count(),120);
-   await p.selectOption("#funnel select","0");
+   assert.equal(await p.locator("#funnel select:not(#gapSize) option").count(),120);
+   await p.selectOption("#gapSize","1");
+   const remaining=p.locator("#remainingRows");
+   assert.match(await remaining.innerText(),/CURE.*48/);
+   assert.match(await remaining.innerText(),/ASHR.*32/);
+   await p.selectOption("#gapSize","2");
+   assert.match(await remaining.innerText(),/ASHR.*CURE.*24/);
+   assert.match(await remaining.innerText(),/EZJ.*95/);
+   await p.selectOption("#funnel select:not(#gapSize)","0");
    assert.match(await p.locator("#funnel").innerText(),/2011-01-03/);
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    const ms=await p.evaluate(()=>{

@@ -48,6 +48,24 @@ if(etf){
  add(box,"p","Frozen event review across stock listing dates. Multiple categories are counted once.");
  table(box,[["Review","Events"],...Object.entries(data.review.counts)]);
 }
+if(etf&&data.reviewedRuns){
+ const r=data.reviewedRuns.remaining;
+ add(box,"h3","Remaining gaps after holding review");
+ add(box,"p",r.blocked+" blocked comparisons · "+r.singles+" with one gap · "+r.pairs+" with two · "+(r.blocked-r.singles-r.pairs)+" with three or more. Each comparison is counted once. Both observations in a pair must clear review.");
+ const filter=add(box,"select","");
+ filter.id="gapSize";
+ filter.setAttribute("aria-label","Remaining gaps per comparison");
+ for(const [name,value] of [["One or two gaps","0"],["One gap","1"],["Two gaps","2"]])filter.add(new Option(name,value));
+ const results=add(box,"div","");
+ results.id="remainingRows";
+ filter.onchange=()=>{
+  results.replaceChildren();
+  table(results,[["Missing observations","Windows","Review"],...r.rows
+   .filter(row=>!Number(filter.value)||row.cells.length===Number(filter.value))
+   .map(row=>[row.cells.map(([code,day])=>code+" · "+day).join(" + "),row.windows,row.interior?"Holding":"Boundary"])]);
+ };
+ filter.onchange();
+}
 add(box,"h3","Original strict gaps before holding review");
 add(box,"p","Each listed event is the only missing observation in the indicated windows. Evidence categories are review leads. No automatic substitutions.");
 table(box,[["Ticker","Day","Listing","Review","Windows"],...data.review.queue]);

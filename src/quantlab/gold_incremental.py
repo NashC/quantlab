@@ -57,3 +57,16 @@ class QualificationIndex:
                 self.ready.discard(window)
         self.active=approved
         return len(affected)
+
+    def remaining(self):
+        """Each blocked comparison belongs to one exact set of outstanding cells."""
+        from collections import Counter
+        groups = Counter(cells-self.active for cells in self.missing.values())
+        ready = groups.pop(frozenset(),0)
+        require(ready == len(self.ready))
+        ranked = sorted(groups.items(),key=lambda pair:(-pair[1],sorted(pair[0])))
+        return dict(ready=ready, blocked=sum(groups.values()),
+                    singles=sum(n for cells,n in ranked if len(cells)==1),
+                    pairs=sum(n for cells,n in ranked if len(cells)==2),
+                    rows=[dict(cells=sorted(cells),windows=n,interior=cells<=self.interior)
+                          for cells,n in ranked if len(cells)<=2])

@@ -30,3 +30,14 @@ class IncrementalTests(TestCase):
         with self.assertRaises(ValueError):
             ix.update(ix.release,{(0,"0")})
         self.assertFalse(ix.ready)
+
+    def test_remaining_counts_exact_pairs_without_double_counting(self):
+        ix=self.index
+        original=ix.remaining()
+        self.assertEqual((original["ready"],original["singles"],original["pairs"]),(0,2,1))
+        ix.update(ix.release,{(0,"1")})
+        revised=ix.remaining()
+        self.assertEqual((revised["ready"],revised["singles"],revised["pairs"]),(1,2,0))
+        self.assertEqual(revised["rows"],[dict(cells=[(0,"4")],windows=2,interior=True)])
+        ix.update(ix.release,[])
+        self.assertEqual(ix.remaining(),original)

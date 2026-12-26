@@ -90,3 +90,23 @@ assert index.ready-initial=={(x["rule"],x["first"],x["last"]) for x in d["review
 index.update(index.release,[])
 assert index.ready==initial
 print("Incremental additions, idempotence and revocations match the original grid")
+
+# Count residual events directly from revised held paths and overnight boundaries.
+residual=collections.Counter()
+for rule,i,j,_ in records:
+ cells=set()
+ for n in range(i,j+1):
+  q=revised["quarters"][n]
+  for key,code in q["picks"][rule][:10]+[[22492,"SPY"]]:
+   for day,value in zip(q["days"],q["tape"][key]):
+    if value is None:
+     cells.add((code,day))
+   if n<j and key!=22492 and q["tape"][key][-1] is None:
+    cells.add((code,revised["quarters"][n+1]["days"][0]))
+ residual[frozenset(cells)]+=1
+report=d["reviewedRuns"]["remaining"]
+assert residual.pop(frozenset())==report["ready"]==586
+assert sum(residual.values())==report["blocked"]==2694
+assert {frozenset(map(tuple,row["cells"])):row["windows"] for row in report["rows"]}=={
+ cells:n for cells,n in residual.items() if len(cells)<=2}
+print("Outstanding singles and pairs matched",report["singles"],report["pairs"])

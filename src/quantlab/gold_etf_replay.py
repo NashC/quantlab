@@ -95,7 +95,15 @@ def corrections(data):
             alternate.append(dict(case,strategy=alt))
     require(len(base)==359 and len(qualified)==len(cases)==227 and len(alternate)==54)
     require({(c["rule"],c["first"],c["last"]) for c in cases} == qualified)
-    return dict(marks=marks,cases=cases,affected=touched,strict=len(base),
+    remaining=index.remaining()
+    names={data["funds"]["SPY"]:"SPY"}
+    for q in data["quarters"]:
+        for picks in q["picks"].values():
+            for key,code in picks[:10]:
+                require(names.setdefault(key,code)==code)
+    for row in remaining["rows"]:
+        row["cells"]=[[names[key],day] for key,day in row["cells"]]
+    return dict(remaining=remaining,marks=marks,cases=cases,affected=touched,strict=len(base),
                 sensitivity=dict(marks={rx["day"]:alternative,"2013-12-12":marks["2013-12-12"]},
                                  cases=alternate),
                 combined=sum(len(index.missing[w])>1 for w in qualified))
