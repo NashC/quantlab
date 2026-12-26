@@ -12,11 +12,9 @@ from quantlab.historian import require
 
 
 @lru_cache(maxsize=64)
-def _scan(root, release, market, digest):
+def _scan(root, release, market, digest, days):
     # Files are checked before every cache lookup. Only aggregate statistics are cached.
-    meta = json.loads((root/"execution.json").read_bytes())
-    days = meta["markets"][market]["days"]
-    require(days[-1] <= "2020-12-31" and all(a<b for a,b in zip(days,days[1:])),
+    require(days and days[-1] <= "2020-12-31" and all(a<b for a,b in zip(days,days[1:])),
             "Invalid trading calendar")
     with duckdb.connect(config={"threads":2}) as db:
         db.read_parquet(str(root/"gold.parquet")).create_view("signals")
@@ -32,7 +30,7 @@ def _scan(root, release, market, digest):
               or signal is distinct from cast(prior_day as date) or fill>'2020-12-31'
               or fill<'2011-01-01' then 'calendar'
              when cash_flag is distinct from '' then 'cash'
-             when coalesce(trim(isin),'')='' then 'identity'
+             when length(coalesce(trim(isin),''))<>12 then 'identity'
              when isin_lines is distinct from 1 then 'multiple'
              else 'eligible' end as status,
             case when hits is null then 'missing' when hits>1 then 'duplicate'
@@ -47,7 +45,8 @@ def _scan(root, release, market, digest):
           countif(status='eligible' and volatility_63=0) as flat,
           countif(status='eligible' and execution='priced') as priced,
           countif(status='eligible' and execution='missing') as missing,
-          countif(status='eligible' and execution in ('invalid','duplicate')) as invalid
+          countif(status='eligible' and execution='duplicate') as duplicates,
+          countif(status='eligible' and execution='invalid') as invalid
           from checks group by all order by 1,2,3""")
         columns=[c[0] for c in cursor.description]
         months=[dict(zip(columns,row)) for row in cursor.fetchall()]
@@ -58,7 +57,7 @@ def _scan(root, release, market, digest):
                          filter(where status='eligible') from checks""").fetchone()
     for m in months:
         require(m["observed"]==sum(m[k] for k in ("eligible","cash","identity","multiple","calendar_errors"))
-                and m["eligible"]==m["priced"]+m["missing"]+m["invalid"],"Non-reconciling coverage")
+                and m["eligible"]==m["priced"]+m["missing"]+m["invalid"]+m["duplicates"],"Non-reconciling coverage")
     return json.dumps(dict(market=market,listings=listings,eligible_listings=eligible,
                            scopes=scopes,months=months,source=digest))
 
@@ -66,8 +65,10 @@ def _scan(root, release, market, digest):
 def inventory(root):
     start=perf_counter()
     root=Path(root)
-    checked(root/"execution.json",PARENT)
-    meta=json.loads((root/"execution.json").read_bytes())
+    from hashlib import sha256
+    raw=(root/"execution.json").read_bytes()
+    require(sha256(raw).hexdigest()==PARENT,"Unexpected execution release")
+    meta=json.loads(raw)
     checked(root/"gold.parquet",meta["signals"])
     markets=[]
     absent=[]
@@ -77,10 +78,10 @@ def inventory(root):
             absent.append(market)
             continue
         checked(tape,scope["sha256"])
-        markets.append(json.loads(_scan(root,PARENT,market,scope["sha256"])))
+        markets.append(json.loads(_scan(root,PARENT,market,scope["sha256"],tuple(scope["days"]))))
     rows=[m for r in markets for m in r["months"]]
     totals={k:sum(m[k] for m in rows) for k in
-            ("observed","eligible","cash","identity","multiple","calendar_errors","flat","priced","missing","invalid")}
+            ("observed","eligible","cash","identity","multiple","calendar_errors","flat","priced","missing","invalid","duplicates")}
     for k in ("listings","eligible_listings"):
         totals[k]=sum(r[k] for r in markets)
     return dict(release=PARENT,markets=markets,absent=absent,totals=totals,

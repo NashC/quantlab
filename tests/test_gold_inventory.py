@@ -38,8 +38,8 @@ class MarketInventoryTests(TestCase):
         result=inventory(self.root)
         self.assertEqual(result["absent"],["TO"])
         t=result["totals"]
-        self.assertEqual([t[k] for k in ("observed","eligible","priced","missing","invalid")],
-                         [8,4,1,1,2])
+        self.assertEqual([t[k] for k in ("observed","eligible","priced","missing","invalid","duplicates")],
+                         [8,4,1,1,1,1])
         self.assertEqual([t[k] for k in ("cash","identity","multiple","calendar_errors")],[1]*4)
         self.assertEqual(result["automatic_repairs"],0)
         result["markets"][0]["months"].clear()

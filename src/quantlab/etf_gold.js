@@ -326,6 +326,7 @@ globalThis.mountGold=function(root,request){
       const data=await request({action:"gold_inventory",snapshot});
       const n=x=>x.toLocaleString("en-US"),t=data.totals;
       note.textContent=data.markets.length+" markets · "+n(t.eligible_listings)+" of "+n(t.listings)+" listings eligible at least once · "+data.seconds.toFixed(2)+" s · "+data.release.slice(0,12);
+      el("p",n(t.eligible)+" of "+n(t.observed)+" observed listing-months passed the signal screen. "+n(t.priced)+" had a strict fill price. A priced fill alone cannot establish a complete backtest.",body);
       if(data.absent.length)el("p","Unavailable local tapes · "+data.absent.join(", "),body);
       if(!data.markets.length)return;
       const select=(title,choices)=>{
@@ -344,8 +345,8 @@ globalThis.mountGold=function(root,request){
        const sum=k=>months.reduce((a,r)=>a+r[k],0);
        detail.replaceChildren();
        el("h3",n(sum("eligible"))+" of "+n(sum("observed"))+" observed listing-months eligible",detail);
-       el("p","Exclusions · "+n(sum("cash"))+" cash flags · "+n(sum("identity"))+" missing identifiers · "+n(sum("multiple"))+" multiple lines · "+n(sum("calendar_errors"))+" calendar errors",detail);
-       el("p","Scheduled fills · "+n(sum("priced"))+" priced · "+n(sum("missing"))+" missing · "+n(sum("invalid"))+" invalid. Holding returns and exits still need testing.",detail);
+       el("p","Exclusions · "+n(sum("cash"))+" cash flags · "+n(sum("identity"))+" missing or malformed identifiers · "+n(sum("multiple"))+" multiple lines · "+n(sum("calendar_errors"))+" calendar errors",detail);
+       el("p","Scheduled fills · "+n(sum("priced"))+" priced · "+n(sum("missing"))+" missing · "+n(sum("invalid"))+" invalid · "+n(sum("duplicates"))+" duplicate. Holding returns and exits still need testing.",detail);
        if(sum("flat"))el("p",n(sum("flat"))+" eligible observations with zero 63-session volatility. Risk weighting requires positive variance.",detail);
        const box=el("details","",detail);
        el("summary",months.length+" of 12 months observed",box);
@@ -368,7 +369,7 @@ globalThis.mountGold=function(root,request){
        fields.symbols.value="";weights.value="";resetFilters();
        if(fields.rule.value==="custom")fields.rule.value=fields.control.value==="momentum_63"?"volatility_63":"momentum_63";
        showWeights();start.value=end.value=year.value;
-       status.textContent="Whole universe loaded. Single ISIN line required. Basket and optional filters cleared. Review the strategy, control and costs before running.";
+       status.textContent=market.value+" · "+scope.value.replace("|"," · ")+" · "+year.value+" · single ISIN line · "+fields.bp.value+" bp per side. Basket, weighting and optional filters reset. Review both rules before running.";
        market.focus();
       };
      }catch(e){note.textContent=e.message;}

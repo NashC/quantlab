@@ -214,6 +214,7 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
 @lru_cache(maxsize=3)
 def _slice(path, digest, first, last, ids):
     """Private immutable bars. Call only after checked(path, digest) on this request."""
+    checked(path,digest)
     with duckdb.connect(config={"threads":2}) as db:
         db.read_parquet(str(path)).create_view("bars")
         return tuple(db.execute("""select id,i,ret,px from bars where i between ? and ?
@@ -324,6 +325,7 @@ def dispatch(studio, request):
     fills,end = schedule(scope["days"],p)
     tape = root/(p["market"]+".parquet")
     checked(root/"gold.parquet",meta["signals"])
+    require(tape.is_file(), "Selected market data is unavailable in this local package.")
     checked(tape,scope["sha256"])
     with duckdb.connect(config={"threads":2}) as db:
         db.read_parquet(str(root/"gold.parquet")).create_view("gold")
