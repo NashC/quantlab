@@ -1,0 +1,49 @@
+const prefix="quantlab.saved.v1.";
+const savedBox=by("savedRuns"),query=by("findRun");
+async function digestRun(run){
+ const bytes=new TextEncoder().encode(JSON.stringify(run));
+ return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),v=>v.toString(16).padStart(2,"0")).join("");
+}
+function listRuns(){
+ savedBox.replaceChildren();
+ try{
+  for(const key of Object.keys(localStorage).filter(k=>k.startsWith(prefix)).sort()){
+   const saved=JSON.parse(localStorage.getItem(key));
+   if(!saved.label.toLowerCase().includes(query.value.toLowerCase()))continue;
+   const row=add(savedBox,"p","");
+   add(row,"span",saved.label+" ");
+   add(row,"button","Replay").onclick=async()=>{
+    clear();
+    const token=generation;
+    try{
+     const {rule,first,last,count,policy,bp}=saved.p,f=saved.f;
+     const p={rule,first,last,count,policy,bp};
+     if(typeof rule!=="string"||typeof f!=="string"||!Object.hasOwn(data.funds,f))throw Error();
+     const a=continuousLeg(data,p),b=continuousLeg(data,p,f);
+     if(a.reason||b.reason||prefix+await digestRun(payload(p,f,a,b))!==key)throw Error();
+     if(token!==generation)return;
+     choose(p,f);
+     add(root,"p","Saved run verified. Edit the settings to try a copy.","ok");
+    }catch{
+     if(token===generation)add(root,"p","Saved run differs from this release. Check the original JSON export.","hold");
+    }
+   };
+   add(row,"button","Forget").onclick=()=>{
+    if(confirm("Forget this saved run in this browser?")){localStorage.removeItem(key);listRuns()}
+   };
+  }
+ }catch{add(savedBox,"p","Browser library unavailable. Use JSON export and replay.")}
+}
+query.oninput=listRuns;
+listRuns();
+function offerSave(p,f,a,b){
+ const save=add(root,"button","Save in this browser");
+ save.onclick=async()=>{
+  try{
+   const key=prefix+await digestRun(payload(p,f,a,b));
+   const label=[a.days[0],a.days.at(-1),f,p.rule,p.count+" positions",p.policy,p.bp+" bp"].join(" · ");
+   localStorage.setItem(key,JSON.stringify({label,p,f}));
+   listRuns();save.textContent="Saved in this browser";
+  }catch{save.textContent="Could not save · export JSON instead"}
+ };
+}

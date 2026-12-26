@@ -8,8 +8,8 @@
 #builder summary{cursor:pointer;font-weight:650}
 #reopen{max-width:100%}#answer{margin-top:16px}#answer h2{margin-top:22px}#answer .ok{padding:8px}
 #answer .hold{padding:12px;border-radius:6px}
-#answer table{width:100%;text-align:left;font-size:14px;border-collapse:collapse}
-#answer td,#answer th{border-bottom:1px solid #dde8e3;padding:7px 6px}
+#tradeChecks table,#answer table{width:100%;text-align:left;font-size:14px;border-collapse:collapse}
+#tradeChecks td,#tradeChecks th,#answer td,#answer th{border-bottom:1px solid #dde8e3;padding:7px 6px}
 #answer details{margin-top:14px}
 #answer .scroll{overflow:auto}
 #answer button{margin-top:14px}
@@ -28,6 +28,9 @@
 </form>
 <p style="margin:16px 0 0">Full calendar years with these settings · ✓ ready · × blocked</p><div id="years"></div>
 <p><label>Replay exported JSON <input type="file" id="reopen" accept=".json"></label></p>
+<details><summary>Saved comparisons</summary>
+<p>Save settings and a result fingerprint in this browser on this device. Browser storage can be cleared or unavailable after moving this page. Export JSON for a portable copy.</p>
+<label>Search <input id="findRun" type="search" placeholder="Year, benchmark or rule"></label><div id="savedRuns"></div></details>
 <div id="answer" aria-live="polite"></div>
 <p class="note">The 2019 example was chosen for data availability. Equal weights reset quarterly after the previous positions earn the rebalance day's return. Both accounts pay entry costs. The ETF is held throughout. Final holdings are marked without liquidation. No taxes, borrowing or cash interest.</p>
 <details><summary>How gaps affect a run</summary>
@@ -91,7 +94,7 @@ function remember(p,f,a,b){
  library.set(key,{p,f,a,b});
  const matches=[...library.values()].filter(x=>x.f===f&&x.p.first===p.first&&x.p.last===p.last&&x.p.policy===p.policy&&x.p.bp===p.bp);
  add(root,"h2","Matched runs · "+matches.length+" of "+library.size);
- add(root,"p","Same dates, benchmark, cost and missing-price policy. Runs stay in this tab until reload. Export each comparison to keep it.");
+ add(root,"p","Same dates, benchmark, cost and missing-price policy. This table resets on reload. Replay saved runs to compare them again.");
  table(root,[["Ranking","Positions","Return","Gap (pp)","Worst drawdown","Annual turnover","Fees per $10k"],
  ...matches.map(x=>[by("metric").querySelector('option[value="'+x.p.rule+'"]').textContent,x.p.count,percent(x.a.nav-1),((x.a.nav-x.b.nav)*100).toFixed(2),percent(-x.a.drawdown),percent(x.a.turnover),usd(x.a.fees*10000)])]);
 }
@@ -128,6 +131,27 @@ function same(x,y){
  return keys.length===Object.keys(x).length&&keys.every(k=>Object.hasOwn(x,k)&&same(x[k],y[k]));
 }
 let generation=0;
+/*gold_saved*/
+/*gold_drawdown*/
+/*gold_costs*/
+if(data.tradeChecks){
+ const box=add(by("builder"),"details","");
+ box.id="tradeChecks";
+ add(box,"summary","Dividend checks on trade dates · "+data.tradeChecks.length);
+ add(box,"p","Across the frozen US review sample, independent of your settings. Matching cash alone does not clear a price or authorize execution.");
+ const filter=add(box,"select","");
+ filter.setAttribute("aria-label","Dividend evidence status");
+ for(const status of ["All",...new Set(data.tradeChecks.map(x=>x[3]))])filter.add(new Option(status,status));
+ const panel=add(box,"div","");
+ panel.style.overflow="auto";
+ filter.onchange=()=>{
+  panel.replaceChildren();
+  const rows=data.tradeChecks.filter(x=>filter.value==="All"||filter.value===x[3]);
+  add(panel,"p",rows.length+" events");
+  table(panel,[["Date","Ticker","Listing","Evidence"],...rows]);
+ };
+ filter.onchange();
+}
 by("reopen").onchange=async event=>{
  const file=event.target.files[0];event.target.value="";
  if(!file)return;
@@ -192,6 +216,9 @@ function run(){
   const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([JSON.stringify(payload(p,f,a,b))],{type:"application/json"}));
   link.download=["comparison",a.days[0],a.days.at(-1),f,p.rule,p.count,p.policy,p.bp+"bp"].join("-")+".json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
  };
+ offerSave(p,f,a,b);
+ recovery(a,b,f);
+ sensitivity(p,f);
  remember(p,f,a,b);
  }catch(error){clear();add(root,"p",error.message,"hold")}
 }

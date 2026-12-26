@@ -356,3 +356,24 @@ the pinned third-wave.json to generate cash-progress-3.json. The first
 previous two request sets yielded 26 dated records. Eleven agree exactly,
 four require precision review and eleven disagree. A public ticker and
 date match alone does not establish historical identity or share basis.
+
+### Browser library and restoration order
+
+Save in this browser stores settings and a SHA-256 fingerprint of the complete
+comparison in local storage. Search by date, rule, cost or ticker. Replay
+recalculates both accounts before displaying a saved result. Changing settings
+creates a separate comparison. Browser storage depends on the browser profile
+and the local file location. It is outside the encrypted dataset restore.
+Keep portable JSON exports separately.
+
+For the third evidence wave, rebuild quarters and then run the dividend
+command three times in order (no flag, then `--second`, then `--third`).
+Build the continuous Lab last. The trade-date filter covers the whole
+review sample and never changes the trading tape. In the frozen sample,
+19 of 40 trade events have exact cash references, 9 lack references,
+7 need precision review and 5 have amount conflicts.
+
+Sensitivity recalculates both accounts at 0, 5, 10 and 25 basis points
+per side plus the selected rate. Worst drawdown recovery uses the first
+close back at or above the prior peak. The session count excludes that
+recovery close and includes all remaining underwater closes if unrecovered.
