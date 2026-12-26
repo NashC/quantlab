@@ -122,7 +122,7 @@ def unresolved(db, book, fills, end, data, scope, marks):
     return dict(counts)
 
 
-def replay(db, root, meta, plan, overlays, baseline):
+def replay(db, root, meta, plan, overlays, baseline, *, labels=("strict","issuer","archive","estimated_exit")):
     scope = meta["markets"][plan["market"]]
     days = scope["days"]
     fills,end = schedule(days,plan)
@@ -133,7 +133,7 @@ def replay(db, root, meta, plan, overlays, baseline):
     result = dict(plan=plan,eligible={days[k]:counts.get(k,0) for k in fills},scenarios={})
     if baseline is not None:
         result["archive_gaps"] = unresolved(db,book,fills,end,data,scope,overlays["archive"])
-    for label in ("strict","issuer","archive","estimated_exit"):
+    for label in labels:
         # No substitution across an order boundary or at final valuation.
         supplement = {pair:r for pair,r in overlays.get(label,{}).items()
                       if fills[0]<pair[1]<end and pair[1] not in fills}
