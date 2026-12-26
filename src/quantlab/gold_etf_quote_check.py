@@ -27,11 +27,13 @@ def read_checked(file, digest):
 
 def quote(value, factor):
     # Reject off-tick quotes beyond floating point noise. Do not round the archive.
+    if type(factor) is not int or factor not in (2,4):
+        raise ValueError("Unexpected split factor")
     native = Decimal(value)*factor
     if not native.is_finite() or native <= 0:
         raise ValueError("Invalid quote")
     tick = native.quantize(Decimal(".01"))
-    if abs(native-tick) > Decimal(".00001"):
+    if tick <= 0 or abs(native-tick) > Decimal(".00001"):
         raise ValueError("Unresolved quote precision")
     return tick
 
@@ -49,7 +51,10 @@ def verify(folder, source):
         prices = list(csv.DictReader(StringIO(read_checked(source/(code+".csv"),digest))))
         days = [p["Date"] for p in prices]
         i = days.index(day)
-        if days[i-1]!=prior or days[-1]!="2020-04-01" or not all(day<s<=days[-1] for s in splits):
+        if (not i or days[i-1]!=prior or days[-1]!="2020-04-01"
+                or days != sorted(set(days)) or tuple(sorted(set(splits))) != splits
+                or not all(day<s and s in days for s in splits)
+                or any(int(p["Volume"]) <= 0 for p in prices[i-1:i+1])):
             raise ValueError("Unexpected quote dates")
         factor = 2**len(splits)
         before,after = [quote(p["Close"],factor) for p in prices[i-1:i+1]]
@@ -90,6 +95,8 @@ def impact(data, report):
             raise ValueError("Unexpected event use")
         name = "+".join(symbols)
         group = groups.setdefault(name,dict(windows=0,max_abs_per_10000=0.))
+        if original["uses"] != changed["uses"]:
+            raise ValueError("Holding correction count changed")
         group["windows"] += 1
         diff = abs(changed["nav"]-original["nav"])*10000
         group["max_abs_per_10000"] = max(group["max_abs_per_10000"],diff)

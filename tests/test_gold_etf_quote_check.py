@@ -13,7 +13,10 @@ class QuoteChecks(unittest.TestCase):
         self.assertNotEqual(quote("13.895000457763672",4),Decimal("55.5808"))
 
     def test_off_tick_and_bad_quotes(self):
-        for value in ("13.8952","-1","0","NaN","Infinity"):
+        for factor in (True,0,3,16):
+            with self.assertRaises(ValueError):
+                quote("2.50",factor)
+        for value in ("0.000001","13.8952","-1","0","NaN","Infinity"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 quote(value,4)
 

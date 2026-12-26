@@ -55,10 +55,12 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),fs=r
    await p.locator(".fundView #answer").waitFor();
    await p.locator("#reopen").setInputFiles({name:"etf.json",mimeType:"application/json",buffer:bytes});
    await answer.getByText(/Replay matched/).waitFor();
+   const fixed=await p.locator("#funnel").innerText();
    await p.selectOption("#fund","QQQ");
    await p.selectOption("#metric","momentum_126");
    await p.locator("#form").evaluate(form=>form.requestSubmit());
    assert.match(await answer.innerText(),/QQQ/);
+   assert.equal(await p.locator("#funnel").innerText(),fixed);
    assert.match(await p.locator("#coverageGaps summary").innerText(),/Fixed reference.*SPY/);
    assert.match(await p.locator("#funnel").innerText(),/Fixed SPY runs/);
    assert.deepEqual(errors,[]);await p.close();

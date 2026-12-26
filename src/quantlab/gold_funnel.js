@@ -16,6 +16,7 @@ if(etf){
 const stats=by("funnel");
 const done=data.windows.reduce((s,x)=>s+x.ready,0),total=data.windows.reduce((s,x)=>s+x.total,0);
 const gapCount=data.windows.reduce((s,x)=>s+x.single.length,0);
+add(stats,"p","Coverage uses a fixed reference portfolio of 10 positions against SPY. Changing your benchmark updates the comparison below.");
 const cards=add(stats,"div","","stats");
 const kpis=etf?[["Distinct dated ETFs",data.stats.distinct],["5-year complete",data.stats.spans[1][2]]]:[["Reviewed events",data.review.total]];
 for(const [title,v] of [...kpis,["Fixed SPY runs · strict",done+" / "+total],["Fixed SPY runs · one gap",gapCount]]){
