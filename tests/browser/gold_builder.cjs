@@ -9,6 +9,17 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    await page.goto(require("node:url").pathToFileURL(process.argv[2]).href);
    const answer=page.locator('#answer'),run=()=>page.locator('#form button').click();
    assert.deepEqual(errors,[]);
+   await page.locator("#qualifiedRuns summary").click();
+   assert.match(await page.locator("#qualifiedRuns").innerText(),/25 verified comparisons/);
+   assert.equal(await page.locator("#qualifiedRuns tr").count(),26);
+   const [csv]=await Promise.all([page.waitForEvent("download"),page.getByText("Download all 25 comparisons").click()]);
+   assert.equal(require("node:fs").readFileSync(await csv.path(),"utf8").trim().split("\n").length,26);
+   if(process.env.QL_REPLAY_CSV&&width===1280)await csv.saveAs(process.env.QL_REPLAY_CSV);
+   for(const [day,count] of [["2014-05-02",12],["2015-12-18",1],["2018-12-21",12]]){
+    await page.selectOption("#qualifiedRuns select",day);
+    assert.equal(await page.locator("#qualifiedRuns tr").count(),count+1);
+   }
+   await page.locator("#qualifiedRuns summary").click();
    assert.match(await answer.innerText(),/4 allocations/);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    const [download]=await Promise.all([page.waitForEvent('download'),answer.getByText('Export comparison JSON').click()]);

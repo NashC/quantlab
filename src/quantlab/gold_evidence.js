@@ -63,3 +63,62 @@ if(data.priceReview){
   }
  }
 }
+if(data.qualified){
+ const box=add(by("builder"),"details","");
+ box.id="qualifiedRuns";
+ by("builder").insertBefore(box,by("form"));
+ add(box,"summary","Qualified holding returns · 25 historical comparisons");
+ add(box,"p","Fixed research replay · 10 equal positions · quarterly · SPY buy and hold · 5 bp per side. Each test uses one verified holding mark. Dates overlap, and only previously blocked windows are shown. Do not average these as independent trials.");
+ const label=add(box,"p","Checking daily paths…");
+ const {marks,cases}=data.qualified;
+ const ensure=ok=>{if(!ok)throw Error("Replay mismatch")};
+ function verify(actual,expected){
+  ensure(!actual.reason&&actual.path.length===expected.path.length);
+  for(const k of ["nav","drawdown","fees","turnover"])ensure(Math.abs(actual[k]-expected[k])<1e-10);
+  ensure(actual.path.every((v,i)=>Math.abs(v-expected.path[i])<1e-10));
+ }
+ try{
+  const results=cases.map(({rule,first,last,day,strategy,control})=>{
+   const m=marks[day],q=data.quarters[m.quarter];
+   const p={rule,first,last,count:10,policy:"strict",bp:5};
+   const benchmark=m.code==="SPY";
+   ensure((benchmark||m.code==="ECYT")&&m.offset>0&&m.offset<q.days.length-1&&q.days[m.offset]===day);
+   const failed=continuousLeg(data,p,benchmark?"SPY":null);
+   ensure(failed.reason?.startsWith(m.code+" · "+day+" · "));
+   const quarters=data.quarters.slice(),col=q.tape[m.key].slice();
+   ensure(col[m.offset]===null);
+   col[m.offset]=m.value;
+   quarters[m.quarter]={...q,tape:{...q.tape,[m.key]:col}};
+   const revised={...data,quarters};
+   const a=continuousLeg(revised,p),b=continuousLeg(revised,p,"SPY");
+   verify(a,strategy);verify(b,control);
+   ensure(q.tape[m.key][m.offset]===null);
+   return {rule,day,code:m.code,start:a.days[0],end:a.days.at(-1),a,b};
+  });
+  ensure(results.length===25);
+  label.textContent="25 verified comparisons · "+results.reduce((n,x)=>n+x.a.path.length,0).toLocaleString("en-US")+" paired daily values. The standard builder keeps its original strict data.";
+  add(box,"button","Download all 25 comparisons").onclick=()=>{
+   const rows=[["rule","positions","start","end","sessions","bp_per_side","correction","session","holding_return","strategy_net","spy_net","gap_pp","strategy_drawdown","spy_drawdown","strategy_fees_per_10000","spy_fees_per_10000","strategy_annual_turnover","snapshot","batch"]];
+   for(const x of results)rows.push([x.rule,10,x.start,x.end,x.a.path.length,5,x.code,x.day,marks[x.day].value,
+    x.a.nav-1,x.b.nav-1,100*(x.a.nav-x.b.nav),-x.a.drawdown,-x.b.drawdown,10000*x.a.fees,10000*x.b.fees,x.a.turnover,data.snapshot,data.batch]);
+   const link=document.createElement("a");
+   link.href=URL.createObjectURL(new Blob([rows.map(r=>r.join(",")).join("\r\n")+"\r\n"],{type:"text/csv"}));
+   link.download="holding-replays.csv";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  };
+  const filter=add(box,"select","");
+  filter.setAttribute("aria-label","Holding correction");
+  for(const day of ["All",...Object.keys(marks).sort()])filter.add(new Option(day==="All"?"All corrections":marks[day].code+" · "+day,day));
+  const output=add(box,"div","");
+  const render=()=>{
+   output.replaceChildren();
+   const selected=results.filter(x=>filter.value==="All"||x.day===filter.value);
+   table(output,[["Mark","Ranking","First","Last","Strategy","SPY","Gap (pp)","Strategy drawdown","SPY drawdown"],
+   ...selected.map(x=>[x.code+" "+x.day,x.rule,x.start,x.end,percent(x.a.nav-1),percent(x.b.nav-1),
+    ((x.a.nav-x.b.nav)*100).toFixed(2),percent(-x.a.drawdown),percent(-x.b.drawdown)])]);
+  };
+  filter.onchange=render;render();
+ }catch{
+  label.textContent="Verification failed. Corrected results withheld.";
+  label.className="hold";
+ }
+}

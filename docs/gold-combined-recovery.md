@@ -435,3 +435,26 @@ Recreate the exact review extract with
 `python -m quantlab.gold_price_review PACKAGE BREADTH_V14 FOLDER`.
 The command verifies its digest before writing and checks existing copies
 without overwriting them.
+
+### Qualified holding returns in the offline builder
+
+The price review now also feeds a separate fixed replay. Use the disclosure
+above the form and download the CSV after the daily comparison passes.
+The original strict builder and prior exports use the unchanged tape.
+The three observations qualify only inside a holding period for their
+pinned listing, date, snapshot and evidence batch. No signals, rebalance
+prices, exits, final marks or general Gold eligibility change. The
+Endocyte loss remains in full. SPY uses gross reinvestment at the closing
+price with USD 1.21155 and 1.435429 respectively. Nutrisystem is excluded
+pending independent May 3 and 4, 2017 closes.
+
+The 25 historical comparisons span 23 distinct overlapping date ranges.
+The grid uses quarterly equal weights across ten stocks ranked by momentum
+against buy-and-hold SPY at five basis points per side. Python solves
+post-cost wealth by bisection. The browser first confirms the original
+failure, then applies one observation to a private copy and runs the
+existing engine. Both legs must match the independent daily paths,
+turnover, fees, drawdown and ending wealth within 1e-10. A mismatch
+withholds the table and export. CSV returns, drawdowns and turnover
+are fractions. The gap is in percentage points. Window selection reflects
+data availability and cannot support an independent performance inference.

@@ -66,6 +66,8 @@ def build(package,folder):
     if (folder/"price-audit.json").exists():
         from quantlab.gold_price_review import price_review
         data["priceReview"]=price_review(folder,data)
+        from quantlab.gold_mark_replay import replays
+        data["qualified"]=replays(data)
     payload=json.dumps(data,separators=(",",":"),allow_nan=False).replace("<",r"\u003c")
     page=(base/"gold_builder.html").read_text().replace("/*DATA*/",payload)
     for name in ("etf_local_cost","gold_continuous","gold_costs","gold_drawdown","gold_saved","gold_evidence"):

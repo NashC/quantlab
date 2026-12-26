@@ -40,21 +40,24 @@ def window_gaps(data, count=10, fund="SPY"):
             gaps.append((known, boundary))
         first, sole, affected = Counter(), Counter(), Counter()
         total = ready = 0
+        single = []
         for start in range(len(gaps)):
             missing = set()
-            for known, boundary in gaps[start:]:
+            for end,(known,boundary) in enumerate(gaps[start:],start):
                 total += 1
                 missing.update(known)
                 if missing:
                     first[min(missing)[0]] += 1
                     affected.update(sorted({(code,key) for day,code,key in missing}))
                     if len(missing) == 1:
-                        sole[next(iter(missing))] += 1
+                        gap = next(iter(missing))
+                        sole[gap] += 1
+                        single.append([start,end,*gap])
                 else:
                     ready += 1
                 missing.update(boundary)
         require(ready+sum(first.values()) == total)
-        rows.append(dict(rule=rule, total=total, ready=ready,
+        rows.append(dict(rule=rule, single=single, total=total, ready=ready,
                          isolated=[[*key,n] for key,n in sole.most_common()],
                          affected=[[*key,n] for key,n in affected.most_common()]))
     return rows
