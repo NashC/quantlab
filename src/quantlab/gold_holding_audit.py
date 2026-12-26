@@ -3,6 +3,7 @@ from collections import Counter
 import csv
 from datetime import date
 import json
+import math
 from pathlib import Path
 import sys
 
@@ -19,6 +20,19 @@ CASH={
 }
 
 
+EVIDENCE={'LSE-events.csv': '505a698d746944f1a2b060db0d5140a90440ebe8a4ede0a0da51710982291b3e',
+          'TO-events.csv': 'a26e0dbbe9776e58d7cf325fab38f7801993f61b36c00cb464c7133a0127d285',
+          'US-events.csv': '8f875cfe834ebbe14e3c20a31b2377cd01a642e57b1d1f244aa0515c991d8964',
+          'XETRA-events.csv': '52908d2f0702b0ef6ff10e44ef8bd43fb37bfdf745e79d6a8190b382c6c40c67'}
+
+
+def check_bars(bars,k):
+    if ([b[0] for b in bars]!=[k-1,k] or bars[0][2]!=9 or
+            any(b[4] is not False or any(type(x) not in (int,float) or not math.isfinite(x)
+                or x<=0 for x in (b[1],b[3])) for b in bars)):
+        raise ValueError("Incomplete original bars")
+
+
 def read(path):
     with path.open() as f:
         return list(csv.DictReader(f))
@@ -33,6 +47,8 @@ def review(package,evidence,folder,history,out):
     gaps=folder.parent/"gap-review.csv"
     checked(gaps,"a91653b381383b92193b0d3c0cfca433771cfd4eca9b7da55eade45bd7d3fdac")
     checked(folder/"quotes.csv","b2db463bed7457166d57f8e7cb6863919ababaedef9ab38438bd19229e1088cb")
+    for name,digest in EVIDENCE.items():
+        checked(evidence/name,digest)
     rows=read(gaps)
     quotes={(r["market"],r["id"],r["code"],r["day"]):r for r in read(folder/"quotes.csv")}
     for q in quotes.values():
@@ -49,8 +65,7 @@ def review(package,evidence,folder,history,out):
             k=days.index(day)
             bars=db.execute("select i,px,status,volume,recovered from bars where id=? and i between ? and ? order by i",
                             [key,k-1,k]).fetchall()
-            if [b[0] for b in bars]!=[k-1,k] or any(b[3]<=0 or b[4] for b in bars):
-                raise ValueError("Incomplete original bars")
+            check_bars(bars,k)
             (_,prior,_,_,_),(_,px,status,_,_)=bars
             (code,),=db.execute("select distinct code from signals where id=? and market='US'",[key]).fetchall()
             item=dict(code=code,day=day,prior=prior,close=px,status=status,execution=False)
@@ -60,7 +75,7 @@ def review(package,evidence,folder,history,out):
                 (vendor,),=db.execute("""select vendor_return from cash where market='US' and id=? and i=?
                     and ex_date::date=? and amount=? and prior_px=? and px=?""",[key,k,day,amount,prior,px]).fetchall()
                 value=reconstruct(px,prior,amount,vendor)
-                if code!=symbol or events!=[("cash",amount,False)] or value is None:
+                if status!=10 or code!=symbol or events!=[("cash",amount,False)] or value is None:
                     raise ValueError("Unreconciled dividend")
                 item.update(source=url,amount=amount,gross=value,difference_bp=(value-vendor)*10000)
             elif events or code!="CEMP" or status!=13:
@@ -73,7 +88,7 @@ def review(package,evidence,folder,history,out):
                             source="https://www.sec.gov/Archives/edgar/data/1461993/000119312516625012/d199753d10ka.htm")
             details.append(item)
         db.execute("create temp table evidence as select * from read_csv_auto(?,all_varchar=true)",
-                   [str(evidence/"*-events.csv")])
+                   [[str(evidence/name) for name in EVIDENCE]])
         pending={r[:4]:r[4] for r in db.sql("""select market,id,code,ex_date,status
             from evidence where status in ('needs evidence','amount review')
             qualify count(*) over(partition by market,id,code,ex_date)=1""").fetchall()}

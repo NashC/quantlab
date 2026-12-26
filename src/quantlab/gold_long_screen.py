@@ -11,6 +11,15 @@ STOCKS=("AMZN NFLX ADBE EBAY", "MSFT AAPL INTC CSCO", "JPM WFC BAC C",
         "KO PEP WMT PG", "AMZN ADBE ORLY AZO", "BRK-B GOOG AMZN NFLX")
 
 
+def complete_basket(orders,symbols,expected):
+    names=set(symbols.split())
+    if len(orders)!=expected or len(names)!=len(symbols.split()):
+        return False
+    first=next(iter(orders.values()))["ids"]
+    return len(first)==len(names) and set(first.values())==names and all(
+        order["ids"]==first and order["eligible"]==len(names) for order in orders.values())
+
+
 def screen(studio, *, stocks=STOCKS, etfs=GROUPS, count=2, fixed=False,
            rules=("momentum_63","volatility_63","inverse_volatility")):
     snapshot=dispatch(studio,{"action":"gold_catalog"})["snapshot"]
@@ -33,7 +42,7 @@ def screen(studio, *, stocks=STOCKS, etfs=GROUPS, count=2, fixed=False,
                 row["reason"]=" / ".join(dict.fromkeys(x["reason"] for x in result["legs"] if "reason" in x))
                 if not row["reason"]:
                     sizes=[o["eligible"] for o in result["legs"][1]["orders"].values()]
-                    if fixed and any(n!=len(symbols.split()) for n in sizes):
+                    if fixed and not complete_basket(result["legs"][1]["orders"],symbols,4*(end-start+1)):
                         row["reason"]="Incomplete fixed basket"
                         continue
                     row.update(minimum=min(sizes),maximum=max(sizes))

@@ -619,14 +619,29 @@ globalThis.mountGold=function(root,request){
    const id=version;
    el("p","Each window starts fresh with identical settings and its own opening costs. The decade overlaps both five-year periods. These trials are not saved.",output);
    const add=table(output,["Years","Strategy CAGR","Control CAGR","Growth gap","Drawdown","Control drawdown","Status"]);
+   const identities=new Map();
    for(const [start,end] of [[2011,2015],[2016,2020],[2011,2020]]){
     const span=start+"–"+end;
     try{
      const trial=start===p.start&&end===p.end?packet:await request({action:"gold_replay",plan:{...p,start,end},snapshot});
      if(id!==version)return;
      if(trial.snapshot!==snapshot)throw Error("Snapshot changed");
-     if(size&&trial.legs.some(l=>Object.values(l.orders||{}).some(o=>o.eligible!==size)))
+     const reasons=trial.legs.map(l=>l.reason).filter(Boolean);
+     if(reasons.length)throw Error(reasons.join(" / "));
+     const expected=(end-start+1)*(p.frequency==="quarterly"?4:12);
+     if(trial.legs.some(l=>Object.keys(l.orders||{}).length!==expected))
+      throw Error("Incomplete rebalance history");
+     if(size&&trial.legs.some(l=>Object.values(l.orders).some(o=>o.eligible!==size)))
       throw Error("Incomplete fixed basket");
+     if(size){
+      const current=new Map(identities);
+      for(const leg of trial.legs)for(const order of Object.values(leg.orders))
+       for(const [key,symbol] of Object.entries(order.ids)){
+        if(current.has(symbol)&&current.get(symbol)!==key)throw Error("Listing identity changed for "+symbol);
+        current.set(symbol,key);
+       }
+      for(const [symbol,key] of current)identities.set(symbol,key);
+     }
      const [a,b]=goldReplay(trial,p.bp);
      if(a.reason||b.reason)throw Error([a.reason,b.reason].filter(Boolean).join(" / "));
      add([span,fmt(a.cagr),fmt(b.cagr),((a.cagr-b.cagr)*100).toFixed(2)+" pp",fmt(-a.drawdown),fmt(-b.drawdown),"Complete"]);
