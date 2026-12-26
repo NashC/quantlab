@@ -13,6 +13,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    await panel.getByText("Scan cached markets").click();
    await panel.getByLabel("Coverage market").waitFor();
    console.log(width,(await panel.innerText()).slice(0,295));
+   assert.match(await panel.innerText(),/382,410 complete one-month paths/);
    assert.equal(await panel.getByLabel("Coverage market").locator("option").count(),25);
    await panel.getByLabel("Coverage market").selectOption("LSE");
    await panel.getByLabel("Coverage asset and currency").selectOption("ETF|GBP");

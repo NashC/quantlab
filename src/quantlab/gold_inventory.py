@@ -12,7 +12,7 @@ from quantlab.historian import require
 
 
 @lru_cache(maxsize=64)
-def _scan(root, release, market, digest, days):
+def _scan(root, release, market, digest, days, last):
     # Files are checked before every cache lookup. Only aggregate statistics are cached.
     require(days and days[-1] <= "2020-12-31" and all(a<b for a,b in zip(days,days[1:])),
             "Invalid trading calendar")
@@ -50,6 +50,21 @@ def _scan(root, release, market, digest, days):
           from checks group by all order by 1,2,3""")
         columns=[c[0] for c in cursor.description]
         months=[dict(zip(columns,row)) for row in cursor.fetchall()]
+        if last:
+            from quantlab.gold_monthly_coverage import build_paths
+            db.execute("create temp view gold as select * from g")
+            db.execute("create temp view tape as select * from prices")
+            build_paths(db,market,dict(days=days,last=dict(last)))
+            paths={(a,c,m):dict(complete=n,holding=h,boundary=b,ended=e,entry=g)
+                   for a,c,m,n,h,b,e,g in db.sql("""select asset_class,currency,strftime(fill,'%Y-%m'),
+                     countif(result='complete'),countif(result='holding'),countif(result='boundary'),
+                     countif(result='ended'),countif(result='entry') from paths group by all""").fetchall()}
+            for month in months:
+                row=paths.get((month["asset"],month["currency"],month["month"]),
+                              dict(complete=0,holding=0,boundary=0,ended=0,entry=0))
+                require(sum(row.values())==month["eligible"] and
+                        row["entry"]==month["eligible"]-month["priced"],"Path mismatch")
+                month.update(row)
         scopes=db.sql("""select asset_class,currency,count(distinct id),
                count(distinct id) filter(where status='eligible'),min(month),max(month)
                from checks group by all order by 1,2""").fetchall()
@@ -78,10 +93,12 @@ def inventory(root):
             absent.append(market)
             continue
         checked(tape,scope["sha256"])
-        markets.append(json.loads(_scan(root,PARENT,market,scope["sha256"],tuple(scope["days"]))))
+        markets.append(json.loads(_scan(root,PARENT,market,scope["sha256"],tuple(scope["days"]),tuple(scope.get("last",{}).items()))))
     rows=[m for r in markets for m in r["months"]]
     totals={k:sum(m[k] for m in rows) for k in
             ("observed","eligible","cash","identity","multiple","calendar_errors","flat","priced","missing","invalid","duplicates")}
+    if rows and all("complete" in row for row in rows):
+        totals.update({k:sum(row[k] for row in rows) for k in ("complete","holding","boundary","ended","entry")})
     for k in ("listings","eligible_listings"):
         totals[k]=sum(r[k] for r in markets)
     return dict(release=PARENT,markets=markets,absent=absent,totals=totals,

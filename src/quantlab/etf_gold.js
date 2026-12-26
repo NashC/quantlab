@@ -327,6 +327,7 @@ globalThis.mountGold=function(root,request){
       const n=x=>x.toLocaleString("en-US"),t=data.totals;
       note.textContent=data.markets.length+" markets · "+n(t.eligible_listings)+" of "+n(t.listings)+" listings eligible at least once · "+data.seconds.toFixed(2)+" s · "+data.release.slice(0,12);
       el("p",n(t.eligible)+" of "+n(t.observed)+" observed listing-months passed the signal screen. "+n(t.priced)+" had a strict fill price. A priced fill alone cannot establish a complete backtest.",body);
+      if(t.complete!==undefined)el("p",n(t.complete)+" complete one-month paths. First failures · "+n(t.entry)+" entry · "+n(t.holding)+" holding · "+n(t.boundary)+" boundary · "+n(t.ended)+" history ended.",body);
       if(data.absent.length)el("p","Unavailable local tapes · "+data.absent.join(", "),body);
       if(!data.markets.length)return;
       const select=(title,choices)=>{
@@ -354,7 +355,11 @@ globalThis.mountGold=function(root,request){
        el("p","Smallest eligible universe at scheduled decisions · monthly "+monthly+" · quarterly "+quarters+". Missing months count as zero. Holdings and exits are checked only when you run.",detail);
        el("h3",n(sum("eligible"))+" of "+n(sum("observed"))+" observed listing-months eligible",detail);
        el("p","Exclusions · "+n(sum("cash"))+" cash flags · "+n(sum("identity"))+" missing or malformed identifiers · "+n(sum("multiple"))+" multiple lines · "+n(sum("calendar_errors"))+" calendar errors",detail);
-       el("p","Scheduled fills · "+n(sum("priced"))+" priced · "+n(sum("missing"))+" missing · "+n(sum("invalid"))+" invalid · "+n(sum("duplicates"))+" duplicate. Holding returns and exits still need testing.",detail);
+       el("p","Scheduled fills · "+n(sum("priced"))+" priced · "+n(sum("missing"))+" missing · "+n(sum("invalid"))+" invalid · "+n(sum("duplicates"))+" duplicate. Longer backtests require separate checks.",detail);
+       if(months.every(m=>m.complete!==undefined)){
+        el("h3",n(sum("complete"))+" complete monthly paths",detail);
+        el("p","First failure · "+n(sum("entry"))+" entry · "+n(sum("holding"))+" holding · "+n(sum("boundary"))+" next rebalance or final mark · "+n(sum("ended"))+" history ended. Each path runs through the next monthly rebalance or the final 2020 session. These checks do not filter rankings.",detail);
+       }
        if(sum("flat"))el("p",n(sum("flat"))+" eligible observations with zero 63-session volatility. Risk weighting requires positive variance.",detail);
        const absent=Array.from({length:12},(_,i)=>String(i+1).padStart(2,"0")).filter(k=>!months.some(m=>m.month.endsWith("-"+k)));
        if(absent.length)el("p","No signal rows for months "+absent.join(", ")+". These months do not count toward observed coverage.",detail);

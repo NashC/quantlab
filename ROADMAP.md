@@ -44,6 +44,12 @@ Across 25 markets, 10,246 market/listing keys contributed 421,616 observed signa
 
 **Next focus.** Group missing held marks by date and shared cause across venues. Separately report requests with insufficient eligible positions. Compare any new evidence rules against the same fixed workload, with all 54 requests retained. No lowering the position count after observing failures.
 
+### Holding and execution coverage · after 983f2f3
+
+A separate 2011–20 scan across all 25 markets found 382,410 strict one-month paths among 395,077 eligible listing-months. Count one first failure per path. Entry accounts for 645, holding for 11,149, the next rebalance or final valuation for 469, and history ending after entry for 404. The 54 quarterly comparisons above retain their original denominator. No future observation selects a holding.
+
+Run `python -m quantlab.gold_monthly_coverage PACKAGE NEW_PRIVATE_OUTPUT` followed by `python -m quantlab.gold_holding_batch PACKAGE FROZEN_HISTORY NEW_PRIVATE_OUTPUT`. The second command groups all missing observations, including those following earlier failures. It is diagnostic only. Of 18,197 missing interior observations, 6,334 fit the cash arithmetic checks. Exactly 6,250 incomplete monthly paths have only those gaps. Test independent distribution and share-basis evidence in bulk before any replay. Investigate clusters of missing market dates separately. Never fill entry, sale or terminal marks with a cash estimate. Keep the original controls and individual-name pause in force.
+
 ### Earlier sprint · MVP-5 through MVP-9
 
 Ship a repeatable US ETF comparison on the laptop first. Keep the cutoff at 2020-12-31. Use a frozen release, rank only from the information available at the signal close and retain failed attempts. Never use a full-period survivor list as a historical universe. Keep the original strict tape immutable.
