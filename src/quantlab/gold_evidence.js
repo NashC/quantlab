@@ -28,7 +28,7 @@ if(data.tradeReview){
 }
 if(data.windows){
  const box=add(by("builder"),"details","");box.id="coverageGaps";
- add(box,"summary","Strict coverage · 10 positions vs SPY");
+ add(box,"summary","Fixed reference · strict coverage for 10 positions vs SPY");
  add(box,"p","All 820 quarter ranges per rule through 2020. These fixed tests ignore the form settings. Each isolated gap is the only missing mark in that many windows. A correction still requires qualification.");
  table(box,[["Rule","Ready","Blocked"],...data.windows.map(x=>[x.rule,x.ready,x.total-x.ready])]);
  const gaps=data.windows.flatMap(x=>x.isolated.map(([day,code,key,n])=>[code,day,x.rule,n])).sort((a,b)=>b[3]-a[3]);
