@@ -72,7 +72,7 @@ globalThis.mountGold=function(root,request){
  rank.add(new Option("Drawdown · lowest first","drawdown"));
  rank.add(new Option("Turnover · lowest first","turnover"));
  rank.onchange=refresh;
- function chart(row,a,b){
+ function chart(row,a,b,days){
   const details=el("details","",row);
   el("summary","Explore account paths",details);
   const canvas=el("canvas","",details);
@@ -91,7 +91,7 @@ globalThis.mountGold=function(root,request){
     path.forEach((v,j)=>ctx.lineTo(x(j),160-150*(v-min)/(max-min||1)));ctx.stroke();
    }
    ctx.fillStyle="#465569";ctx.fillRect(x(i),0,1,170);
-   caption.textContent="Session "+(i+1)+" · Strategy "+(10000*a.path[i]).toFixed(2)+" · Control "+(10000*b.path[i]).toFixed(2);
+   caption.textContent="Session "+(i+1)+" · Strategy "+(10000*a.path[i]).toFixed(2)+" · Control "+(10000*b.path[i]).toFixed(2)+" · "+days[i];
   }
   slider.oninput=plot;details.ontoggle=()=>{if(details.open)plot();};
  }
@@ -119,12 +119,15 @@ globalThis.mountGold=function(root,request){
    }
    const box=groups.get(key),[a,b]=receipt.report.accounts;
    const row=el("div","",box);
-   const number=box.querySelectorAll("canvas").length+1;
-   el("p","#"+number+" · "+names[p.rule]+" · "+id.slice(0,10)+" · Net CAGR "+(100*a.cagr).toFixed(2)+"% · Drawdown "+(-100*a.drawdown).toFixed(2)+"% · End vs control "+(10000*(a.nav-b.nav)).toFixed(2)+" "+p.currency,row);
-   chart(row,a,b);
+   const current=a[rank.value];
+   const number=Number(box.dataset.total||0)+1;
+   if(Number(box.dataset.previous)!==current)box.dataset.place=number;
+   box.dataset.previous=current;box.dataset.total=number;
+   el("p","#"+box.dataset.place+" · "+names[p.rule]+" · "+id.slice(0,10)+" · Net CAGR "+(100*a.cagr).toFixed(2)+"% · Drawdown "+(-100*a.drawdown).toFixed(2)+"% · Turnover "+(100*a.turnover).toFixed(2)+"% · End vs control "+(10000*(a.nav-b.nav)).toFixed(2)+" "+p.currency,row);
+   chart(row,a,b,receipt.days);
    el("button","Duplicate settings",row).onclick=()=>{clear();loadPlan(p);market.focus();status.textContent="Settings copied. Edit and run a new comparison.";};
    el("button","Verify replay",row).onclick=()=>launch(p,id);
-   el("button","Export JSON",row).onclick=()=>downloadFundReport(receipt);
+   el("button","Export JSON",row).onclick=()=>downloadFundReport({check:receipt.check,report:receipt.report});
   }
   if(!groups.size)el("p","No matching experiments. Run a comparison or replay a saved JSON file.",results);
  }
@@ -408,10 +411,10 @@ globalThis.mountGold=function(root,request){
    const row=table(output,["Rule","Net CAGR","Drawdown","Volatility","Turnover","Fees","End per 10,000 "+p.currency]);
    accounts.forEach((a,i)=>row([labels[i],fmt(a.cagr),fmt(-a.drawdown),fmt(a.volatility),fmt(a.turnover),(10000*a.fees).toFixed(2),(10000*a.nav).toFixed(2)]));
    el("p","End value difference · "+(10000*(accounts[0].nav-accounts[1].nav)).toFixed(2)+" "+p.currency+". Fractional positions, no FX conversion. Final holdings marked at close.",output);
-   experiments.set(receipt.check,receipt);refresh();
+   experiments.set(receipt.check,{...receipt,days:packet.days});refresh();
    if(persistent)void remember(receipt);
    const download=el("button","Save Gold result JSON",output);download.type="button";
-   download.onclick=()=>downloadFundReport(receipt);
+   download.onclick=()=>downloadFundReport({check:receipt.check,report:receipt.report});
   }
   packet.legs.forEach((leg,i)=>{
    for(const e of leg.events)el("p",labels[i]+" · "+e.day+" · "+e.code+" · assumed cash "+e.cash+" per share · "+e.source,output);

@@ -52,6 +52,12 @@ def refresh(studio):
     published=(folder/"published.json").read_bytes() if folder else None
     if getattr(studio,"approved_generation",None)==(raw,published):
         return studio.dashboard_assets
+    if published is not None:
+        previous=getattr(studio,"approved_generation",(None,None))[1]
+        if previous:
+            before,after=map(json.loads,(previous,published))
+            require(after==before or after["responses"]>before["responses"],
+                    "Older or conflicting published delivery")
     assets=prepare(studio,raw,delivery_history(folder,published) if folder else [])
     studio.dashboard_assets=assets
     studio.approved_generation=(raw,published)
@@ -128,11 +134,11 @@ def delivery_history(folder, published):
     last=tip['responses']
     require(type(last) is int and last>0,"Bad delivery count")
     rows=[]
-    for n in sorted(int(x.name) for x in folder.iterdir() if x.name.isdecimal()
+    for n in sorted(int(x.name) for x in folder.iterdir() if re.fullmatch('[1-9][0-9]*',x.name)
                     and int(x.name)<=last and (x/'verified.json').is_file())[-30:]:
         root=folder/str(n)
         cp=json.loads((root/'verified.json').read_bytes())
-        require(cp['responses']==n and (n!=last or cp==tip),"Delivery mismatch")
+        require(re.fullmatch('[0-9a-f]{64}',str(cp.get("sha256"))) and cp['responses']==n and (n!=last or cp==tip),"Delivery mismatch")
         payload=(root/'signals.json.gz').read_bytes()
         require(sha256(payload).hexdigest()==(root/'payload.sha256').read_text().strip(),
                 "Changed delivery")
@@ -142,7 +148,7 @@ def delivery_history(folder, published):
         months=0
         for venue,code,key,cohort,population,dates in signals['us']:
             require(venue=='US' and (cohort,key) not in seen and dates and
-                    len(set(dates))==len(dates) and
+                    len({d[:7] for d in dates})==len(dates) and dates==sorted(dates) and
                     all(date.fromisoformat(d)<=date(2020,12,31) for d in dates),
                     "Invalid US discovery history")
             seen.add((cohort,key))

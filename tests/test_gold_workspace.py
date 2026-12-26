@@ -61,3 +61,17 @@ class Workspace(unittest.TestCase):
         (self.root/"10"/"signals.json.gz").write_bytes(b"changed")
         with self.assertRaises(ValueError):
             delivery_history(self.root,tip)
+
+    def test_duplicate_signal_month_rejected(self):
+        import gzip
+        from quantlab.gold_workspace import delivery_history
+        directory=self.root/'10'
+        directory.mkdir()
+        cp=dict(responses=10,sha256='a'*64)
+        blob=gzip.compress(json.dumps(dict(checkpoint=cp,us=[
+            ['US','AAA',1,'US ETFs','active',['2019-01-02','2019-01-03']]])).encode())
+        (directory/'verified.json').write_text(json.dumps(cp))
+        (directory/'signals.json.gz').write_bytes(blob)
+        (directory/'payload.sha256').write_text(hashlib.sha256(blob).hexdigest())
+        with self.assertRaises(ValueError):
+            delivery_history(self.root,json.dumps(cp))
