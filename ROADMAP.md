@@ -6,6 +6,24 @@
 
 ## Current handoff
 
+### Current sprint · MVP-5 through MVP-9
+
+Ship a repeatable US ETF comparison on the laptop first. Keep the cutoff at 2020-12-31. Use a frozen release, rank only from the information available at the signal close and retain failed attempts. Never use a full-period survivor list as a historical universe. Keep the original strict tape immutable.
+
+| Parallel lane | Owner | Acceptance for this sprint | Next milestone |
+|---|---|---|---|
+| MVP-5 · Automatic qualification | Worker 1 | Rebuild dated ETF eligibility from verified local inputs. Publish counts, exclusions, dates and input fingerprints. Fail on a changed or ambiguous release. | Recheck affected histories after verified deliveries and prove equivalence with a full rebuild. |
+| MVP-6 · ETF universe | Lab | Rank US ETFs quarterly on preceding signals. Execute ten positions against SPY with matched dates and costs. Show failures without replacement. | Expand to six tested portfolio rules, then ten. |
+| MVP-7 · Bulk corporate actions | Worker 3 with Worker 1 | Group cash, basis, exit and missing evidence by listing and day. Prioritize isolated gaps by the number of affected windows. Keep diagnostics separate from authorized marks. | Independently confirm cash precision, split units, successor terms and settlement before a new qualified replay. |
+| MVP-8 · One workspace | Lab | Choose universe, strategy, dates and costs, explain gaps, export and exactly replay after restart. Prevent cross-universe replay. | Demonstrate an unassisted first run in under two minutes and warm repeat in under five seconds. |
+| MVP-9 · Coverage dashboard | Workers 1 and 3 with Lab | Present monthly eligibility, complete histories, strict comparisons and ranked blockers together. Label snapshots and unknown metrics. | Add verified delivery changes, acquisition timing, freshness and recovery status by release. |
+
+**Denominators.** The stock builder at 032caee has 111 strict completions out of 3,280 rule windows. Another 25 are qualified only as scoped holding replays across 23 overlapping periods. NTRI still needs independent May 3–4, 2017 closes. Keep this grid separate from the combined scan below and the new ETF grid. Record each snapshot and never count overlapping windows as distinct histories.
+
+**Three-sprint plan.** First prove the above workflow. Then automate batch requalification and integrate reviewed releases into Studio. Finally run a fresh-profile acceptance test including a blocked case, encrypted restore, timing and independent numerical checks. Defer new international integrations, niche rules, optimization extensions, household features and trading. Keep acquisition and operational protections running under their existing owners.
+
+**Coverage targets, initial / expanded.** Measure 200 / 500 five-year ETF histories, 500 / 1,500 five-year stock histories, 750 / 1,500 ten-year histories overall, 50% / 80% fixed combined completion and 100% exact supported replay. The initial frozen US ETF screen found 217 five-year and 102 ten-year continuous signal and price candidates. These counts describe availability, not blanket authorization. Do not use them to preselect winners. Report raw responses independently from the older Gold snapshot.
+
 ### MVP release gate · One repeatable laptop comparison
 
 Prioritize a complete investment question over new strategy variants. From a fresh session, choose an eligible historical universe, compare a rule against a passive alternative with matching dates and trading assumptions, inspect net results and exclusions, save, restart and reproduce. Demonstrate a blocked run and its remedy too. Keep discovery through 2020-12-31. Live trading, global completion and detailed tax accounting are outside this release.
