@@ -22,3 +22,20 @@ class HistoricalEvents(unittest.TestCase):
         self.assertEqual(classify(78209,"2016-01-04",False,events),"gross dividend scenario")
         self.assertEqual(classify(78209,"2016-01-04",True,events),"trade required")
         self.assertEqual(classify(78209,"2016-01-05",False,events),"strict gap")
+
+    def test_missing_source_set_fails_closed(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from quantlab.gold_event_review import verify_raw
+        with TemporaryDirectory() as tmp:
+            folder=Path(tmp)/"breadth-v14"
+            folder.mkdir()
+            (folder/"actions.parquet").write_bytes(b"replacement")
+            with self.assertRaises(ValueError):
+                verify_raw(Path(tmp))
+
+    def test_claim_requires_discovery_dates(self):
+        day=date(2011,1,5)
+        for asof in [None,date(2021,1,1),"2011-01-06"]:
+            with self.assertRaises(ValueError):
+                entitlement(Decimal(1),day,asof)
