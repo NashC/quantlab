@@ -285,3 +285,31 @@ the next rebalance inclusive, or the last 2020 session. A listing can have a
 complete window without qualifying for every quarter. The report compares
 strict study outcomes with the pinned baseline and does not feed references
 back into execution. Recheck evidence before replacing either input digest.
+
+### Standalone quarterly discovery
+
+Run these modules with the research interpreter from the checkout. FOLDER is a
+private folder with batch.json, readiness.json, the reviewed expansion.json
+and the new cash-wave.json reference extract.
+
+```
+python -m quantlab.gold_quarter_lab PACKAGE FOLDER
+python -m quantlab.gold_quarter_dashboard FOLDER
+python -m quantlab.gold_quarter_dividends FOLDER
+```
+
+Open Quarterly Lab.html locally. The dashboard reports 40 independent quarters
+for each of five rules and three policies. No subsequent price or survival
+information is used to choose the top ten. Historical directory and membership
+quality can still bias the input universe. Quarters end at the final close in
+the calendar quarter, unlike the full continuity audit which also requires the
+next rebalance. Fees apply to purchases only. There is no chain of successful
+quarters, substitution, forward fill, or automatic delisting payout.
+
+The cash policy leaves missing entries uninvested until the end of that quarter.
+The gross policy additionally permits unapproved internally reconciled gross
+dividend scenarios for intermediate marks only. A missing final price or an
+unresolved exit blocks a result. Empty portfolios are blocked. Neither policy
+affects Gold qualification. The dividend refresh compares public Slickcharts
+ex-date tables to dated requests and retains every unmatched event. Exact
+amounts still require identity, unit and adjustment checks.

@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuantLab · Quarterly readiness</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1230px;padding:28px 4%;background:#f4f6f5;color:#173234;font:15px/1.5 system-ui}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #cad6d3;padding-bottom:18px}
+header b{letter-spacing:2px}small,.note{color:#496464}h1{font-size:clamp(30px,5vw,52px);letter-spacing:-.045em;margin:22px 0 0;line-height:1.15}
+h2{font-size:20px;margin:0 0 8px}p{margin:8px 0 16px}section{background:white;border:1px solid #d5dfdd;padding:20px;border-radius:15px;margin-top:18px}
+select,button{font:inherit;color:inherit;border:1px solid #b8ceca;border-radius:7px;background:white;padding:8px;max-width:100%}
+button{cursor:pointer}button:hover,button:focus-visible{outline:2px solid #0b6866;outline-offset:1px}
+#matrix{display:grid;grid-template-columns:135px repeat(10,1fr);align-items:center;gap:7px;font-size:13px;text-align:center}
+#matrix b{text-align:left} .year{display:grid;grid-template-columns:repeat(2,1fr);gap:3px}
+.year button{padding:5px 0;border:none;font-size:11px;font-weight:600;border-radius:4px}
+.ok{background:#146c61;color:white}.hold{background:#f2e7da;color:#73441e}.year button.active{box-shadow:inset 0 0 0 2px #152939;outline:2px solid #e79439}
+.stats{display:flex;gap:15px;flex-wrap:wrap;margin:16px 0}.stats div{flex:1;min-width:120px;padding:14px;background:#eef5f3;border-radius:9px}
+strong{font-size:25px;display:block;line-height:1.3}
+#tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#details{border-left:5px solid #146c61}
+#detailText{white-space:pre-line;overflow-wrap:anywhere}
+@media(max-width:900px){#matrix{grid-template-columns:60px repeat(5,1fr);gap:5px}#matrix b{font-size:11px;overflow-wrap:anywhere}
+.year{grid-template-columns:1fr}.year button{min-height:35px}section{padding:12px}body{padding:16px 3%}header{font-size:12px}}
+</style>
+<header><b>QUANTLAB</b><span>US stocks &nbsp; / &nbsp; 2011–2020</span></header>
+<h1>Quarterly readiness</h1>
+<p>Which strategies have enough data for a complete quarter? Choose a price policy, then select a quarter to inspect its holdings or first blocker.</p>
+<section><div id="tools"><label>Price policy <select id="policy"><option value="strict">Strict prices</option><option value="cash">Exploratory · unfilled orders stay in cash</option><option value="gross">Exploratory · cash and dividend marks</option></select></label></div>
+<p id="explain"></p><div class="stats" id="totals"></div>
+<div id="matrix"></div><p class="note"><span class="ok"> &nbsp;✓&nbsp; </span> Complete &nbsp; <span class="hold"> &nbsp;×&nbsp; </span> Blocked &nbsp; · &nbsp; Q1–Q4 in calendar order</p></section>
+<section id="details" aria-live="polite"><h2 id="title"></h2><div id="stats" class="stats"></div><div id="detailText"></div></section>
+<section><h2>Reading these results</h2>
+<p>Each quarter starts independently. The four ranked rules buy the top ten in equal weights. Low volatility selects the lowest 63-session volatility. Momentum ranks cumulative return over the stated number of sessions. Equal weight holds every eligible member.</p>
+<p>Signals use the previous trading close. The historical membership file may contain retrospective information. Results use the first quarterly close, a 5 bp purchase cost, fractional shares and a final closing valuation without liquidation. Idle cash earns zero. Every missing exit or final price blocks the run.</p>
+<p class="note">Discovery only. Strict prices here refer to one quarter. A full Gold comparison also requires the control, every rebalance and a complete multiyear path. Do not chain successful quarters or treat blocked quarters as zero returns.</p></section>
+<script>
+const runs=/*RUNS*/;
+const get=id=>document.getElementById(id), policy=get('policy');
+const names={momentum_63:'Momentum 63',momentum_126:'Momentum 126',momentum_252:'Momentum 252',volatility_63:'Low volatility',equal:'Equal weight'};
+const add=(parent,tag,value,cls='')=>{const node=document.createElement(tag);node.textContent=value;node.className=cls;parent.append(node);return node};
+const quarter=x=>x.start.slice(0,4)+' Q'+(1+(Number(x.start.slice(5,7))-1)/3);
+const pct=v=>(100*v).toFixed(2)+'%';
+let selected=runs[0];
+function stats(id,pairs){const root=get(id);root.replaceChildren();for(const [label,value] of pairs){const box=add(root,'div','');add(box,'small',label);add(box,'strong',value)}}
+function show(x,b){
+ selected=x;document.querySelectorAll('.active').forEach(n=>n.classList.remove('active'));b.classList.add('active');
+ get('title').textContent=names[x.rule]+' · '+quarter(x)+' · '+(x.block?'Blocked':'Complete');
+ const line=x.block?[['First blocker',x.block.code],['Date',x.block.day]]:[['Net return',pct(x.net)],['Max drawdown',pct(-x.loss)]];
+ stats('stats',[...line,['Selected',x.size],['Eligible',x.eligible]]);
+ const txt=['Signal '+x.signal+'   ·   '+x.start+' to '+x.end];
+ if(x.block)txt.push(x.block.reason+'. Performance withheld.');
+ txt.push(x.names.length?'Selected tickers · '+x.names.join(', '):'All eligible listings selected');
+ if(x.cash.length)txt.push((x.policy==='strict'?'Missing entries':'Unfilled orders')+' · '+x.cash.join(', '));
+ if(x.marks.length)txt.push('Gross dividend scenarios · '+x.marks.map(m=>m.join(' ')).join(', '));
+ get('detailText').textContent=txt.join('\n');
+}
+function draw(){
+ const rows=runs.filter(x=>x.policy===policy.value),complete=rows.filter(x=>!x.block);
+ get('explain').textContent={strict:'Every selected stock needs a traded entry and uninterrupted strict prices.',cash:'An unfilled entry keeps its original allocation in cash. No replacement stock is chosen.',gross:'Unfilled entries stay in cash. Internally reconciled gross dividends can supply intermediate holding returns only. These marks lack full independent verification.'}[policy.value];
+ stats('totals',[['Complete runs',complete.length+' / '+rows.length],['Blocked runs',rows.length-complete.length],['Runs using cash',complete.filter(x=>x.cash.length).length],['Runs using dividend marks',complete.filter(x=>x.marks.length).length]]);
+ const matrix=get('matrix');matrix.replaceChildren();
+ const mobile=matchMedia('(max-width:900px)').matches;
+ const years=Array.from({length:10},(_,i)=>2011+i);
+ const columns=mobile?Object.keys(names):years;
+ const lines=mobile?years:Object.keys(names);
+ add(matrix,'b',mobile?'Year':'Rule');for(const x of columns)add(matrix,'b',names[x]||x);
+ for(const line of lines){
+  add(matrix,'b',names[line]||line);
+  for(const col of columns){
+   const group=add(matrix,'div','','year');
+   for(const x of rows.filter(r=>r.rule===(mobile?col:line)&&Number(r.start.slice(0,4))===(mobile?line:col))){
+    const label=names[x.rule]+' '+quarter(x)+' '+(x.block?'blocked':'complete');
+    const b=add(group,'button',quarter(x).slice(-2)+(x.block?' ×':' ✓'),x.block?'hold':'ok');
+    b.setAttribute('aria-label',label);b.title=label;b.onclick=()=>show(x,b);
+    if(x.rule===selected.rule&&x.start===selected.start)show(x,b);
+   }
+  }
+ }
+}
+policy.onchange=draw;matchMedia('(max-width:900px)').onchange=draw;draw();
+</script></html>
