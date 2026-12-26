@@ -233,3 +233,22 @@ and [Dova](https://www.sobi.com/en/press-releases/sobi-successfully-completes-ac
 include contingent rights. [Precision Castparts](https://berkshirehathaway.com/news/jan2916.pdf)
 closed on January 29, 2016. The archive reports February 1. Neither a closing
 announcement nor a quoted consideration establishes the account payment date.
+
+### Independent evidence and eligibility
+
+Run `python -m quantlab.gold_event_readiness PACKAGE REVIEW CALENDAR FOLDER`.
+The private folder contains the reviewed batch.json and references.json.
+The latter records a manually researched sample of external facts and source
+URLs. Matching is automated. The sample does not cover all issuers. Changing
+the input requires reviewing its lineage and updating the pinned digest.
+The output readiness.json contains the evidence decisions and strict reruns.
+
+Of 2,116 internally reconciled dividends, 54 had matching symbol and ex-date
+references. There were 48 exact amounts and six differences consistent with
+display precision. A rounded amount cannot replace a precise record. Seventeen
+exact matches fall on required trades. The seven ratio checks among nine split
+cases do not resolve price units, spinoffs or successor securities.
+All 26 remaining cash candidates have supporting quoted amounts, some from
+offer documents. A quoted amount is insufficient to prove payment. Neither
+the settlement ledger nor the execution package changes. None of the 24 broad
+comparisons completed under the frozen policy.
