@@ -356,6 +356,8 @@ globalThis.mountGold=function(root,request){
        el("p","Exclusions · "+n(sum("cash"))+" cash flags · "+n(sum("identity"))+" missing or malformed identifiers · "+n(sum("multiple"))+" multiple lines · "+n(sum("calendar_errors"))+" calendar errors",detail);
        el("p","Scheduled fills · "+n(sum("priced"))+" priced · "+n(sum("missing"))+" missing · "+n(sum("invalid"))+" invalid · "+n(sum("duplicates"))+" duplicate. Holding returns and exits still need testing.",detail);
        if(sum("flat"))el("p",n(sum("flat"))+" eligible observations with zero 63-session volatility. Risk weighting requires positive variance.",detail);
+       const absent=Array.from({length:12},(_,i)=>String(i+1).padStart(2,"0")).filter(k=>!months.some(m=>m.month.endsWith("-"+k)));
+       if(absent.length)el("p","No signal rows for months "+absent.join(", ")+". These months do not count toward observed coverage.",detail);
        const box=el("details","",detail);
        el("summary",months.length+" of 12 months observed",box);
        for(const m of months)el("p",m.month+" · "+n(m.eligible)+" eligible · "+n(m.priced)+" priced",box);
@@ -363,7 +365,10 @@ globalThis.mountGold=function(root,request){
        use.textContent="Use this universe · "+venue.value+" "+c+" "+year.value;
       }
       function years(){
-       year.replaceChildren(...Array.from(new Set(rows().map(m=>m.month.slice(0,4)))).reverse().map(y=>new Option(y,y)));render();
+       const previous=year.value;
+       year.replaceChildren(...Array.from(new Set(rows().map(m=>m.month.slice(0,4)))).reverse().map(y=>new Option(y,y)));
+       if([...year.options].some(o=>o.value===previous))year.value=previous;
+       render();
       }
       function groups(){
        group.replaceChildren(...current().scopes.map(([a,c,num,pass])=>new Option(a+" · "+c+" · "+n(pass)+" / "+n(num),a+"|"+c)));

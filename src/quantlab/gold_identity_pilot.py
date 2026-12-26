@@ -12,6 +12,9 @@ from quantlab.historian import require
 def measure(db):
     # At the previous month-end, retain one listing per ISIN in deterministic
     # market and ID order. No current-month peers, liquidity, returns or fill status.
+    require(db.sql("""select count(*)=count(distinct (market,id,date_trunc('month',fill)))
+                   and bool_and(signal<fill and fill<='2020-12-31') from gold""").fetchone()[0],
+            "Duplicate or invalid listing dates")
     db.execute("""create or replace temp table decisions as
       with base as (select market,id,isin,asset_class,currency,signal,fill,isin_lines,
                          date_trunc('month',fill) as m

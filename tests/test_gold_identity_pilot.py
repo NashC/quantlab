@@ -17,3 +17,7 @@ class IdentityTests(TestCase):
                 ) t(market,id,unit,trade,lines)""")
             self.assertEqual(measure(db),dict(baseline=2,lagged=1,gained=1,lost=2))
             self.assertEqual(db.sql("select id,month(fill) from decisions where lagged").fetchall(),[(2,3)])
+
+            db.execute("insert into gold select * from gold limit 1")
+            with self.assertRaises(ValueError):
+                measure(db)

@@ -1,5 +1,6 @@
 """Build a separate, non-Gold execution candidate package for peer-held US signals."""
 import json
+from hashlib import sha256
 from pathlib import Path
 
 import duckdb
@@ -20,7 +21,9 @@ def stage(root, archive, out):
     checked(archive/"directory.csv",DIRECTORY)
     bars=sorted(archive.glob("bars-*.parquet"))
     hashes={f.name:fingerprint(f) for f in bars}
-    require(len(bars)==34,"Incomplete archive")
+    require(sha256(json.dumps(hashes,sort_keys=True).encode()).hexdigest()==
+            "2327cfb99f589cdb734324d370c24b3a0bb2f8f4c61e2314a53e5b183ba83124",
+            "Changed or incomplete archive")
     days=meta["markets"]["US"]["days"]
     out.mkdir(mode=0o700,exist_ok=False)
     with duckdb.connect(config={"threads":2,"memory_limit":"1250MB"}) as db:
@@ -50,7 +53,7 @@ def stage(root, archive, out):
           select p.*,h.momentum_63,h.volatility_63 from pending p join history h using(id,k)
           where first_i=p.k-252""")
         n,ids,unique=db.sql("select count(*),count(distinct id),count(distinct(id,k)) from candidates").fetchone()
-        require(n==unique and not db.sql("select count(*) from candidates join gold using(id,k) where market='US'").fetchone()[0],
+        require(n>0 and n==unique and not db.sql("select count(*) from candidates join gold using(id,k) where market='US'").fetchone()[0],
                 "Overlapping or ambiguous listing-month")
         for name,query in [("pending","select * from candidates order by id,k"),
                            ("prices","select * from strict semi join candidates using(id) order by id,i")]:
