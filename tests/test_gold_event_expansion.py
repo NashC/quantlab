@@ -29,3 +29,15 @@ class Expansion(unittest.TestCase):
         report=dict(dividends=dict(remaining=[[1,"ABC","2014-01-03"],[1,"ABC","2015-01-02"]]),
                     claims=[dict(id=2,code="XYZ",day="2017-04-03",url="https://example.org/filing")])
         self.assertEqual(sorted(map(len,queue(report).values())),[1,2])
+
+    def test_cash_without_interest_is_not_a_debt_payment(self):
+        self.assertEqual(settlement_signal("paid without interest"),"payment language needs review")
+
+    def test_special_class_is_not_silently_dropped(self):
+        report=dict(dividends=dict(remaining=[[1,"BF-B","2014-03-05"]]),claims=[])
+        from quantlab.gold_event_intake import queue
+        self.assertIn("manual:BF-B",queue(report))
+
+    def test_ignore_unrelated_table_before_header(self):
+        text="$2 | 2018-04-04 | 2018-04-06\nDividend | Ex Div Date | Pay Date\n"
+        self.assertEqual(table(text),{})

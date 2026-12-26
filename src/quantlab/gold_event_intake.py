@@ -16,7 +16,9 @@ def queue(report):
     jobs={}
     for request in report["dividends"]["remaining"]:
         key,code,day=event_key(*request)
-        if re.fullmatch("[A-Z]{1,6}",code):
+        if not re.fullmatch("[A-Z]{1,6}",code):
+            jobs.setdefault("manual:"+code,[]).append([key,code,day])
+        else:
             url=f"https://www.slickcharts.com/symbol/{code}/dividend"
             jobs.setdefault(url,[]).append([key,code,day])
     for row in report["claims"]:
@@ -30,6 +32,7 @@ def table(text):
     """Parse text tables with a dated cash column. Reject conflicting duplicate dates."""
     require(bool(re.search(r"Dividend\s*\|\s*Ex Div Date\s*\|\s*Pay Date",text)))
     records={}
+    text=re.split(r"Dividend\s*\|\s*Ex Div Date\s*\|\s*Pay Date",text,maxsplit=1)[1]
     for value,day,paid in re.findall(r"\$([0-9]+(?:\.[0-9]+)?)\s*\|\s*(\d{4}-\d\d-\d\d)\s*\|\s*(\d{4}-\d\d-\d\d)",text):
         if day>"2020-12-31" or paid>"2020-12-31":
             continue
@@ -47,6 +50,9 @@ def intake(report,folder):
         path=folder/name
         record=dict(url=url,file=name,requests=keys,status="pending")
         results.append(record)
+        if url.startswith("manual:"):
+            record["status"]="manual symbol mapping"
+            continue
         if not path.is_file():
             continue
         require(not path.is_symlink() and 0<path.stat().st_size<=10000000)

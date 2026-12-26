@@ -1,4 +1,5 @@
 """Offline evidence expansion on one frozen US release. Never write execution inputs."""
+from math import isfinite
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
@@ -33,8 +34,10 @@ def normalize(prior,current,factor):
     a,b,f=map(lambda v:Decimal(str(v)),(prior,current,factor))
     require(all(x.is_finite() and x>0 for x in (a,b,f)))
     # New shares per old share. Translate the old price into post-event units.
-    return dict(prior_in_new_units=float(a/f),price_return=float(b/a-1),
+    result=dict(prior_in_new_units=float(a/f),price_return=float(b/a-1),
                 converted_return=float(b*f/a-1))
+    require(all(isfinite(x) for x in result.values()) and result["prior_in_new_units"]>0)
+    return result
 
 
 def units(original,package,days):
@@ -55,7 +58,7 @@ def units(original,package,days):
 
 
 def settlement_signal(text):
-    if re.search(r"\b(notes?|interest|indenture|bonds?)\b",text,re.I):
+    if re.search(r"\b(notes?|interest payment|indenture|bonds?)\b",text,re.I):
         return "debt context"
     if re.search(r"\b(paying agent|transmittal|deposited)\b",text,re.I):
         return "payment process only"
@@ -85,6 +88,7 @@ def coverage(studio,days,baseline):
     with duckdb.connect(config={"threads":2}) as db:
         db.read_parquet(str(studio.root/"gold.parquet")).create_view("g")
         db.read_parquet(str(studio.root/"US.parquet")).create_view("t")
+        require(db.sql("select count(*)=count(distinct (id,i)) from t").fetchone()[0])
         db.execute("create table periods(k int,stop int)")
         db.executemany("insert into periods values (?,?)",list(zip(fills,fills[1:]+[end],strict=True)))
         data=db.sql("""select g.id,k,stop,count(distinct t.i)=stop-k+1 as complete
@@ -96,11 +100,15 @@ def coverage(studio,days,baseline):
     for key,k,stop,ok in data:
         by_id[key].append(ok)
         quarters[k].append(ok)
+    require(set(quarters)==set(fills))
     replay=screen(studio)
     require(replay["snapshot"]==baseline["snapshot"] and
             [x["plan"] for x in replay["rows"]]==[x["plan"] for x in baseline["rows"]])
+    require(all(len(x["blockers"])==2 and all(b is None or isinstance(b,str) and b
+                for b in x["blockers"]) for x in replay["rows"]))
     complete=sum(not any(x["blockers"]) for x in replay["rows"])
-    return dict(listings=len(by_id),all_selected_windows_complete=sum(map(all,by_id.values())),
+    return dict(quarterly=[dict(start=days[k],eligible=len(quarters[k]),complete=sum(quarters[k]))
+                           for k in fills],listings=len(by_id),all_selected_windows_complete=sum(map(all,by_id.values())),
                 any_window_complete=sum(map(any,by_id.values())),listing_quarters=len(data),
                 complete_listing_quarters=sum(int(x[-1]) for x in data),
                 complete_quarters=sum(map(all,quarters.values())),quarters=len(quarters),
