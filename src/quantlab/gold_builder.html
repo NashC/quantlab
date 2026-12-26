@@ -1,4 +1,14 @@
 <style>
+.fundView #stockQuarterly{display:none}
+#universes{display:flex;gap:8px;margin:12px 0}
+#universes button:disabled{opacity:1;cursor:default}
+#funnel summary{cursor:pointer;font-weight:650}
+#funnel details{padding:12px;background:white;border:1px solid #d5dfdd;border-radius:9px}
+#funnel table{width:100%;font-size:14px;text-align:left;border-collapse:collapse}
+#funnel th,#funnel td{padding:8px;border-bottom:1px solid #dde8e3}
+#funnel select{margin-top:12px}
+#funnel .scroll{overflow:auto}
+
 #qualifiedRuns{margin-bottom:18px;padding:12px;background:#edf7f4;border-radius:8px}
 #qualifiedRuns .scroll{overflow:auto}
 #qualifiedRuns table{font-size:13px;width:100%;border-collapse:collapse;background:white}
@@ -21,7 +31,8 @@
 #answer button{margin-top:14px}
 </style>
 <h1>Strategy builder</h1>
-<p>Compare one continuous stock portfolio with a buy-and-hold ETF. Choose the first and last quarters to include.</p>
+<nav id="universes" aria-label="Universe"></nav><div id="funnel"></div>
+<p id="intro">Compare one continuous stock portfolio with a buy-and-hold ETF. Choose the first and last quarters to include.</p>
 <section id="builder">
 <form id="form">
 <label>Ranking<select id="metric"><option value="momentum_252">Momentum · 252 sessions</option><option value="momentum_126">Momentum · 126 sessions</option><option value="momentum_63">Momentum · 63 sessions</option><option value="volatility_63">Low volatility · 63 sessions</option></select></label>
@@ -38,8 +49,8 @@
 <p>Save settings and a result fingerprint in this browser on this device. Browser storage can be cleared or unavailable after moving this page. Export JSON for a portable copy.</p>
 <label>Search <input id="findRun" type="search" placeholder="Year, benchmark or rule"></label><div id="savedRuns"></div></details>
 <div id="answer" aria-live="polite"></div>
-<p class="note">The 2019 example was chosen for data availability. Equal weights reset quarterly after the previous positions earn the rebalance day's return. Both accounts pay entry costs. The ETF is held throughout. Final holdings are marked without liquidation. No taxes, borrowing or cash interest.</p>
-<details><summary>How gaps affect a run</summary>
+<p class="note">The initial period was chosen for data availability. Equal weights reset quarterly after the previous positions earn the rebalance day's return. Both accounts pay entry costs. The ETF is held throughout. Final holdings are marked without liquidation. No taxes, borrowing or cash interest.</p>
+<details id="stockAssumptions"><summary>How gaps affect a run</summary>
 <p>Selections use the preceding close. The archived member list may reflect later information. A failed purchase can stay in cash until the next rebalance if you select a cash policy. There is no replacement purchase. Missing prices on existing positions at a rebalance always block the comparison.</p>
 <p>Dividend scenarios permit internally reconciled gross returns for intermediate stock holdings only. They cannot fill orders, settle exits or replace final prices. Benchmark prices are always strict. These exploratory results do not change Gold qualification.</p></details>
 </section>
@@ -47,12 +58,22 @@
 /*etf_local_cost*/
 /*gold_continuous*/
 (()=>{
-const data=/*DATA*/;
+const stockData=/*DATA*/;
+const data=location.hash==='#etf'?/*ETF*/:stockData;
 const by=id=>document.getElementById(id),root=by("answer"),form=by("form");
 const add=(parent,tag,text,cls="")=>{let el=document.createElement(tag);el.textContent=text;el.className=cls;parent.append(el);return el};
 const percent=v=>(100*v).toFixed(2)+"%",usd=v=>v.toLocaleString("en-US",{style:"currency",currency:"USD"});
+/*gold_funnel*/
 data.quarters.forEach((q,i)=>{for(const id of ["from","to"])by(id).add(new Option(q.days[0].slice(0,4)+" Q"+(i%4+1),i))});
 by("from").value=32;by("to").value=35;
+if(etf){
+ for(let y=9;y>=0;y--){
+  const p={...settings(),first:y*4,last:y*4+3};
+  if(!continuousLeg(data,p).reason&&!continuousLeg(data,p,"SPY").reason){
+   by("from").value=p.first;by("to").value=p.last;break;
+  }
+ }
+}
 let chart=null;
 function plot(canvas,a,b,underwater){
  const rect=canvas.getBoundingClientRect(),scale=window.devicePixelRatio||1,w=rect.width,h=rect.height;
@@ -173,7 +194,7 @@ by("reopen").onchange=async event=>{
   const verified=[],seen=new Set();
   if(token!==generation)return;
   for(const saved of entries){
-  reason="Snapshot or evidence batch differs from this dataset.";
+  reason="Snapshot or evidence batch differs. Check the universe and release.";
   if(!same(saved.snapshot,data.snapshot)||!same(saved.batch,data.batch))throw Error();
   reason="The settings are invalid or the requested period is blocked.";
   const {rule,first,last,count,policy,bp}=saved.settings,f=saved.benchmark;
@@ -213,6 +234,7 @@ function run(){
   return;
  }
  add(root,"p",a.days[0]+" to "+a.days.at(-1)+" · "+a.days.length+" sessions · "+p.bp+" bp per side");
+ if(etf)add(root,"p","US ETFs · strict dated universe · leveraged and inverse exposures possible");
  const summary=add(root,"div","","stats");
  for(const [label,value] of [["Strategy return",percent(a.nav-1)],[f+" return",percent(b.nav-1)],["Return gap",((a.nav-b.nav)*100).toFixed(2)+" pp"]]){
   const el=add(summary,"div","");add(el,"small",label);add(el,"strong",value);
@@ -233,7 +255,7 @@ function run(){
  add(root,"button","Export comparison JSON").onclick=()=>{
 
   const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([JSON.stringify(payload(p,f,a,b))],{type:"application/json"}));
-  link.download=["comparison",a.days[0],a.days.at(-1),f,p.rule,p.count,p.policy,p.bp+"bp"].join("-")+".json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  link.download=[etf?"etf":"comparison",a.days[0],a.days.at(-1),f,p.rule,p.count,p.policy,p.bp+"bp"].join("-")+".json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
  };
  offerSave(p,f,a,b);
  recovery(a,b,f);

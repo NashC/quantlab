@@ -458,3 +458,37 @@ turnover, fees, drawdown and ending wealth within 1e-10. A mismatch
 withholds the table and export. CSV returns, drawdowns and turnover
 are fractions. The gap is in percentage points. Window selection reflects
 data availability and cannot support an independent performance inference.
+
+### ETF-first workspace · MVP-5 to MVP-9
+
+Build from the same pinned execution package and private report directory.
+For the optional ETF review, first run
+`python -m quantlab.gold_etf_events PACKAGE BREADTH_V14 FOLDER`.
+Then run `python -m quantlab.gold_continuous_lab PACKAGE FOLDER`.
+Open Strategy Builder.html, choose US ETFs or add #etf to the file URL.
+Switching universes reloads the page. Save or export before switching.
+A different storage prefix and panel fingerprint keep ETF saves separate.
+The stock quarter dashboard and corrected stock comparisons remain scoped
+to the stock view.
+
+On each signal date exclude flagged cash observations and require an ISIN
+with one listing line. Rank using only the preceding session. A separate
+diagnostic counts continuous eligible months and strict execution sessions.
+It has no effect on selection. Frozen release counts are 73,880 eligible
+listing-months, 1,535 distinct ETF listings, 212 complete five-year histories
+and 97 complete ten-year histories. Leveraged and inverse products remain
+eligible. Exposure policy and independent release review are still pending.
+
+Strict results for the 820 ranges per rule are 50, 79 and 69 completions for
+63, 126 and 252-session momentum and 161 for 63-session low volatility.
+The 211 single-gap windows share 14 dated listing observations. Cash events
+account for 209 and a zero-volume observation accounts for two. An amount
+match or a compatible adjustment formula cannot authorize substitution.
+The evidence table separates missing references and unresolved units.
+This is an offline full build. No ingest hooks, Pi writer or service changes.
+
+Run from the repository root with PYTHONPATH=src and the project Python:
+`python tests/browser/verify_etf_windows.py FOLDER PACKAGE`. It independently
+orders candidates with SQL, scans every comparison for missing returns and
+checks completed paths with the bisection solver. Run the desktop and mobile
+browser check with `node tests/browser/gold_etf_builder.cjs "FOLDER/Strategy Builder.html"`.

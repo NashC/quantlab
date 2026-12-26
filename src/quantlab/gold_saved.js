@@ -1,4 +1,4 @@
-const prefix="quantlab.saved.v1.";
+const prefix=etf?"quantlab.etf.v1.":"quantlab.saved.v1.";
 const savedBox=by("savedRuns"),query=by("findRun");
 async function digestRun(run){
  const bytes=new TextEncoder().encode(JSON.stringify(run));

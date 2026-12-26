@@ -13,7 +13,7 @@ BENCHMARKS={"SPY":"US78462F1030","QQQ":"US46090E1038","IWM":"US4642876555",
             "VTI":"US9229087690","BIL":"US78468R6633"}
 
 
-def assemble(package,folder):
+def assemble(package,folder,*,etf=False):
     checked(package/"execution.json",PARENT)
     meta=json.loads((package/"execution.json").read_bytes())
     scope=meta["markets"]["US"]
@@ -21,12 +21,15 @@ def assemble(package,folder):
     checked(package/"gold.parquet",meta["signals"])
     checked(package/"US.parquet",scope["sha256"])
     fills,end=schedule(days,dict(start=2011,end=2020,frequency="quarterly"))
-    selected=dated(package,days,fills)
-    marks=scenarios(folder,days)
+    selected=None if etf else dated(package,days,fills)
+    marks={} if etf else scenarios(folder,days)
     quarters=[]
     with duckdb.connect(config={"threads":2}) as db:
         db.read_parquet(str(package/"gold.parquet")).create_view("g")
         db.read_parquet(str(package/"US.parquet")).create_view("t")
+        if etf:
+            from quantlab.gold_etf_screen import screen, fingerprint
+            selected,stats=screen(db,days)
         funds={}
         for symbol,isin in BENCHMARKS.items():
             rows=db.execute("""select distinct id,isin from g where market='US' and currency='USD'
@@ -47,7 +50,10 @@ def assemble(package,folder):
             cash=[[key,i-k,marks[key,i]] for key in keys for i in range(k+1,stop)
                   if (key,i) in marks and tape[key][i-k] is None]
             quarters.append(dict(days=days[k:stop],signal=days[k-1],picks=picks,tape=tape,cash=cash))
-    return dict(quarters=quarters,funds=funds,snapshot=PARENT,batch=BATCH,execution_authorized=False)
+    data=dict(quarters=quarters,funds=funds,snapshot=PARENT,batch=BATCH,execution_authorized=False)
+    if etf:
+        data.update(universe="US ETFs",stats=stats,batch=fingerprint(data))
+    return data
 
 
 def build(package,folder):
@@ -68,14 +74,22 @@ def build(package,folder):
         data["priceReview"]=price_review(folder,data)
         from quantlab.gold_mark_replay import replays
         data["qualified"]=replays(data)
+    from quantlab.gold_action_queue import triage, isolated
+    data["review"]=triage(folder,data["windows"])
+    etf=assemble(package,folder,etf=True)
+    etf["windows"]=window_gaps(etf)
+    days=json.loads((package/"execution.json").read_bytes())["markets"]["US"]["days"]
+    etf["review"]=isolated(folder,etf,days)
+    etf_json=json.dumps(etf,separators=(",",":"),allow_nan=False).replace("<",r"\u003c")
     payload=json.dumps(data,separators=(",",":"),allow_nan=False).replace("<",r"\u003c")
-    page=(base/"gold_builder.html").read_text().replace("/*DATA*/",payload)
-    for name in ("etf_local_cost","gold_continuous","gold_costs","gold_drawdown","gold_saved","gold_evidence"):
+    page=(base/"gold_builder.html").read_text().replace("/*DATA*/",payload).replace("/*ETF*/",etf_json)
+    for name in ("etf_local_cost","gold_continuous","gold_costs","gold_drawdown","gold_saved","gold_evidence","gold_funnel"):
         page=page.replace("/*"+name+"*/",(base/(name+".js")).read_text())
     from quantlab.gold_quarter_dashboard import render
     render(folder)
     template=(folder/"Quarterly Lab.html").read_text()
-    page=template.replace("<h1>Quarterly readiness</h1>",page+"<h2>Quarterly readiness · independent tests</h2>")
+    page=template.replace("<h1>Quarterly readiness</h1>",page+'<div id="stockQuarterly">'+"<h2>Quarterly readiness · independent tests</h2>")
+    page=page.replace("</script></html>","</script></div></html>")
     page=page.replace("QuantLab · Quarterly readiness","QuantLab · Strategy builder")
     require("/*DATA*/" not in page and "id=\"builder\"" in page)
     with NamedTemporaryFile("w",dir=folder,delete=False) as f:

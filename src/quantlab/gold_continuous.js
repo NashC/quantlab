@@ -2,6 +2,7 @@
 // One account per leg from the opening close through the final mark.
 globalThis.continuousLeg=function(data,p,fund=null){
  const {first,last,count,rule,policy,bp}=p;
+ if(data.universe&&policy!=="strict")throw Error("ETF runs require strict prices.");
  if(!Number.isInteger(first)||!Number.isInteger(last)||first<0||last<first||last>=data.quarters.length||
     !Number.isInteger(count)||count<1||count>10||!["strict","cash","gross"].includes(policy)||
     !Number.isFinite(bp)||bp<0||bp>100||!Object.hasOwn(data.quarters[first].picks,rule)||
