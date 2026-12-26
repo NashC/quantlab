@@ -15,6 +15,6 @@ class ResearchTests(unittest.TestCase):
 
     def test_guarded_cash(self):
         self.assertAlmostEqual(reconstruct(98,100,1,-.0101),-.01)
-        for args in [(98,100,1,-.02),(94,100,6,0),(0,100,1,0),
+        for args in [(None,100,1,0),(98,100,1,-.02),(94,100,6,0),(0,100,1,0),
                      (99,100,1,float("nan")),(99,0,1,0)]:
             self.assertIsNone(reconstruct(*args))

@@ -8,6 +8,8 @@ BASE="de44e31ef917fe623fc9ce8730d48d214a286c98f0ada45fa7b7d75330f3b83b"
 
 
 def reconstruct(px,prior,amount,vendor):
+    if not all(type(x) in (float,int) for x in (px,prior,amount,vendor)):
+        return None
     if not all(math.isfinite(x) and x>0 for x in (px,prior,amount)) or amount>.05*prior:
         return None
     r=(px+amount)/prior-1

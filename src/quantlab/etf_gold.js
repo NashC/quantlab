@@ -242,7 +242,20 @@ globalThis.mountGold=function(root,request){
  const weights=field("weights","Target percentages in ticker order · total 100","text");
  const cap=field("cap","Maximum target per position (%)","number",100);
  Object.assign(cap,{min:0.000001,max:100,step:"any"});
+ const allocationPreview=el("p","",grid);
+ allocationPreview.setAttribute("aria-live","polite");
+ function previewAllocation(){
+  allocationPreview.hidden=fields.rule.value!=="custom";
+  const tokens=x=>x.trim().split(/[,\s]+/).filter(Boolean);
+  const symbols=tokens(fields.symbols.value.toUpperCase()),parts=tokens(weights.value);
+  allocationPreview.textContent=symbols.length&&symbols.length===parts.length?
+   symbols.map((name,i)=>name+" "+parts[i]+"%").join(" · "):
+   "Enter one percentage per ticker. Every ticker must qualify at every rebalance.";
+ }
+ weights.oninput=previewAllocation;
+ fields.symbols.oninput=()=>{weights.value="";previewAllocation();};
  function showWeights(){
+  previewAllocation();
   for(const n of [weights,cap]){
    n.disabled=fields.rule.value!=="custom";n.required=!n.disabled;n.parentNode.hidden=n.disabled;
   }
@@ -265,7 +278,7 @@ globalThis.mountGold=function(root,request){
    const missing=data.dates.filter(r=>r[2].length);
    const counts=data.dates.map(r=>r[1]);
    status.textContent=data.dates.length+" decisions · "+Math.min(...counts)+"–"+Math.max(...counts)+" eligible per decision";
-   if(missing.length)el("strong",missing.length+" dates lack requested tickers. Both rules use the eligible subset on each date.",output);
+   if(missing.length)el("strong",missing.length+" dates lack requested tickers. "+(fields.rule.value==="custom"?"Custom weights require the full basket. This comparison will be blocked.":"Both rules use the eligible subset on each date."),output);
    el("p","Signal eligibility only. A trade, holding price or exit can still fail. No future prices enter selection.",output);
    const box=el("details","",output);el("summary","Dated signal coverage",box);
    for(const [day,n,gaps] of data.dates)el("p",day+" · "+n+" eligible"+(gaps.length?" · Missing "+gaps.join(", "):""),box);
@@ -526,7 +539,7 @@ globalThis.mountGold=function(root,request){
      const [m,a,c,y,f,rules,span=1]=presets[+choose.value];
      market.value=m;scopeOptions(a+"|"+c);
      start.value=y;end.value=+y+span-1;fields.frequency.value=f;
-     fields.rule.value=rules[0];fields.control.value=rules.at(-1);showWeights();
+     fields.rule.value=rules[0];fields.control.value=rules.at(-1);weights.value="";showWeights();
      fields.bp.value=5;fields.count.value=3;fields.symbols.value="";
      fields.members.checked=fields.unique.checked=fields.estimate.checked=false;
      choose.value="";

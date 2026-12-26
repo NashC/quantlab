@@ -30,6 +30,9 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    await g.getByText("Verify replay").click();
    await g.getByText(/Gold replay matched/).waitFor();
    assert.equal(await g.getByLabel("Maximum target").inputValue(),"40");
+   await g.getByText(/AMZN 40% · ADBE 30%/).first().waitFor();
+   await g.getByLabel("Optional tickers").fill("ADBE AMZN ORLY AZO");
+   assert.equal(await g.getByLabel("Target percentages").inputValue(),"");
    assert.deepEqual(errors,[]);
    await page.close();
   }
