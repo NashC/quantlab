@@ -191,3 +191,19 @@ Cempra's [2015 amended annual report, Item 5](https://www.sec.gov/Archives/edgar
 gives a fourth-quarter range of $15.43–34.79. The archive's December 31 value
 of $155.65 is outside that range. This establishes a price basis conflict but
 does not establish an exact replacement close.
+
+### Historical events and concurrent gaps
+
+Run `python -m quantlab.gold_event_review PACKAGE HISTORY OUT` with the frozen US
+inputs. The three checks run in parallel. Only the private events.json is written.
+The report stores the independent year-end CEMP reference separately from the
+next archived close. Their ratio is diagnostic. Never apply the factor across
+the entire history. AXP, LOW and CSCO returns include gross ex-date cash. They
+cannot authorize executions. ARTG has an entitlement of six dollars per share.
+Until settlement is evidenced, that claim is unavailable to fund purchases.
+
+The opening-quarter diagnostic counts the first absent strict mark per original
+equal-weight holding through the next rebalance, inclusive. It covers 27 of 731
+and 17 of 385 listings in 2011, and 119 of 1,049 and 69 of 388 listings in 2016
+(unfiltered then filtered). These overlapping counts include unresolved exits.
+They measure missing strict observations, not losses or additional eligible studies.
