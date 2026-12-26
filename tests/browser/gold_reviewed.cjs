@@ -51,10 +51,26 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     assert.equal(await result.locator("..").locator("details p").count(),12);
    }
    const choose=g.getByLabel(/Previously complete/);
+   if(process.argv.includes("--guided")){
+    const option=await choose.locator("option").filter({hasText:"TO · ETF · CAD · 2011–2013 · monthly"}).innerText();
+    await choose.selectOption({label:option});
+    assert.equal(await g.getByLabel("Last year").inputValue(),"2013");
+    await g.getByText("2 · Inspect signals").click();
+    await g.getByText(/36 decisions/).waitFor();
+    await g.getByText("3 · Run and compare").click();
+    await g.getByText("Save Gold result JSON").waitFor();
+    await g.getByText("4 · Compare saved runs").click();
+    await g.getByText("Explore account paths").first().click();
+    await g.getByLabel("Trading session").first().fill("10");
+    await g.getByText(/Session 10 · Strategy/).waitFor();
+    await g.getByLabel(/Rank verified/).selectOption("drawdown");
+    await g.getByText(/Experiment library · 1 run/).click();
+   }
    if(process.argv.includes("--mvp")){
     await g.getByLabel("Gold market").selectOption("US");
     await g.getByLabel("Instrument and quote currency").selectOption("ETF|USD");
     await g.getByLabel("First year").fill("2016");
+    await g.getByLabel("Last year").fill("2020");
     await g.getByLabel(/Optional tickers/).fill("SPY XLB XLF XLK XLI XLY XLE XLU XLV XLP");
     await g.getByText("Check signal coverage").click();
     await g.getByText(/60 decisions/).waitFor();
@@ -94,8 +110,9 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    if(process.argv.includes("--mvp")){
     const fresh=await browser.newPage({viewport:{width,height:844}});
     if(process.argv.includes("--workspace")){
-     await g.locator("p").filter({hasText:"Saved locally · 2 recipes"}).waitFor({state:"attached"});
+     await g.locator("p").filter({hasText:process.argv.includes("--guided")?"Saved locally · 3 recipes":"Saved locally · 2 recipes"}).waitFor({state:"attached"});
      await fresh.goto(new URL("/data-quality",process.argv[2]).href);
+     if(process.argv.includes("--guided"))await fresh.getByText(/Verified deliveries · US signal coverage/).waitFor();
      await fresh.getByText(/521 completions/).waitFor();
      await fresh.getByText(/584,691/).first().waitFor();
     }
@@ -109,7 +126,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
     await clean.getByText(/Gold replay matched/).waitFor();
     await clean.getByText("Experiment library · 1 run").waitFor();
     await fresh.close();
-    await g.getByText("Experiment library · 2 runs").click();
+    await g.getByText(process.argv.includes("--guided")?"Experiment library · 3 runs":"Experiment library · 2 runs").click();
     await g.getByLabel("Find a Gold experiment").fill("NOK");
     await g.getByText("Duplicate settings").click();
     assert.equal(await g.getByLabel("First year").inputValue(),"2013");

@@ -192,6 +192,14 @@ def dispatch(studio, request):
         from quantlab.gold_scan import matched
         presets = matched(studio.gold_readiness, snapshot) if hasattr(studio,"gold_readiness") else []
         recovery={"workspace":True} if hasattr(studio,"gold_workspace") else {}
+        if hasattr(studio,"gold_continuous"):
+            pins={2:"9cea3a04b7118df069c24fd058983b5e490440bebb9a80ebd148270fa0523b7b",
+                  3:"92af8035f9aa0184e2791e6dc7dcbe19505e59048f4081e3d03c9b109e2c2e25",
+                  5:"ac87c91af3b01f51756032c0294d0cdd23ce3efaf15cfb5e50808ff07085c232"}
+            for span,digest in pins.items():
+                path=studio.gold_continuous/f"continuous-{span}.csv"
+                checked(path,digest)
+                presets.extend([*entry,span] for entry in matched(path,snapshot))
         if hasattr(studio,"gold_expanded"):
             recovery["expandedAvailable"] = True
         if hasattr(studio, "gold_calendar_trials"):

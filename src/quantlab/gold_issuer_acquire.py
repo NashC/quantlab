@@ -13,6 +13,14 @@ import re
 import subprocess
 
 JOBS = {
+    "US-IGF": ("US4642883726", "https://www.ishares.com/us/products/239746/ishares-global-infrastructure-etf"),
+    "US-ENZL": ("US4642891232", "https://www.ishares.com/us/products/239672/ishares-msci-new-zealand-etf"),
+    "US-EIDO": ("US46429B3096", "https://www.ishares.com/us/products/239661/ishares-msci-indonesia-etf"),
+    "US-EWK": ("US4642863017", "https://www.ishares.com/us/products/239610/ishares-msci-belgium-etf"),
+    "TO-CGR": ("CA46433A2065", "https://www.blackrock.com/ca/investors/en/products/239558/ishares-global-real-estate-index-fund"),
+    "TO-XPF": ("CA46431J1003", "https://www.blackrock.com/ca/investors/en/products/239851/ishares-sptsx-north-american-preferred-stock-index-etf-cadhedged-fund"),
+    "TO-COW": ("CA46433W1095", "https://www.blackrock.com/ca/investors/en/products/239548/ishares-global-agriculture-index-fund"),
+    "TO-XMI": ("CA46433U1030", "https://www.blackrock.com/ca/investors/en/products/239625/ishares-msci-eafe-minimum-volatility-index-etf"),
     "US-IXUS": ("US46432F8344", "https://www.ishares.com/us/products/244048/ishares-core-msci-total-international-stock-etf"),
     "US-EWA": ("US4642861037", "https://www.ishares.com/us/products/239607/ishares-msci-australia-etf"),
     "US-EWD": ("US4642867562", "https://www.ishares.com/us/products/239684/ishares-msci-sweden-etf"),

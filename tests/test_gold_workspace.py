@@ -43,3 +43,21 @@ class Workspace(unittest.TestCase):
             self.publish(n,"conflict")
             with self.assertRaises(ValueError):
                 refresh(self.studio)
+
+    def test_staging_is_not_a_delivery(self):
+        import gzip
+        from quantlab.gold_workspace import delivery_history
+        for n in (10,20):
+            folder=self.root/str(n)
+            folder.mkdir()
+            cp=dict(responses=n,sha256="a"*64)
+            body=gzip.compress(json.dumps(dict(checkpoint=cp,
+                us=[["US","AAA",1,"US ETFs","active",["2020-01-02"]]])).encode())
+            (folder/"verified.json").write_text(json.dumps(cp))
+            (folder/"signals.json.gz").write_bytes(body)
+            (folder/"payload.sha256").write_text(hashlib.sha256(body).hexdigest())
+        tip=(self.root/"10"/"verified.json").read_bytes()
+        self.assertEqual(delivery_history(self.root,tip),[[10,1,1]])
+        (self.root/"10"/"signals.json.gz").write_bytes(b"changed")
+        with self.assertRaises(ValueError):
+            delivery_history(self.root,tip)

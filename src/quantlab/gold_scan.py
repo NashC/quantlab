@@ -22,7 +22,11 @@ def matched(path, snapshot):
     return [(*key,sorted(rules)) for key,rules in sorted(groups.items()) if len(rules)>=2]
 
 
-def scan(root, out, *, sensitivity=False, review=None, supplements=None, combined=None, issuer=None):
+def scan(root, out, *, sensitivity=False, review=None, supplements=None, combined=None, issuer=None, span=1):
+    if type(span) is not int or span not in (1,2,3,5):
+        raise ValueError("Unsupported continuous period")
+    if span>1 and (combined is None or issuer is not None):
+        raise ValueError("Use the combined baseline for continuous scans")
     if issuer is not None and combined is None:
         raise ValueError("Issuer overlay requires the combined baseline")
     if combined is not None and review is None:
@@ -54,11 +58,15 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None, combine
             target = out/"combined_trials.csv"
             if issuer is not None:
                 from hashlib import sha256
-                digest = "70170e8386c5061968ee6fe6b4d49e7c7d084088240ed9b22fa8d873eac54030"
+                digest = fingerprint(issuer/"summary.json")
+                if digest not in ("70170e8386c5061968ee6fe6b4d49e7c7d084088240ed9b22fa8d873eac54030","1ed946c7608bd4a3e1ed9291b80c6b3b2924d4e10805faf0808c3075b7bae8d4"):
+                    raise ValueError("Unreviewed issuer scan")
                 checked(issuer/"summary.json",digest)
                 evidence = json.loads((issuer/"summary.json").read_bytes())
                 stamp = sha256((stamp+digest).encode()).hexdigest()
                 target = out/"issuer_trials.csv"
+    if span>1:
+        target=out/f"continuous-{span}.csv"
     if sensitivity:
         target = out/"cash_sensitivity.csv"
         manifest = json.loads((out/"sensitivity.json").read_text())
@@ -112,8 +120,8 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None, combine
                     from gold where market=? and asset_class=? and currency=? and cash_flag=''""",
                     [market,asset,currency]).fetchall():
                     group[k].append((key,code,mom,vol))
-                for year in range(start,end+1):
-                    p = dict(start=year,end=year,count=3,frequency="monthly",estimate=False)
+                for year in range(start,end+2-span):
+                    p = dict(start=year,end=year+span-1,count=3,frequency="monthly",estimate=False)
                     months,stop = schedule(days,p)
                     chosen = {}
                     for rule,metric,sign in (("momentum_63",2,-1),("reversal_63",2,1),("volatility_63",3,1)):

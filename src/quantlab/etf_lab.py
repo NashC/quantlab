@@ -294,6 +294,8 @@ def main():
     parser.add_argument("--gold-recovery", help="Verified PSE calendar replay directory")
     parser.add_argument("--gold-combined", help="Pinned calendar return CSV for reviewed mode")
     parser.add_argument("--gold-reviewed", help="Pinned reviewed gross cash supplement directory")
+    parser.add_argument("--gold-deliveries",help="Read published local discovery reports")
+    parser.add_argument("--gold-continuous",help="Reviewed continuous scan directory")
     parser.add_argument("--gold-workspace", help="Private recipes and verified dashboard sources")
     args = parser.parse_args()
     studio = explore_studio.Studio(explore_studio.DEFAULT_ROOT)
@@ -323,6 +325,13 @@ def main():
     if args.gold_readiness:
         from pathlib import Path
         studio.gold_readiness = Path(args.gold_readiness).expanduser().resolve()
+    if args.gold_continuous or args.gold_deliveries:
+        if not args.gold_workspace or not args.gold_folder:
+            parser.error("Additional reports require a Gold workspace and package")
+        if args.gold_continuous:
+            studio.gold_continuous=Path(args.gold_continuous).resolve()
+        if args.gold_deliveries:
+            studio.gold_deliveries=Path(args.gold_deliveries).resolve()
     assets = {}
     if args.gold_workspace:
         from quantlab.gold_workspace import refresh

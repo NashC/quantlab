@@ -67,6 +67,34 @@ globalThis.mountGold=function(root,request){
  }
  const search=el("input","",el("label","Find a Gold experiment",library));
  search.type="search";
+ const rank=el("select","",el("label","Rank verified strategies within each comparison",library));
+ rank.add(new Option("Net growth · highest first","cagr"));
+ rank.add(new Option("Drawdown · lowest first","drawdown"));
+ rank.add(new Option("Turnover · lowest first","turnover"));
+ rank.onchange=refresh;
+ function chart(row,a,b){
+  const details=el("details","",row);
+  el("summary","Explore account paths",details);
+  const canvas=el("canvas","",details);
+  canvas.width=720;canvas.height=170;canvas.style.width="100%";
+  canvas.setAttribute("aria-label","Growth of 10,000. Teal strategy and orange control");
+  const slider=el("input","",el("label","Trading session",details));
+  Object.assign(slider,{type:"range",min:1,max:a.path.length,value:a.path.length});
+  const caption=el("p","",details);
+  const max=Math.max(...a.path,...b.path,1),min=Math.min(...a.path,...b.path,1);
+  function plot(){
+   const ctx=canvas.getContext("2d"),i=+slider.value-1;
+   ctx.clearRect(0,0,720,170);
+   const x=j=>5+710*j/(a.path.length-1);
+   for(const [path,color] of [[b.path,"#b24b1e"],[a.path,"#087166"]]){
+    ctx.beginPath();ctx.lineWidth=2;ctx.strokeStyle=color;
+    path.forEach((v,j)=>ctx.lineTo(x(j),160-150*(v-min)/(max-min||1)));ctx.stroke();
+   }
+   ctx.fillStyle="#465569";ctx.fillRect(x(i),0,1,170);
+   caption.textContent="Session "+(i+1)+" · Strategy "+(10000*a.path[i]).toFixed(2)+" · Control "+(10000*b.path[i]).toFixed(2);
+  }
+  slider.oninput=plot;details.ontoggle=()=>{if(details.open)plot();};
+ }
  const results=el("div","",library),experiments=new Map();
  function loadPlan(p){
   market.value=p.market;scopeOptions(p.asset+"|"+p.currency);
@@ -78,7 +106,9 @@ globalThis.mountGold=function(root,request){
   results.replaceChildren();
   title.textContent="Experiment library · "+experiments.size+(experiments.size===1?" run":" runs");
   const groups=new Map();
-  for(const [id,receipt] of experiments){
+  const sorted=[...experiments].sort(([,a],[,b])=>
+   (rank.value==="cagr"?-1:1)*(a.report.accounts[0][rank.value]-b.report.accounts[0][rank.value]));
+  for(const [id,receipt] of sorted){
    const p=receipt.report.plan;
    const key=JSON.stringify(Object.keys(p).sort().filter(k=>k!=="rule").map(k=>
     [k,k==="symbols"?[...new Set(p.symbols.toUpperCase().split(/[,\s]+/).filter(Boolean))].sort():p[k]]));
@@ -89,7 +119,9 @@ globalThis.mountGold=function(root,request){
    }
    const box=groups.get(key),[a,b]=receipt.report.accounts;
    const row=el("div","",box);
-   el("p",names[p.rule]+" · "+id.slice(0,10)+" · Net CAGR "+(100*a.cagr).toFixed(2)+"% · Drawdown "+(-100*a.drawdown).toFixed(2)+"% · End vs control "+(10000*(a.nav-b.nav)).toFixed(2)+" "+p.currency,row);
+   const number=box.querySelectorAll("canvas").length+1;
+   el("p","#"+number+" · "+names[p.rule]+" · "+id.slice(0,10)+" · Net CAGR "+(100*a.cagr).toFixed(2)+"% · Drawdown "+(-100*a.drawdown).toFixed(2)+"% · End vs control "+(10000*(a.nav-b.nav)).toFixed(2)+" "+p.currency,row);
+   chart(row,a,b);
    el("button","Duplicate settings",row).onclick=()=>{clear();loadPlan(p);market.focus();status.textContent="Settings copied. Edit and run a new comparison.";};
    el("button","Verify replay",row).onclick=()=>launch(p,id);
    el("button","Export JSON",row).onclick=()=>downloadFundReport(receipt);
@@ -294,8 +326,8 @@ globalThis.mountGold=function(root,request){
     const hits=el("span","",find);hits.setAttribute("aria-live","polite");
     const choose=el("select","",label);
     choose.add(new Option("Choose a matched year and schedule…",""));
-    for(const [i,[m,a,c,y,f,rules]] of presets.entries()){
-     choose.add(new Option([m,a,c,y,f,rules.map(r=>names[r].split(" · ")[0]).join(" / ")].join(" · "),i));
+    for(const [i,[m,a,c,y,f,rules,span=1]] of presets.entries()){
+     choose.add(new Option([m,a,c,span===1?y:y+"–"+(+y+span-1),f,rules.map(r=>names[r].split(" · ")[0]).join(" / ")].join(" · "),i));
     }
     const all=Array.from(choose.options);
     query.onkeydown=e=>{if(e.key==="Enter")e.preventDefault();};
@@ -306,12 +338,20 @@ globalThis.mountGold=function(root,request){
      hits.textContent=(choose.length-1)+" matched presets · Historical completions only. Changing settings can block a run.";
     };
     query.oninput();
+    const guide=el("div","");
+    root.insertBefore(guide,status);
+    el("strong","Start a comparison",guide);
+    el("p","Pick a completed example or set a market and basket. Check which listings qualify before running. Examples are selected for data availability and can introduce selection bias.",guide);
+    el("button","1 · Choose a dataset",guide).onclick=()=>query.focus();
+    el("button","2 · Inspect signals",guide).onclick=()=>{inspect.click();status.scrollIntoView();};
+    el("button","3 · Run and compare",guide).onclick=()=>{run.click();status.scrollIntoView();};
+    el("button","4 · Compare saved runs",guide).onclick=()=>{library.open=true;search.focus();};
     choose.onchange=()=>{
      if(!choose.value)return;
      clear();
-     const [m,a,c,y,f,rules]=presets[+choose.value];
+     const [m,a,c,y,f,rules,span=1]=presets[+choose.value];
      market.value=m;scopeOptions(a+"|"+c);
-     start.value=end.value=y;fields.frequency.value=f;
+     start.value=y;end.value=+y+span-1;fields.frequency.value=f;
      fields.rule.value=rules[0];fields.control.value=rules.at(-1);
      fields.bp.value=5;fields.count.value=3;fields.symbols.value="";
      fields.members.checked=fields.unique.checked=fields.estimate.checked=false;

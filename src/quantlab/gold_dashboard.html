@@ -11,7 +11,7 @@ label{display:grid;gap:4px;font-size:14px}b{color:#087763}i{display:block;backgr
 .line{display:flex;justify-content:space-between;gap:8px}.wide{flex-basis:350px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{text-align:right;padding:9px;border-bottom:1px solid #edf1f3}td:first-child,th:first-child{text-align:left}
 </style>
 <header><small>QUANTLAB &nbsp; / &nbsp; RESEARCH DATA</small><h1>Coverage &amp; quality</h1><p id="stamp"></p></header>
-<main><section id="archive"></section><article><h2>Common stock price intake · global</h2><div class="scroll" id="stocks"></div>
+<main><div id="deliveries"></div><section id="archive"></section><article><h2>Common stock price intake · global</h2><div class="scroll" id="stocks"></div>
 <p>Receipt counts include incomplete histories. <span id="calendar"></span></p></article>
 <p id="trend"></p><h2 style="margin-top:28px">Gold research sample</h2>Separate historical execution package. Filters apply to signals and trials only.<nav><label>Market<select id="venue"><option value="">All markets</option></select></label><label>Instrument<select id="asset"><option value="">All instruments</option><option>ETF</option><option>Common Stock</option></select></label></nav>
 <div id="report" aria-live="polite"></div>
@@ -25,6 +25,13 @@ function table(parent,labels,rows){
  const t=add(parent,"table",""),h=t.createTHead().insertRow(),body=t.createTBody();
  for(const title of labels)add(h,"th",title);
  for(const row of rows){const tr=body.insertRow();for(const v of row)add(tr,"td",typeof v==="number"?num(v):v)}
+}
+if(data.deliveries?.length){
+ const panel=add(get("deliveries"),"article",""),rows=data.deliveries;
+ add(panel,"h2","Verified deliveries · US signal coverage");
+ const box=add(panel,"div","");box.className="scroll";
+ table(box,["Receipt checkpoint","US listings","Signal months","Change in months"],rows.map(([n,l,m],i)=>[n,l,m,i?m-rows[i-1][2]:"—"]));
+ add(panel,"p","Latest published checkpoint and earlier verified deliveries. More receipts may leave the US signal sample unchanged. Detailed intake below uses its own frozen report.");
 }
 const info=data.inventory,lat=info.eod_reserved_to_received_ms;
 get("calendar").textContent="Calendar review repaired "+num(info.calendar_repair_months)+" months and left "+num(info.calendar_unresolved_months)+" unresolved. Global missing sessions "+(info.global_missing_session_count==null?"are unmeasured.":num(info.global_missing_session_count)+".");

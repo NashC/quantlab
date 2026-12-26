@@ -104,3 +104,13 @@ Use the expanded launcher settings plus --gold-workspace PRIVATE_DIR. The direct
 The dashboard and Lab share the loopback server. The workspace keeps research.sqlite with approval history and experiment recipes. Recipes preserve the plan field order used by the original browser receipt. Restore recomputes the result against the same snapshot before showing performance. Export a JSON receipt as well. The database alone cannot replace the frozen inputs. Use an isolated temporary workspace for browser tests with --workspace.
 
 The next eight issuer series raised the independent match count from 137 to 146 and supported windows from 1,073 to 1,131. To reproduce the separate holding-price scenario run gold_scan.scan(package, private_out, review=cash_folder, combined=calendar_csv, issuer=verified_folder) with Path arguments. Keep issuer_trials.csv next to the verified folder. All 2,964 original selections use the combined baseline. Extra cash returns can mark a holding only. Seven of eleven affected paths completed, three encountered another missing mark, and one required an unavailable trading price. The experimental total is 521 compared with 514. Neither the baseline nor the earlier expanded ranking trial changes.
+
+## Guided workspace
+
+Add --gold-deliveries pointing to the local GoldDiscovery-v2 producer folder and --gold-continuous pointing to the reviewed scan directory. The dashboard checks the published checkpoint, verified file and compressed payload digest. It displays up to 30 verified cuts through the published tip. An unchanged signal panel can accompany a larger receipt total. Detailed intake and execution still use separate frozen inputs.
+
+Build the continuous scans using gold_scan.scan(package, output, review=cash_folder, combined=calendar_csv, span=n) for 2, 3 and 5 years. Keep the original start year and the span-specific filename together. These are contiguous paths with no annual restart. Of 2,622 two-year trials, 156 completed, giving 28 settings with at least two complete rules. Three-year trials yielded 55 of 2,298 and seven matched settings. Five-year trials yielded 12 of 1,686 and no matched settings. The picker only shows matched settings. This retrospective screen favors complete histories and cannot establish strategy superiority.
+
+Restore saved recipes before comparing results. Within each settings group choose a ranking metric and inspect strategy and control balances by trading session. Browser checks use --guided in addition to --workspace. Keep test databases isolated from personal experiments.
+
+The latest issuer pilot matched 152 events across 1,170 signal months. XPF, EFV and SLXX remain held. Combined plus issuer holding marks still completed 521 paths. The baseline is unchanged.

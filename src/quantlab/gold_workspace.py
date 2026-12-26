@@ -48,21 +48,25 @@ def refresh(studio):
     """Only a replacement of the private approval file triggers a new generation."""
     source=studio.gold_workspace/"sources.json"
     raw=source.read_bytes()
-    if getattr(studio,"approved_generation",None)==raw:
+    folder=getattr(studio,"gold_deliveries",None)
+    published=(folder/"published.json").read_bytes() if folder else None
+    if getattr(studio,"approved_generation",None)==(raw,published):
         return studio.dashboard_assets
-    assets=prepare(studio,raw)
+    assets=prepare(studio,raw,delivery_history(folder,published) if folder else [])
     studio.dashboard_assets=assets
-    studio.approved_generation=raw
+    studio.approved_generation=(raw,published)
     return assets
 
 
-def prepare(studio,raw):
+def prepare(studio,raw,deliveries):
     root=studio.gold_workspace
     require(root.is_dir() and not root.stat().st_mode & 0o077, "Use a private workspace directory")
     config=json.loads(raw)
     info=inventory(Path(config["inventory"]),config["sha256"])
     data=build(studio.gold_folder,studio.gold_readiness,Path(config["verified"]))
     data["inventory"]=info
+    data["deliveries"]=deliveries
+    data["generation"]=sha256(raw+json.dumps(deliveries).encode()).hexdigest()
     n=info["checkpoint"]["responses"]
     with closing(database(studio)) as db, db:
         db.execute("create table if not exists runs (digest text primary key,snapshot text,plan text)")
@@ -81,7 +85,7 @@ def prepare(studio,raw):
     html=before.replace("<main>",'<main><a href="/etf-lab#goldPanel">Return to Gold backtests</a>')+'<script src="/coverage-report.js"></script>'+after
     script += """
 // Preserve selections while open. Refresh only when the approved report changes.
-const generation=data.generated+data.inventory.checkpoint.sha256+data.evidence;
+const generation=data.generation;
 const verifiedStamp=get("stamp").textContent;
 setInterval(async()=>{
  try{
@@ -94,7 +98,7 @@ setInterval(async()=>{
  }catch{get("stamp").textContent="Refresh failed · showing last verified report "+data.generated;}
 },60000);
 """
-    generation=data["generated"]+info["checkpoint"]["sha256"]+data["evidence"]
+    generation=data["generation"]
     return {"/data-quality-version":(json.dumps(dict(generation=generation)).encode(),"application/json"),
             "/data-quality":(html.encode(),"text/html"),
             "/coverage-report.js":(script.encode(),"application/javascript")}
@@ -114,3 +118,35 @@ def library(studio,request,snapshot,meta):
                     ==(snapshot,plan),"Conflicting saved recipe")
         return dict(items=[dict(check=k,encoded=p) for k,p in db.execute(
             "select digest,plan from runs where snapshot=? order by rowid desc",(snapshot,))])
+
+
+def delivery_history(folder, published):
+    """Use the producer's published high-water mark. Ignore newer staging folders."""
+    import gzip
+    from datetime import date
+    tip=json.loads(published)
+    last=tip['responses']
+    require(type(last) is int and last>0,"Bad delivery count")
+    rows=[]
+    for n in sorted(int(x.name) for x in folder.iterdir() if x.name.isdecimal()
+                    and int(x.name)<=last and (x/'verified.json').is_file())[-30:]:
+        root=folder/str(n)
+        cp=json.loads((root/'verified.json').read_bytes())
+        require(cp['responses']==n and (n!=last or cp==tip),"Delivery mismatch")
+        payload=(root/'signals.json.gz').read_bytes()
+        require(sha256(payload).hexdigest()==(root/'payload.sha256').read_text().strip(),
+                "Changed delivery")
+        signals=json.loads(gzip.decompress(payload))
+        require(signals['checkpoint']==cp,"Wrong signal checkpoint")
+        seen=set()
+        months=0
+        for venue,code,key,cohort,population,dates in signals['us']:
+            require(venue=='US' and (cohort,key) not in seen and dates and
+                    len(set(dates))==len(dates) and
+                    all(date.fromisoformat(d)<=date(2020,12,31) for d in dates),
+                    "Invalid US discovery history")
+            seen.add((cohort,key))
+            months+=len(dates)
+        rows.append([n,len(seen),months])
+    require(rows and rows[-1][0]==last,"Missing published delivery")
+    return rows
