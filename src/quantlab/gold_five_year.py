@@ -15,10 +15,10 @@ BASKETS = (
 )
 
 
-def screen(studio):
+def screen(studio,baskets=BASKETS):
     snapshot=dispatch(studio,{"action":"gold_catalog"})["snapshot"]
     rows=[]
-    for market,currency,symbols in BASKETS:
+    for market,currency,symbols in baskets:
         for start in (2011,2016):
             for frequency in ("monthly","quarterly"):
                 for rule in ("momentum_63","volatility_63","inverse_volatility"):

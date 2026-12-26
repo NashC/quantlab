@@ -75,6 +75,7 @@ def prepare(studio,raw,deliveries):
     data["generation"]=sha256(raw+json.dumps(deliveries).encode()).hexdigest()
     n=info["checkpoint"]["responses"]
     with closing(database(studio)) as db, db:
+        db.execute("create table if not exists templates (snapshot text,name text collate nocase,plan text,primary key(snapshot,name))")
         db.execute("create table if not exists runs (digest text primary key,snapshot text,plan text)")
         db.execute("create table if not exists history (receipts integer primary key, digest text, eod integer)")
         db.execute("begin immediate")
@@ -114,6 +115,15 @@ def library(studio,request,snapshot,meta):
     require(hasattr(studio,"gold_workspace") and request.get("snapshot")==snapshot,
             "Choose the matching private workspace")
     with closing(database(studio)) as db, db:
+        if request["action"]=="gold_template":
+            name=request["name"]
+            require(isinstance(name,str) and name==name.strip() and name.isprintable()
+                    and 1<=len(name)<=60,"Use a configuration name of 1–60 characters")
+            validate(request["plan"],meta)
+            plan=json.dumps(request["plan"],sort_keys=True,allow_nan=False)
+            db.execute("insert or ignore into templates values (?,?,?)",(snapshot,name,plan))
+            require(db.execute("select plan from templates where snapshot=? and name=?",
+                               (snapshot,name)).fetchone()==(plan,), "Choose another name to preserve the original")
         if request["action"]=="gold_save":
             key=request["check"]
             require(isinstance(key,str) and re.fullmatch("[0-9a-f]{64}",key),"Invalid result ID")
@@ -122,7 +132,9 @@ def library(studio,request,snapshot,meta):
             db.execute("insert or ignore into runs values (?,?,?)",(key,snapshot,plan))
             require(db.execute("select snapshot,plan from runs where digest=?",(key,)).fetchone()
                     ==(snapshot,plan),"Conflicting saved recipe")
-        return dict(items=[dict(check=k,encoded=p) for k,p in db.execute(
+        templates=[dict(name=n,plan=json.loads(p)) for n,p in db.execute(
+            "select name,plan from templates where snapshot=? order by name",(snapshot,))]
+        return dict(templates=templates,items=[dict(check=k,encoded=p) for k,p in db.execute(
             "select digest,plan from runs where snapshot=? order by rowid desc",(snapshot,))])
 
 

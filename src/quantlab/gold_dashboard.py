@@ -72,15 +72,16 @@ def build(root, trials, verified):
         scan = Counter((r['market'], r['asset'], r['status']) for r in csv.DictReader(f))
     from hashlib import sha256
     current = '70170e8386c5061968ee6fe6b4d49e7c7d084088240ed9b22fa8d873eac54030'
+    paths = "1393befefcf4e3455247eae6345cbbff73ee8e60085489547cb629ed9e319bf0"
     guided = "a17bdc90236ee1ec9f80d74aa92629cebecd227805492f5c15216177a3668b4a"
     latest = "1ed946c7608bd4a3e1ed9291b80c6b3b2924d4e10805faf0808c3075b7bae8d4"
     digest = sha256((verified/'summary.json').read_bytes()).hexdigest()
-    if digest not in (guided,latest,current,'e206fb5f444601fed2fde171201543fd4f469afbe49b0bf9e2a1b1045613e032'):
+    if digest not in (paths,guided,latest,current,'e206fb5f444601fed2fde171201543fd4f469afbe49b0bf9e2a1b1045613e032'):
         raise ValueError('Unreviewed evidence')
     pilot = None
-    if digest in (guided,latest,current):
+    if digest in (paths,guided,latest,current):
         path = verified.parent/'issuer_trials.csv'
-        checked(path,'1f610fb162023f2d0e2f8b701e2cbb74ffc139b30b35497f07e475abff55ccd6' if digest==guided else '08c09bc9c6d1124d9c6858f6b47aaae748e84f8c96f2c8c728780d7cdf188e25' if digest==latest else '0aa875d7b2cf0819b836e7b959b2c89c323e5d81aa3c2c3a3f45a4e9972bac71')
+        checked(path,'c118ade496411e17babdec4c77e549543922a18129b2050fe785f9d708e8ca45' if digest==paths else '1f610fb162023f2d0e2f8b701e2cbb74ffc139b30b35497f07e475abff55ccd6' if digest==guided else '08c09bc9c6d1124d9c6858f6b47aaae748e84f8c96f2c8c728780d7cdf188e25' if digest==latest else '0aa875d7b2cf0819b836e7b959b2c89c323e5d81aa3c2c3a3f45a4e9972bac71')
         with trials.open() as original, path.open() as updated:
             pairs = list(zip(csv.DictReader(original),csv.DictReader(updated),strict=True))
         keys=("market","asset","currency","year","frequency","rule","min_eligible")
@@ -103,7 +104,20 @@ def build(root, trials, verified):
             raise ValueError('Event totals changed')
         events.append([market,len(data),counts['matched'],counts['needs evidence'],
                        sum(int(x['windows']) for x in data if x['status']=='matched')])
-    return dict(rows=rows, pilot=pilot, sectors=sectors, scan=[[*key,n] for key,n in scan.items()], events=events,
+    queue=verified/'issuer-queue.csv'
+    checked(queue,summary['outputs'][queue.name])
+    with queue.open() as f:
+        leads=sorted([[r['market'],r['code'],int(r['events']),int(r['listing_months']),
+                       int(r['entry_closes'])] for r in csv.DictReader(f)],key=lambda row:-row[-1])
+    gaps=[]
+    if digest==paths:
+        file=verified.parent/'issuer-continuous-5.csv'
+        checked(file,'de44e31ef917fe623fc9ce8730d48d214a286c98f0ada45fa7b7d75330f3b83b')
+        with file.open() as f:
+            counts=Counter((r["market"],r["code"],r["day"],r["id"]) for r in csv.DictReader(f)
+                           if r["status"]=="mark")
+        gaps=[[*k[:3],n] for k,n in counts.most_common()]
+    return dict(leads=leads,gaps=gaps,rows=rows, pilot=pilot, sectors=sectors, scan=[[*key,n] for key,n in scan.items()], events=events,
                 generated=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
                 snapshot=PARENT[:12], evidence=summary['evidence'][:12])
 

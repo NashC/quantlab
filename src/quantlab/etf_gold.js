@@ -123,10 +123,48 @@ globalThis.mountGold=function(root,request){
    if(node.type==="checkbox")node.checked=p[key];else node.value=p[key];
   }
  }
+ function comparisonChart(box,items){
+  if(items.length<2)return;
+  const panel=el("details","",box);box.insertBefore(panel,box.children[1]);
+  el("summary","Compare wealth and underwater periods",panel);
+  const days=items[0].days;
+  if(items.some(r=>r.days.length!==days.length||r.days.some((d,i)=>days[i]!==d))){
+   el("p","Different trading calendars. Comparison withheld.",panel);return;
+  }
+  const series=items.map(r=>[names[r.report.plan.rule]+" · "+r.check.slice(0,6),r.report.accounts[0].path]);
+  series.unshift(["Control · "+names[items[0].report.plan.control],items[0].report.accounts[1].path]);
+  const mode=el("select","",el("label","Portfolio chart",panel));
+  mode.add(new Option("Cumulative wealth","wealth"));mode.add(new Option("Underwater · % below peak","loss"));
+  const canvas=el("canvas","",panel);canvas.width=800;canvas.height=260;canvas.style.width="100%";
+  const cursor=el("input","",el("label","Comparison session",panel));
+  Object.assign(cursor,{type:"range",min:1,max:days.length,value:days.length});
+  const legend=el("div","",panel);
+  const lines=series.map(([label,path],i)=>{
+   let peak=1;
+   return {label,color:i?"hsl("+((i*137)%360)+",72%,34%)":"#344358",
+    wealth:path.map(v=>10000*v),loss:path.map(v=>{peak=Math.max(peak,v);return 100*(v/peak-1);})};
+  });
+  function plot(){
+   const k=mode.value,t=+cursor.value-1;
+   const lo=Math.min(k==="loss"?0:10000,...lines.map(r=>Math.min(...r[k])));
+   const hi=Math.max(k==="loss"?0:10000,...lines.map(r=>Math.max(...r[k])));
+   const ctx=canvas.getContext("2d"),x=i=>70+720*i/(days.length-1),y=v=>235-220*(v-lo)/(hi-lo||1);
+   ctx.clearRect(0,0,800,260);ctx.font="15px system-ui";ctx.fillStyle="#344358";
+   ctx.fillText(hi.toFixed(1),0,19);ctx.fillText(lo.toFixed(1),0,238);
+   ctx.fillRect(x(t),5,1,235);legend.replaceChildren();el("strong",days[t],legend);
+   for(const r of lines){
+    ctx.beginPath();ctx.lineWidth=2;ctx.strokeStyle=r.color;
+    r[k].forEach((v,i)=>ctx.lineTo(x(i),y(v)));ctx.stroke();
+    const line=el("div",r.label+" · "+r[k][t].toFixed(2)+(k==="loss"?"%":" "+items[0].report.plan.currency),legend);
+    line.style.borderLeft="6px solid "+r.color;line.style.paddingLeft="8px";
+   }
+  }
+  cursor.oninput=mode.onchange=plot;panel.ontoggle=()=>{if(panel.open)plot();};
+ }
  function refresh(){
   results.replaceChildren();
   title.textContent="Experiment library · "+experiments.size+(experiments.size===1?" run":" runs");
-  const groups=new Map();
+  const groups=new Map(),series=new Map();
   const sorted=[...experiments].sort(([,a],[,b])=>
    (rank.value==="cagr"?-1:1)*(a.report.accounts[0][rank.value]-b.report.accounts[0][rank.value]));
   for(const [id,receipt] of sorted){
@@ -139,6 +177,8 @@ globalThis.mountGold=function(root,request){
     const box=el("article","",results);el("strong",desc,box);groups.set(key,box);
    }
    const box=groups.get(key),[a,b]=receipt.report.accounts;
+   if(!series.has(box))series.set(box,[]);
+   series.get(box).push(receipt);
    const row=el("div","",box);
    const current=a[rank.value];
    const number=Number(box.dataset.total||0)+1;
@@ -153,6 +193,7 @@ globalThis.mountGold=function(root,request){
    el("button","Verify replay",row).onclick=()=>launch(p,id);
    el("button","Export JSON",row).onclick=()=>downloadFundReport({check:receipt.check,report:receipt.report});
   }
+  for(const [box,items] of series)comparisonChart(box,items);
   if(!groups.size)el("p","No matching experiments. Run a comparison or replay a saved JSON file.",results);
  }
  search.oninput=refresh;refresh();
@@ -226,7 +267,32 @@ globalThis.mountGold=function(root,request){
     link.href="/data-quality";link.target="_blank";link.rel="noopener";
     root.insertBefore(link,status);
     library.querySelector("p").textContent="Recipes save automatically on this laptop. Restore a recipe to verify its result before comparison. Export JSON for a portable copy.";
-    try{savedList((await request({action:"gold_saved",snapshot})).items);}
+    const builder=el("details","");root.insertBefore(builder,form);
+    el("summary","Build and reuse a portfolio",builder);
+    el("p","Set the market, ticker basket, strategy, control and costs below. Save the setup before or after testing. Saved settings do not establish eligibility.",builder);
+    const titleInput=el("input","",el("label","Configuration name",builder));
+    titleInput.maxLength=60;
+    const savePlan=el("button","Save current setup",builder);
+    const pick=el("select","",el("label","Saved portfolio setups",builder));
+    const note=el("p","",builder);note.setAttribute("role","status");
+    function templates(rows){
+     pick.replaceChildren(new Option("Choose a setup…",""));
+     rows.forEach(({name},i)=>pick.add(new Option(name,i)));
+     pick.onchange=()=>{
+      if(!pick.value)return;
+      const item=rows[+pick.value];clear();loadPlan(item.plan);
+      titleInput.value=item.name;pick.value="";note.textContent="Loaded "+item.name+". Check coverage before running.";
+     };
+    }
+    savePlan.onclick=async()=>{
+     if(!form.reportValidity())return;
+     const name=titleInput.value.trim();
+     try{
+      const reply=await request({action:"gold_template",name,snapshot,plan:plan()});
+      templates(reply.templates);note.textContent="Saved setup · "+name;
+     }catch(e){note.textContent=e.message;}
+    };
+    try{const reply=await request({action:"gold_saved",snapshot});savedList(reply.items);templates(reply.templates);}
     catch(e){saveStatus.textContent="Cannot load saved recipes. "+e.message;}
    }
    if(catalog.expandedAvailable){
@@ -368,6 +434,22 @@ globalThis.mountGold=function(root,request){
     const guide=el("div","");
     root.insertBefore(guide,status);
     el("strong","Start a comparison",guide);
+    if(catalog.equity){
+     const equity=el("select","",el("label","Equity basket screen · varying eligibility",guide));
+     equity.add(new Option("Choose a completed equity comparison…",""));
+     const blocked=el("details","",guide);
+     el("summary",catalog.equity.filter(x=>x.reason).length+" blocked equity screens",blocked);
+     catalog.equity.forEach(({plan:p,reason,minimum,maximum},i)=>{
+      const label=[p.market,p.symbols,p.start+"–"+p.end,p.frequency,names[p.rule]].join(" · ");
+      if(reason)el("p",label+" · "+reason,blocked);
+      else equity.add(new Option(label+" · "+minimum+"–"+maximum+" eligible",i));
+     });
+     equity.onchange=()=>{
+      if(!equity.value)return;
+      clear();loadPlan(catalog.equity[+equity.value].plan);equity.value="";
+      status.textContent="Changing basket. Only two to four tickers qualified at each decision. Inspect dated coverage.";
+     };
+    }
     if(catalog.fiveYear){
      const examples=el("select","",el("label","Five-year ETF basket examples",guide));
      examples.add(new Option("Choose a five-year comparison…",""));

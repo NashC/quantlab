@@ -14,6 +14,10 @@ label{display:grid;gap:4px;font-size:14px}b{color:#087763}i{display:block;backgr
 <main><div id="deliveries"></div><section id="archive"></section><article><h2>Common stock price intake · global</h2><div class="scroll" id="stocks"></div>
 <p>Receipt counts include incomplete histories. <span id="calendar"></span></p></article>
 <p id="trend"></p><h2 style="margin-top:28px">Gold research sample</h2>Separate historical execution package. Filters apply to signals and trials only.<nav><label>Market<select id="venue"><option value="">All markets</option></select></label><label>Instrument<select id="asset"><option value="">All instruments</option><option>ETF</option><option>Common Stock</option></select></label></nav>
+<article><h2>Recovery priorities</h2>
+<p>Ranked by affected listing-months with entry prices. These are opportunities for evidence review. Several blockers can affect the same backtest.</p>
+<div id="leads" class="scroll"></div><h2>Five-year holding gaps</h2><p id="impact"></p><div class="scroll" id="gaps"></div>
+<p>These two tables follow the market filter across all instruments. The five-year scan includes experimental issuer marks.</p></article>
 <div id="report" aria-live="polite"></div>
 <article><h2>US sector check · 2016–20</h2><p id="sector"></p><details><summary>See missing signals by month</summary><div id="months" class="scroll"></div></details></article>
 <article style="margin-top:16px"><h2>Dividend verification · four markets</h2><p>Independent evidence pilot across all assets. Separate from the filters and strict signals above. A matched event can support several months.</p><div class="scroll" id="cash"></div></article>
@@ -66,6 +70,13 @@ for(const v of venues)get("venue").add(new Option(v,v));
 get("stamp").textContent="Frozen discovery · Jan 2011 – Dec 2020   /   Generated "+data.generated;
 function draw(){
  const match=r=>(!get("venue").value||r[0]===get("venue").value)&&(!get("asset").value||r[1]===get("asset").value);
+ const venue=get("venue").value;
+ const leads=data.leads.filter(r=>!venue||venue===r[0]),gaps=data.gaps.filter(r=>!venue||venue===r[0]);
+ get("leads").replaceChildren();get("gaps").replaceChildren();
+ if(leads.length)table(get("leads"),["Market","Ticker","Events","Candidate months","With entry price"],leads.slice(0,10));
+ else add(get("leads"),"p","No issuer leads in this evidence sample.");
+ get("impact").textContent=gaps.length?num(sum(gaps,3))+" blocked paths · "+num(gaps.length)+" distinct first missing marks":"No recorded holding gaps in this sample.";
+ if(gaps.length)table(get("gaps"),["Market","Ticker","First missing date","Affected paths"],gaps.slice(0,10));
  const a=data.rows.filter(match),t=data.scan.filter(match),n=sum(t,3),out=get("report");out.replaceChildren();
  const count=k=>sum(t.filter(r=>r[2]===k),3);
  const cards=add(out,"section","");

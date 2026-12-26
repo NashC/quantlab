@@ -13,6 +13,16 @@ import re
 import subprocess
 
 JOBS = {
+    "US-IVE": ("US4642874089", "https://www.ishares.com/us/products/239728/ishares-s-p-500-value-etf"),
+    "US-SLVP": ("US4642863272", "https://www.ishares.com/us/products/239656/ishares-msci-global-silver-and-metals-miners-etf"),
+    "US-IEFA": ("US46432F8427", "https://www.ishares.com/us/products/244049/ishares-core-msci-eafe-etf"),
+    "US-EEMA": ("US4642864262", "https://www.ishares.com/us/products/239629/ishares-msci-emerging-markets-asia-etf"),
+    "US-EMIF": ("US4642882165", "https://www.ishares.com/us/products/239735/ishares-emerging-markets-infrastructure-etf"),
+    "TO-CEW": ("CA46433J1084", "https://www.blackrock.com/ca/investors/en/products/239532/ishares-equal-weight-banc-lifeco-etf"),
+    "TO-XDIV": ("CA46435V1094", "https://www.blackrock.com/ca/investors/en/products/287823/ishares-core-msci-canadian-quality-dividend-index-etf"),
+    "TO-CPD": ("CA46431G2053", "https://www.blackrock.com/ca/investors/en/products/239836/ishares-sptsx-canadian-preferred-share-index-fund"),
+    "TO-XEI": ("CA46431L1132", "https://www.blackrock.com/ca/investors/en/products/239846/ishares-sptsx-equity-income-index-etf"),
+    "TO-XEH": ("CA46434X1069", "https://www.blackrock.com/ca/investors/en/products/262832/ishares-msci-europe-imi-index-etf-cadhedged-fund"),
     "US-EWM": ("US46434G8143", "https://www.ishares.com/us/products/239669/ishares-msci-malaysia-etf"),
     "US-EWN": ("US4642868149", "https://www.ishares.com/us/products/239671/ishares-msci-netherlands-etf"),
     "US-DVYE": ("US4642863199", "https://www.ishares.com/us/products/239526/ishares-emerging-markets-dividend-etf"),

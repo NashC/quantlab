@@ -182,7 +182,7 @@ def dispatch(studio, request):
         if combined is not None:
             from quantlab import gold_combined
             snapshot = gold_combined.snapshot(snapshot, combined)
-    if request["action"] in ("gold_save","gold_saved"):
+    if request["action"] in ("gold_save","gold_saved","gold_template"):
         from quantlab.gold_workspace import library
         return library(studio,request,snapshot,meta)
     if request["action"]=="gold_expanded":
@@ -211,6 +211,12 @@ def dispatch(studio, request):
                 trial=json.loads(five.read_bytes())
                 require(trial["snapshot"]==snapshot,"Different five-year snapshot")
                 recovery["fiveYear"]=trial["rows"]
+            equity=studio.gold_continuous/"equity.json"
+            if equity.exists():
+                checked(equity,"33d095707ed435d72856cb81d7b0fd9067a73d646d3f8c5a56c0b0146cf7b858")
+                screen=json.loads(equity.read_bytes())
+                require(screen["snapshot"]==snapshot,"Different equity screen snapshot")
+                recovery["equity"]=screen["rows"]
         if hasattr(studio,"gold_expanded"):
             recovery["expandedAvailable"] = True
         if hasattr(studio, "gold_calendar_trials"):

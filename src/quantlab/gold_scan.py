@@ -59,7 +59,7 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None, combine
             if issuer is not None:
                 from hashlib import sha256
                 digest = fingerprint(issuer/"summary.json")
-                if digest not in ("70170e8386c5061968ee6fe6b4d49e7c7d084088240ed9b22fa8d873eac54030","1ed946c7608bd4a3e1ed9291b80c6b3b2924d4e10805faf0808c3075b7bae8d4","a17bdc90236ee1ec9f80d74aa92629cebecd227805492f5c15216177a3668b4a"):
+                if digest not in ("70170e8386c5061968ee6fe6b4d49e7c7d084088240ed9b22fa8d873eac54030","1ed946c7608bd4a3e1ed9291b80c6b3b2924d4e10805faf0808c3075b7bae8d4","a17bdc90236ee1ec9f80d74aa92629cebecd227805492f5c15216177a3668b4a","1393befefcf4e3455247eae6345cbbff73ee8e60085489547cb629ed9e319bf0"):
                     raise ValueError("Unreviewed issuer scan")
                 checked(issuer/"summary.json",digest)
                 evidence = json.loads((issuer/"summary.json").read_bytes())
