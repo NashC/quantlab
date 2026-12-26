@@ -207,3 +207,21 @@ equal-weight holding through the next rebalance, inclusive. It covers 27 of 731
 and 17 of 385 listings in 2011, and 119 of 1,049 and 69 of 388 listings in 2016
 (unfiltered then filtered). These overlapping counts include unresolved exits.
 They measure missing strict observations, not losses or additional eligible studies.
+
+### Batch reconciliation of historical US members
+
+Run `python -m quantlab.gold_event_batch PACKAGE HISTORY PRIVATE_OUTPUT`
+against the same inputs plus the pinned breadth-v4 payment table. The batch
+examines quarterly eligible members before optional filters, from opening
+through the next rebalance or final session, stopping at the first session
+after the last raw bar. This measures potential gaps even after an earlier
+blocker would have halted an account. It does not simulate completed trades.
+
+The 40 quarters contain 41,619 listing-quarter observations and 3,489 distinct
+missing listing-dates. Of these, 2,916 enter one or more reviews. The other
+573 are retained separately. The categories overlap. In particular, the 433
+terminal gaps are possible exits, not 433 confirmed acquisitions. The 29 cash
+terms candidates have no settlement authorization. The ARTG claim is separate.
+A matching internal dividend return does not independently confirm an event.
+Split scenarios test alternative units without changing prices or signals.
+The batch writes a private batch.json and cannot change execution eligibility.
