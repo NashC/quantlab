@@ -39,6 +39,7 @@ def quote(value, factor):
 
 
 def verify(folder, source):
+    from quantlab.gold_etf_replay import NATIVE, verify_native
     events = json.loads(read_checked(folder/"etf-events.json", DIGEST))
     if events["snapshot"] != PARENT:
         raise ValueError("Wrong snapshot")
@@ -58,6 +59,9 @@ def verify(folder, source):
             raise ValueError("Unexpected quote dates")
         factor = 2**len(splits)
         before,after = [quote(p["Close"],factor) for p in prices[i-1:i+1]]
+        if NATIVE[code] != (prior,str(before),str(after)):
+            raise ValueError("Pinned closing prices changed")
+        verify_native(code,prior,*row[2:4])
         old,new = [Decimal(str(v)) for v in row[2:4]]
         cash = Decimal(REFERENCES[code,day][0])
         change = (after+cash)/before - (new+cash)/old

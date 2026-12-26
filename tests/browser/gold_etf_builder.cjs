@@ -12,7 +12,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),fs=r
    const answer=p.locator("#answer");
    await answer.getByText(/strict dated universe/).waitFor();
    const cold=Date.now()-start;
-   for(const [id,n,scope] of [["etfQualified",80,"qualified_holding"],["etfSensitivity",126,"sensitivity_only"]]){
+   for(const [id,n,scope] of [["etfQualified",227,"qualified_holding"],["etfSensitivity",54,"sensitivity_only"]]){
     const panel=p.locator("#"+id);
     await panel.locator("summary").click();
     assert.equal(await panel.locator("tr").count(),n+1,await panel.innerText().then(x=>x.slice(0,260)));

@@ -66,7 +66,9 @@ def leg(row, spy):
     return nav-1, draw, fees*10000, volume/2/years, count
 
 
-for filename, expected in [("etf-qualified.csv",80),("etf-sensitivities.csv",126)]:
+for filename, expected in [("etf-qualified.csv",227),("etf-sensitivities.csv",54)]:
+    if filename=="etf-sensitivities.csv":
+        prices["2011-09-21"]=(20878,55.58,52.77,.11808)
     with (root/filename).open() as f:
         rows = list(csv.DictReader(f))
     assert len(rows)==expected

@@ -11,6 +11,27 @@ CLOSES = {"2015-12-18":(204.86,200.02),"2018-12-21":(247.17,240.70),
 PANEL = "3775b8216dc92ab02850b0c3a762a09bd5071c28b713d85ea4abe573bc247166"
 
 
+# Pinned native closes verified by gold_etf_quote_check against both CSV hashes.
+NATIVE = {"TNA": ("2013-12-11","66.94","66.13"), "RXL": ("2011-09-20","55.58","52.77")}
+
+
+def verify_native(code, prior_day, prior, close):
+    """Preserve the contiguous archive path. Resolve RXL only on its observed grid."""
+    day, first, last = NATIVE[code]
+    require(prior_day == day)
+    for archived, native in zip((prior,close),(first,last)):
+        value = Decimal(str(archived))
+        if code == "TNA":
+            require(value == Decimal(native))
+        else:
+            # The reconstructed four-decimal price is on a 16 x $0.0001 grid.
+            grid = Decimal(".0016")
+            nearest = (value/grid).to_integral_value()*grid
+            require(abs(value-nearest) <= Decimal("1e-12"))
+            require(abs(nearest-Decimal(native)) <= grid/2)
+    return float(first),float(last)
+
+
 def corrections(data):
     require(data["snapshot"]==PARENT and data["batch"]==PANEL)
     index=QualificationIndex(data)
@@ -36,28 +57,43 @@ def corrections(data):
         require(0<j<len(q["days"])-1 and q["tape"][key][j] is None)
         if code=="SPY":
             require(key==data["funds"]["SPY"] and (event["prior"],event["close"])==CLOSES[day])
-            approved.add((key,day))
+        else:
+            verify_native(code,q["days"][j-1],event["prior"],event["close"])
+        approved.add((key,day))
         value=(event["close"]+float(event["reference"]))/event["prior"]-1
         marks[day]=dict(code=code,key=key,day=day,value=value,quarter=i,offset=j,
-                        scope="Qualified holding" if code=="SPY" else "Price sensitivity only")
-    require(len(approved)==3 and len(marks)==5)
+                        scope="Qualified holding",basis="cent reconciled" if code=="RXL" else "exact")
+    require(len(approved)==5 and len(marks)==5)
     touched=index.update((data["snapshot"],data["batch"]),approved)
     qualified=index.ready-base
     cases=[]
+    alternate=[]
+    rx=marks["2011-09-21"]
+    _,before,after=NATIVE["RXL"]
+    cash=Decimal(REFERENCES["RXL",rx["day"]][0])
+    alternative=dict(rx,value=float((Decimal(after)+cash)/Decimal(before)-1),
+                     scope="Price sensitivity only",basis="independent cents")
     for (rule,first,last),cells in sorted(index.missing.items()):
         if not cells or (len(cells)>1 and (rule,first,last) not in qualified):
             continue
-        fixes=[marks[day] for key,day in sorted(cells) if day in marks and key==marks[day]["key"]]
+        fixes=[marks[day] for key,day in sorted(cells,key=lambda cell:cell[1]) if day in marks and key==marks[day]["key"]]
         if len(fixes)!=len(cells):
             continue
         qs=data["quarters"][first:last+1]
         a=account(qs,rule,fixes)
         b=account(qs,rule,fixes,data["funds"]["SPY"])
-        benchmark=(rule,first,last) in qualified
-        require(benchmark==all(x["code"]=="SPY" for x in fixes))
-        require((b["uses"] if benchmark else a["uses"])==len(fixes))
-        cases.append(dict(rule=rule,first=first,last=last,day=fixes[0]["day"],
-                          dates=[m["day"] for m in fixes],strategy=a,control=b))
-    require(len(qualified)==80 and len(cases)==206)
+        require((rule,first,last) in qualified)
+        require(a["uses"]+b["uses"]==len(fixes))
+        case=dict(rule=rule,first=first,last=last,day=fixes[0]["day"],
+                  dates=[m["day"] for m in fixes],strategy=a,control=b)
+        cases.append(case)
+        if rx in fixes:
+            revised=[alternative if m is rx else m for m in fixes]
+            alt=account(qs,rule,revised)
+            require(alt["uses"]==a["uses"])
+            alternate.append(dict(case,strategy=alt))
+    require(len(qualified)==len(cases)==227 and len(alternate)==54)
     return dict(marks=marks,cases=cases,affected=touched,strict=len(base),
+                sensitivity=dict(marks={rx["day"]:alternative,"2013-12-12":marks["2013-12-12"]},
+                                 cases=alternate),
                 combined=sum(len(index.missing[w])>1 for w in qualified))

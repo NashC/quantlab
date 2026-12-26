@@ -26,3 +26,14 @@ class QuoteChecks(unittest.TestCase):
             p.write_text("Date,Close")
             with self.assertRaisesRegex(ValueError,"Unexpected release"):
                 read_checked(p,"0"*64)
+
+    def test_historical_pair_only(self):
+        from quantlab.gold_etf_replay import verify_native
+        verify_native("TNA","2013-12-11",66.94,66.13)
+        verify_native("RXL","2011-09-20",55.580799999999996,52.7696)
+        for args in [("TNA","2013-12-11",66.94,66.1301),
+                     ("RXL","2011-09-19",55.5808,52.7696),
+                     ("RXL","2011-09-20",55.5808,52.7712),
+                     ("RXL","2011-09-20",55.5801,52.7696)]:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                verify_native(*args)

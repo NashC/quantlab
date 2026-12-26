@@ -68,8 +68,6 @@ index=QualificationIndex(d)
 approved=set()
 initial=index.ready.copy()
 for mark in d["reviewedRuns"]["marks"].values():
- if mark["code"]!="SPY":
-  continue
  approved.add((mark["key"],mark["day"]))
  revised=deepcopy(d)
  for m in d["reviewedRuns"]["marks"].values():

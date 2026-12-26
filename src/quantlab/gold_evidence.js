@@ -69,7 +69,8 @@ function showRuns(replay,id,heading,n,diagnostic=false){
  box.id=id;box.classList.add("replayPanel");
  by("builder").insertBefore(box,by("form"));
  add(box,"summary",heading);
- if(diagnostic)add(box,"p","Sensitivity only. Archive closes lack independent confirmation. These runs do not count as qualified.","hold");
+ if(id==="etfQualified")add(box,"p","80 SPY, 93 TNA, 33 RXL and 21 joint TNA + RXL windows. TNA closes match exactly. RXL agrees at cent precision. We keep the archived sub-cent values for continuity. Holding returns only. No trading or volume approval.");
+ if(diagnostic)add(box,"p","Sensitivity only. These repeat 54 qualified windows with the independent cent quotes for RXL. They add no new windows.","hold");
  add(box,"p","Fixed research replay · 10 equal positions · quarterly · SPY buy and hold · 5 bp per side. Only the indicated holding dates change. Dates overlap, and only previously blocked windows are shown. Do not average these as independent trials.");
  const label=add(box,"p","Checking daily paths…");
 
@@ -84,13 +85,13 @@ function showRuns(replay,id,heading,n,diagnostic=false){
    const m=marks[day],q=data.quarters[m.quarter];
    const p={rule,first,last,count:10,policy:"strict",bp:5};
    const benchmark=m.code==="SPY";
-   ensure((diagnostic?["TNA","RXL"].includes(m.code):benchmark||m.code==="ECYT")&&m.offset>0&&m.offset<q.days.length-1&&q.days[m.offset]===day);
+   ensure((diagnostic?["TNA","RXL"].includes(m.code):benchmark||["ECYT","TNA","RXL"].includes(m.code))&&m.offset>0&&m.offset<q.days.length-1&&q.days[m.offset]===day);
    const failed=continuousLeg(data,p,benchmark?"SPY":null);
    ensure(failed.reason?.startsWith(m.code+" · "+day+" · "));
    const quarters=data.quarters.slice();
    for(const date of dates){
    const m=marks[date],q=quarters[m.quarter],col=q.tape[m.key].slice();
-   ensure(m.code===marks[day].code&&m.offset>0&&m.offset<q.days.length-1&&q.days[m.offset]===date);
+   ensure((m.code===marks[day].code||(marks[day].code==="RXL"&&m.code==="TNA"))&&m.offset>0&&m.offset<q.days.length-1&&q.days[m.offset]===date);
    ensure(col[m.offset]===null);
    col[m.offset]=m.value;
    quarters[m.quarter]={...q,tape:{...q.tape,[m.key]:col}};
@@ -99,7 +100,7 @@ function showRuns(replay,id,heading,n,diagnostic=false){
    const a=continuousLeg(revised,p),b=continuousLeg(revised,p,"SPY");
    verify(a,strategy);verify(b,control);
    ensure(q.tape[m.key][m.offset]===null);
-   return {rule,day,dates,code:m.code,start:a.days[0],end:a.days.at(-1),a,b};
+   return {rule,day,dates,code:[...new Set(dates.map(d=>marks[d].code))].join("+"),start:a.days[0],end:a.days.at(-1),a,b};
   });
   ensure(results.length===n);
   label.textContent=n+(diagnostic?" verified sensitivity calculations · ":" verified comparisons · ")+results.reduce((n,x)=>n+x.a.path.length,0).toLocaleString("en-US")+" paired daily values. The standard builder keeps its original strict data.";
@@ -120,7 +121,7 @@ function showRuns(replay,id,heading,n,diagnostic=false){
    output.replaceChildren();
    const selected=results.filter(x=>filter.value==="All"||x.dates.includes(filter.value));
    table(output,[["Mark","Ranking","First","Last","Strategy","SPY","Gap (pp)","Strategy drawdown","SPY drawdown"],
-   ...selected.map(x=>[x.code+" "+x.dates.join(" / "),x.rule,x.start,x.end,percent(x.a.nav-1),percent(x.b.nav-1),
+   ...selected.map(x=>[x.dates.map(d=>marks[d].code+" "+d).join(" / "),x.rule,x.start,x.end,percent(x.a.nav-1),percent(x.b.nav-1),
     ((x.a.nav-x.b.nav)*100).toFixed(2),percent(-x.a.drawdown),percent(-x.b.drawdown)])]);
   };
   filter.onchange=render;render();
@@ -132,11 +133,7 @@ function showRuns(replay,id,heading,n,diagnostic=false){
 
 if(data.qualified)showRuns(data.qualified,"qualifiedRuns","Qualified holding returns · 25 historical comparisons",25);
 if(data.reviewedRuns){
- const {marks,cases}=data.reviewedRuns;
- for(const diagnostic of [false,true]){
-  const subset=Object.fromEntries(Object.entries(marks).filter(([day,m])=>(m.code!=="SPY")===diagnostic));
-  const replay={marks:subset,cases:cases.filter(x=>Object.hasOwn(subset,x.day))};
-  if(diagnostic)showRuns(replay,"etfSensitivity","TNA and RXL · 126 price sensitivities only",126,true);
-  else showRuns(replay,"etfQualified","SPY · 80 qualified holding replays",80);
- }
+ const replay=data.reviewedRuns;
+ showRuns(replay,"etfQualified","227 qualified holding replays · SPY, TNA and RXL",227);
+ showRuns(replay.sensitivity,"etfSensitivity","RXL price sensitivity · 54 overlapping windows",54,true);
 }
