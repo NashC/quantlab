@@ -24,7 +24,7 @@ class EvidenceTests(unittest.TestCase):
     def test_changes_even_with_unchanged_totals(self):
         rows = [dict(plan=dict(market=i), seconds=1, prepare=.5, complete=False,
                      reasons=["mark", None], accounts=[None, [1]]) for i in range(54)]
-        grid = dict(trials=rows, release="fixed", requested=54, completed=0, blocked_legs={"mark":54})
+        grid = dict(trials=rows, release="fixed", requested=54, completed=0, first_failure={"mark":54}, blocked_legs={"mark":54})
         current = json.loads(json.dumps(grid))
         with TemporaryDirectory() as folder:
             current["trials"][0]["seconds"] = 2
@@ -34,6 +34,10 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "answers changed"):
                 record(grid, current, Path(folder))
             self.assertEqual(len(list(Path(folder).glob("*.json"))), 2)
+        with self.assertRaisesRegex(ValueError, "Failure totals"):
+            summarize(dict(grid, blocked_legs={}))
+        with self.assertRaisesRegex(ValueError, "Invalid timing"):
+            summarize(dict(grid, trials=[dict(rows[0], prepare=2), *rows[1:]]))
         rows[0] = rows[1]
         with self.assertRaisesRegex(ValueError, "Incomplete"):
             summarize(grid)

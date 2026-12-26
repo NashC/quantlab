@@ -1,6 +1,8 @@
 """Record repeatable completion checks against a frozen comparison grid."""
 import json
 import sys
+import math
+from collections import Counter
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -18,6 +20,21 @@ def summarize(grid):
     plans = [digest(row["plan"]) for row in rows]
     require(len(set(plans)) == len(rows) == grid["requested"] == 54, "Incomplete grid")
     require(sum(row["complete"] for row in rows) == grid["completed"], "Completion mismatch")
+    blocked = Counter()
+    first = Counter()
+    for row in rows:
+        reasons = row["reasons"]
+        require(len(reasons) == len(row["accounts"]) == 2
+                and all((reason is None) == (account is not None)
+                        for reason, account in zip(reasons, row["accounts"], strict=True))
+                and row["complete"] is (not any(reasons)), "Invalid account status")
+        require(math.isfinite(row["seconds"]) and 0 <= row["prepare"] <= row["seconds"],
+                "Invalid timing")
+        blocked.update(r for r in reasons if r)
+        if any(reasons):
+            first[next(r for r in reasons if r)] += 1
+    require(dict(blocked) == grid["blocked_legs"] and dict(first) == grid["first_failure"],
+            "Failure totals disagree with accounts")
     return dict(
         release=grid["release"], plans=digest(plans),
         answers=[digest({k:v for k,v in row.items() if k not in ("seconds","prepare")})

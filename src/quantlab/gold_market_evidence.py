@@ -2,6 +2,7 @@
 import csv
 import json
 import sys
+from math import isfinite
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
@@ -20,7 +21,8 @@ REGISTRY = "c7b3bb05030c20b4467c5f043c799f862b8740b4c8f5ebcae1c3bff504e31148"
 def exit_route(market, asset, currency, code, last, price, terms):
     if (market, asset, currency) != ("US", "Common Stock", "USD") or not terms:
         return "needs terms"
-    if (terms["code"] != code or terms["last"] != last or terms["price"] != price
+    if (not price or not isfinite(price) or price <= 0 or not isfinite(terms["cash"])
+            or terms["code"] != code or terms["last"] != last or terms["price"] != price
             or not last <= terms["effective"] <= "2020-12-31" or not terms["cash"] > 0):
         return "terms conflict"
     return "estimate only - needs settlement"
@@ -90,9 +92,15 @@ def build(root, history, registry, checks, out):
 
     inventory(root, out)
     reconcile(root, history, out, collect=collect)
-    held = json.loads((out/"reconciliation.json").read_bytes())["monthly_held"]
+    report = json.loads((out/"reconciliation.json").read_bytes())
+    held = report["monthly_held"]
+    checked(registry, REGISTRY)
     coverage = json.loads((out/"coverage.json").read_bytes())["markets"]
     for market, totals in coverage.items():
+        expected = report["markets"][market]["monthly_held"]
+        require(sum(r[0] == market for r in rows["cash"]) == expected.get("cash arithmetic matched", 0)
+                and sum(r[2] for r in rows["sessions"] if r[0] == market) == expected.get("absent", 0),
+                "Market totals disagree")
         actual = sum(r[0] == market for r in rows["exits"])
         require(actual == totals["primary"].get("ended", 0), "Exit count mismatch")
     for queue, positions in (("cash",(0,1,6)), ("exits",(0,1,7)), ("sessions",(0,1))):
