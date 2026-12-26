@@ -37,7 +37,7 @@ def compare(db,actual,expected):
             "Coverage rows differ from the strict tape")
 
 
-def reconcile(root,history,out):
+def reconcile(root,history,out,*,collect=None):
     checked(root/"execution.json",PARENT)
     meta=json.loads((root/"execution.json").read_bytes())
     checked(root/"gold.parquet",meta["signals"])
@@ -118,6 +118,8 @@ def reconcile(root,history,out):
                 order by n desc,day""").fetchall()
             candidates=db.sql("""select count(*) from (select id,k from gaps join evidence using(id,i)
                   group by id,k having bool_and(role='holding' and cause='cash arithmetic matched'))""").fetchone()[0]
+            if collect is not None:
+                collect(db,m,scope)
             markets[m]=dict(monthly_held=held,quarterly_held=quarterly,cash_only_paths=candidates,
                             clustered_absences=[[str(day),n] for day,n in batches])
         raw_files(db,history)
