@@ -35,6 +35,15 @@ Across 25 markets, 10,246 market/listing keys contributed 421,616 observed signa
 
 **Next decisions.** Test dated, deterministic primary-line selection against the unique-line baseline across all markets. Keep currency and exchange units explicit. Report new eligible months and newly completed comparisons without treating concurrent listings as separate exposures. Require coverage and failure counts for a fixed request grid before adding more strategies. Retain blocked observations without replacement. Keep the broader archive outside this release until the same checks run on a verified new snapshot.
 
+### Broad pilot results · after 334c625
+
+* **Identity.** `python -m quantlab.gold_identity_pilot PACKAGE` selects one prior-month listing per ISIN in fixed market and ID order and checks continuity of asset class and currency. It gained 7,960 listing-months but lost 16,423, including start-up history. Keep the 386,614-month experimental screen separate. The same-month reference is retrospective. Neither establishes point-in-time directory coverage.
+* **Archive.** `python -m quantlab.gold_candidate_stage PACKAGE BREADTH_V14 NEW_PRIVATE_FOLDER` stages peer-held US Silver candidates separately. 946 listings and 32,031 months have 252 consecutive prior strict returns. Reconcile peer evidence and cash, run cross-market identity checks and verify exits before considering promotion. No new Gold months were credited.
+* **Completion.** `python -m quantlab.gold_completion_grid PACKAGE` emits private JSON for the 54 scopes spanning 2020. Run `python tests/browser/verify_gold_grid.py PACKAGE REPORT` to verify the failure counts. Quarterly top three, 63-session momentum versus low volatility, 5 bp per side, unique lines, strict closes and no exit estimates produced **2 complete pairs**. First failures by leg were 48 holding marks, 38 insufficient coverage, 5 exits and 3 executions. The other 14 legs completed. This fixed workload does not measure all user requests.
+* **Product.** The market chooser shows other currency units excluded and minimum monthly and quarterly eligible counts. Zero months stay visible in the minimum. Missing prices are never used to remove securities from the ranking.
+
+**Next focus.** Group missing held marks by date and shared cause across venues. Separately report requests with insufficient eligible positions. Compare any new evidence rules against the same fixed workload, with all 54 requests retained. No lowering the position count after observing failures.
+
 ### Earlier sprint · MVP-5 through MVP-9
 
 Ship a repeatable US ETF comparison on the laptop first. Keep the cutoff at 2020-12-31. Use a frozen release, rank only from the information available at the signal close and retain failed attempts. Never use a full-period survivor list as a historical universe. Keep the original strict tape immutable.

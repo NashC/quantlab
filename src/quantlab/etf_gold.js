@@ -344,6 +344,14 @@ globalThis.mountGold=function(root,request){
        const months=rows().filter(m=>m.month.startsWith(year.value));
        const sum=k=>months.reduce((a,r)=>a+r[k],0);
        detail.replaceChildren();
+       const [a,c]=group.value.split("|");
+       const other=current().months.filter(m=>m.asset===a&&m.currency!==c&&m.month.startsWith(year.value));
+       el("strong",venue.value+" · "+a+" · "+c+" · "+year.value,detail);
+       if(other.length)el("p","Single currency only. Excludes "+n(other.reduce((v,m)=>v+m.observed,0))+" listing-months in "+[...new Set(other.map(m=>m.currency))].join(", ")+". No currency conversion.",detail);
+       const minCount=starts=>Math.min(...starts.map(k=>months.find(m=>m.month.endsWith("-"+k))?.eligible??0));
+       const quarters=minCount(["01","04","07","10"]);
+       const monthly=minCount(Array.from({length:12},(_,i)=>String(i+1).padStart(2,"0")));
+       el("p","Smallest eligible universe at scheduled decisions · monthly "+monthly+" · quarterly "+quarters+". Missing months count as zero. Holdings and exits are checked only when you run.",detail);
        el("h3",n(sum("eligible"))+" of "+n(sum("observed"))+" observed listing-months eligible",detail);
        el("p","Exclusions · "+n(sum("cash"))+" cash flags · "+n(sum("identity"))+" missing or malformed identifiers · "+n(sum("multiple"))+" multiple lines · "+n(sum("calendar_errors"))+" calendar errors",detail);
        el("p","Scheduled fills · "+n(sum("priced"))+" priced · "+n(sum("missing"))+" missing · "+n(sum("invalid"))+" invalid · "+n(sum("duplicates"))+" duplicate. Holding returns and exits still need testing.",detail);
@@ -352,6 +360,7 @@ globalThis.mountGold=function(root,request){
        el("summary",months.length+" of 12 months observed",box);
        for(const m of months)el("p",m.month+" · "+n(m.eligible)+" eligible · "+n(m.priced)+" priced",box);
        use.disabled=!sum("eligible");
+       use.textContent="Use this universe · "+venue.value+" "+c+" "+year.value;
       }
       function years(){
        year.replaceChildren(...Array.from(new Set(rows().map(m=>m.month.slice(0,4)))).reverse().map(y=>new Option(y,y)));render();
