@@ -1,6 +1,7 @@
 """Compare private event references and rerun unmodified discovery controls."""
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from decimal import Decimal, ROUND_HALF_UP
 import json
 from pathlib import Path
@@ -10,10 +11,10 @@ from types import SimpleNamespace
 
 from quantlab.gold_event_review import require
 from quantlab.gold_lab import checked
-from quantlab.gold_member_screen import screen
+from quantlab.gold_member_screen import plans, screen
 
 BATCH="033f2c8b9762861c27c5aeaed3ed911495ea268ba36c3c87cdf577e56530021a"
-REFERENCES="5986a6c7d0b4c97b07e84b81330077fa65aed9e625a1087ac49593f116367826"
+REFERENCES="3a80cac7618191c004d37147ef5a4697f228953311745161ee34cf224153eea1"
 
 
 def compare_amount(archive,reference):
@@ -27,18 +28,28 @@ def compare_amount(archive,reference):
     return "amount conflict"
 
 
+def event_key(key,code,day):
+    require(type(key) is int and key>0 and isinstance(code,str) and bool(code))
+    require(date.fromisoformat(day).isoformat()==day and "2011-01-01"<=day<="2020-12-31")
+    return key,code,day
+
+
+def lookup(row):
+    return event_key(row["id"],row["code"],row["day"])
+
+
 def match_cash(rows,refs):
     index={}
     for key,code,day,value,payment,url in refs:
-        k=(key,code,day)
-        require(k not in index and day<=payment<="2020-12-31" and
+        k=event_key(key,code,day)
+        require(date.fromisoformat(payment).isoformat()==payment and k not in index and day<=payment<="2020-12-31" and
                 url==f"https://www.slickcharts.com/symbol/{code}/dividend")
         index[k]=(value,payment,url)
     result=[]
     for row in rows:
         if row["result"]!="internal agreement":
             continue
-        key=row["id"],row["code"],row["day"]
+        key=lookup(row)
         ref=index.pop(key,None)
         if not ref:
             result.append(dict(row,check="needs independent source"))
@@ -51,18 +62,18 @@ def match_cash(rows,refs):
 
 
 def match_splits(rows,refs):
-    factors={code:(n,d,url) for code,n,d,url in refs}
+    factors={event_key(key,code,day):(n,d,url) for key,code,day,n,d,url in refs}
     require(len(factors)==len(refs))
     result=[]
     for row in rows:
         if "split_factor" not in row:
             continue
-        ref=factors.pop(row["code"],None)
+        ref=factors.pop(lookup(row),None)
         if not ref:
             result.append(dict(row,check="ratio unconfirmed"))
             continue
         n,d,url=ref
-        require(n>0 and d>0 and url.startswith("https://www.sec.gov/"))
+        require(type(n) is int and type(d) is int and n>0 and d>0 and url.startswith("https://www.sec.gov/"))
         ratio=n/d
         # A confirmed ratio alone does not determine the units of archived bars.
         label="ratio only" if abs(ratio-row["split_factor"])<1e-12 else "factor conflict"
@@ -72,14 +83,15 @@ def match_splits(rows,refs):
 
 
 def match_exits(rows,refs):
-    amounts={code:(amount,url) for code,amount,url in refs}
+    amounts={event_key(key,code,day):(amount,url) for key,code,day,amount,url in refs}
     require(len(amounts)==len(refs))
     result=[]
     for row in rows:
         if row["result"]!="cash terms candidate":
             continue
-        value,url=amounts.pop(row["code"])
-        require(url.startswith("https://") and row["settlement"] is None and not row["available_cash"])
+        require(lookup(row) in amounts)
+        value,url=amounts.pop(lookup(row))
+        require(url.startswith("https://") and row["settlement"] is None and row["available_cash"]==0)
         label="amount only" if Decimal(value)==Decimal(row["gross_per_share"]) else "amount conflict"
         result.append(dict(row,check=label,reference_amount=value,reference_url=url))
     require(not amounts)
@@ -98,6 +110,9 @@ def run(package,review,calendar,folder):
                (("dividends",match_cash),("basis",match_splits),("exits",match_exits))}
         results={k:f.result() for k,f in tasks.items()}
         strict=replay.result()
+    require([x["plan"] for x in strict["rows"]]==list(plans()))
+    require(all(len(x["blockers"])==2 and all(b is None or isinstance(b,str) and b
+                for b in x["blockers"]) for x in strict["rows"]))
     summary={k:dict(Counter(x["check"] for x in v)) for k,v in results.items()}
     summary["strict_complete"]=sum(not any(x["blockers"]) for x in strict["rows"])
     summary["strict_attempts"]=len(strict["rows"])

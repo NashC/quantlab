@@ -18,12 +18,25 @@ class EventReadiness(unittest.TestCase):
                 match_cash([row],records)
 
     def test_neither_ratio_nor_terms_grant_authority(self):
-        split=match_splits([dict(code="ABC",split_factor=2)],
-                           [["ABC",2,1,"https://www.sec.gov/test"]])[0]
+        split=match_splits([dict(id=1,day="2015-01-02",code="ABC",split_factor=2)],
+                           [[1,"ABC","2015-01-02",2,1,"https://www.sec.gov/test"]])[0]
         self.assertEqual(split["check"],"ratio only")
-        row=dict(code="ABC",result="cash terms candidate",settlement=None,
+        row=dict(id=1,day="2015-01-02",code="ABC",result="cash terms candidate",settlement=None,
                  available_cash=0,gross_per_share="10.0")
-        ref=[["ABC","10","https://example.org"]]
+        ref=[[1,"ABC","2015-01-02","10","https://example.org"]]
         self.assertEqual(match_exits([row],ref)[0]["available_cash"],0)
         with self.assertRaises(ValueError):
             match_exits([dict(row,available_cash=10)],ref)
+
+    def test_factors_cannot_cross_dates_or_security_ids(self):
+        ref=[[1,"ABC","2016-01-04",2,1,"https://www.sec.gov/test"]]
+        row=dict(id=1,code="ABC",day="2016-01-04",split_factor=2)
+        for edit in (dict(day="2015-01-04"),dict(id=2),dict(day="2016-02-31")):
+            with self.assertRaises(ValueError):
+                match_splits([dict(row,**edit)],ref)
+
+    def test_invalid_or_missing_cash_cannot_validate_terms(self):
+        row=dict(id=1,code="ABC",day="2015-01-02",result="cash terms candidate",
+                 settlement=None,available_cash=None,gross_per_share="10")
+        with self.assertRaises(ValueError):
+            match_exits([row],[[1,"ABC","2015-01-02","10","https://example.org"]])

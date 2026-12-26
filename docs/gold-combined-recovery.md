@@ -252,3 +252,10 @@ All 26 remaining cash candidates have supporting quoted amounts, some from
 offer documents. A quoted amount is insufficient to prove payment. Neither
 the settlement ledger nor the execution package changes. None of the 24 broad
 comparisons completed under the frozen policy.
+
+The reviewed reference file uses listing ID, symbol and batch gap date as
+the first three fields of every record. The gap date identifies the archive
+row. It is not proof of an issuer event date or settlement. The old ticker-only
+file remains separate and will fail the new fingerprint check. Use the reviewed
+folder to replay the four checks. Missing available cash is not equivalent to a
+verified zero balance.
