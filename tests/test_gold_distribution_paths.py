@@ -23,3 +23,9 @@ class DistributionPaths(unittest.TestCase):
         for bad in ("missing receipt", "other", "issuer review", "missing sensitivity"):
             self.assertEqual(level(["issuer",bad]), "blocked")
         self.assertEqual(level([]), "blocked")
+
+    def test_invalid_amounts_and_empty_paths(self):
+        for value in ("NaN", "Infinity", "0", "-1"):
+            self.assertEqual(classify(("USD",value), "USD", value, True, "matched"),
+                             "receipt conflict")
+        self.assertEqual(level(iter([])), "blocked")
