@@ -408,3 +408,30 @@ is added to the current tab. Replay does not write browser storage.
 - [Ambev’s filing](https://www.sec.gov/Archives/edgar/data/1565025/000129281414002942/ambevsa20141222_6k.htm) identifies interest on capital and the NYSE record date. Require the USD depositary notice to settle the conflicting amounts.
 - [Global Payments’ merger filing](https://www.sec.gov/Archives/edgar/data/1123360/000112336016000080/a8-kcompletionofheartlandt.htm) identifies $53.28 plus 0.6687 GPN shares per ordinary eligible HPY share. The frozen HPY row has no ISIN. Confirm listing identity and actual delivery dates before booking consideration.
 - [State Street’s distribution notice](https://www.ssga.com/library-content/announcements/etfs/au/distribution-announcement-au-en_gb-spy-20181221.pdf) reports USD 1.435429 for December 21, 2018. Confirm the US ex-date and compare the two unadjusted closes. [Nutrisystem history](https://www.investing.com/equities/nutrisystems-dividends) reports $0.175 on May 4, 2017. Separately verify the May 2, 2014 Endocyte move with independent unadjusted prices. No automatic replacement is permitted by these checks.
+
+### Four historical price marks
+
+The private price-audit.json captures adjacent observations and same-day
+cash events from the frozen breadth-v14 Parquet files for ECYT, NTRI and
+SPY. Keep this small file with the other builder inputs. Its pinned digest
+and the execution snapshot identify the release. Regenerate the builder
+after restoring the file. A missing extract omits the panel. It never
+changes account results.
+
+The gross calculation uses (close + distribution) / prior close − 1.
+Compare with close / (prior close − distribution) − 1 and the archived
+adjusted-close ratio. Check whether rounding each adjusted close to
+four decimals explains the residual. This test diagnoses conventions.
+It cannot independently establish the provider's calculation method.
+
+Across the fixed 3,280 rule windows, 111 run under strict pricing.
+The four marks are the only gaps in 37 more, including 12 NTRI, 12 ECYT,
+12 SPY in 2018 and one SPY in 2015. Keep NTRI pending independent closes
+for May 3 and 4, 2017. Preserve the large ECYT loss in any future reviewed
+tape. Require a separately qualified release and full replay before using
+any reviewed observations in a strict run.
+
+Recreate the exact review extract with
+`python -m quantlab.gold_price_review PACKAGE BREADTH_V14 FOLDER`.
+The command verifies its digest before writing and checks existing copies
+without overwriting them.

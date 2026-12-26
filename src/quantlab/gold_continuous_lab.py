@@ -63,6 +63,9 @@ def build(package,folder):
         data["tradeReview"]=reconcile(folder,data)
     from quantlab.gold_window_gaps import window_gaps
     data["windows"]=window_gaps(data)
+    if (folder/"price-audit.json").exists():
+        from quantlab.gold_price_review import price_review
+        data["priceReview"]=price_review(folder,data)
     payload=json.dumps(data,separators=(",",":"),allow_nan=False).replace("<",r"\u003c")
     page=(base/"gold_builder.html").read_text().replace("/*DATA*/",payload)
     for name in ("etf_local_cost","gold_continuous","gold_costs","gold_drawdown","gold_saved","gold_evidence"):
