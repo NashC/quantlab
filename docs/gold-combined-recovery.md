@@ -259,3 +259,29 @@ row. It is not proof of an issuer event date or settlement. The old ticker-only
 file remains separate and will fail the new fingerprint check. Use the reviewed
 folder to replay the four checks. Missing available cash is not equivalent to a
 verified zero balance.
+
+### Expansion and remaining source requests
+
+Run `python -m quantlab.gold_event_expansion PACKAGE REVIEW CALENDAR FOLDER`
+using the reviewed readiness.json and expansion-input.json. Four concurrent checks
+produce expansion.json. The source extract covers repeated dividend gaps for 93
+symbols. The 311 additional ex-date observations come from public Slickcharts
+dividend tables. A match on symbol, amount and date is a lead. It does not
+independently prove the archived security ID, currency or adjustment basis.
+The split conversion assumes new shares per old share and reports both price
+conventions. Spinoffs and successor shares require additional evidence.
+Settlement searches distinguish debt language and paying-agent instructions
+from account credits. No settlement date was established.
+
+Run `python -m quantlab.gold_event_intake EXPANSION_JSON CAPTURE_DIRECTORY NEW_QUEUE_JSON`
+to group outstanding requests and parse available private captures. Each file
+uses the name in the queue, the exact source URL on line one and UTF-8 text
+below. Dividend rows require the dividend, ex-date and pay-date headings.
+This is an offline import. The first acquisition used web search and table
+extraction. No background downloader or new provider calls are scheduled.
+
+Coverage measures uninterrupted strict tape presence from the opening through
+the next rebalance inclusive, or the last 2020 session. A listing can have a
+complete window without qualifying for every quarter. The report compares
+strict study outcomes with the pinned baseline and does not feed references
+back into execution. Recheck evidence before replacing either input digest.
