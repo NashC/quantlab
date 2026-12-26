@@ -25,8 +25,10 @@ def screen(db, days):
         candidates = groups[k]
         require(len(candidates) == len({r["id"] for r in candidates}))
         clean = [r for r in candidates if r["cash_flag"] == ""]
-        valid = [r for r in clean if r["isin_lines"] == 1 and r["isin"]]
+        valid = [r for r in clean if r["isin_lines"] == 1 and r["isin"] and r["isin"].strip()]
         require(len(valid) == len({r["isin"] for r in valid}))
+        require(all(r["code"] and r["code"].strip() for r in valid))
+        require(len(valid) == len({r["code"] for r in valid}))
         eligible[k] = {r["id"] for r in valid}
         timeline.append([days[k],len(candidates),len(candidates)-len(clean),
                          len(clean)-len(valid),len(valid)])

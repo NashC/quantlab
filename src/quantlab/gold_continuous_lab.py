@@ -43,8 +43,9 @@ def assemble(package,folder,*,etf=False):
             # Include the next rebalance price for outgoing holdings, never for ranking.
             last=min(stop,end)
             tape={key:[None]*(last-k+1) for key in keys}
-            for key,i,r in db.execute("""select id,i,ret from t where id in (select unnest(?))
+            for key,i,r,px in db.execute("""select id,i,ret,px from t where id in (select unnest(?))
                     and i between ? and ?""",[keys,k,last]).fetchall():
+                require(px is not None and isfinite(px) and px>0)
                 require(tape[key][i-k] is None and r is not None and isfinite(r) and r> -1)
                 tape[key][i-k]=r
             cash=[[key,i-k,marks[key,i]] for key in keys for i in range(k+1,stop)

@@ -2,6 +2,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 from hashlib import sha256
 import json
+from math import isfinite
 from pathlib import Path
 
 import duckdb
@@ -54,10 +55,12 @@ def extract(package,breadth,folder):
 
 def inspect(row,code,day):
     key,i,prior,close,adj0,adj,volume,status,kind,cash,n,wrong,receipt,ordinal,ex_date=row
+    require(all(isfinite(v) for v in (prior,close,adj0,adj,volume)))
     require(min(prior,close,adj0,adj)>0 and volume>=0)
     if volume==0:
+        require(kind is None and cash is None and status==2)
         return dict(reason="Zero volume",authorized=False)
-    require(kind=="cash" and n==1 and wrong is False and ex_date==day and status==10)
+    require(kind=="cash" and n==1 and wrong is False and ex_date==day and day<="2020-12-31" and status==10)
     require(receipt>0 and ordinal>=0 and 0<cash<prior)
     gross=(close+cash)/prior-1
     factor=close/(prior-cash)

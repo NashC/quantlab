@@ -22,6 +22,9 @@ class EtfScreen(TestCase):
 
     def test_zero_volume_cannot_establish_a_trade(self):
         self.row[6]=0
+        with self.assertRaises(ValueError):
+            inspect(self.row,"TNA","2013-12-12")
+        self.row[7:10]=[2,None,None]
         x=inspect(self.row,"TNA","2013-12-12")
         self.assertFalse(x["authorized"])
         self.assertEqual(x["reason"],"Zero volume")

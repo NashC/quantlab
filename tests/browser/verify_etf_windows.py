@@ -8,6 +8,20 @@ s=(root/'Strategy Builder.html').read_text()
 d=json.JSONDecoder().raw_decode(s.split("location.hash==='#etf'?",1)[1])[0]
 db=duckdb.connect(config={"threads":2})
 db.read_parquet(str(p/"gold.parquet")).create_view("g")
+db.read_parquet(str(p/"US.parquet")).create_view("t")
+calendar=json.loads((p/"execution.json").read_bytes())["markets"]["US"]["days"]
+for year,signals,complete in d["stats"]["spans"]:
+ start=next(i for i,x in enumerate(calendar) if x>=str(year))
+ counts=db.execute("""with eligible as (
+    select id from g where market='US' and asset_class='ETF' and currency='USD'
+    and isin<>'' and isin_lines=1 and cash_flag='' and k>=?
+    group by id having count(distinct k)=?
+ ), strict as (
+    select id from t where i>=? and isfinite(px) and px>0 and ret>-1 and isfinite(ret)
+    group by id having count(distinct i)=?
+ ) select count(*),count(strict.id) from eligible left join strict using(id)""",
+ [start,12*(2021-year),start,len(calendar)-start]).fetchone()
+ assert counts==(signals,complete)
 for metric in d["quarters"][0]["picks"]:
  order='asc' if metric=='volatility_63' else 'desc'
  rows=db.sql(f"""select fill,id,code from g where market='US' and asset_class='ETF' and currency='USD'

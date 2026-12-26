@@ -27,6 +27,8 @@ add(box,"p","Frozen US discovery through 2020-12-31 · snapshot "+data.snapshot.
 if(etf){
  add(box,"p","Complete histories require a clean signal every month and a strict return and positive price every session. Rankings never use these full-period counts.");
  table(box,[["Through 2020","Continuous signals","Complete histories"],...data.stats.spans.map(([y,s,n])=>[y+"–2020",s,n])]);
+ const count=data.stats.months.reduce((n,x)=>n+x[4],0);
+ add(box,"p",count.toLocaleString("en-US")+" eligible listing-months · "+(total-done).toLocaleString("en-US")+" blocked comparisons. Each window uses the universe at its own signal dates.");
  const month=add(box,"select","");month.setAttribute("aria-label","Signal month");
  data.stats.months.forEach(([day],i)=>month.add(new Option(day.slice(0,7),i)));
  month.value=String(data.stats.months.length-1);
@@ -46,6 +48,7 @@ add(box,"p","Each listed event is the only missing observation in the indicated 
 table(box,[["Ticker","Day","Listing","Review","Windows"],...data.review.queue]);
 if(etf){
  const events=data.review.evidence.filter(x=>x.cash!==undefined);
+ if(!events.length)add(box,"p","Event extract unavailable. Gaps are unclassified.","hold");
  if(events.length){
   add(box,"h3","Distribution review");
   add(box,"p","The gap compares gross cash returns with adjusted-close returns in basis points. The fit column tests the back-adjustment formula at four-decimal precision. Neither check clears a price.");
