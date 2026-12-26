@@ -34,3 +34,9 @@ class RegionalTests(unittest.TestCase):
             self.assertEqual(reconstruct(db,days),[])
             db.execute("update raw set volume=10,status=13 where i=1")
             self.assertEqual(reconstruct(db,days),[])
+            db.execute("""update raw set status=3 where i=1;
+                          insert into raw select * from raw where i=1;
+                          update raw set status=13 where rowid=3""")
+            self.assertEqual(reconstruct(db,days),[])
+            with self.assertRaisesRegex(ValueError, "calendar"):
+                reconstruct(db,days[::-1])

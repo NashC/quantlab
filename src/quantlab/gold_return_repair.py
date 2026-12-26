@@ -7,11 +7,15 @@ ACTIONS = {"SW":"f88d7f7d77c294ddcad1620c30c9afd7bfc8fa9547a002e6063a50191571858
 
 
 def reconstruct(db, days):
+    require(days and days[-1] <= "2020-12-31" and all(a<b for a,b in zip(days,days[1:])),
+            "Invalid discovery calendar")
     db.execute("""create or replace temp table dates as
         select ordinality-1 i, d::date as day from unnest(?) with ordinality t(d,ordinality)""",[days])
     # Require raw and adjusted ratios to agree on BOTH sides, with no action
     # between adjacent strict observations. Reject extreme moves even if ratios agree.
-    return db.sql("""with candidates as (
+    return db.sql("""with duplicates as (
+        select id,i from raw group by id,i having count(*)>1
+    ), candidates as (
         select b.id,b.i,prev.px as prior,b.px,nxt.px as following,nxt.ret,
             lagbar.adj as adj_prior,b.adj,leadbar.adj as adj_next
         from raw b
@@ -20,11 +24,12 @@ def reconstruct(db, days):
         join raw lagbar on lagbar.id=b.id and lagbar.i=b.i-1 and lagbar.px=prev.px
         join raw leadbar on leadbar.id=b.id and leadbar.i=b.i+1 and leadbar.px=nxt.px
         join dates d1 on d1.i=b.i-1 join dates d2 on d2.i=b.i+1
-        anti join actions a on a.id=b.id and a.ex_date::date>d1.day and a.ex_date::date<=d2.day
+        anti join duplicates dup on dup.id=b.id and dup.i between b.i-1 and b.i+1
+        anti join actions a on a.id=b.id and (a.ex_date is null or (a.ex_date::date>d1.day and a.ex_date::date<=d2.day))
         anti join strict_marks t on t.id=b.id and t.i=b.i
         where b.status=3 and b.ret is null and b.px>0 and b.volume>0
           and isfinite(b.px*b.volume) and not b.recovered and not b.unmatched
-          and b.adj>0 and lagbar.adj>0 and leadbar.adj>0
+          and lagbar.status=9 and leadbar.status=9 and b.adj>0 and lagbar.adj>0 and leadbar.adj>0
           and d2.day<='2020-12-31'
         qualify count(*) over(partition by b.id,b.i)=1)
         select id,i,px/prior-1 from candidates

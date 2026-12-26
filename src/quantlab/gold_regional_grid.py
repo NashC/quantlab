@@ -46,6 +46,7 @@ def build(root, events, tape, reference, history, market, out):
         raw_files(db,history)
         fixes = repair(db,root,history,market,scope)
         require(not fixes.keys() & overlays["archive"].keys(), "Dividend overlap")
+        overlays["price_test"] = overlays["archive"] | fixes
         report["reconstructed"] = [[k,i,r] for (k,i),r in fixes.items()]
         for name in ("global","local"):
             select_scope(db,name=="local")
@@ -55,10 +56,8 @@ def build(root, events, tape, reference, history, market, out):
             for asset,currency,start,stop,_ in scope["choices"]:
                 for year in range(max(2011,start),min(stop,2020)+1):
                     p = dict(template,market=market,asset=asset,currency=currency,start=year,end=year)
-                    row = replay(db,root,meta,p,overlays,None)
-                    row["scenarios"]["price_test"] = replay(
-                        db,root,meta,p,dict(overlays,archive=overlays["archive"]|fixes),None,
-                        labels=("archive",))["scenarios"]["archive"]
+                    row = replay(db,root,meta,p,overlays,None,
+                                 labels=("strict","issuer","archive","estimated_exit","price_test"))
                     rows.append(row)
             stats = dict(months=months,listings=listings,requests=len(rows),
                          sufficient=sum(min(r["eligible"].values())>=3 for r in rows),
@@ -71,6 +70,13 @@ def build(root, events, tape, reference, history, market, out):
     for old,new in zip(report["global"]["runs"],report["local"]["runs"],strict=True):
         require(old["plan"]==new["plan"] and all(new["eligible"][k]>=v for k,v in old["eligible"].items()),
                 "Lost an existing listing")
+    report["changes"] = {}
+    for label in ("strict","archive","price_test"):
+        def complete(scope):
+            return {(r["plan"]["asset"], r["plan"]["currency"], r["plan"]["start"])
+                    for r in report[scope]["runs"] if not any(r["scenarios"][label]["reasons"])}
+        before, after = complete("global"), complete("local")
+        report["changes"][label] = dict(gained=sorted(after-before),lost=sorted(before-after))
     with out.open("x") as stream:
         json.dump(report,stream,sort_keys=True,allow_nan=False)
 
