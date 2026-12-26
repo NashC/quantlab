@@ -6,7 +6,26 @@
 
 ## Current handoff
 
-### Current sprint · MVP-5 through MVP-9
+### Current sprint · Broad historical backtesting
+
+**Decision.** Pause all individual-name investigations, including outstanding ETF price, cash and session cases. Preserve their evidence and existing results. Resume only for a reproducible cross-market defect or an explicitly chosen research question. Do not acquire individual quotes or create new ticker exceptions during this sprint.
+
+The product goal is a fast, repeatable comparison on usable EODHD history. Measure the breadth of dated, investable choices and how often user requests complete. The 586 available fixed ETF windows (359 strict plus 227 scoped holding replays out of 3,280) are a regression fixture. The 54 sensitivity comparisons overlap those windows. None of these figures counts securities.
+
+| Priority | Parallel owner and deliverable | Acceptance |
+|---|---|---|
+| P1 · Market-wide qualification | Worker 1 publishes a frozen panel by market, asset class, currency and month. | Reconcile every input row to eligible signal or explicit exclusion. Identify unavailable markets, separate dated signals from executable returns and record the source fingerprint. |
+| P2 · Scalable backtesting | Worker 2 measures laptop performance. Worker 1 integrates the existing engine with cached data. | Rank from preceding signals, use exact dated fills, match benchmark dates and costs, report failures. Measure cold start and warm median/p95 across small and large eligible universes. Target under five seconds warm. |
+| P3 · Universal research interface | Worker 2 owns comparison UX. Worker 1 connects available markets to the research controls. | Select market, asset, instruments, rule, benchmark, dates and costs. Show coverage and explain unavailable choices. Export settings, reopen and reproduce a supported result. Aim for a first comparison within two minutes. |
+| P4 · Automated quality pipeline | Worker 1 runs batch checks. Worker 3 independently tests rule validity and sector controls. | Group defects by cause, count affected listings and months, rerun changed groups, and compare with a full scan. Permit automatic corrections only after independent evidence, a reversible rule and an unchanged strict control. |
+
+**Shared contract.** Use private frozen copies and a discovery cutoff of 2020-12-31. Use market plus stable listing ID, an explicit currency, signal and fill dates, coverage status, reason and release ID. Summaries include model, start, end, fee_bp, cagr, drawdown, volatility and turnover. Never filter a historical selection by future completeness. Missing execution evidence blocks a run. Holdout, BIL/IEF and retirement work stay parked. Existing acquisition, writer ownership, backups and deployment stay with their operators.
+
+**Scorecard.** For each snapshot report distinct eligible listings, eligible divided by observed listing-months, calendar span and gaps, and the fraction of actual requested comparisons completed including blocked requests in the denominator. Keep scheduled test workloads separate. Measure retrieval and simulation separately. Track automated resolutions divided by detected discrepancies, with unmeasured quantities marked unknown. Report archive inventory separately from the execution package. Never extrapolate coverage to unseen receipts.
+
+**Sequence.** Start all four lanes on the same frozen package. Use the first cross-market scan to select reusable fixes by additional usable listing-months. Then test a fresh-profile comparison, blocked case and replay on the laptop. Expand only through independently checked rules. The historical phase numbers and assignments below are superseded for the current sprint.
+
+### Earlier sprint · MVP-5 through MVP-9
 
 Ship a repeatable US ETF comparison on the laptop first. Keep the cutoff at 2020-12-31. Use a frozen release, rank only from the information available at the signal close and retain failed attempts. Never use a full-period survivor list as a historical universe. Keep the original strict tape immutable.
 
@@ -45,7 +64,7 @@ Start with a question about an investment. Find an eligible universe, test a rul
 
 **Baseline.** Main through `ee46d22` includes continuous accounts, rolling comparisons, the allocation explorer and stress tests. The optimizer adds three methods and 15 sensitivity cases. [Lab guide](ARCHIVE_BACKTESTS.md#walk-forward-portfolio-construction). Existing holdings, ledger, attribution and replay tools should be connected before adding more independent screens. Merged code and installed applications have separate status.
 
-**Working priorities.** Run P0 and P1 together. Keep discovery through 2020-12-31, the historical holdout closed and formal studies separate. BIL/IEF remains parked. Pause retirement and household planning. Use isolated frozen inputs for research. Maintain acquisition, encrypted recovery, disk and quota protections. Coordinate before moving shared files. Keep personal records private.
+**Earlier priorities.** Run P0 and P1 together. Keep discovery through 2020-12-31, the historical holdout closed and formal studies separate. BIL/IEF remains parked. Pause retirement and household planning. Use isolated frozen inputs for research. Maintain acquisition, encrypted recovery, disk and quota protections. Coordinate before moving shared files. Keep personal records private.
 
 | Phase | Outcome | Proof of progress |
 |---|---|---|
@@ -57,7 +76,7 @@ Start with a question about an investment. Find an eligible universe, test a rul
 | P5 · Forward tracking | Freeze signals and observe future outcomes separately. | Time-stamp decisions before fills, record the benchmark, reconcile subsequent outcomes and document review criteria. |
 | P6 · Later research | Evaluate factors, fundamentals, regimes and international strategies. | Advance only with suitable coverage and an unresolved investment question. |
 
-### Four parallel initiatives
+### Earlier four parallel initiatives
 
 | Track | First implementation | Acceptance check |
 |---|---|---|
@@ -394,6 +413,8 @@ After each [closed window](HISTORIAN_FORECAST.md#daily-window-report), divide re
 | **Observe** | After separate approval, freeze the paper protocol, signal times, risk limits, stale-data handling and review horizon. Rehearse recovery before starting. |
 
 ## Scorecard
+
+Use the [current sprint metrics](#current-handoff) for broad historical backtesting. The figures below describe previous releases.
 
 | Measure | Dated baseline | Update and decision |
 |---|---|---|
