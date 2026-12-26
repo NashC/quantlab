@@ -42,19 +42,20 @@ def compare(row, pair, distribution):
     matches = pair is not None and (prior, close) == tuple(map(Decimal, pair))
     if cash == source_cash:
         treatment = "Exact"
-    elif cash > 0 and source_cash.quantize(cash, rounding=ROUND_HALF_UP) == cash:
+    elif (cash > 0 and source_cash.quantize(Decimal("0.00001"), rounding=ROUND_HALF_UP) == cash):
         treatment = "Rounded"
     else:
         treatment = "Mismatch"
-    if pair is None:
-        state = "Awaiting raw closes"
-    elif not matches or treatment == "Mismatch" or not fits:
+    if treatment == "Mismatch" or not fits or (pair is not None and not matches):
         state = "Review conflict"
+    elif pair is None:
+        state = "Awaiting raw closes"
     elif cash:
         state = "Closes agree · adjustment explained"
     else:
         state = "Large move corroborated"
-    return dict(result=state, cash_check=treatment, reference_cash=distribution,
+    return dict(closes_match=matches, reference_return=float((close+source_cash)/prior-1),
+                result=state, cash_check=treatment, reference_cash=distribution,
                 gross_return=float(gross), adjusted_return=float(adjusted),
                 gross_gap_bp=float((gross-adjusted)*10000),
                 back_gap_bp=float((back-adjusted)*10000), fits=bool(fits),
@@ -75,6 +76,10 @@ def price_review(folder, data):
         key, pair, cash, urls = pending.pop((code, day))
         pos = days.index(day)
         require(key == row["key"] and pos > 0 and days[pos-1] == row["prior_day"])
+        require(row["volume"] > 0 and row["status"] == (10 if row["cash"] else 13))
+        require(bool(row["cash"]) == (row["receipt"] is not None))
+        q = next(q for q in data["quarters"] if day in q["days"])
+        require(q["tape"][key][q["days"].index(day)] is None)
         impacted = {r["rule"]: n for r in data["windows"]
                     for d, c, k, n in r["isolated"] if (d, c, k) == (day, code, key)}
         require(impacted)

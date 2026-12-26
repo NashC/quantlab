@@ -26,3 +26,13 @@ class Reconcile(TestCase):
     def test_wrong_gross_is_rejected(self):
         with self.assertRaises(ValueError):
             compare(dict(self.row,gross=-.05), ("100","95"), "1")
+
+    def test_short_decimal_does_not_hide_a_material_difference(self):
+        self.assertEqual(compare(self.row, ("100","95"), "1.04")["result"], "Review conflict")
+        self.assertEqual(compare(self.row, None, "1.04")["result"], "Review conflict")
+
+    def test_source_precision_is_preserved(self):
+        result = compare(self.row, ("100","95"), "1.000001")
+        self.assertEqual(result["cash_check"], "Rounded")
+        self.assertNotEqual(result["gross_return"], result["reference_return"])
+        self.assertTrue(result["closes_match"])
