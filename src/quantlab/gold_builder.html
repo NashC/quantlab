@@ -93,6 +93,7 @@ function run(){
   add(root,"p","No partial performance shown. Each window below is a separate test.");
   return;
  }
+ add(root,"p",a.days[0]+" to "+a.days.at(-1)+" · "+a.days.length+" sessions · "+p.bp+" bp per side");
  const summary=add(root,"div","","stats");
  for(const [label,value] of [["Strategy return",percent(a.nav-1)],[f+" return",percent(b.nav-1)],["Return gap",((a.nav-b.nav)*100).toFixed(2)+" pp"]]){
   const el=add(summary,"div","");add(el,"small",label);add(el,"strong",value);
@@ -110,6 +111,6 @@ function run(){
  };
  }catch(error){clear();add(root,"p",error.message,"hold")}
 }
-form.oninput=()=>{clear();years()};years();form.onsubmit=e=>{e.preventDefault();run()};window.addEventListener("resize",()=>chart?.());run();
+form.oninput=form.onchange=()=>{clear();years()};years();form.onsubmit=e=>{e.preventDefault();run()};window.addEventListener("resize",()=>chart?.());run();
 })();
 </script>

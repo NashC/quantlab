@@ -16,3 +16,12 @@ a.tape[1][2]=.2;
 a.picks.momentum_63.push([3,"C"]);a.tape[3]=[null,.99,.99];
 b.picks.momentum_63.push([3,"C"]);b.tape[3]=[.99,.1];
 assert(Math.abs(continuousLeg(d,{...p,count:2,policy:"cash"}).nav-1.16*1.075)<1e-12);
+const g={quarters:[{signal:"2019-01-01",days:["2019-01-02","2019-01-03","2019-01-04"],
+ picks:{momentum_63:[[1,"A"],[2,"B"]]},tape:{1:[0,0,null],2:[0,null,0]},cash:[]}],funds:{ETF:2}};
+const config={...p,count:2,last:0};
+assert.match(continuousLeg(g,config).reason,/B · 2019-01-03/);
+g.quarters[0].cash=[[2,1,.05]];
+assert.match(continuousLeg(g,{...config,policy:"gross"},"ETF").reason,/ETF · 2019-01-03/);
+assert.match(continuousLeg(g,{...config,policy:"gross"}).reason,/A · 2019-01-04/);
+g.quarters[0].days[2]="2021-01-04";
+assert.throws(()=>continuousLeg(g,config),/calendar/);

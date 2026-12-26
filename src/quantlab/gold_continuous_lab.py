@@ -1,5 +1,6 @@
 """Assemble a private offline strategy builder. Keep daily observations separate from signals."""
 from pathlib import Path
+from math import isfinite
 from tempfile import NamedTemporaryFile
 import json
 import sys
@@ -41,7 +42,7 @@ def assemble(package,folder):
             tape={key:[None]*(last-k+1) for key in keys}
             for key,i,r in db.execute("""select id,i,ret from t where id in (select unnest(?))
                     and i between ? and ?""",[keys,k,last]).fetchall():
-                require(tape[key][i-k] is None and r is not None and r> -1)
+                require(tape[key][i-k] is None and r is not None and isfinite(r) and r> -1)
                 tape[key][i-k]=r
             cash=[[key,i-k,marks[key,i]] for key in keys for i in range(k+1,stop)
                   if (key,i) in marks and tape[key][i-k] is None]
@@ -61,6 +62,7 @@ def build(package,folder):
     template=(folder/"Quarterly Lab.html").read_text()
     page=template.replace("<h1>Quarterly readiness</h1>",page+"<h2>Quarterly readiness · independent tests</h2>")
     page=page.replace("QuantLab · Quarterly readiness","QuantLab · Strategy builder")
+    require("/*DATA*/" not in page and "id=\"builder\"" in page)
     with NamedTemporaryFile("w",dir=folder,delete=False) as f:
         f.write(page)
     Path(f.name).replace(folder/"Strategy Builder.html")

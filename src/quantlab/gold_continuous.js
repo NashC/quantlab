@@ -11,7 +11,7 @@ globalThis.continuousLeg=function(data,p,fund=null){
  const blocked=(code,day,why)=>({reason:code+" · "+day+" · "+why});
  for(let index=first;index<=last;index++){
   const q=data.quarters[index],day=q.days[0],offset=days.length;
-  if(q.signal>=day||(offset&&q.signal!==days.at(-1)))throw Error("Signal calendar mismatch");
+  if(!q.days.length||q.days.some((d,i)=>d>"2020-12-31"||(i&&d<=q.days[i-1]))||q.signal>=day||(offset&&q.signal!==days.at(-1)))throw Error("Signal calendar mismatch");
   days.push(...q.days);
   const picks=fund?[[data.funds[fund],fund]]:q.picks[rule].slice(0,count);
   if(picks.length!==(fund?1:count)||new Set(picks.map(x=>x[0])).size!==picks.length)
@@ -25,7 +25,7 @@ globalThis.continuousLeg=function(data,p,fund=null){
   if(!fund||!offset){
    const target={},cash=[],next=new Map();
    for(const [id,code] of picks){
-    if(!Number.isFinite(q.tape[id][0])){
+    if(q.tape[id][0]===null){
      if(policy==="strict"||fund)return blocked(code,day,"missing entry");
      cash.push(code);continue;
     }
@@ -37,20 +37,25 @@ globalThis.continuousLeg=function(data,p,fund=null){
    orders[day]=[q.signal,target];
    log.push({day,signal:q.signal,filled:[...held.values()],cash});
   }
+  let failure=null;
   for(const [id,code] of held){
    const series=q.tape[id];
    const col=columns[id]??=[];
    for(let j=0;j<q.days.length;j++){
     let r=series[j];
-    if(!Number.isFinite(r)&&policy==="gross"&&!fund&&j>0&&!(index===last&&j===q.days.length-1)){
+    if(r===null&&policy==="gross"&&!fund&&j>0&&!(index===last&&j===q.days.length-1)){
      const candidate=q.cash.find(m=>m[0]===id&&m[1]===j);
      if(candidate){r=candidate[2];marks.push({day:q.days[j],code});}
     }
-    if(!Number.isFinite(r)||r<=-1)return blocked(code,q.days[j],"missing price or unresolved exit");
+    if(!Number.isFinite(r)||r<=-1){
+     if(!failure||j<failure.j)failure={j,code};
+     break;
+    }
     col[offset+j]=r;
    }
    if(index<last)col[days.length]=series[q.days.length];
   }
+  if(failure)return blocked(failure.code,q.days[failure.j],"missing price or unresolved exit");
  }
  const account=replayTargets({days,columns},orders,"strict",bp,path,true);
  if(account.reason)return {reason:account.reason};

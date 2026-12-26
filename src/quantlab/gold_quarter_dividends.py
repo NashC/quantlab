@@ -24,7 +24,7 @@ def refresh(folder,second=False):
     report=json.loads((folder/"readiness.json").read_bytes())
     pending=set(map(tuple,old["remaining"]))
     attempted=set(map(tuple,wave["requests"]))
-    require(len(attempted)==wave["attempted"] and attempted<=pending)
+    require(len(attempted)==wave["attempted"]==len(wave["requests"]) and attempted<=pending)
     require(all(tuple(x[:3]) in attempted for x in wave["matches"]))
     rows=match_cash([x for x in report["dividends"] if lookup(x) in pending],wave["matches"])
     require(len(rows)==len(pending))
@@ -45,8 +45,9 @@ def refresh(folder,second=False):
     new=[x for x in rows if "external_amount" in x]
     final=[x for x in report["dividends"] if x["check"]!="needs independent source"]+old["matched"]+previous+rows
     require(len(final)==len(set(map(lookup,final)))==len(report["dividends"]))
-    data=dict(attempted=len(attempted),new=Counter(x["check"] for x in new),
-              cumulative=Counter(x["check"] for x in final),execution_authorized=False,
+    require({lookup(x) for x in final}=={lookup(x) for x in report["dividends"]})
+    data=dict(execution_authorized=False,inputs=[BASE,PRIOR,WAVE]+([NEXT] if second else []),attempted=len(attempted),new=Counter(x["check"] for x in new),
+              cumulative=Counter(x["check"] for x in final),
               source_digest=NEXT if second else WAVE,added=new,remaining=[lookup(x) for x in rows if "external_amount" not in x])
     with NamedTemporaryFile("w",dir=folder,delete=False) as f:
         f.write(json.dumps(data,allow_nan=False,sort_keys=True))
