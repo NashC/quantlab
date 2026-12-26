@@ -140,3 +140,27 @@ Run python -m quantlab.gold_long_screen PACKAGE CASH_FOLDER COMBINED_RETURNS LON
 Use gold_scan.scan with the previous five-year issuer settings, span=5 and gap_file pointing to the pinned issuer-continuous-5.csv. Put gap-review.csv and cash-gap-scenario.csv beside LONG_JSON, one directory below the baseline. The 441 first gaps map to 1,029 blocked paths. For diagnostics only, compute (close + cash) / prior - 1 where the prior agrees with the strict tape, cash is positive and at most 5% of the prior, and the vendor return is within 5 bp. The diagnostic is limited to holdings, never executions. Of 207 affected paths, two finished. The cash data lack independent approval. Keep this scenario outside the Lab rankings.
 
 The library uses annualized mean daily net return divided by sample standard deviation with zero cash rate and 252 sessions. Zero volatility is unranked. Worst rolling 252-session growth includes first-fill costs. Cost sensitivity reprices the same targets at 0, 5, 20 and the selected basis points per side. The research launcher uses separate local storage during Pi migration.
+
+### Ranked strategies and dated membership
+
+Use the Gold strategy form to apply optional trailing 63-session average traded value
+(local quote units) and annualized volatility (%) limits before ranking. Both legs
+use the same filters. Inverse volatility and risk parity can weight the selected
+strategy names using the 63 returns before each fill. Legacy plans omit the new
+fields. The sensitivity table replays 63, 126 and 252 sessions with zero, entered
+and 20 bp costs per side. It does not save trials or optimize a rule.
+
+Run `python -m quantlab.gold_member_screen PACKAGE REVIEW CALENDAR OUTPUT_JSON`
+on the frozen execution package. Quarterly top ten vs equal members, strict exits,
+5 bp each side, 2011–15, 2016–20 and 2011–20. With and without a 10 million
+daily value floor and 30% volatility ceiling, all 24 comparisons blocked. First
+control failures were AXP on 2011-01-05 (16), CEMP (4) and CSCO (4) on 2016-01-04.
+The strategy legs also have independent blockers. Do not infer performance.
+
+Run `python -m quantlab.gold_gap_quotes PACKAGE GAP_REVIEW_CSV PRIVATE_DIRECTORY`
+to replay the pinned Korean subset offline. Add `--fetch` for missing Naver
+responses. The report records the cache modification time and response digest.
+Of 441 first failure marks, 54 were in scope. Seven had positive volume and
+matching adjacent closes, 21 had no source volume, 15 need neighbor review and
+11 lacked valid evidence. Source adjustment conventions and identity need
+independent confirmation. The report cannot modify execution prices.

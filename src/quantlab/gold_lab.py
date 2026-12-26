@@ -52,8 +52,15 @@ def allocation(p):
 def validate(p, meta):
     require(isinstance(p,dict),"Check Gold settings")
     custom=p.get("rule")=="custom"
-    require(set(p)==(FIELDS|{"weights","cap"} if custom else FIELDS) and p["control"]!="custom",
+    optional={"min_adv","max_vol_pct","weighting"}
+    require(set(p)-optional==(FIELDS|{"weights","cap"} if custom else FIELDS) and p["control"]!="custom",
             "Custom weights apply to the strategy only")
+    for field,limit in (("min_adv",1e15),("max_vol_pct",10000)):
+        if field in p:
+            require(type(p[field]) in (int,float) and 0<p[field]<=limit,"Check eligibility limits")
+    if "weighting" in p:
+        require(isinstance(p["weighting"],str) and p["weighting"] in RISK
+                and p["rule"] not in BROAD,"Risk weighting requires a ranked strategy")
     m = p["market"]
     require(m in CAL and m in meta["markets"], "Unknown Gold market")
     scope = meta["markets"][m]
@@ -107,6 +114,11 @@ def targets(db, p, days, fills):
         if missing:
             raise BasketUnavailable("No eligible history or ambiguous ticker · "+", ".join(missing[:8]))
         db.execute("delete from candidates where upper(code) not in (select unnest(?))", [codes])
+    # Apply the same lagged eligibility test to both legs, after identity checks.
+    for field,column,op,scale in (("min_adv","adv",">=",1),("max_vol_pct","volatility_63","<=",100)):
+        if field in p:
+            db.execute(f"delete from candidates where {column} is null or not isfinite({column}) "
+                       f"or not ({column} {op} ?)",[p[field]/scale])
     book = {}
     for metric in (p["rule"],p["control"]):
         column = metric.replace("reversal_", "momentum_")
@@ -303,7 +315,8 @@ def dispatch(studio, request):
                 gold_combined.extend(db, combined, p["market"], scope, marks, notes)
         legs = []
         for metric,rows in book.items():
-            weights = risk_orders(db,rows,fills,metric) if metric in RISK else None
+            method = p.get("weighting",metric) if metric==p["rule"] else metric
+            weights = risk_orders(db,rows,fills,method) if method in RISK else None
             if metric=="custom":
                 targets_by_code=allocation(p)
                 weights={}

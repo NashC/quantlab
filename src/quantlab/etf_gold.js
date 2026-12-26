@@ -43,6 +43,8 @@ globalThis.mountGold=function(root,request){
   momentum_252:"Momentum · 252 sessions",volatility_63:"Low volatility · 63 sessions",
   reversal_63:"Reversal · 63 sessions",reversal_126:"Reversal · 126 sessions",reversal_252:"Reversal · 252 sessions",
   equal:"Equal eligible universe",inverse_volatility:"Inverse volatility",risk_parity:"Risk parity"};
+ const ruleName=p=>names[p.rule]+(p.weighting?" · "+names[p.weighting]:"");
+ const limits=p=>[p.min_adv?"Minimum daily value "+p.min_adv+" "+p.currency:"",p.max_vol_pct?"Volatility ≤ "+p.max_vol_pct+"%":""].filter(Boolean).join(" · ");
  el("summary","Gold backtests · 2011–2020");
  el("p","Monthly Gold signals use 252 prior local sessions. Orders require a traded close on the scheduled fill date. There is no substitution or forward filling. Missing prices block the run. Historical directories can contain later information and incomplete delisted coverage.");
  el("p","Retrospective discovery only. Leveraged and inverse ETFs can enter the rankings. Quote amounts use local units. Results omit FX, taxes and market impact.");
@@ -62,7 +64,7 @@ globalThis.mountGold=function(root,request){
   for(const {encoded,check} of items){
    const p=JSON.parse(encoded);
    if(experiments.has(check))continue;
-   const label=[p.market,p.asset,p.start+"–"+p.end,names[p.rule],p.bp+" bp",check.slice(0,10)].join(" · ");
+   const label=[p.market,p.asset,p.start+"–"+p.end,ruleName(p),p.bp+" bp",check.slice(0,10)].join(" · ");
    const b=el("button","Restore and verify · "+label,saved);
    b.onclick=()=>launch(p,check);
   }
@@ -131,7 +133,7 @@ globalThis.mountGold=function(root,request){
  function loadPlan(p){
   market.value=p.market;scopeOptions(p.asset+"|"+p.currency);
   for(const [key,node] of Object.entries(fields))if(key!=="scope"){
-   if(node.type==="checkbox")node.checked=p[key];else node.value=p[key]??(key==="cap"?100:"");
+   if(node.type==="checkbox")node.checked=p[key];else node.value=p[key]??(key==="cap"?100:key==="weighting"?"equal":"");
   }
   showWeights();
  }
@@ -143,7 +145,7 @@ globalThis.mountGold=function(root,request){
   if(items.some(r=>r.days.length!==days.length||r.days.some((d,i)=>days[i]!==d))){
    el("p","Different trading calendars. Comparison withheld.",panel);return;
   }
-  const series=items.map(r=>[names[r.report.plan.rule]+" · "+r.check.slice(0,6),r.report.accounts[0].path]);
+  const series=items.map(r=>[ruleName(r.report.plan)+" · "+r.check.slice(0,6),r.report.accounts[0].path]);
   series.unshift(["Control · "+names[items[0].report.plan.control],items[0].report.accounts[1].path]);
   const mode=el("select","",el("label","Portfolio chart",panel));
   mode.add(new Option("Cumulative wealth","wealth"));mode.add(new Option("Underwater · % below peak","loss"));
@@ -184,10 +186,10 @@ globalThis.mountGold=function(root,request){
   });
   for(const [id,receipt] of sorted){
    const p=receipt.report.plan;
-   const key=JSON.stringify(Object.keys(p).sort().filter(k=>!["rule","weights","cap"].includes(k)).map(k=>
+   const key=JSON.stringify(Object.keys(p).sort().filter(k=>!["rule","weights","cap","weighting"].includes(k)).map(k=>
     [k,k==="symbols"?[...new Set(p.symbols.toUpperCase().split(/[,\s]+/).filter(Boolean))].sort():p[k]]));
-   const desc=[p.market,p.asset,p.currency,p.start+"–"+p.end,p.frequency,p.bp+" bp",p.count+" positions",p.symbols||"all tickers",p.members?"historical members":"",p.unique?"unique line":"",p.estimate?"estimated exits":"strict exits","vs "+names[p.control]].filter(Boolean).join(" · ");
-   if(![desc,names[p.rule],id].join(" ").toLowerCase().includes(search.value.trim().toLowerCase()))continue;
+   const desc=[p.market,p.asset,p.currency,p.start+"–"+p.end,p.frequency,p.bp+" bp",p.count+" positions",p.symbols||"all tickers",limits(p),p.members?"historical members":"",p.unique?"unique line":"",p.estimate?"estimated exits":"strict exits","vs "+names[p.control]].filter(Boolean).join(" · ");
+   if(![desc,ruleName(p),id].join(" ").toLowerCase().includes(search.value.trim().toLowerCase()))continue;
    if(!groups.has(key)){
     const box=el("article","",results);el("strong",desc,box);groups.set(key,box);
    }
@@ -199,7 +201,7 @@ globalThis.mountGold=function(root,request){
    const number=Number(box.dataset.total||0)+1;
    if(Number(box.dataset.previous)!==current)box.dataset.place=number;
    box.dataset.previous=current;box.dataset.total=number;
-   el("p",(current==null?"Unranked":"#"+box.dataset.place)+" · "+names[p.rule]+" · "+id.slice(0,10)+" · Net CAGR "+(100*a.cagr).toFixed(2)+"% · Drawdown "+(-100*a.drawdown).toFixed(2)+"% · Turnover "+(100*a.turnover).toFixed(2)+"% · End vs control "+(10000*(a.nav-b.nav)).toFixed(2)+" "+p.currency,row);
+   el("p",(current==null?"Unranked":"#"+box.dataset.place)+" · "+ruleName(p)+" · "+id.slice(0,10)+" · Net CAGR "+(100*a.cagr).toFixed(2)+"% · Drawdown "+(-100*a.drawdown).toFixed(2)+"% · Turnover "+(100*a.turnover).toFixed(2)+"% · End vs control "+(10000*(a.nav-b.nav)).toFixed(2)+" "+p.currency,row);
    const {sharpe,worst}=receipt.risk;
    el("p","Sharpe (zero cash rate) "+(sharpe==null?"unavailable":sharpe.toFixed(2))+" · Worst 252 sessions "+(worst==null?"insufficient history":(worst*100).toFixed(2)+"%"),row);
    if(p.weights)el("p",p.symbols+" · "+p.weights+" (%) · cap "+p.cap+"%",row);
@@ -239,6 +241,11 @@ globalThis.mountGold=function(root,request){
  options(field("frequency","Gold schedule","select"),{monthly:"Monthly",quarterly:"Quarterly"});
  Object.assign(field("bp","Trading cost per side (bp)","number",5),{min:0,max:100,step:"any",required:true});
  field("symbols","Optional tickers, separated by spaces","text").maxLength=1200;
+ const weighting=field("weighting","Ranked position weights","select");
+ options(weighting,{equal:"Equal weights",inverse_volatility:"Inverse volatility",risk_parity:"Risk parity"});
+ for(const [key,title] of [["min_adv","Minimum 63-session average daily traded value (local)"],["max_vol_pct","Maximum annualized 63-session volatility (%)"]])
+  Object.assign(field(key,title,"number"),{min:0,step:"any",placeholder:"No limit"});
+ function resetFilters(){weighting.value="equal";fields.min_adv.value=fields.max_vol_pct.value="";}
  const weights=field("weights","Target percentages in ticker order · total 100","text");
  const cap=field("cap","Maximum target per position (%)","number",100);
  Object.assign(cap,{min:0.000001,max:100,step:"any"});
@@ -255,6 +262,9 @@ globalThis.mountGold=function(root,request){
  weights.oninput=previewAllocation;
  fields.symbols.oninput=()=>{weights.value="";previewAllocation();};
  function showWeights(){
+  weighting.disabled=!/^(momentum|reversal|volatility)_/.test(fields.rule.value);
+  weighting.parentNode.hidden=weighting.disabled;
+  if(weighting.disabled)weighting.value="equal";
   previewAllocation();
   for(const n of [weights,cap]){
    n.disabled=fields.rule.value!=="custom";n.required=!n.disabled;n.parentNode.hidden=n.disabled;
@@ -264,7 +274,7 @@ globalThis.mountGold=function(root,request){
  field("unique","Require a single identified ISIN line worldwide ","checkbox");
  field("members","Historical US stock members only ","checkbox");
  field("estimate","Scenario · estimate US cash acquisitions ","checkbox");
- el("p","Momentum buys the strongest returns. Reversal buys the weakest. Position count applies to those rules and low volatility. Equal weighting uses the full eligible set. Inverse volatility and risk parity use all eligible basket names, up to 50, with 63 prior sessions. Risk parity shrinks covariance 10% toward its diagonal.",form);
+ el("p","Momentum buys the strongest returns. Reversal buys the weakest. Position count applies to those rules and low volatility. Equal weighting uses the full eligible set. Standalone inverse volatility and risk parity use all eligible basket names, up to 50, with 63 prior sessions. Ranked weights apply only to selected positions. Risk parity shrinks covariance 10% toward its diagonal.",form);
  el("p","Delisted names remain eligible on their historical dates. Cash-review flags are excluded. The optional scenario converts matched all-cash terms on the first missing session at or after effectiveness. It assumes immediate liquidity. Payment dates are unverified. Other unresolved exits still block results.",form);
  const inspect=el("button","Check signal coverage",form);inspect.type="button";
  inspect.onclick=async()=>{
@@ -476,13 +486,21 @@ globalThis.mountGold=function(root,request){
     const guide=el("div","");
     root.insertBefore(guide,status);
     el("strong","Start a comparison",guide);
+    if(markets.US?.some(c=>c[0]==="Common Stock"&&c[1]==="USD")){
+     const members=el("button","Load dated US stock universe",guide);
+     members.type="button";
+     members.onclick=()=>{
+      clear();loadPlan({market:"US",asset:"Common Stock",currency:"USD",start:2011,end:2020,frequency:"quarterly",rule:"momentum_63",control:"equal",count:10,bp:5,symbols:"",members:true,unique:false,estimate:false});
+      status.textContent="Includes historical members and delisted listings. Missing trades or unresolved exits block results.";
+     };
+    }
     if(catalog.longScreen){
      const pick=el("select","",el("label","Five- and ten-year equity studies",guide));
      pick.add(new Option("Select a retrospective equity study…",""));
      const held=el("details","",guide);
      el("summary",catalog.longScreen.filter(x=>x.reason).length+" blocked long studies",held);
      catalog.longScreen.forEach(({plan:p,reason,minimum,maximum},i)=>{
-      const text=[p.start+"–"+p.end,p.symbols,names[p.rule]].join(" · ");
+      const text=[p.start+"–"+p.end,p.symbols,ruleName(p)].join(" · ");
       if(reason)el("p",text+" · "+reason,held);
       else pick.add(new Option(text+" · "+minimum+"–"+maximum+" eligible",i));
      });
@@ -498,7 +516,7 @@ globalThis.mountGold=function(root,request){
      const blocked=el("details","",guide);
      el("summary",catalog.equity.filter(x=>x.reason).length+" blocked equity screens",blocked);
      catalog.equity.forEach(({plan:p,reason,minimum,maximum},i)=>{
-      const label=[p.market,p.symbols,p.start+"–"+p.end,p.frequency,names[p.rule]].join(" · ");
+      const label=[p.market,p.symbols,p.start+"–"+p.end,p.frequency,ruleName(p)].join(" · ");
       if(reason)el("p",label+" · "+reason,blocked);
       else equity.add(new Option(label+" · "+minimum+"–"+maximum+" eligible",i));
      });
@@ -515,7 +533,7 @@ globalThis.mountGold=function(root,request){
      const blocked=catalog.fiveYear.filter(x=>x.reason);
      el("summary",blocked.length+" blocked basket attempts",failures);
      catalog.fiveYear.forEach(({plan:p,reason,minimum,maximum},i)=>{
-      const desc=[p.symbols,p.start+"–"+p.end,p.frequency,names[p.rule],"vs equal weight"].join(" · ");
+      const desc=[p.symbols,p.start+"–"+p.end,p.frequency,ruleName(p),"vs equal weight"].join(" · ");
       if(reason)el("p",desc+" · "+reason,failures);
       else examples.add(new Option(desc+" · "+minimum+"–"+maximum+" eligible",i));
      });
@@ -539,7 +557,7 @@ globalThis.mountGold=function(root,request){
      const [m,a,c,y,f,rules,span=1]=presets[+choose.value];
      market.value=m;scopeOptions(a+"|"+c);
      start.value=y;end.value=+y+span-1;fields.frequency.value=f;
-     fields.rule.value=rules[0];fields.control.value=rules.at(-1);weights.value="";showWeights();
+     resetFilters();fields.rule.value=rules[0];fields.control.value=rules.at(-1);weights.value="";showWeights();
      fields.bp.value=5;fields.count.value=3;fields.symbols.value="";
      fields.members.checked=fields.unique.checked=fields.estimate.checked=false;
      choose.value="";
@@ -558,11 +576,13 @@ globalThis.mountGold=function(root,request){
   const p={asset,currency};
   for(const [k,node] of Object.entries(fields))if(k!=="scope")
    if(!["weights","cap"].includes(k)||fields.rule.value==="custom")p[k]=node.type==="number"?node.valueAsNumber:node.type==="checkbox"?node.checked:node.value;
+  if(p.weighting==="equal")delete p.weighting;
+  for(const key of ["min_adv","max_vol_pct"])if(fields[key].value==="")delete p[key];
   return p;
  }
  function display(p,packet,accounts,receipt){
   const blocked=accounts.some(a=>a.reason);
-  const labels=[names[p.rule],names[p.control]];
+  const labels=[ruleName(p),names[p.control]];
   const size=new Set(p.symbols.toUpperCase().split(/[,\s]+/).filter(Boolean)).size;
   if(size&&packet.legs.some(l=>Object.values(l.orders||{}).some(o=>o.eligible<size)))
    el("strong","Some requested tickers lacked signals. This run used a changing subset. Check signal coverage for dates.",output);
@@ -574,6 +594,7 @@ globalThis.mountGold=function(root,request){
    return values=>{const tr=b.insertRow();for(const value of values)tr.insertCell().textContent=value;};
   }
   el("p",p.market+" · "+p.asset+" · "+packet.days[0]+" – "+packet.days.at(-1)+" · "+p.bp+" bp · "+(p.estimate?"Estimated cash scenario":"Strict exits"),output);
+  if(limits(p))el("p","Both portfolios · "+limits(p),output);
   if(reviewed&&!blocked){
    const events=packet.legs.flatMap((leg,i)=>leg.distributions.map(e=>[labels[i],e]));
    el("p",events.some(([,e])=>e.kind==="calendar")?"Documented holiday returns used":events.length?"Reviewed cash used · gross reinvestment on the ex-date":"No supplemental cash returns used.",output);
@@ -601,6 +622,33 @@ globalThis.mountGold=function(root,request){
    const row=table(output,["Rule","Net CAGR","Drawdown","Volatility","Turnover","Fees","End per 10,000 "+p.currency]);
    accounts.forEach((a,i)=>row([labels[i],fmt(a.cagr),fmt(-a.drawdown),fmt(a.volatility),fmt(a.turnover),(10000*a.fees).toFixed(2),(10000*a.nav).toFixed(2)]));
    el("p","End value difference · "+(10000*(accounts[0].nav-accounts[1].nav)).toFixed(2)+" "+p.currency+". Fractional positions, no FX conversion. Final holdings marked at close.",output);
+   if(/^(momentum|reversal)_/.test(p.rule)){
+    const test=el("button","Compare 63, 126 and 252 sessions",output);
+    test.type="button";
+    test.onclick=async()=>{
+     test.disabled=true;
+     const id=version;
+     el("p","Exploratory sensitivity only. The control and eligibility rules stay fixed. Variants are not saved.",output);
+     const add=table(output,["Sessions","Cost (bp)","CAGR","Control CAGR","Drawdown","Worst 252 sessions","Status"]);
+     for(const n of [63,126,252]){
+      const rule=p.rule.split("_")[0]+"_"+n;
+      const held=reason=>add([n,"—","—","—","—","—",reason]);
+      if(rule===p.control){held("Same as control");continue;}
+      try{
+       const trial=rule===p.rule?packet:await request({action:"gold_replay",plan:{...p,rule},snapshot});
+       if(id!==version)return;
+       if(trial.snapshot!==snapshot)throw Error("Snapshot changed");
+       for(const bp of [...new Set([0,p.bp,20])].sort((a,b)=>a-b)){
+        const [a,b]=goldReplay(trial,bp);
+        if(a.reason||b.reason){held(a.reason||b.reason);break;}
+        const {worst}=goldRiskStats(a.path);
+        add([n,bp,fmt(a.cagr),fmt(b.cagr),fmt(-a.drawdown),worst==null?"Too short":fmt(worst),"Complete"]);
+       }
+      }catch(e){if(id!==version)return;held(e.message);}
+     }
+     test.textContent="Sensitivity complete";
+    };
+   }
    const sensitivity=el("details","",output);
    el("summary","Trading cost sensitivity · unchanged signals",sensitivity);
    const feesRow=table(sensitivity,["bp per side","Strategy CAGR","Control CAGR","Growth gap"]);
