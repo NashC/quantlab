@@ -81,7 +81,12 @@ function showRuns(replay,id,heading,n,diagnostic=false){
   ensure(actual.path.every((v,i)=>Math.abs(v-expected.path[i])<1e-10));
  }
  try{
+  const seen=new Set();
   const results=cases.map(({rule,first,last,day,dates=[day],strategy,control})=>{
+   const identity=JSON.stringify([rule,first,last]);
+   ensure(!seen.has(identity)&&dates[0]===day&&dates.every((d,i)=>!i||dates[i-1]<d));
+   seen.add(identity);
+   if(diagnostic)ensure(marks[day].code==="RXL");
    const m=marks[day],q=data.quarters[m.quarter];
    const p={rule,first,last,count:10,policy:"strict",bp:5};
    const benchmark=m.code==="SPY";
@@ -92,7 +97,7 @@ function showRuns(replay,id,heading,n,diagnostic=false){
    for(const date of dates){
    const m=marks[date],q=quarters[m.quarter],col=q.tape[m.key].slice();
    ensure((m.code===marks[day].code||(marks[day].code==="RXL"&&m.code==="TNA"))&&m.offset>0&&m.offset<q.days.length-1&&q.days[m.offset]===date);
-   ensure(col[m.offset]===null);
+   ensure(first<=m.quarter&&m.quarter<=last&&col[m.offset]===null&&Number.isFinite(m.value));
    col[m.offset]=m.value;
    quarters[m.quarter]={...q,tape:{...q.tape,[m.key]:col}};
    }

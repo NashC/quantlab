@@ -31,7 +31,8 @@ class QuoteChecks(unittest.TestCase):
         from quantlab.gold_etf_replay import verify_native
         verify_native("TNA","2013-12-11",66.94,66.13)
         verify_native("RXL","2011-09-20",55.580799999999996,52.7696)
-        for args in [("TNA","2013-12-11",66.94,66.1301),
+        for args in [("RXL","2011-09-20",55.5792,52.7696),
+                     ("TNA","2013-12-11",66.94,66.1301),
                      ("RXL","2011-09-19",55.5808,52.7696),
                      ("RXL","2011-09-20",55.5808,52.7712),
                      ("RXL","2011-09-20",55.5801,52.7696)]:

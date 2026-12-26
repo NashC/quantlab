@@ -17,6 +17,10 @@ const stats=by("funnel");
 const done=data.windows.reduce((s,x)=>s+x.ready,0),total=data.windows.reduce((s,x)=>s+x.total,0);
 const gapCount=data.windows.reduce((s,x)=>s+x.single.length,0);
 add(stats,"p","Coverage uses a fixed reference portfolio of 10 positions against SPY. Changing your benchmark updates the comparison below.");
+if(etf&&data.reviewedRuns){
+ const extra=data.reviewedRuns.cases.length;
+ add(stats,"p", (done+extra)+" of "+total+" fixed comparisons available · "+done+" strict + "+extra+" reviewed holding replays. The "+data.reviewedRuns.sensitivity.cases.length+" sensitivity runs repeat existing windows.");
+}
 const cards=add(stats,"div","","stats");
 const kpis=etf?[["Distinct dated ETFs",data.stats.distinct],["5-year complete",data.stats.spans[1][2]]]:[["Reviewed events",data.review.total]];
 for(const [title,v] of [...kpis,["Fixed SPY runs · strict",done+" / "+total],["Fixed SPY runs · one gap",gapCount]]){
@@ -44,7 +48,7 @@ if(etf){
  add(box,"p","Frozen event review across stock listing dates. Multiple categories are counted once.");
  table(box,[["Review","Events"],...Object.entries(data.review.counts)]);
 }
-add(box,"h3","Gaps ranked by affected comparisons");
+add(box,"h3","Original strict gaps before holding review");
 add(box,"p","Each listed event is the only missing observation in the indicated windows. Evidence categories are review leads. No automatic substitutions.");
 table(box,[["Ticker","Day","Listing","Review","Windows"],...data.review.queue]);
 if(etf){

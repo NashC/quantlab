@@ -11,6 +11,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),fs=r
    await p.goto(url+"#etf");
    const answer=p.locator("#answer");
    await answer.getByText(/strict dated universe/).waitFor();
+   assert.match(await p.locator("#funnel").innerText(),/586 of 3280 fixed comparisons available/);
    const cold=Date.now()-start;
    for(const [id,n,scope] of [["etfQualified",227,"qualified_holding"],["etfSensitivity",54,"sensitivity_only"]]){
     const panel=p.locator("#"+id);

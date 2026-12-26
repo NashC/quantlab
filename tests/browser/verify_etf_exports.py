@@ -72,7 +72,22 @@ for filename, expected in [("etf-qualified.csv",227),("etf-sensitivities.csv",54
     with (root/filename).open() as f:
         rows = list(csv.DictReader(f))
     assert len(rows)==expected
+    unique={(r["rule"],r["start"],r["end"]):r for r in rows}
+    assert len(unique)==expected
+    if expected==227:
+        paired={key:r for key,r in unique.items() if "RXL" in r["correction"]}
+    else:
+        assert paired.keys()==unique.keys()
+        for key,row in unique.items():
+            assert row["spy_net"]==paired[key]["spy_net"]
+            assert abs(float(row["strategy_net"])-float(paired[key]["strategy_net"]))*10000<.01804
     for row in rows:
+        assert row["scope"]==("qualified_holding" if expected==227 else "sensitivity_only")
+        assert row["snapshot"]==data["snapshot"] and row["batch"]==data["batch"]
+        assert int(row["positions"])==10 and int(row["bp_per_side"])==5
+        for day,ret in zip(row["session"].split(" | "),row["holding_return"].split(" | "),strict=True):
+            _,prior,close,cash=prices[day]
+            assert abs(float(ret)-(close+cash-prior)/prior)<1e-12
         a,b = leg(row,False),leg(row,True)
         assert a[4]+b[4]==len(row["session"].split(" | "))
         for prefix,out in [("strategy",a),("spy",b)]:

@@ -19,6 +19,9 @@ def verify_native(code, prior_day, prior, close):
     """Preserve the contiguous archive path. Resolve RXL only on its observed grid."""
     day, first, last = NATIVE[code]
     require(prior_day == day)
+    if code == "RXL":
+        # A half-step tie also admits the adjacent grid point. Pin the observed side.
+        require((prior,close) == (55.580799999999996,52.7696))
     for archived, native in zip((prior,close),(first,last)):
         value = Decimal(str(archived))
         if code == "TNA":
@@ -74,15 +77,13 @@ def corrections(data):
     alternative=dict(rx,value=float((Decimal(after)+cash)/Decimal(before)-1),
                      scope="Price sensitivity only",basis="independent cents")
     for (rule,first,last),cells in sorted(index.missing.items()):
-        if not cells or (len(cells)>1 and (rule,first,last) not in qualified):
+        if (rule,first,last) not in qualified:
             continue
         fixes=[marks[day] for key,day in sorted(cells,key=lambda cell:cell[1]) if day in marks and key==marks[day]["key"]]
-        if len(fixes)!=len(cells):
-            continue
+        require(len(fixes)==len(cells))
         qs=data["quarters"][first:last+1]
         a=account(qs,rule,fixes)
         b=account(qs,rule,fixes,data["funds"]["SPY"])
-        require((rule,first,last) in qualified)
         require(a["uses"]+b["uses"]==len(fixes))
         case=dict(rule=rule,first=first,last=last,day=fixes[0]["day"],
                   dates=[m["day"] for m in fixes],strategy=a,control=b)
@@ -92,7 +93,8 @@ def corrections(data):
             alt=account(qs,rule,revised)
             require(alt["uses"]==a["uses"])
             alternate.append(dict(case,strategy=alt))
-    require(len(qualified)==len(cases)==227 and len(alternate)==54)
+    require(len(base)==359 and len(qualified)==len(cases)==227 and len(alternate)==54)
+    require({(c["rule"],c["first"],c["last"]) for c in cases} == qualified)
     return dict(marks=marks,cases=cases,affected=touched,strict=len(base),
                 sensitivity=dict(marks={rx["day"]:alternative,"2013-12-12":marks["2013-12-12"]},
                                  cases=alternate),
