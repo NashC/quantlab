@@ -18,7 +18,7 @@ label{display:grid;gap:4px;font-size:14px}b{color:#087763}i{display:block;backgr
 <p>Ranked by affected listing-months with entry prices. These are opportunities for evidence review. Several blockers can affect the same backtest.</p>
 <div id="leads" class="scroll"></div><h2>Five-year holding gaps</h2><p id="impact"></p><div class="scroll" id="gaps"></div>
 <p>These two tables follow the market filter across all instruments. The five-year scan includes experimental issuer marks.</p></article>
-<div id="report" aria-live="polite"></div>
+<div id="research"></div><div id="report" aria-live="polite"></div>
 <article><h2>US sector check · 2016–20</h2><p id="sector"></p><details><summary>See missing signals by month</summary><div id="months" class="scroll"></div></details></article>
 <article style="margin-top:16px"><h2>Dividend verification · four markets</h2><p>Independent evidence pilot across all assets. Separate from the filters and strict signals above. A matched event can support several months.</p><div class="scroll" id="cash"></div></article>
 <p id="pilot"></p><footer id="foot"></footer></main>
@@ -55,6 +55,17 @@ if(data.deliveries?.length){
  const box=add(panel,"div","");box.className="scroll";
  table(box,["Receipt checkpoint","US listings","Signal months","Change in months"],rows.map(([n,l,m],i)=>[n,l,m,i?m-rows[i-1][2]:"—"]));
  add(panel,"p","Latest published checkpoint and earlier verified deliveries. More receipts may leave the US signal sample unchanged. Detailed intake below uses its own frozen report.");
+}
+if(data.research){
+ const box=add(get("research"),"article",""),r=data.research;
+ add(box,"h2","Five-year gap investigation · all markets");
+ const t=add(box,"div","");t.className="scroll";
+ table(t,["Evidence","Listing dates","Affected paths"],r.groups);
+ add(box,"p","Reconstructed cash returns allowed "+r.additional+" more paths to finish in a sensitivity test. These marks cannot be used for trades and are excluded from verified results.");
+ add(box,"h2","Separate equity basket screen · quarterly");
+ const b=add(box,"div","");b.className="scroll";
+ table(b,["Years","Attempts","Completed","Distinct completed baskets"],r.studies);
+ add(box,"p","Retrospective baskets with dated eligibility. Several rules and time spans can refer to the same stocks. These counts do not change the broad scan.");
 }
 const info=data.inventory,lat=info.eod_reserved_to_received_ms;
 get("calendar").textContent="Calendar review repaired "+num(info.calendar_repair_months)+" months and left "+num(info.calendar_unresolved_months)+" unresolved. Global missing sessions "+(info.global_missing_session_count==null?"are unmeasured.":num(info.global_missing_session_count)+".");

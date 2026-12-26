@@ -25,6 +25,16 @@ globalThis.goldReplay=function(packet,bp){
  });
 };
 
+globalThis.goldRiskStats=function(path){
+ let prior=1,mean=0,m2=0,worst=null;
+ for(const [i,value] of path.entries()){
+  const r=value/prior-1,delta=r-mean;
+  mean+=delta/(i+1);m2+=delta*(r-mean);prior=value;
+  if(i>=251)worst=Math.min(worst??Infinity,value/(i===251?1:path[i-252])-1);
+ }
+ const sharpe=m2>0&&path.length>1?mean*Math.sqrt(252*(path.length-1)/m2):null;
+ return {sharpe,worst};
+};
 globalThis.mountGold=function(root,request){
  const el=(tag,value,parent=root)=>{
   const node=document.createElement(tag);node.textContent=value;parent.append(node);return node;
@@ -72,6 +82,7 @@ globalThis.mountGold=function(root,request){
  rank.add(new Option("Drawdown · lowest first","drawdown"));
  rank.add(new Option("Turnover · lowest first","turnover"));
  rank.add(new Option("Volatility · lowest first","volatility"));
+ rank.add(new Option("Sharpe · highest first (zero cash rate)","sharpe"));
  rank.onchange=refresh;
  function metrics(parent,accounts,labels){
   const box=el("div","",parent);box.className="grid";
@@ -120,8 +131,9 @@ globalThis.mountGold=function(root,request){
  function loadPlan(p){
   market.value=p.market;scopeOptions(p.asset+"|"+p.currency);
   for(const [key,node] of Object.entries(fields))if(key!=="scope"){
-   if(node.type==="checkbox")node.checked=p[key];else node.value=p[key];
+   if(node.type==="checkbox")node.checked=p[key];else node.value=p[key]??(key==="cap"?100:"");
   }
+  showWeights();
  }
  function comparisonChart(box,items){
   if(items.length<2)return;
@@ -165,11 +177,14 @@ globalThis.mountGold=function(root,request){
   results.replaceChildren();
   title.textContent="Experiment library · "+experiments.size+(experiments.size===1?" run":" runs");
   const groups=new Map(),series=new Map();
-  const sorted=[...experiments].sort(([,a],[,b])=>
-   (rank.value==="cagr"?-1:1)*(a.report.accounts[0][rank.value]-b.report.accounts[0][rank.value]));
+  const score=r=>rank.value==="sharpe"?r.risk.sharpe:r.report.accounts[0][rank.value];
+  const sorted=[...experiments].sort(([,a],[,b])=>{
+   const x=score(a),y=score(b);
+   return x==null?Number(y!=null):y==null?-1:(["cagr","sharpe"].includes(rank.value)?-1:1)*(x-y);
+  });
   for(const [id,receipt] of sorted){
    const p=receipt.report.plan;
-   const key=JSON.stringify(Object.keys(p).sort().filter(k=>k!=="rule").map(k=>
+   const key=JSON.stringify(Object.keys(p).sort().filter(k=>!["rule","weights","cap"].includes(k)).map(k=>
     [k,k==="symbols"?[...new Set(p.symbols.toUpperCase().split(/[,\s]+/).filter(Boolean))].sort():p[k]]));
    const desc=[p.market,p.asset,p.currency,p.start+"–"+p.end,p.frequency,p.bp+" bp",p.count+" positions",p.symbols||"all tickers",p.members?"historical members":"",p.unique?"unique line":"",p.estimate?"estimated exits":"strict exits","vs "+names[p.control]].filter(Boolean).join(" · ");
    if(![desc,names[p.rule],id].join(" ").toLowerCase().includes(search.value.trim().toLowerCase()))continue;
@@ -180,11 +195,14 @@ globalThis.mountGold=function(root,request){
    if(!series.has(box))series.set(box,[]);
    series.get(box).push(receipt);
    const row=el("div","",box);
-   const current=a[rank.value];
+   const current=score(receipt);
    const number=Number(box.dataset.total||0)+1;
    if(Number(box.dataset.previous)!==current)box.dataset.place=number;
    box.dataset.previous=current;box.dataset.total=number;
-   el("p","#"+box.dataset.place+" · "+names[p.rule]+" · "+id.slice(0,10)+" · Net CAGR "+(100*a.cagr).toFixed(2)+"% · Drawdown "+(-100*a.drawdown).toFixed(2)+"% · Turnover "+(100*a.turnover).toFixed(2)+"% · End vs control "+(10000*(a.nav-b.nav)).toFixed(2)+" "+p.currency,row);
+   el("p",(current==null?"Unranked":"#"+box.dataset.place)+" · "+names[p.rule]+" · "+id.slice(0,10)+" · Net CAGR "+(100*a.cagr).toFixed(2)+"% · Drawdown "+(-100*a.drawdown).toFixed(2)+"% · Turnover "+(100*a.turnover).toFixed(2)+"% · End vs control "+(10000*(a.nav-b.nav)).toFixed(2)+" "+p.currency,row);
+   const {sharpe,worst}=receipt.risk;
+   el("p","Sharpe (zero cash rate) "+(sharpe==null?"unavailable":sharpe.toFixed(2))+" · Worst 252 sessions "+(worst==null?"insufficient history":(worst*100).toFixed(2)+"%"),row);
+   if(p.weights)el("p",p.symbols+" · "+p.weights+" (%) · cap "+p.cap+"%",row);
    const breakdown=el("details","",row);
    el("summary","Risk, return and trading comparison",breakdown);
    metrics(breakdown,[a,b],["Strategy","Control"]);
@@ -214,11 +232,22 @@ globalThis.mountGold=function(root,request){
  const start=field("start","First year","number",2020),end=field("end","Last year","number",2020);
  for(const node of [start,end])Object.assign(node,{min:2011,max:2020,required:true});
  options(field("rule","Gold strategy","select"),names,"momentum_63");
- options(field("control","Gold comparison","select"),names,"volatility_63");
+ names.custom="Custom weights";
+ fields.rule.add(new Option(names.custom,"custom"));
+ options(field("control","Gold comparison","select"),Object.fromEntries(Object.entries(names).filter(([k])=>k!=="custom")),"volatility_63");
  Object.assign(field("count","Positions per ranked rule","number",3),{min:1,max:50,required:true});
  options(field("frequency","Gold schedule","select"),{monthly:"Monthly",quarterly:"Quarterly"});
  Object.assign(field("bp","Trading cost per side (bp)","number",5),{min:0,max:100,step:"any",required:true});
  field("symbols","Optional tickers, separated by spaces","text").maxLength=1200;
+ const weights=field("weights","Target percentages in ticker order · total 100","text");
+ const cap=field("cap","Maximum target per position (%)","number",100);
+ Object.assign(cap,{min:0.000001,max:100,step:"any"});
+ function showWeights(){
+  for(const n of [weights,cap]){
+   n.disabled=fields.rule.value!=="custom";n.required=!n.disabled;n.parentNode.hidden=n.disabled;
+  }
+ }
+ fields.rule.addEventListener("change",showWeights);showWeights();
  field("unique","Require a single identified ISIN line worldwide ","checkbox");
  field("members","Historical US stock members only ","checkbox");
  field("estimate","Scenario · estimate US cash acquisitions ","checkbox");
@@ -434,6 +463,22 @@ globalThis.mountGold=function(root,request){
     const guide=el("div","");
     root.insertBefore(guide,status);
     el("strong","Start a comparison",guide);
+    if(catalog.longScreen){
+     const pick=el("select","",el("label","Five- and ten-year equity studies",guide));
+     pick.add(new Option("Select a retrospective equity study…",""));
+     const held=el("details","",guide);
+     el("summary",catalog.longScreen.filter(x=>x.reason).length+" blocked long studies",held);
+     catalog.longScreen.forEach(({plan:p,reason,minimum,maximum},i)=>{
+      const text=[p.start+"–"+p.end,p.symbols,names[p.rule]].join(" · ");
+      if(reason)el("p",text+" · "+reason,held);
+      else pick.add(new Option(text+" · "+minimum+"–"+maximum+" eligible",i));
+     });
+     pick.onchange=()=>{
+      if(!pick.value)return;
+      clear();loadPlan(catalog.longScreen[+pick.value].plan);pick.value="";
+      status.textContent="Retrospective basket selected with hindsight. Check dated signals before interpreting results.";
+     };
+    }
     if(catalog.equity){
      const equity=el("select","",el("label","Equity basket screen · varying eligibility",guide));
      equity.add(new Option("Choose a completed equity comparison…",""));
@@ -481,7 +526,7 @@ globalThis.mountGold=function(root,request){
      const [m,a,c,y,f,rules,span=1]=presets[+choose.value];
      market.value=m;scopeOptions(a+"|"+c);
      start.value=y;end.value=+y+span-1;fields.frequency.value=f;
-     fields.rule.value=rules[0];fields.control.value=rules.at(-1);
+     fields.rule.value=rules[0];fields.control.value=rules.at(-1);showWeights();
      fields.bp.value=5;fields.count.value=3;fields.symbols.value="";
      fields.members.checked=fields.unique.checked=fields.estimate.checked=false;
      choose.value="";
@@ -499,7 +544,7 @@ globalThis.mountGold=function(root,request){
   const [asset,currency]=scope.value.split("|");
   const p={asset,currency};
   for(const [k,node] of Object.entries(fields))if(k!=="scope")
-   p[k]=node.type==="number"?node.valueAsNumber:node.type==="checkbox"?node.checked:node.value;
+   if(!["weights","cap"].includes(k)||fields.rule.value==="custom")p[k]=node.type==="number"?node.valueAsNumber:node.type==="checkbox"?node.checked:node.value;
   return p;
  }
  function display(p,packet,accounts,receipt){
@@ -543,7 +588,15 @@ globalThis.mountGold=function(root,request){
    const row=table(output,["Rule","Net CAGR","Drawdown","Volatility","Turnover","Fees","End per 10,000 "+p.currency]);
    accounts.forEach((a,i)=>row([labels[i],fmt(a.cagr),fmt(-a.drawdown),fmt(a.volatility),fmt(a.turnover),(10000*a.fees).toFixed(2),(10000*a.nav).toFixed(2)]));
    el("p","End value difference · "+(10000*(accounts[0].nav-accounts[1].nav)).toFixed(2)+" "+p.currency+". Fractional positions, no FX conversion. Final holdings marked at close.",output);
-   experiments.set(receipt.check,{...receipt,days:packet.days});refresh();
+   const sensitivity=el("details","",output);
+   el("summary","Trading cost sensitivity · unchanged signals",sensitivity);
+   const feesRow=table(sensitivity,["bp per side","Strategy CAGR","Control CAGR","Growth gap"]);
+   for(const fee of [...new Set([0,5,20,p.bp])].sort((a,b)=>a-b)){
+    const [a,b]=fee===p.bp?accounts:goldReplay(packet,fee);
+    if(a.reason||b.reason)feesRow([fee,"Blocked","Blocked","—"]);
+    else feesRow([fee,fmt(a.cagr),fmt(b.cagr),((a.cagr-b.cagr)*100).toFixed(2)+" pp"]);
+   }
+   experiments.set(receipt.check,{...receipt,days:packet.days,risk:goldRiskStats(accounts[0].path)});refresh();
    if(persistent)void remember(receipt);
    const download=el("button","Save Gold result JSON",output);download.type="button";
    download.onclick=()=>downloadFundReport({check:receipt.check,report:receipt.report});

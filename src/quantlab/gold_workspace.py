@@ -70,6 +70,9 @@ def prepare(studio,raw,deliveries):
     config=json.loads(raw)
     info=inventory(Path(config["inventory"]),config["sha256"])
     data=build(studio.gold_folder,studio.gold_readiness,Path(config["verified"]))
+    if hasattr(studio,"gold_long"):
+        from quantlab.gold_dashboard import research_summary
+        data["research"]=research_summary(studio.gold_long.parent)
     data["inventory"]=info
     data["deliveries"]=deliveries
     data["generation"]=sha256(raw+json.dumps(deliveries).encode()).hexdigest()

@@ -12,7 +12,7 @@ from quantlab.gold_universe import CAL
 from quantlab.historian import require
 
 RISK = {"inverse_volatility","risk_parity"}
-BROAD = RISK | {"equal"}
+BROAD = RISK | {"equal","custom"}
 METRICS = BROAD | {"reversal_63","reversal_126","reversal_252","momentum_63", "momentum_126", "momentum_252", "volatility_63"}
 FIELDS = {"market", "asset", "currency", "start", "end", "rule", "control", "count",
           "frequency", "bp", "members", "unique", "estimate", "symbols"}
@@ -29,8 +29,31 @@ def checked(path, expected):
             "Execution inputs changed. Rebuild the Gold package.")
 
 
+def allocation(p):
+    """Positive percentage weights in exactly the requested symbol order."""
+    from decimal import Decimal, InvalidOperation
+    codes=p["symbols"].upper().replace(","," ").split()
+    require(isinstance(p["weights"],str) and len(p["weights"])<=600,
+            "Enter target percentages")
+    try:
+        weights=[Decimal(x) for x in p["weights"].replace(","," ").split()]
+    except InvalidOperation as exc:
+        raise ValueError("Enter numeric percentages") from exc
+    cap=p["cap"]
+    require(type(cap) in (int,float) and 0<cap<=100,"Use a position cap above zero and at most 100%")
+    require(1<=len(codes)<=50 and len(set(codes))==len(codes)==len(weights),
+            "Enter one weight per distinct ticker, up to 50")
+    require(all(w.is_finite() and w.as_tuple().exponent>=-6 and 0<w<=Decimal(str(cap))
+                for w in weights) and sum(weights)==100,
+            "Use positive weights within the cap, totaling 100% with up to six decimal places")
+    return dict(zip(codes,[float(w/100) for w in weights],strict=True))
+
+
 def validate(p, meta):
-    require(isinstance(p, dict) and set(p) == FIELDS, "Check Gold settings")
+    require(isinstance(p,dict),"Check Gold settings")
+    custom=p.get("rule")=="custom"
+    require(set(p)==(FIELDS|{"weights","cap"} if custom else FIELDS) and p["control"]!="custom",
+            "Custom weights apply to the strategy only")
     m = p["market"]
     require(m in CAL and m in meta["markets"], "Unknown Gold market")
     scope = meta["markets"][m]
@@ -47,6 +70,8 @@ def validate(p, meta):
     require(not (p["members"] or p["estimate"]) or (m == "US" and p["asset"] == "Common Stock"),
             "The historical stock screen and estimated cash terms apply to US stocks only")
     require(isinstance(p["symbols"], str) and len(p["symbols"]) <= 1200, "Check basket")
+    if custom:
+        allocation(p)
     return scope
 
 
@@ -217,6 +242,11 @@ def dispatch(studio, request):
                 screen=json.loads(equity.read_bytes())
                 require(screen["snapshot"]==snapshot,"Different equity screen snapshot")
                 recovery["equity"]=screen["rows"]
+        if hasattr(studio,"gold_long"):
+            checked(studio.gold_long,"a73e79046f556cb60ac0956d7606b6af45d2595a921b1108fa3afa7309c64892")
+            report=json.loads(studio.gold_long.read_bytes())
+            require(report["snapshot"]==snapshot,"Different long screen snapshot")
+            recovery["longScreen"]=report["rows"]
         if hasattr(studio,"gold_expanded"):
             recovery["expandedAvailable"] = True
         if hasattr(studio, "gold_calendar_trials"):
@@ -274,6 +304,15 @@ def dispatch(studio, request):
         legs = []
         for metric,rows in book.items():
             weights = risk_orders(db,rows,fills,metric) if metric in RISK else None
+            if metric=="custom":
+                targets_by_code=allocation(p)
+                weights={}
+                for i in fills:
+                    selected=rows[i]
+                    require(len(selected)==len(targets_by_code) and
+                            {code.upper() for _,code,_ in selected}==set(targets_by_code),
+                            f"Custom basket incomplete on {scope['days'][i]}. Check signal coverage.")
+                    weights[i]={str(key):targets_by_code[code.upper()] for key,code,_ in selected}
             result = leg(rows,metric,p,scope,fills,end,data,meta["estimates"],weights,mark_returns=marks)
             if notes is not None:
                 result["distributions"] = [notes[key,i] for key,_,i in result.pop("used_marks",[])]

@@ -22,7 +22,10 @@ def matched(path, snapshot):
     return [(*key,sorted(rules)) for key,rules in sorted(groups.items()) if len(rules)>=2]
 
 
-def scan(root, out, *, sensitivity=False, review=None, supplements=None, combined=None, issuer=None, span=1):
+def scan(root, out, *, sensitivity=False, review=None, supplements=None, combined=None, issuer=None, span=1, gap_file=None):
+    if gap_file is not None and (span!=5 or issuer is None):
+        raise ValueError("Gap sensitivity needs the five-year issuer baseline")
+    diagnostics=[]
     if type(span) is not int or span not in (1,2,3,5):
         raise ValueError("Unsupported continuous period")
     if span>1 and combined is None:
@@ -67,6 +70,12 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None, combine
                 target = out/"issuer_trials.csv"
     if span>1:
         target=out/(("issuer-" if issuer is not None else "")+f"continuous-{span}.csv")
+    if gap_file is not None:
+        from quantlab.gold_gap_replay import BASE, gaps
+        if digest!="1393befefcf4e3455247eae6345cbbff73ee8e60085489547cb629ed9e319bf0":
+            raise ValueError("Wrong issuer evidence for gap sensitivity")
+        stamp=sha256((stamp+BASE+"cash-gap-v1").encode()).hexdigest()
+        target=out/"cash-gap-scenario.csv"
     if sensitivity:
         target = out/"cash_sensitivity.csv"
         manifest = json.loads((out/"sensitivity.json").read_text())
@@ -107,6 +116,8 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None, combine
                 if extra.keys() & options["mark_returns"].keys():
                     raise ValueError("Conflicting mark sources")
                 options["mark_returns"].update(extra)
+            if gap_file is not None:
+                diagnostics.extend(gaps(db,scope,market,review,gap_file,options["mark_returns"]))
             if sensitivity:
                 db.read_parquet(str(out/"sensitivity.parquet")).create_view("overlay_marks",replace=True)
                 rows = db.execute("select id,i,ret from overlay_marks where market=?", [market]).fetchall()
@@ -150,6 +161,11 @@ def scan(root, out, *, sensitivity=False, review=None, supplements=None, combine
                                              bad.get("kind","complete"),bad.get("code"),bad.get("day"),bad.get("id"),
                                              alternate,stamp])
             file.flush()
+        if gap_file is not None:
+            with (out/"gap-review.csv").open("w") as report:
+                review_writer=csv.writer(report)
+                review_writer.writerow(["market","id","code","day","paths","status"])
+                review_writer.writerows(diagnostics)
         if sensitivity:
             evidence_queue(db,out,demand)
 

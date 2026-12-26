@@ -131,3 +131,31 @@ if __name__ == '__main__':
     data = json.dumps(dict(build(root,trials,verified), inventory=info)).replace('<',r'\u003c')
     template = Path(__file__).with_suffix('.html').read_text()
     output.write_text(template.replace('/*DATA*/',data))
+
+
+def research_summary(folder):
+    """Report isolated sensitivity and separate basket counts without promotion."""
+    for name,digest in (
+        ("long.json","a73e79046f556cb60ac0956d7606b6af45d2595a921b1108fa3afa7309c64892"),
+        ("gap-review.csv","a91653b381383b92193b0d3c0cfca433771cfd4eca9b7da55eade45bd7d3fdac"),
+        ("cash-gap-scenario.csv","ff01eaf522e75a540d54aade8bce574185bb9a9bd6354d5c2c366b52e2f2270b"),
+        ("../issuer-continuous-5.csv","de44e31ef917fe623fc9ce8730d48d214a286c98f0ada45fa7b7d75330f3b83b")):
+        checked(folder/name,digest)
+    with (folder/"gap-review.csv").open() as stream:
+        rows=list(csv.DictReader(stream))
+    by_status=Counter(r["status"] for r in rows)
+    hits=Counter()
+    for row in rows:
+        hits[row["status"]]+=int(row["paths"])
+    with (folder/"../issuer-continuous-5.csv").open() as f, (folder/"cash-gap-scenario.csv").open() as g:
+        pairs=list(zip(csv.DictReader(f),csv.DictReader(g),strict=True))
+    if any(x[k]!=y[k] for x,y in pairs for k in ("market","asset","currency","year","frequency","rule","min_eligible")):
+        raise ValueError("Different gap trial settings")
+    long=json.loads((folder/"long.json").read_bytes())["rows"]
+    studies=[]
+    for years in (5,10):
+        attempts=[x for x in long if x["plan"]["end"]-x["plan"]["start"]+1==years]
+        complete=[x for x in attempts if not x["reason"]]
+        studies.append([years,len(attempts),len(complete),len({x["plan"]["symbols"] for x in complete})])
+    return dict(groups=[[k,n,hits[k]] for k,n in by_status.items()],studies=studies,
+                additional=sum(x["status"]=="mark" and y["status"]=="complete" for x,y in pairs))
