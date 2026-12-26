@@ -1,0 +1,31 @@
+const {chromium}=require("playwright"),assert=require("node:assert/strict");
+(async()=>{
+ const b=await chromium.launch({channel:"chrome"});
+ try{
+  for(const width of [1280,390]){
+   const p=await b.newPage({viewport:{width,height:880}});
+   const errors=[];
+   p.on("pageerror",e=>errors.push(e.message));
+   p.setDefaultTimeout(60000);
+   await p.goto(process.argv[2]+"#goldPanel");
+   const g=p.locator("#goldPanel"),panel=g.locator("#marketInventory");
+   await panel.locator("summary").click();
+   await panel.getByText("Scan cached markets").click();
+   await panel.getByLabel("Coverage market").waitFor();
+   console.log(width,(await panel.innerText()).slice(0,295));
+   assert.equal(await panel.getByLabel("Coverage market").locator("option").count(),25);
+   await panel.getByLabel("Coverage market").selectOption("XETRA");
+   await panel.getByLabel("Coverage year").selectOption("2019");
+   await panel.getByText("Use this universe").click();
+   assert.equal(await g.getByLabel("Gold market").inputValue(),"XETRA");
+   assert.equal(await g.getByLabel("First year").inputValue(),"2019");
+   assert(await g.getByLabel(/Require a single/).isChecked());
+   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+   await g.getByText("Run Gold comparison").click();
+   await g.getByRole("status").filter({hasText:/sessions ·/}).waitFor();
+   console.log(await g.getByRole("status").innerText());
+   assert.deepEqual(errors,[]);
+   await p.close();
+  }
+ }finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -64,3 +64,12 @@ class HistoricalExecution(unittest.TestCase):
             schedule(self.days,dict(start=2020,end=2020,frequency="monthly"))
         with self.assertRaises(ValueError):
             validate({"start":2021},{})
+
+    def test_nonfinite_and_nonpositive_marks_block(self):
+        for value in [float("nan"),float("inf"),0,-1,None]:
+            self.data[42][1]=(0,value)
+            self.assertEqual(self.replay()["blocker"]["kind"],"execution")
+        self.data[42][1]=(0,10.)
+        for value in [float("nan"),float("inf"),-1,-2,None]:
+            self.data[42][2]=(value,10.)
+            self.assertEqual(self.replay()["blocker"]["kind"],"mark")

@@ -313,6 +313,68 @@ globalThis.mountGold=function(root,request){
   try{
    const catalog=await request({action:"gold_catalog"});
    ({snapshot,markets,presets,reviewed}=catalog);
+   if(catalog.inventoryAvailable){
+    const panel=el("details","");
+    panel.id="marketInventory";root.insertBefore(panel,form);
+    el("summary","Explore markets and data quality",panel);
+    el("p","Frozen signals through 2020. Select a market to load a whole-universe comparison. Price checks are retrospective and never determine the rankings.",panel);
+    const scan=el("button","Scan cached markets",panel);
+    const note=el("p","",panel),body=el("div","",panel);
+    scan.onclick=async()=>{
+     scan.disabled=true;body.replaceChildren();note.textContent="Checking local files and matching trading sessions…";
+     try{
+      const data=await request({action:"gold_inventory",snapshot});
+      const n=x=>x.toLocaleString("en-US"),t=data.totals;
+      note.textContent=data.markets.length+" markets · "+n(t.eligible_listings)+" of "+n(t.listings)+" listings eligible at least once · "+data.seconds.toFixed(2)+" s · "+data.release.slice(0,12);
+      if(data.absent.length)el("p","Unavailable local tapes · "+data.absent.join(", "),body);
+      if(!data.markets.length)return;
+      const select=(title,choices)=>{
+       const s=el("select","",el("label",title,body));
+       for(const [label,value] of choices)s.add(new Option(label,value));
+       return s;
+      };
+      const venue=select("Coverage market",data.markets.map(r=>[r.market+" · "+n(r.listings)+" listings",r.market]));
+      const group=select("Coverage asset and currency",[]);
+      const year=select("Coverage year",[]);
+      const detail=el("div","",body),use=el("button","Use this universe",body);
+      const current=()=>data.markets.find(r=>r.market===venue.value);
+      const rows=()=>current().months.filter(m=>m.asset+"|"+m.currency===group.value);
+      function render(){
+       const months=rows().filter(m=>m.month.startsWith(year.value));
+       const sum=k=>months.reduce((a,r)=>a+r[k],0);
+       detail.replaceChildren();
+       el("h3",n(sum("eligible"))+" of "+n(sum("observed"))+" observed listing-months eligible",detail);
+       el("p","Exclusions · "+n(sum("cash"))+" cash flags · "+n(sum("identity"))+" missing identifiers · "+n(sum("multiple"))+" multiple lines · "+n(sum("calendar_errors"))+" calendar errors",detail);
+       el("p","Scheduled fills · "+n(sum("priced"))+" priced · "+n(sum("missing"))+" missing · "+n(sum("invalid"))+" invalid. Holding returns and exits still need testing.",detail);
+       if(sum("flat"))el("p",n(sum("flat"))+" eligible observations with zero 63-session volatility. Risk weighting requires positive variance.",detail);
+       const box=el("details","",detail);
+       el("summary",months.length+" of 12 months observed",box);
+       for(const m of months)el("p",m.month+" · "+n(m.eligible)+" eligible · "+n(m.priced)+" priced",box);
+       use.disabled=!sum("eligible");
+      }
+      function years(){
+       year.replaceChildren(...Array.from(new Set(rows().map(m=>m.month.slice(0,4)))).reverse().map(y=>new Option(y,y)));render();
+      }
+      function groups(){
+       group.replaceChildren(...current().scopes.map(([a,c,num,pass])=>new Option(a+" · "+c+" · "+n(pass)+" / "+n(num),a+"|"+c)));
+       if(venue.value===market.value&&[...group.options].some(o=>o.value===scope.value))group.value=scope.value;
+       years();
+      }
+      if(data.markets.some(m=>m.market===market.value))venue.value=market.value;
+      venue.onchange=groups;group.onchange=years;year.onchange=render;groups();
+      use.onclick=()=>{
+       clear();market.value=venue.value;scopeOptions(group.value);
+       fields.unique.checked=true;fields.members.checked=fields.estimate.checked=false;
+       fields.symbols.value="";weights.value="";resetFilters();
+       if(fields.rule.value==="custom")fields.rule.value=fields.control.value==="momentum_63"?"volatility_63":"momentum_63";
+       showWeights();start.value=end.value=year.value;
+       status.textContent="Whole universe loaded. Single ISIN line required. Basket and optional filters cleared. Review the strategy, control and costs before running.";
+       market.focus();
+      };
+     }catch(e){note.textContent=e.message;}
+     finally{scan.disabled=false;}
+    };
+   }
    if(catalog.workspace){
     persistent=true;
     const link=el("a","Open coverage & quality dashboard");

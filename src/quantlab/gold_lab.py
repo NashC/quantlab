@@ -2,6 +2,7 @@
 from collections import defaultdict
 from functools import lru_cache
 from hashlib import sha256
+from math import isfinite
 import json
 from pathlib import Path
 
@@ -105,7 +106,7 @@ class BasketUnavailable(ValueError):
 def targets(db, p, days, fills):
     codes = sorted(set(p["symbols"].upper().replace(",", " ").split()))
     require(codes or not p["symbols"].strip(), "Enter ticker symbols or leave the basket blank")
-    db.execute("""create temp table candidates as select * from gold where market=? and asset_class=?
+    db.execute("""create or replace temp table candidates as select * from gold where market=? and asset_class=?
                and currency=? and cash_flag='' and (not ? or us_member) and (not ? or isin_lines=1)
                and k in (select unnest(?))""",
                [p["market"],p["asset"],p["currency"],p["members"],p["unique"],fills])
@@ -153,6 +154,9 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
     days = scope["days"]
     orders, values, events = {}, defaultdict(dict), []
     used_marks = []
+    def valid(value, floor):
+        return type(value) in (int,float) and isfinite(value) and value>floor
+
     def block(code, k, message, kind="coverage", key=None):
         return dict(reason=f"{code} · {days[k]} · {message}", events=events,
                     blocker=dict(code=code, day=days[k], kind=kind, id=key))
@@ -168,7 +172,7 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
         current = data(names,k,until) if callable(data) else data
         held = {}
         for key,code,_ in names:
-            if k not in current[key]:
+            if k not in current[key] or not valid(current[key][k][1],0):
                 return block(code,k,"No strict traded close for entry or rebalance","execution",key)
             # A rebalance must preserve the previous position's return on the fill.
             values[str(key)].setdefault(k-fills[0], 0.0)
@@ -178,6 +182,8 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
             for key,code in held.items():
                 bars = current[key]
                 if j in bars:
+                    if not valid(bars[j][1],0) or not valid(bars[j][0],-1):
+                        return block(code,j,"Invalid price or return","mark",key)
                     values[str(key)][j-fills[0]] = bars[j][0]
                     continue
                 # Supplemental marks only. No entry, rebalance or terminal estimates.
@@ -187,6 +193,8 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
                         and (key,j) in mark_returns and not p["estimate"]):
                     if j in fills:
                         return block(code,j,"No strict traded close for selling or rebalancing","execution",key)
+                    if not valid(mark_returns[key,j],-1):
+                        return block(code,j,"Invalid supplemental return","mark",key)
                     used_marks.append((key,code,j))
                     values[str(key)][j-fills[0]] = mark_returns[key,j]
                     continue
@@ -201,6 +209,31 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
                 del held[event["id"]]
                 events.append(event)
     return dict(orders=orders, values=values, events=events, **({"used_marks":used_marks} if used_marks else {}))
+
+
+@lru_cache(maxsize=3)
+def _slice(path, digest, first, last, ids):
+    """Private immutable bars. Call only after checked(path, digest) on this request."""
+    with duckdb.connect(config={"threads":2}) as db:
+        db.read_parquet(str(path)).create_view("bars")
+        return tuple(db.execute("""select id,i,ret,px from bars where i between ? and ?
+                               and id in (select unnest(?))""",[first,last,ids]).fetchall())
+
+
+def _interval(db, tape, digest, needed, first, last):
+    data = defaultdict(dict)
+    if not needed:
+        return data
+    # Bound cached rows even for long windows and large equal-weight controls.
+    if len(needed)*(last-first+1)<=120000:
+        rows=_slice(tape,digest,first,last,tuple(needed))
+    else:
+        rows=db.execute("""select id,i,ret,px from tape where i between ? and ?
+                        and id in (select unnest(?))""",[first,last,needed]).fetchall()
+    for key,i,ret,px in rows:
+        require(i not in data[key],"Duplicate daily observation")
+        data[key][i]=(ret,px)
+    return data
 
 
 def dispatch(studio, request):
@@ -231,10 +264,17 @@ def dispatch(studio, request):
         require(sha256(data).hexdigest()=="120ca3c03a646194705bd671ff1a7faeb235462c47cf9f6d4d1e910a883dabae",
                 "Issuer trial file changed")
         return json.loads(data)
+    if request["action"]=="gold_inventory":
+        from quantlab.gold_inventory import inventory
+        require(request.get("snapshot")==snapshot, "Reload the Gold catalog")
+        return inventory(root)
     if request["action"]=="gold_catalog":
         from quantlab.gold_scan import matched
         presets = matched(studio.gold_readiness, snapshot) if hasattr(studio,"gold_readiness") else []
         recovery={"workspace":True} if hasattr(studio,"gold_workspace") else {}
+        from quantlab.gold_reviewed import PARENT as inventory_parent
+        if sha256(raw).hexdigest()==inventory_parent:
+            recovery["inventoryAvailable"]=True
         if hasattr(studio,"gold_continuous"):
             pins={2:"9cea3a04b7118df069c24fd058983b5e490440bebb9a80ebd148270fa0523b7b",
                   3:"92af8035f9aa0184e2791e6dc7dcbe19505e59048f4081e3d03c9b109e2c2e25",
@@ -301,13 +341,8 @@ def dispatch(studio, request):
                 for k in fills])
         keys = {key for group in book.values() for rows in group.values() for key,_,_ in rows}
         def interval(names,first,last):
-            data = defaultdict(dict)
             needed = sorted({key for key,_,_ in names})
-            if needed:
-                for key,i,ret,px in db.execute("""select id,i,ret,px from tape where i between ? and ?
-                        and id in (select unnest(?))""",[first,last,needed]).fetchall():
-                    data[key][i] = (ret,px)
-            return data
+            return _interval(db,tape,scope["sha256"],needed,first,last)
 
         # Avoid allocating years of daily bars for a broad comparison that
         # may stop on an unresolved exit in its first holding interval.

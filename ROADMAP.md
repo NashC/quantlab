@@ -25,6 +25,16 @@ The product goal is a fast, repeatable comparison on usable EODHD history. Measu
 
 **Sequence.** Start all four lanes on the same frozen package. Use the first cross-market scan to select reusable fixes by additional usable listing-months. Then test a fresh-profile comparison, blocked case and replay on the laptop. Expand only through independently checked rules. The historical phase numbers and assignments below are superseded for the current sprint.
 
+### First broad scan · execution release `7db23ecc`
+
+Across 25 markets, 10,246 market/listing keys contributed 421,616 observed signal months. With no cash flag and a unique global ISIN line, 9,620 listings passed at least once. Of 395,077 eligible listing-months, 394,432 had a strict fill price and 645 did not. Primary exclusions in check order were 2,006 cash flags, 7,948 missing identifiers and 16,585 multiple lines. No price repair was applied. These are retrospective coverage counts. Full holding paths, exits and investment decisions require their own checks.
+
+**Try it.** Start `python -m quantlab.etf_lab --gold-folder PACKAGE` with the frozen execution directory. Open Gold backtests, then Explore markets and data quality → Scan cached markets. Choose a market, asset and year. Use this universe resets optional filters and requires a single ISIN line. Check the dates, strategy, control and cost per side, then run. Export JSON for replay. The first scan verifies local files. Missing tapes are reported separately.
+
+**Reproduce.** Run `python -m quantlab.gold_inventory PACKAGE` for the monthly report. Verify with `python tests/browser/verify_gold_inventory.py PACKAGE` and exercise Studio using `node tests/browser/gold_inventory.cjs http://127.0.0.1:PORT/etf-lab`. Run from a configured checkout with the full frozen package. Keep private outputs outside Git.
+
+**Next decisions.** Test dated, deterministic primary-line selection against the unique-line baseline across all markets. Keep currency and exchange units explicit. Report new eligible months and newly completed comparisons without treating concurrent listings as separate exposures. Require coverage and failure counts for a fixed request grid before adding more strategies. Retain blocked observations without replacement. Keep the broader archive outside this release until the same checks run on a verified new snapshot.
+
 ### Earlier sprint · MVP-5 through MVP-9
 
 Ship a repeatable US ETF comparison on the laptop first. Keep the cutoff at 2020-12-31. Use a frozen release, rank only from the information available at the signal close and retain failed attempts. Never use a full-period survivor list as a historical universe. Keep the original strict tape immutable.

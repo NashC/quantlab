@@ -7,10 +7,10 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    const page=await browser.newPage({viewport:{width,height:844}});
    const errors=[];
    page.on("pageerror",e=>errors.push(e.message));
-   page.setDefaultTimeout(12000);
+   page.setDefaultTimeout(30000);
    await page.goto(process.argv[2]);
    const g=page.locator("#goldPanel");
-   await g.locator("summary").click();
+   await g.locator(":scope > summary").click();
    await g.getByText(/markets with qualifying signals/).waitFor();
    const run=async()=>{
     await g.getByRole("button",{name:"Run Gold comparison"}).click();

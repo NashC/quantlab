@@ -1,0 +1,92 @@
+"""Dated Gold inventory and retrospective fill checks. Never feed fill status into ranks."""
+import json
+from functools import lru_cache
+from pathlib import Path
+from time import perf_counter
+
+import duckdb
+
+from quantlab.gold_lab import checked
+from quantlab.gold_quarter_lab import PARENT
+from quantlab.historian import require
+
+
+@lru_cache(maxsize=64)
+def _scan(root, release, market, digest):
+    # Files are checked before every cache lookup. Only aggregate statistics are cached.
+    meta = json.loads((root/"execution.json").read_bytes())
+    days = meta["markets"][market]["days"]
+    require(days[-1] <= "2020-12-31" and all(a<b for a,b in zip(days,days[1:])),
+            "Invalid trading calendar")
+    with duckdb.connect(config={"threads":2}) as db:
+        db.read_parquet(str(root/"gold.parquet")).create_view("signals")
+        db.read_parquet(str(root/(market+".parquet"))).create_view("prices")
+        db.execute("create temp table g as select * from signals where market=?", [market])
+        db.execute("create temp table calendar as select unnest(?) as day", [days])
+        db.execute("""create temp table checks as
+          with cal as (select rowid as k,day,lag(day) over(order by rowid) as prior_day from calendar),
+          fills as (select id,i,count(*) as hits,bool_and(px>0 and isfinite(px)) as valid
+                    from prices where i in (select distinct k from g) group by id,i)
+          select g.*,strftime(fill,'%Y-%m') as month,
+            case when day is null or prior_day is null or fill is distinct from cast(day as date)
+              or signal is distinct from cast(prior_day as date) or fill>'2020-12-31'
+              or fill<'2011-01-01' then 'calendar'
+             when cash_flag is distinct from '' then 'cash'
+             when coalesce(trim(isin),'')='' then 'identity'
+             when isin_lines is distinct from 1 then 'multiple'
+             else 'eligible' end as status,
+            case when hits is null then 'missing' when hits>1 then 'duplicate'
+                 when valid is not true then 'invalid' else 'priced' end as execution
+          from g left join cal using(k) left join fills f on g.id=f.id and g.k=f.i""")
+        n,distinct = db.sql("select count(*),count(distinct (id,month)) from checks").fetchone()
+        require(n==distinct and n>0,"Ambiguous or empty signal history")
+        cursor=db.execute("""select asset_class as asset,currency,month,count(*) as observed,
+          countif(status='eligible') as eligible,countif(status='cash') as cash,
+          countif(status='identity') as identity,countif(status='multiple') as multiple,
+          countif(status='calendar') as calendar_errors,
+          countif(status='eligible' and volatility_63=0) as flat,
+          countif(status='eligible' and execution='priced') as priced,
+          countif(status='eligible' and execution='missing') as missing,
+          countif(status='eligible' and execution in ('invalid','duplicate')) as invalid
+          from checks group by all order by 1,2,3""")
+        columns=[c[0] for c in cursor.description]
+        months=[dict(zip(columns,row)) for row in cursor.fetchall()]
+        scopes=db.sql("""select asset_class,currency,count(distinct id),
+               count(distinct id) filter(where status='eligible'),min(month),max(month)
+               from checks group by all order by 1,2""").fetchall()
+        listings,eligible=db.sql("""select count(distinct id),count(distinct id)
+                         filter(where status='eligible') from checks""").fetchone()
+    for m in months:
+        require(m["observed"]==sum(m[k] for k in ("eligible","cash","identity","multiple","calendar_errors"))
+                and m["eligible"]==m["priced"]+m["missing"]+m["invalid"],"Non-reconciling coverage")
+    return json.dumps(dict(market=market,listings=listings,eligible_listings=eligible,
+                           scopes=scopes,months=months,source=digest))
+
+
+def inventory(root):
+    start=perf_counter()
+    root=Path(root)
+    checked(root/"execution.json",PARENT)
+    meta=json.loads((root/"execution.json").read_bytes())
+    checked(root/"gold.parquet",meta["signals"])
+    markets=[]
+    absent=[]
+    for market,scope in sorted(meta["markets"].items()):
+        tape=root/(market+".parquet")
+        if not tape.exists():
+            absent.append(market)
+            continue
+        checked(tape,scope["sha256"])
+        markets.append(json.loads(_scan(root,PARENT,market,scope["sha256"])))
+    rows=[m for r in markets for m in r["months"]]
+    totals={k:sum(m[k] for m in rows) for k in
+            ("observed","eligible","cash","identity","multiple","calendar_errors","flat","priced","missing","invalid")}
+    for k in ("listings","eligible_listings"):
+        totals[k]=sum(r[k] for r in markets)
+    return dict(release=PARENT,markets=markets,absent=absent,totals=totals,
+                seconds=perf_counter()-start,automatic_repairs=0)
+
+
+if __name__=="__main__":
+    import sys
+    print(json.dumps(inventory(sys.argv[1]),allow_nan=False))
