@@ -335,3 +335,24 @@ set. The 644 requests targeted previously unqueried symbols with two outstanding
 events. The 528 additional dated records came from Slickcharts dividend
 tables. No source observations enter the strict tape. This step produces
 cash-progress-2.json and leaves the first report intact.
+
+### Reopen and compare exploratory runs
+
+Export each successful comparison before closing the tab. Reopen the
+unchanged JSON in the same builder to recompute both accounts and check
+every recorded value. Replay checks consistency with the local dataset.
+It does not authenticate the person who exported the file. Runs in the
+current tab share a comparison table only when the dates, benchmark, fees
+and gap policy agree. Drawdowns start at the initial capital before fees.
+Annual turnover excludes entry and halves the traded amount relative to
+pre-trade capital. A blocked comparison can suggest a different fund or the
+longest runnable span within the request. Availability determines the
+suggestion, with ties resolved by earliest start. Treat any shorter span
+as a separate exploratory question.
+
+Use `python -m quantlab.gold_quarter_dividends FOLDER --third` with
+the pinned third-wave.json to generate cash-progress-3.json. The first
+80 outstanding eligible alphabetic symbols by event order outside the
+previous two request sets yielded 26 dated records. Eleven agree exactly,
+four require precision review and eleven disagree. A public ticker and
+date match alone does not establish historical identity or share basis.

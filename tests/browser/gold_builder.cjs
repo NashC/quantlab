@@ -16,6 +16,26 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    assert.equal(result.strategy.log.length,4);
    assert.equal(result.control.log.length,1);
    console.log(width,result.strategy.nav,result.control.nav,result.strategy.fees);
+   await answer.getByText("Show drawdowns").click();
+   assert.match(await answer.innerText(),/Decline from running peak/);
+   await page.fill("#count","5");await run();
+   assert.match(await answer.innerText(),/Matched runs · 2 of 2/);
+   await page.fill("#cost","12");await run();
+   assert.match(await answer.innerText(),/Matched runs · 1 of 3/);
+   await page.reload();
+   const reopen=async payload=>page.locator("#reopen").setInputFiles({
+    name:"comparison.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(payload))});
+   for(const invalid of [{...result,batch:"wrong"},{...result,control:{...result.control,nav:1}},
+     {...result,strategy:{...result.strategy,path:[0]}}]){
+    await reopen(invalid);
+    await answer.getByText(/Replay rejected/).waitFor();
+    assert.equal(await answer.locator("canvas").count(),0);
+   }
+   await page.fill("#count","4");
+   await reopen(result);
+   await answer.getByText(/Replay matched/).waitFor();
+   assert.equal(await page.inputValue("#count"),"10");
+   assert.match(await answer.innerText(),/Matched runs · 1 of 1/);
    assert.equal(await page.locator('#years button').count(),10);
    await page.locator('#years button.hold').first().click();
    assert.match(await answer.innerText(),/Comparison blocked/);
@@ -26,6 +46,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    await run();
    assert.match(await answer.innerText(),/Comparison blocked/);
    assert.equal(await page.locator('canvas').count(),0);
+   const span=page.locator("#alternatives button").filter({hasText:/^Run /});
+   await span.click();
+   assert.match(await answer.innerText(),/Strategy return/);
+   assert.equal(await page.inputValue("#mode"),"strict");
+   await page.selectOption("#to","35");
    await page.selectOption('#from','39');await run();
    assert.match(await answer.innerText(),/Choose a last/);
    await page.selectOption('#from','32');

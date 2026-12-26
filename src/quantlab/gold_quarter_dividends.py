@@ -16,7 +16,10 @@ PRIOR="da005e5507229e6c828e69c9722401c15f4acf5bb7d4e6196c7e481ff94f0587"
 NEXT="6169e998faec1a8c3a6a62c248de14d1877d5f69526e7b839f55e6f0561fc620"
 
 
-def refresh(folder,second=False):
+THIRD="6d5185316b9751ff1cedd2daf15546b0107d9a8699821b93a5e2e1fc43df26fc"
+
+
+def refresh(folder,second=False,third=False):
     for name,digest in (("cash-wave",WAVE),("readiness",BASE),("expansion",PRIOR)):
         checked(folder/(name+".json"),digest)
     wave=json.loads((folder/"cash-wave.json").read_bytes())
@@ -30,25 +33,34 @@ def refresh(folder,second=False):
     require(len(rows)==len(pending))
     previous=[]
     output="cash-progress.json"
-    if second:
-        checked(folder/"next-wave.json",NEXT)
-        extra=json.loads((folder/"next-wave.json").read_bytes())
-        remaining=[x for x in rows if not x.get("external_amount")]
-        previous=[x for x in rows if x.get("external_amount")]
+    inputs=[BASE,PRIOR,WAVE]
+    seen=attempted.copy()
+    for number,(name,digest) in enumerate([("next-wave",NEXT),("third-wave",THIRD)],2):
+        if not third and (number==3 or not second):
+            break
+        path=folder/(name+".json")
+        checked(path,digest)
+        inputs.append(digest)
+        extra=json.loads(path.read_bytes())
+        remaining=[x for x in rows if "external_amount" not in x]
+        previous.extend(x for x in rows if "external_amount" in x)
         keys={lookup(x) for x in remaining}
         targets=set(map(tuple,extra["requests"]))
         require(len(targets)==extra["attempted"]==len(extra["requests"]) and targets<=keys)
+        if number==3:
+            require(not targets.intersection(seen))
         require(all(tuple(x[:3]) in targets for x in extra["matches"]))
         rows=match_cash(remaining,extra["matches"])
+        seen.update(targets)
         attempted=targets
-        output="cash-progress-2.json"
+        output=f"cash-progress-{number}.json"
     new=[x for x in rows if "external_amount" in x]
     final=[x for x in report["dividends"] if x["check"]!="needs independent source"]+old["matched"]+previous+rows
     require(len(final)==len(set(map(lookup,final)))==len(report["dividends"]))
     require({lookup(x) for x in final}=={lookup(x) for x in report["dividends"]})
-    data=dict(execution_authorized=False,inputs=[BASE,PRIOR,WAVE]+([NEXT] if second else []),attempted=len(attempted),new=Counter(x["check"] for x in new),
+    data=dict(execution_authorized=False,inputs=inputs,attempted=len(attempted),new=Counter(x["check"] for x in new),
               cumulative=Counter(x["check"] for x in final),
-              source_digest=NEXT if second else WAVE,added=new,remaining=[lookup(x) for x in rows if "external_amount" not in x])
+              source_digest=inputs[-1],added=new,remaining=[lookup(x) for x in rows if "external_amount" not in x])
     with NamedTemporaryFile("w",dir=folder,delete=False) as f:
         f.write(json.dumps(data,allow_nan=False,sort_keys=True))
     Path(f.name).replace(folder/output)
@@ -56,4 +68,4 @@ def refresh(folder,second=False):
 
 
 if __name__=="__main__":
-    refresh(Path(sys.argv[1]),"--second" in sys.argv[2:])
+    refresh(Path(sys.argv[1]),"--second" in sys.argv[2:],"--third" in sys.argv[2:])

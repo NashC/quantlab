@@ -6,7 +6,7 @@
 #form button{align-self:end;background:#155c52;color:white;font-weight:600}
 #years{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}#years button{font-size:13px;padding:6px 9px}#builder canvas{display:block;width:100%;height:245px}
 #builder summary{cursor:pointer;font-weight:650}
-#answer{margin-top:16px}
+#reopen{max-width:100%}#answer{margin-top:16px}#answer h2{margin-top:22px}#answer .ok{padding:8px}
 #answer .hold{padding:12px;border-radius:6px}
 #answer table{width:100%;text-align:left;font-size:14px;border-collapse:collapse}
 #answer td,#answer th{border-bottom:1px solid #dde8e3;padding:7px 6px}
@@ -27,6 +27,7 @@
 <button type="submit">Run comparison</button>
 </form>
 <p style="margin:16px 0 0">Full calendar years with these settings · ✓ ready · × blocked</p><div id="years"></div>
+<p><label>Replay exported JSON <input type="file" id="reopen" accept=".json"></label></p>
 <div id="answer" aria-live="polite"></div>
 <p class="note">The 2019 example was chosen for data availability. Equal weights reset quarterly after the previous positions earn the rebalance day's return. Both accounts pay entry costs. The ETF is held throughout. Final holdings are marked without liquidation. No taxes, borrowing or cash interest.</p>
 <details><summary>How gaps affect a run</summary>
@@ -44,16 +45,20 @@ const percent=v=>(100*v).toFixed(2)+"%",usd=v=>v.toLocaleString("en-US",{style:"
 data.quarters.forEach((q,i)=>{for(const id of ["from","to"])by(id).add(new Option(q.days[0].slice(0,4)+" Q"+(i%4+1),i))});
 by("from").value=32;by("to").value=35;
 let chart=null;
-function plot(canvas,a,b){
+function plot(canvas,a,b,underwater){
  const rect=canvas.getBoundingClientRect(),scale=window.devicePixelRatio||1,w=rect.width,h=rect.height;
  canvas.width=w*scale;canvas.height=h*scale;
  const ctx=canvas.getContext("2d");ctx.scale(scale,scale);
- const paths=[[1,...a.path],[1,...b.path]],lo=Math.min(...paths.flat()),hi=Math.max(...paths.flat());
+ const paths=[a,b].map(x=>{
+  let peak=1;
+  return [1,...x.path].map(v=>{peak=Math.max(peak,v);return underwater?v/peak-1:v});
+ });
+ const lo=Math.min(...paths.flat()),hi=Math.max(...paths.flat());
  const y=v=>h-28-(v-lo)*(h-49)/(hi-lo||1);
  ctx.font="12px system-ui";
  for(let i=0;i<=4;i++){
   const v=lo+i*(hi-lo)/4;
-  ctx.fillStyle="#42615b";ctx.fillText((v*10000).toFixed(),0,y(v)+4);
+  ctx.fillStyle="#42615b";ctx.fillText(underwater?(100*v).toFixed(1)+"%":(v*10000).toFixed(),0,y(v)+4);
   ctx.fillStyle="#dde7e3";ctx.fillRect(53,y(v),w-58,1);
  }
  paths.forEach((s,i)=>{
@@ -66,7 +71,7 @@ function table(parent,rows){
  const t=add(add(parent,"div","","scroll"),"table","");
  rows.forEach((row,i)=>{const tr=add(t,"tr","");row.forEach(v=>add(tr,i?"td":"th",v))});
 }
-function clear(){root.replaceChildren();chart=null}
+function clear(){generation++;root.replaceChildren();chart=null}
 function settings(){return {rule:by("metric").value,first:+by("from").value,last:+by("to").value,count:by("count").valueAsNumber,policy:by("mode").value,bp:by("cost").valueAsNumber}}
 function years(){
  const box=by("years");box.replaceChildren();
@@ -80,6 +85,64 @@ function years(){
   button.onclick=()=>{by("from").value=p.first;by("to").value=p.last;run()};
  }
 }
+const library=new Map();
+function remember(p,f,a,b){
+ const key=JSON.stringify([p,f]);
+ library.set(key,{p,f,a,b});
+ const matches=[...library.values()].filter(x=>x.f===f&&x.p.first===p.first&&x.p.last===p.last&&x.p.policy===p.policy&&x.p.bp===p.bp);
+ add(root,"h2","Matched runs · "+matches.length+" of "+library.size);
+ add(root,"p","Same dates, benchmark, cost and missing-price policy. Runs stay in this tab until reload. Export each comparison to keep it.");
+ table(root,[["Ranking","Positions","Return","Worst drawdown","Annual turnover","Fees per $10k"],
+ ...matches.map(x=>[by("metric").querySelector('option[value="'+x.p.rule+'"]').textContent,x.p.count,percent(x.a.nav-1),percent(-x.a.drawdown),percent(x.a.turnover),usd(x.a.fees*10000)])]);
+}
+function choose(p,f){
+ for(const [id,value] of Object.entries({metric:p.rule,count:p.count,from:p.first,to:p.last,cost:p.bp,mode:p.policy,fund:f}))by(id).value=value;
+ years();run();
+}
+function alternatives(p,f,a){
+ const box=add(root,"div","");box.id="alternatives";
+ if(!a.reason){
+  for(const symbol of Object.keys(data.funds)){
+   if(symbol!==f&&!continuousLeg(data,p,symbol).reason)
+    add(box,"button","Same dates · "+symbol).onclick=()=>choose(p,symbol);
+  }
+ }
+ for(let n=p.last-p.first;n>0;n--){
+  for(let first=p.first;first+n-1<=p.last;first++){
+   const q={...p,first,last:first+n-1};
+   if(continuousLeg(data,q).reason||continuousLeg(data,q,f).reason)continue;
+   add(box,"p","Longest available span inside your dates, using the earliest start in a tie. This starts a fresh account.");
+   add(box,"button","Run "+by("from").options[first].text+" – "+by("to").options[q.last].text).onclick=()=>choose(q,f);
+   return;
+  }
+ }
+ add(box,"p","No shorter complete quarter is available here. Check the year buttons above.");
+}
+function payload(p,f,a,b){
+ return {settings:p,benchmark:f,snapshot:data.snapshot,batch:data.batch,exploratory:true,strategy:a,control:b};
+}
+let generation=0;
+by("reopen").onchange=async event=>{
+ const file=event.target.files[0];event.target.value="";
+ if(!file)return;
+ clear();
+ const token=generation;
+ try{
+  if(file.size>2*1024*1024)throw Error();
+  const saved=JSON.parse(await file.text());
+  if(token!==generation)return;
+  const {rule,first,last,count,policy,bp}=saved.settings,f=saved.benchmark;
+  if(typeof rule!=="string"||typeof f!=="string"||!Object.hasOwn(data.funds,f))throw Error();
+  const p={rule,first,last,count,policy,bp};
+  const a=continuousLeg(data,p),b=continuousLeg(data,p,f);
+  if(a.reason||b.reason||JSON.stringify(saved)!==JSON.stringify(payload(p,f,a,b)))throw Error();
+  choose(p,f);
+  add(root,"p","Replay matched both accounts and all dated values.","ok");
+ }catch{
+  if(token===generation)add(root,"p","Replay rejected. Choose an unchanged comparison exported from this dataset.","hold");
+ }
+};
+
 function run(){
  clear();
  const p=settings();
@@ -90,7 +153,8 @@ function run(){
  if(a.reason||b.reason){
   add(root,"h2","Comparison blocked");
   for(const [label,leg] of [["Strategy",a],[f,b]])if(leg.reason)add(root,"p",label+" · "+leg.reason,"hold");
-  add(root,"p","No partial performance shown. Each window below is a separate test.");
+  add(root,"p","No partial performance shown. Settings change only if you choose another test.");
+  alternatives(p,f,a);
   return;
  }
  add(root,"p",a.days[0]+" to "+a.days.at(-1)+" · "+a.days.length+" sessions · "+p.bp+" bp per side");
@@ -98,17 +162,25 @@ function run(){
  for(const [label,value] of [["Strategy return",percent(a.nav-1)],[f+" return",percent(b.nav-1)],["Return gap",((a.nav-b.nav)*100).toFixed(2)+" pp"]]){
   const el=add(summary,"div","");add(el,"small",label);add(el,"strong",value);
  }
- add(root,"p","Growth of $10,000 · solid green strategy · dashed amber "+f);
- const c=add(root,"canvas","");chart=()=>plot(c,a,b);chart();
+ const toggle=add(root,"button","Show drawdowns");
+ let underwater=false;
+ const legend=add(root,"p","");
+ toggle.onclick=()=>{underwater=!underwater;chart()};
+ const c=add(root,"canvas","");chart=()=>{
+  toggle.textContent=underwater?"Show growth":"Show drawdowns";
+  legend.textContent=(underwater?"Decline from running peak":"Growth of $10,000")+" · solid green strategy · dashed amber "+f;
+  plot(c,a,b,underwater);
+ };chart();
  table(root,[["Portfolio","End value","Max drawdown","Fees"],...[[a,"Strategy"],[b,f]].map(([x,label])=>[label,usd(10000*x.nav),percent(-x.drawdown),usd(10000*x.fees)])]);
  const details=add(root,"details","");add(details,"summary",a.log.length+" allocations · "+a.log.reduce((n,e)=>n+e.cash.length,0)+" unfilled orders · "+a.marks.length+" dividend marks");
  for(const e of a.log)add(details,"p",e.day+" · "+e.filled.join(", ")+(e.cash.length?" · Unfilled: "+e.cash.join(", "):""));
  for(const m of a.marks)add(details,"p",m.day+" · "+m.code+" · gross dividend scenario");
  add(root,"button","Export comparison JSON").onclick=()=>{
-  const payload={settings:p,benchmark:f,snapshot:data.snapshot,batch:data.batch,exploratory:true,strategy:a,control:b};
-  const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([JSON.stringify(payload)],{type:"application/json"}));
+
+  const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([JSON.stringify(payload(p,f,a,b))],{type:"application/json"}));
   link.download="comparison-"+a.days[0]+"-"+f+".json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
  };
+ remember(p,f,a,b);
  }catch(error){clear();add(root,"p",error.message,"hold")}
 }
 form.oninput=form.onchange=()=>{clear();years()};years();form.onsubmit=e=>{e.preventDefault();run()};window.addEventListener("resize",()=>chart?.());run();
