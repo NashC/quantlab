@@ -5,10 +5,36 @@ from pathlib import Path
 
 import duckdb
 
-from quantlab.gold_lab import checked
+from hashlib import sha256
+
+from quantlab.gold_lab import checked, fingerprint
+from quantlab.gold_monthly_coverage import build_paths
 from quantlab.gold_mark_audit import SQL
 from quantlab.gold_reviewed import PARENT
 from quantlab.historian import require
+
+
+RAW_DIGEST="dec26282ccf530d06c518a5207f4858179da26104020e76a612d6960e8b3ff0a"
+
+
+def raw_files(db,history):
+    files=[history/"breadth-v28/CASH_EVENT_REVIEW.csv"]
+    for market,version in db.sql("select distinct market,vintage from gold").fetchall():
+        folder=history/f"breadth-v{version}"
+        if market!="US":
+            folder/=market
+        files.extend([*folder.glob("bars-*.parquet"),folder/"actions.parquet"])
+    hashes={str(f.relative_to(history)):fingerprint(f) for f in files}
+    require(sha256(json.dumps(hashes,sort_keys=True).encode()).hexdigest()==RAW_DIGEST,
+            "Unexpected raw archive. Use the verified release.")
+    return files
+
+
+def compare(db,actual,expected):
+    # Table names are internal constants. Compare multisets, including duplicate records.
+    require(not db.sql(f"""(from {actual} except all from {expected})
+              union all (from {expected} except all from {actual}) limit 1""").fetchone(),
+            "Coverage rows differ from the strict tape")
 
 
 def reconcile(root,history,out):
@@ -22,6 +48,7 @@ def reconcile(root,history,out):
     markets={}
     with duckdb.connect(config={"threads":2,"memory_limit":"1400MB"}) as db:
         db.read_parquet(str(root/"gold.parquet")).create_view("gold")
+        raw_files(db,history)
         db.read_csv(str(history/"breadth-v28/CASH_EVENT_REVIEW.csv"),header=True).create_view("flags")
         for m,scope in meta["markets"].items():
             days=scope["days"]
@@ -30,9 +57,16 @@ def reconcile(root,history,out):
             if m!="US":
                 folder/=m
             checked(root/(m+".parquet"),scope["sha256"])
-            for name,path in [("strict_marks",root/(m+".parquet")),("gaps",out/(m+"-gaps.parquet")),
+            for name,path in [("strict_marks",root/(m+".parquet")),("saved_gaps",out/(m+"-gaps.parquet")),("saved_paths",out/(m+"-paths.parquet")),
                               ("raw",folder/"bars-*.parquet"),("raw_actions",folder/"actions.parquet")]:
                 db.read_parquet(str(path),union_by_name=True).create_view(name,replace=True)
+            db.execute("create or replace temp view tape as select * from strict_marks")
+            build_paths(db,m,scope)
+            compare(db,"saved_gaps","gaps")
+            db.execute("create or replace temp table projected as select id,k,asset_class,currency,fill,result,gaps from paths")
+            compare(db,"saved_paths","projected")
+            actual=dict(db.sql("select result,count(*) from paths group by result").fetchall())
+            require(actual==coverage["markets"][m]["primary"],"Coverage totals changed")
             db.execute("create or replace temp table sessions as select ordinality-1 i, cast(d as date) as day from unnest(?) with ordinality u(d,ordinality)",[days])
             db.execute("create or replace temp table excluded as select id,i from flags where market=?",[m])
             # Scan every scheduled selection, including quarters after a first failure.
@@ -47,8 +81,6 @@ def reconcile(root,history,out):
                   row_number() over(partition by asset_class,currency,k order by volatility_63,id) vol
                   from gold join periods using(k) where market=? and cash_flag='' and isin_lines=1)
                 select * from named where mom<=3 or vol<=3""",[m])
-            db.execute("create or replace temp table ends as select unnest(?)::bigint id,unnest(?) as last_i",
-                       [list(map(int,scope["last"])),list(scope["last"].values())])
             db.execute("""create or replace temp table selected as
                select *,case when i=k then 'entry' when i>last_i then 'ended' when i=stop then 'boundary' else 'holding' end as role
                from (select *,unnest(range(k,stop+1)) i from ranked left join ends using(id)) anti join strict_marks using(id,i)""")
@@ -56,7 +88,7 @@ def reconcile(root,history,out):
                select id,i from gaps union select id,i from selected""")
             db.execute("""create or replace temp table bars as select * from raw semi join
                (select id,i from need union select id,i-1 from need) using(id,i)""")
-            db.execute("""create or replace temp table candidates as select * from bars where status=10""")
+            db.execute("""create or replace temp table candidates as select * from bars where status=10 and (id,i) in (select id,i from need) qualify count(*) over(partition by id,i)=1""")
             db.execute("""create or replace temp table actions as select * from raw_actions
                          qualify count(*) over(partition by id,i)=1""")
             db.execute("create or replace temp table consistent as "+SQL)
@@ -88,7 +120,8 @@ def reconcile(root,history,out):
                   group by id,k having bool_and(role='holding' and cause='cash arithmetic matched'))""").fetchone()[0]
             markets[m]=dict(monthly_held=held,quarterly_held=quarterly,cash_only_paths=candidates,
                             clustered_absences=[[str(day),n] for day,n in batches])
-    report=dict(release=PARENT,monthly_held=dict(monthly),quarterly_held=dict(grid),markets=markets,
+        raw_files(db,history)
+    report=dict(release=PARENT,raw_digest=RAW_DIGEST,monthly_held=dict(monthly),quarterly_held=dict(grid),markets=markets,
                 authorized=False,promotions=0)
     (out/"reconciliation.json").write_text(json.dumps(report,sort_keys=True))
     print(monthly,grid)

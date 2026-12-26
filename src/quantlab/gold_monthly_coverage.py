@@ -14,7 +14,8 @@ def periods(days):
     require(days and days[-1]<="2020-12-31" and all(a<b for a,b in zip(days,days[1:])),
             "Invalid calendar")
     starts=[i for i in range(1,len(days)) if days[i][:7]!=days[i-1][:7] and days[i]>="2011-01-01"]
-    require(len(starts)==120,"Missing calendar month")
+    expected=[f"{y}-{m:02}" for y in range(2011,2021) for m in range(1,13)]
+    require([days[i][:7] for i in starts]==expected,"Missing calendar month")
     return [(k,end,days[k],days[k-1]) for k,end in zip(starts,starts[1:]+[len(days)-1],strict=True)]
 
 
@@ -56,7 +57,6 @@ def inventory(root,out):
             tape=root/(market+".parquet")
             checked(tape,scope["sha256"])
             db.read_parquet(str(tape)).create_view("tape",replace=True)
-            days=scope["days"]
             build_paths(db,market,scope)
             counts=dict(db.sql("select result,count(*) from paths group by result").fetchall())
             totals.update(counts)

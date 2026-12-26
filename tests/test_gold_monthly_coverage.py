@@ -24,3 +24,16 @@ class MonthlyExecution(TestCase):
         for days in (["2020-11-30","2020-12-01"],["2020-12-31","2021-01-04"]):
             with self.assertRaises(ValueError):
                 periods(days)
+
+    def test_swapped_dates_and_duplicate_rows_block_reconciliation(self):
+        from quantlab.gold_holding_batch import compare
+        with duckdb.connect() as db:
+            db.execute("create table expected as select * from (values (1,2),(2,3)) t(id,i)")
+            db.execute("create table actual as from expected order by id desc")
+            compare(db,"actual","expected")
+            db.execute("update actual set i=5-i")
+            with self.assertRaisesRegex(ValueError,"Coverage rows"):
+                compare(db,"actual","expected")
+            db.execute("insert into actual select * from expected")
+            with self.assertRaisesRegex(ValueError,"Coverage rows"):
+                compare(db,"actual","expected")
