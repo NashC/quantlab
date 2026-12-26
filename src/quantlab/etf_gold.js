@@ -64,7 +64,7 @@ globalThis.mountGold=function(root,request){
   for(const {encoded,check} of items){
    const p=JSON.parse(encoded);
    if(experiments.has(check))continue;
-   const label=[p.market,p.asset,p.start+"–"+p.end,ruleName(p),p.bp+" bp",check.slice(0,10)].join(" · ");
+   const label=[p.market,p.asset,p.start+"–"+p.end,ruleName(p),limits(p),p.bp+" bp",check.slice(0,10)].join(" · ");
    const b=el("button","Restore and verify · "+label,saved);
    b.onclick=()=>launch(p,check);
   }
@@ -274,7 +274,7 @@ globalThis.mountGold=function(root,request){
  field("unique","Require a single identified ISIN line worldwide ","checkbox");
  field("members","Historical US stock members only ","checkbox");
  field("estimate","Scenario · estimate US cash acquisitions ","checkbox");
- el("p","Momentum buys the strongest returns. Reversal buys the weakest. Position count applies to those rules and low volatility. Equal weighting uses the full eligible set. Standalone inverse volatility and risk parity use all eligible basket names, up to 50, with 63 prior sessions. Ranked weights apply only to selected positions. Risk parity shrinks covariance 10% toward its diagonal.",form);
+ el("p","Momentum buys the strongest returns. Reversal buys the weakest. Position count applies to those rules and low volatility. Equal weighting uses the full eligible set. Standalone inverse volatility and risk parity use all eligible basket names, up to 50, with 63 prior sessions. Eligibility limits apply to both portfolios. Leave blank for no limit. Ranked weights apply only to selected positions. Risk parity shrinks covariance 10% toward its diagonal.",form);
  el("p","Delisted names remain eligible on their historical dates. Cash-review flags are excluded. The optional scenario converts matched all-cash terms on the first missing session at or after effectiveness. It assumes immediate liquidity. Payment dates are unverified. Other unresolved exits still block results.",form);
  const inspect=el("button","Check signal coverage",form);inspect.type="button";
  inspect.onclick=async()=>{
@@ -577,7 +577,7 @@ globalThis.mountGold=function(root,request){
   for(const [k,node] of Object.entries(fields))if(k!=="scope")
    if(!["weights","cap"].includes(k)||fields.rule.value==="custom")p[k]=node.type==="number"?node.valueAsNumber:node.type==="checkbox"?node.checked:node.value;
   if(p.weighting==="equal")delete p.weighting;
-  for(const key of ["min_adv","max_vol_pct"])if(fields[key].value==="")delete p[key];
+  for(const key of ["min_adv","max_vol_pct"])if(fields[key].value===""||p[key]===0)delete p[key];
   return p;
  }
  function display(p,packet,accounts,receipt){
@@ -640,7 +640,7 @@ globalThis.mountGold=function(root,request){
        if(trial.snapshot!==snapshot)throw Error("Snapshot changed");
        for(const bp of [...new Set([0,p.bp,20])].sort((a,b)=>a-b)){
         const [a,b]=goldReplay(trial,bp);
-        if(a.reason||b.reason){held(a.reason||b.reason);break;}
+        if(a.reason||b.reason){add([n,bp,"—","—","—","—",[a.reason,b.reason].filter(Boolean).join(" / ")]);continue;}
         const {worst}=goldRiskStats(a.path);
         add([n,bp,fmt(a.cagr),fmt(b.cagr),fmt(-a.drawdown),worst==null?"Too short":fmt(worst),"Complete"]);
        }

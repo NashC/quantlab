@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import subprocess
 import time
+from tempfile import NamedTemporaryFile
 
 import duckdb
 from quantlab.gold_lab import checked
@@ -25,7 +26,7 @@ def run(package,gaps,out,fetch=False):
     out.mkdir(exist_ok=True,mode=0o700)
     with gaps.open() as f:
         rows=sorted(csv.DictReader(f),key=lambda r:-int(r["paths"]))
-    with duckdb.connect() as db, (out/"quotes.csv").open("w") as f:
+    with duckdb.connect() as db, NamedTemporaryFile("w",dir=out,delete=False) as f:
         signals=db.read_parquet(str(package/"gold.parquet"))
         signals.create_view("signals")
         identities=set(db.sql("select distinct market,id,code from signals where market in ('KO','KQ')").fetchall())
@@ -36,12 +37,16 @@ def run(package,gaps,out,fetch=False):
             checked(path,markets[market]["sha256"])
             db.read_parquet(str(path)).create_view("tape",replace=True)
             days=markets[market]["days"]
+            seen=set()
             for row in rows:
                 if row["market"]!=market:
                     continue
                 code,day=row["code"],row["day"]
                 if (market,int(row["id"]),code) not in identities or not re.fullmatch("[0-9]{6}",code):
                     raise ValueError("Unexpected local symbol")
+                if (code,day) in seen:
+                    raise ValueError("Ambiguous quote request")
+                seen.add((code,day))
                 d=date.fromisoformat(day)
                 if d>date(2020,12,31):
                     raise ValueError("Outside discovery")
@@ -63,6 +68,8 @@ def run(package,gaps,out,fetch=False):
                     if any(not lo<=x<=hi for x in quotes):
                         raise ValueError("Quote outside request")
                     close,volume=quotes.get(d,("",""))
+                    if close and (close<=0 or volume<0):
+                        raise ValueError("Invalid market observation")
                     status=assess(dict(row,prior=px.get(i-1),close=px.get(i),next=px.get(i+1)),quotes,days)
                 except subprocess.SubprocessError:
                     fetch=False
@@ -70,7 +77,7 @@ def run(package,gaps,out,fetch=False):
                 except (ValueError,TypeError,OSError):
                     status="missing or invalid evidence"
                 writer.writerow([market,row["id"],code,day,row["paths"],status,close,volume,url,digest,stamp])
-                f.flush()
+    Path(f.name).replace(out/"quotes.csv")
 
 
 if __name__=="__main__":

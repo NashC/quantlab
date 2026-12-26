@@ -26,6 +26,7 @@ def screen(studio):
         sizes=[n for _,n,_ in dates]
         legs=dispatch(studio,dict(action="gold_replay",**args))["legs"]
         rows.append(dict(plan=plan,minimum=min(sizes),maximum=max(sizes),
+                         details=[leg.get("blocker") for leg in legs],
                          blockers=[leg.get("reason") for leg in legs],
                          events=[leg["events"] for leg in legs]))
     return dict(snapshot=snapshot,rows=rows)

@@ -60,12 +60,13 @@ def validate(p, meta):
             require(type(p[field]) in (int,float) and 0<p[field]<=limit,"Check eligibility limits")
     if "weighting" in p:
         require(isinstance(p["weighting"],str) and p["weighting"] in RISK
-                and p["rule"] not in BROAD,"Risk weighting requires a ranked strategy")
+                and isinstance(p["rule"],str) and p["rule"] not in BROAD,"Risk weighting requires a ranked strategy")
     m = p["market"]
     require(m in CAL and m in meta["markets"], "Unknown Gold market")
     scope = meta["markets"][m]
     require(any([p["asset"], p["currency"]] == row[:2] for row in scope["choices"]),
             "Unavailable asset or currency")
+    require(all(isinstance(p[k],str) for k in ("rule","control")), "Invalid strategy name")
     require(p["rule"] in METRICS and p["control"] in METRICS and p["rule"] != p["control"],
             "Choose two different rules")
     require(p["frequency"] in ("monthly", "quarterly"), "Check schedule")

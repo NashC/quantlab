@@ -28,7 +28,7 @@ class RankedStrategies(unittest.TestCase):
             self.assertTrue(p["members"] and not p["estimate"] and p["end"]<=2020)
             validate(p,meta)
             validate(dict(p,weighting="risk_parity"),meta)
-        for change in (dict(min_adv=True),dict(max_vol_pct=float("nan")),
+        for change in (dict(rule=[],weighting="risk_parity"),dict(min_adv=True),dict(min_adv=float("inf")),dict(max_vol_pct=float("nan")),
                        dict(weighting="equal"),dict(weighting="risk_parity",rule="inverse_volatility")):
             with self.assertRaises(ValueError):
                 validate(dict(rows[0],**change),meta)
