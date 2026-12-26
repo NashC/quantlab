@@ -313,3 +313,25 @@ unresolved exit blocks a result. Empty portfolios are blocked. Neither policy
 affects Gold qualification. The dividend refresh compares public Slickcharts
 ex-date tables to dated requests and retains every unmatched event. Exact
 amounts still require identity, unit and adjustment checks.
+
+### Continuous strategy builder
+
+With the quarterly files present, run
+`python -m quantlab.gold_continuous_lab PACKAGE FOLDER` and open
+`Strategy Builder.html` locally. This standalone file contains private price
+returns and should stay in the research workspace. Only the ranked top ten
+per quarterly rule and the five named benchmark paths are embedded.
+The builder uses the Lab's existing replayTargets accounting engine. The
+outgoing holdings earn each rebalance day's return before the next purchase.
+Unfilled slots stay in cash when enabled. An unavailable sale, unresolved
+exit or final mark blocks the run. The buy-and-hold benchmark never uses
+fallbacks. QQQ and BIL have uninterrupted coverage here. SPY, VTI and IWM
+can block particular windows. The displayed 2019 example was selected for
+availability. The calendar-year buttons report data readiness only.
+
+The separate command `python -m quantlab.gold_quarter_dividends FOLDER --second`
+compares a frozen second public dividend sample with the previous unmatched
+set. The 644 requests targeted previously unqueried symbols with two outstanding
+events. The 528 additional dated records came from Slickcharts dividend
+tables. No source observations enter the strict tape. This step produces
+cash-progress-2.json and leaves the first report intact.
