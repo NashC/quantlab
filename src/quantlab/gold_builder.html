@@ -92,8 +92,8 @@ function remember(p,f,a,b){
  const matches=[...library.values()].filter(x=>x.f===f&&x.p.first===p.first&&x.p.last===p.last&&x.p.policy===p.policy&&x.p.bp===p.bp);
  add(root,"h2","Matched runs · "+matches.length+" of "+library.size);
  add(root,"p","Same dates, benchmark, cost and missing-price policy. Runs stay in this tab until reload. Export each comparison to keep it.");
- table(root,[["Ranking","Positions","Return","Worst drawdown","Annual turnover","Fees per $10k"],
- ...matches.map(x=>[by("metric").querySelector('option[value="'+x.p.rule+'"]').textContent,x.p.count,percent(x.a.nav-1),percent(-x.a.drawdown),percent(x.a.turnover),usd(x.a.fees*10000)])]);
+ table(root,[["Ranking","Positions","Return","Gap (pp)","Worst drawdown","Annual turnover","Fees per $10k"],
+ ...matches.map(x=>[by("metric").querySelector('option[value="'+x.p.rule+'"]').textContent,x.p.count,percent(x.a.nav-1),((x.a.nav-x.b.nav)*100).toFixed(2),percent(-x.a.drawdown),percent(x.a.turnover),usd(x.a.fees*10000)])]);
 }
 function choose(p,f){
  for(const [id,value] of Object.entries({metric:p.rule,count:p.count,from:p.first,to:p.last,cost:p.bp,mode:p.policy,fund:f}))by(id).value=value;
@@ -116,10 +116,16 @@ function alternatives(p,f,a){
    return;
   }
  }
- add(box,"p","No shorter complete quarter is available here. Check the year buttons above.");
+ add(box,"p","No shorter span works with this benchmark. Check the year buttons above.");
 }
 function payload(p,f,a,b){
  return {settings:p,benchmark:f,snapshot:data.snapshot,batch:data.batch,exploratory:true,strategy:a,control:b};
+}
+function same(x,y){
+ if(x===y)return true;
+ if(!x||!y||typeof x!=="object"||typeof y!=="object"||Array.isArray(x)!==Array.isArray(y))return false;
+ const keys=Object.keys(y);
+ return keys.length===Object.keys(x).length&&keys.every(k=>Object.hasOwn(x,k)&&same(x[k],y[k]));
 }
 let generation=0;
 by("reopen").onchange=async event=>{
@@ -127,19 +133,25 @@ by("reopen").onchange=async event=>{
  if(!file)return;
  clear();
  const token=generation;
+ let reason="Choose a valid comparison JSON up to 2 MB.";
  try{
   if(file.size>2*1024*1024)throw Error();
   const saved=JSON.parse(await file.text());
   if(token!==generation)return;
+  reason="Snapshot or evidence batch differs from this dataset.";
+  if(!same(saved.snapshot,data.snapshot)||!same(saved.batch,data.batch))throw Error();
+  reason="The settings are invalid or the requested period is blocked.";
   const {rule,first,last,count,policy,bp}=saved.settings,f=saved.benchmark;
   if(typeof rule!=="string"||typeof f!=="string"||!Object.hasOwn(data.funds,f))throw Error();
   const p={rule,first,last,count,policy,bp};
   const a=continuousLeg(data,p),b=continuousLeg(data,p,f);
-  if(a.reason||b.reason||JSON.stringify(saved)!==JSON.stringify(payload(p,f,a,b)))throw Error();
+  if(a.reason||b.reason)throw Error();
+  reason="Saved account values or metadata differ from replay.";
+  if(!same(saved,payload(p,f,a,b)))throw Error();
   choose(p,f);
   add(root,"p","Replay matched both accounts and all dated values.","ok");
  }catch{
-  if(token===generation)add(root,"p","Replay rejected. Choose an unchanged comparison exported from this dataset.","hold");
+  if(token===generation)add(root,"p","Replay rejected. "+reason,"hold");
  }
 };
 
@@ -178,7 +190,7 @@ function run(){
  add(root,"button","Export comparison JSON").onclick=()=>{
 
   const link=document.createElement("a");link.href=URL.createObjectURL(new Blob([JSON.stringify(payload(p,f,a,b))],{type:"application/json"}));
-  link.download="comparison-"+a.days[0]+"-"+f+".json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  link.download=["comparison",a.days[0],a.days.at(-1),f,p.rule,p.count,p.policy,p.bp+"bp"].join("-")+".json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
  };
  remember(p,f,a,b);
  }catch(error){clear();add(root,"p",error.message,"hold")}

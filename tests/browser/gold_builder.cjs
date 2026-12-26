@@ -29,10 +29,11 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
      {...result,strategy:{...result.strategy,path:[0]}}]){
     await reopen(invalid);
     await answer.getByText(/Replay rejected/).waitFor();
+    assert.match(await answer.innerText(),invalid.batch==="wrong"?/Snapshot/:/account values/);
     assert.equal(await answer.locator("canvas").count(),0);
    }
    await page.fill("#count","4");
-   await reopen(result);
+   await reopen(Object.fromEntries(Object.entries(result).reverse()));
    await answer.getByText(/Replay matched/).waitFor();
    assert.equal(await page.inputValue("#count"),"10");
    assert.match(await answer.innerText(),/Matched runs · 1 of 1/);

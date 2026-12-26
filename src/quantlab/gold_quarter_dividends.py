@@ -47,13 +47,13 @@ def refresh(folder,second=False,third=False):
         keys={lookup(x) for x in remaining}
         targets=set(map(tuple,extra["requests"]))
         require(len(targets)==extra["attempted"]==len(extra["requests"]) and targets<=keys)
-        if number==3:
-            require(not targets.intersection(seen))
+        require(targets.isdisjoint(seen))
         require(all(tuple(x[:3]) in targets for x in extra["matches"]))
         rows=match_cash(remaining,extra["matches"])
         seen.update(targets)
         attempted=targets
         output=f"cash-progress-{number}.json"
+    require(len(rows)==len(pending)-len(previous))
     new=[x for x in rows if "external_amount" in x]
     final=[x for x in report["dividends"] if x["check"]!="needs independent source"]+old["matched"]+previous+rows
     require(len(final)==len(set(map(lookup,final)))==len(report["dividends"]))
