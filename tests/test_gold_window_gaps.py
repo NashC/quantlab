@@ -18,7 +18,19 @@ class WindowGaps(TestCase):
         self.assertEqual(result["isolated"], [["2020-04-01", "A", 1, 1]])
 
     def test_multiple_missing_marks_are_not_isolated(self):
+        self.data["quarters"][0]["tape"][3][1] = None
         self.data["quarters"][1]["tape"][3][0] = None
         result, = window_gaps(self.data, 1)
         self.assertEqual(result["ready"], 1)
         self.assertEqual(result["isolated"], [["2020-04-01", "SPY", 3, 1]])
+
+    def test_bad_observations_cannot_look_ready(self):
+        for value in (float("nan"), -1, True):
+            self.data["quarters"][0]["tape"][1][0] = value
+            with self.assertRaises(ValueError):
+                window_gaps(self.data, 1)
+
+    def test_disagreeing_boundary(self):
+        self.data["quarters"][0]["tape"][3][1] = None
+        with self.assertRaises(ValueError):
+            window_gaps(self.data, 1)

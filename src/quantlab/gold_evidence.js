@@ -32,5 +32,14 @@ if(data.windows){
  add(box,"p","All 820 quarter ranges per rule through 2020. These fixed tests ignore the form settings. Each isolated gap is the only missing mark in that many windows. A correction still requires qualification.");
  table(box,[["Rule","Ready","Blocked"],...data.windows.map(x=>[x.rule,x.ready,x.total-x.ready])]);
  const gaps=data.windows.flatMap(x=>x.isolated.map(([day,code,key,n])=>[code,day,x.rule,n])).sort((a,b)=>b[3]-a[3]);
+ const totals=new Map();
+ for(const x of data.windows)for(const [day,code,key,n] of x.isolated){
+  const item=totals.get(key)||{code,dates:new Set(),n:0};
+  item.dates.add(day);item.n+=n;totals.set(key,item);
+ }
+ add(box,"h3","Isolated gaps by listing");
+ add(box,"p","Each rule and date range counts separately. A single dated mark can affect several rules.");
+ table(box,[["Listing","Distinct dates","Windows"],...[...totals.values()].sort((a,b)=>b.n-a.n).map(x=>[x.code,x.dates.size,x.n])]);
+ add(box,"h3","By date and rule");
  table(box,[["Listing","Date","Rule","Isolated windows"],...gaps]);
 }

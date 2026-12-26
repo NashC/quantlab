@@ -32,6 +32,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
    assert.match(await page.locator("#followRows").innerText(),/TSE/);
    await page.locator("#coverageGaps summary").click();
    assert.match(await page.locator("#coverageGaps").innerText(),/NTRI/);
+   assert.match(await page.locator("#coverageGaps").innerText(),/SPY\s+2\s+13/);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    await answer.getByText("Save in this browser").click();
    await answer.getByText("Saved in this browser").waitFor();
@@ -67,6 +68,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict');
     assert.match(await answer.innerText(),invalid.batch==="wrong"?/Snapshot/:/account values/);
     assert.equal(await answer.locator("canvas").count(),0);
    }
+   await reopen({...multi,runs:[multi.runs[0],multi.runs[0]]});
+   await answer.getByText(/Duplicate comparison/).waitFor();
    await reopen({...multi,runs:[multi.runs[0],{...multi.runs[1],batch:"bad"}]});
    await answer.getByText(/Replay rejected/).waitFor();
    assert.equal(await answer.locator("canvas").count(),0);

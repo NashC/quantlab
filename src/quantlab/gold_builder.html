@@ -164,7 +164,7 @@ by("reopen").onchange=async event=>{
   const input=JSON.parse(await file.text());
   const entries=input.format==="quantlab.comparisons.v1"?input.runs:[input];
   if(!Array.isArray(entries)||!entries.length||entries.length>100)throw Error();
-  const verified=[];
+  const verified=[],seen=new Set();
   if(token!==generation)return;
   for(const saved of entries){
   reason="Snapshot or evidence batch differs from this dataset.";
@@ -177,6 +177,10 @@ by("reopen").onchange=async event=>{
   if(a.reason||b.reason)throw Error();
   reason="Saved account values or metadata differ from replay.";
   if(!same(saved,payload(p,f,a,b)))throw Error();
+  reason="Duplicate comparison settings in this file.";
+  const signature=JSON.stringify([p,f]);
+  if(seen.has(signature))throw Error();
+  seen.add(signature);
   verified.push({p,f,a,b});
   }
   for(const x of verified)library.set(JSON.stringify([x.p,x.f]),x);

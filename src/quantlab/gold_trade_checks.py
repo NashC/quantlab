@@ -47,11 +47,13 @@ def reconcile(folder, data):
     references = json.loads(path.read_bytes())
     refs = {(x["day"], x["symbol"]): x for x in references}
     require(len(refs) == len(references))
+    require(data["tradeChecks"] == trade_checks(folder))
     archived = {lookup(x): x for x in json.loads((folder / "readiness.json").read_bytes())["dividends"]}
     cases = []
     for day, code, key, status in data["tradeChecks"]:
         if status == "exact amount":
             continue
+        require((day, code) in refs)
         ref = refs.pop((day, code))
         row = archived[key, code, day]
         amount, reference = Decimal(str(row["amount"])), Decimal(ref["amount"])
