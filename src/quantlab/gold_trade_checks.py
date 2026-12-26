@@ -35,3 +35,48 @@ def trade_checks(folder):
     require(Counter(x["check"] for x in original) == report["cumulative"])
     return sorted([[x["day"], x["code"], x["id"], x["check"]] for x in original
                    if x["trade_required"]])
+
+TRADE_REFERENCES = "1e434b41385a96be5033915691c9bdc3be697addf7d4b55346df8f561cac8610"
+
+
+def reconcile(folder, data):
+    from decimal import Decimal, ROUND_HALF_UP
+
+    path = folder / "trade-references-v2.json"
+    checked(path, TRADE_REFERENCES)
+    references = json.loads(path.read_bytes())
+    refs = {(x["day"], x["symbol"]): x for x in references}
+    require(len(refs) == len(references))
+    archived = {lookup(x): x for x in json.loads((folder / "readiness.json").read_bytes())["dividends"]}
+    cases = []
+    for day, code, key, status in data["tradeChecks"]:
+        if status == "exact amount":
+            continue
+        ref = refs.pop((day, code))
+        row = archived[key, code, day]
+        amount, reference = Decimal(str(row["amount"])), Decimal(ref["amount"])
+        require(day <= "2020-12-31" and amount > 0 and reference > 0)
+        if "other" in ref and Decimal(ref["other"]) != reference:
+            check = "Conflicting sources"
+        elif amount == reference:
+            check = "Exact dated amount"
+        elif reference.quantize(amount, rounding=ROUND_HALF_UP) == amount:
+            check = "Rounded archive"
+        else:
+            check = "Amount mismatch"
+        hits = []
+        for i, quarter in enumerate(data["quarters"]):
+            if quarter["days"][0] != day:
+                continue
+            for index, role in [(i, "target"), (i-1, "outgoing")]:
+                if index < 0:
+                    continue
+                for rule, picks in data["quarters"][index]["picks"].items():
+                    for rank, (listing, ticker) in enumerate(picks, 1):
+                        if listing == key:
+                            require(ticker == code)
+                            hits.append(f"{role} {rule} #{rank}")
+        cases.append(dict(ref, listing=key, archived=str(amount), status=check,
+                          previous=status, overlaps=hits, execution_authorized=False))
+    require(not refs)
+    return cases

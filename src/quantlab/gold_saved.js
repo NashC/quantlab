@@ -57,3 +57,35 @@ function offerSave(p,f,a,b){
   }catch{save.textContent="Could not save · export JSON instead"}
  };
 }
+const exportAll=add(by("savedRuns").parentElement,"button","Export saved comparisons");
+const feedback=add(exportAll.parentElement,"p","");
+feedback.setAttribute("role","status");
+exportAll.onclick=async()=>{
+ exportAll.disabled=true;
+ try{
+  const runs=[];
+  let skipped=0;
+  for(const key of Object.keys(localStorage).filter(k=>k.startsWith(prefix)).sort()){
+   try{
+    const saved=JSON.parse(localStorage.getItem(key));
+    const {rule,first,last,count,policy,bp}=saved.p,f=saved.f;
+    const p={rule,first,last,count,policy,bp};
+    if(typeof f!=="string"||!Object.hasOwn(data.funds,f)||saved.label!==runLabel(p,f))throw Error();
+    const a=continuousLeg(data,p),b=continuousLeg(data,p,f);
+    const run=payload(p,f,a,b);
+    if(a.reason||b.reason||prefix+await digestRun(run)!==key)throw Error();
+    runs.push(run);
+   }catch{skipped++}
+  }
+  feedback.textContent=runs.length+" verified for export · "+skipped+" skipped";
+  if(!runs.length)return;
+  const body=JSON.stringify({format:"quantlab.comparisons.v1",runs});
+  if(runs.length>100||new Blob([body]).size>32*1024*1024){
+   feedback.textContent="Library exceeds the replay limit. Export individual comparisons instead.";return;
+  }
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(new Blob([body],{type:"application/json"}));
+  link.download="verified-comparisons.json";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+ }catch{feedback.textContent="Could not export this library."}
+ finally{exportAll.disabled=false}
+};

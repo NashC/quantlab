@@ -8,7 +8,7 @@
 #builder summary{cursor:pointer;font-weight:650}
 #reopen{max-width:100%}#answer{margin-top:16px}#answer h2{margin-top:22px}#answer .ok{padding:8px}
 #answer .hold{padding:12px;border-radius:6px}
-#tradeChecks table,#answer table{width:100%;text-align:left;font-size:14px;border-collapse:collapse}
+#coverageGaps .scroll{overflow:auto}#coverageGaps td,#coverageGaps th{padding:6px;text-align:left}#followRows details{margin:8px 0}#tradeChecks table,#answer table{width:100%;text-align:left;font-size:14px;border-collapse:collapse}
 #tradeChecks td,#tradeChecks th,#answer td,#answer th{border-bottom:1px solid #dde8e3;padding:7px 6px}
 #answer details{margin-top:14px}
 #answer .scroll{overflow:auto}
@@ -152,16 +152,21 @@ if(data.tradeChecks){
  };
  filter.onchange();
 }
+/*gold_evidence*/
 by("reopen").onchange=async event=>{
  const file=event.target.files[0];event.target.value="";
  if(!file)return;
  clear();
  const token=generation;
- let reason="Choose a valid comparison JSON up to 2 MB.";
+ let reason="Choose a valid comparison JSON up to 32 MB.";
  try{
-  if(file.size>2*1024*1024)throw Error();
-  const saved=JSON.parse(await file.text());
+  if(file.size>32*1024*1024)throw Error();
+  const input=JSON.parse(await file.text());
+  const entries=input.format==="quantlab.comparisons.v1"?input.runs:[input];
+  if(!Array.isArray(entries)||!entries.length||entries.length>100)throw Error();
+  const verified=[];
   if(token!==generation)return;
+  for(const saved of entries){
   reason="Snapshot or evidence batch differs from this dataset.";
   if(!same(saved.snapshot,data.snapshot)||!same(saved.batch,data.batch))throw Error();
   reason="The settings are invalid or the requested period is blocked.";
@@ -172,8 +177,12 @@ by("reopen").onchange=async event=>{
   if(a.reason||b.reason)throw Error();
   reason="Saved account values or metadata differ from replay.";
   if(!same(saved,payload(p,f,a,b)))throw Error();
-  choose(p,f);
-  add(root,"p","Replay matched both accounts and all dated values.","ok");
+  verified.push({p,f,a,b});
+  }
+  for(const x of verified)library.set(JSON.stringify([x.p,x.f]),x);
+  choose(verified[0].p,verified[0].f);
+  add(root,"p","Replay matched both accounts and all dated values. Verified runs · "+verified.length,"ok");
+  for(const x of verified.slice(1))add(root,"button",runLabel(x.p,x.f)).onclick=()=>choose(x.p,x.f);
  }catch{
   if(token===generation)add(root,"p","Replay rejected. "+reason,"hold");
  }

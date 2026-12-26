@@ -377,3 +377,34 @@ Sensitivity recalculates both accounts at 0, 5, 10 and 25 basis points
 per side plus the selected rate. Worst drawdown recovery uses the first
 close back at or above the prior peak. The session count excludes that
 recovery close and includes all remaining underwater closes if unrecovered.
+
+### Trade-date evidence and coverage
+
+Keep the pinned private `trade-references-v2.json` beside the three dividend
+reports when rebuilding this release. The 21 previously unresolved cases
+include 18 exact date and amount matches, two Comcast declarations that
+round to the archived value and conflicting Ambev ADR reports. These are
+public cross-checks. Data vendors may share sources. Preserve the original
+observations and all execution holds. Trinseo classified its 2016 distribution
+as a repayment of equity. It overlaps the outgoing 252-session momentum
+basket at rank ten, already blocked by HPY on April 25. Confirm HPY identity,
+cash delivery and successor shares separately before modeling that exit.
+
+The coverage table counts all 820 contiguous quarter spans per rule with ten
+positions and SPY. A missing sale mark matters only if the account continues
+across that boundary. Count the same missing listing and date once even if
+both a sale and entry need it. A window with two missing observations cannot
+count toward either isolated total. The results describe data availability
+and must never enter candidate ranking.
+
+Use Export saved comparisons to download verified runs in this profile,
+including those hidden by search. The file contains private results. Replay
+accepts up to 100 runs and 32 MB. The whole bundle must pass before any run
+is added to the current tab. Replay does not write browser storage.
+
+#### Priority evidence for the next replay
+
+- [Comcast’s 2011 declaration](https://www.cmcsa.com/static-files/fb7ef331-e91a-44f9-95f1-119daf3784e6) and [2018 payment](https://www.cmcsa.com/news-releases/news-release-details/comcast-declares-quarterly-dividend-30) confirm 0.1125 and 0.1575 USD. Both round half up to the archived three decimal places. Keep both precisions visible.
+- [Ambev’s filing](https://www.sec.gov/Archives/edgar/data/1565025/000129281414002942/ambevsa20141222_6k.htm) identifies interest on capital and the NYSE record date. Require the USD depositary notice to settle the conflicting amounts.
+- [Global Payments’ merger filing](https://www.sec.gov/Archives/edgar/data/1123360/000112336016000080/a8-kcompletionofheartlandt.htm) identifies $53.28 plus 0.6687 GPN shares per ordinary eligible HPY share. The frozen HPY row has no ISIN. Confirm listing identity and actual delivery dates before booking consideration.
+- [State Street’s distribution notice](https://www.ssga.com/library-content/announcements/etfs/au/distribution-announcement-au-en_gb-spy-20181221.pdf) reports USD 1.435429 for December 21, 2018. Confirm the US ex-date and compare the two unadjusted closes. [Nutrisystem history](https://www.investing.com/equities/nutrisystems-dividends) reports $0.175 on May 4, 2017. Separately verify the May 2, 2014 Endocyte move with independent unadjusted prices. No automatic replacement is permitted by these checks.

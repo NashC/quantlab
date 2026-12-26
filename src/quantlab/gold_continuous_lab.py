@@ -58,9 +58,14 @@ def build(package,folder):
     if (folder/"cash-progress-3.json").exists():
         from quantlab.gold_trade_checks import trade_checks
         data["tradeChecks"]=trade_checks(folder)
+    if (folder/"trade-references-v2.json").exists():
+        from quantlab.gold_trade_checks import reconcile
+        data["tradeReview"]=reconcile(folder,data)
+    from quantlab.gold_window_gaps import window_gaps
+    data["windows"]=window_gaps(data)
     payload=json.dumps(data,separators=(",",":"),allow_nan=False).replace("<",r"\u003c")
     page=(base/"gold_builder.html").read_text().replace("/*DATA*/",payload)
-    for name in ("etf_local_cost","gold_continuous","gold_costs","gold_drawdown","gold_saved"):
+    for name in ("etf_local_cost","gold_continuous","gold_costs","gold_drawdown","gold_saved","gold_evidence"):
         page=page.replace("/*"+name+"*/",(base/(name+".js")).read_text())
     from quantlab.gold_quarter_dashboard import render
     render(folder)
