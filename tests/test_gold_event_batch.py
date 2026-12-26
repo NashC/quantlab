@@ -30,3 +30,14 @@ class BatchEvidence(unittest.TestCase):
         self.assertEqual(terms([item,dict(item,cash="101")],row)["result"],"conflicting terms")
         for update in (dict(successor="B"),dict(cik="43"),dict(effective="2015-01-06")):
             self.assertNotIn("gross_per_share",terms([dict(item,**update)],row))
+
+    def test_contingent_right_and_malformed_terms(self):
+        row=dict(id=61013,code="DOVA",prior=28.04,previous="2019-11-11",day="2019-11-12")
+        r=dict(code="DOVA",panel_cik="1685071",cik="1685071",last_trade=row["previous"],
+               prior_close="28.04",cash="27.5",units="0",status="estimated",
+               source="https://example.org",effective=row["day"])
+        result=terms([r],row)
+        self.assertEqual(result["conditional_max"],"1.50")
+        self.assertNotIn("gross_per_share",result)
+        for update in (dict(effective="2019-11-11X"),dict(cash="malformed"),dict(cash="28")):
+            self.assertNotIn("upfront",terms([dict(r,**update)],row))

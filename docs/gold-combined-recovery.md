@@ -220,8 +220,16 @@ blocker would have halted an account. It does not simulate completed trades.
 The 40 quarters contain 41,619 listing-quarter observations and 3,489 distinct
 missing listing-dates. Of these, 2,916 enter one or more reviews. The other
 573 are retained separately. The categories overlap. In particular, the 433
-terminal gaps are possible exits, not 433 confirmed acquisitions. The 29 cash
+terminal gaps are possible exits, not 433 confirmed acquisitions. The 26 cash
 terms candidates have no settlement authorization. The ARTG claim is separate.
 A matching internal dividend return does not independently confirm an event.
 Split scenarios test alternative units without changing prices or signals.
 The batch writes a private batch.json and cannot change execution eligibility.
+
+Of 2,916 distinct gaps routed to reviews, 23 appear in multiple categories.
+The review isolated three of the original 29 acquisition candidates.
+[Alder](https://www.sec.gov/Archives/edgar/data/1206828/000119312519271317/d797829dex99a5f.htm)
+and [Dova](https://www.sobi.com/en/press-releases/sobi-successfully-completes-acquisition-dova-pharmaceuticals-1744009)
+include contingent rights. [Precision Castparts](https://berkshirehathaway.com/news/jan2916.pdf)
+closed on January 29, 2016. The archive reports February 1. Neither a closing
+announcement nor a quoted consideration establishes the account payment date.

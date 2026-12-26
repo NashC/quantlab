@@ -2,7 +2,8 @@
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import csv
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
+from datetime import date
 import json
 from math import isfinite
 from pathlib import Path
@@ -17,6 +18,11 @@ from quantlab.gold_lab import checked, schedule
 from quantlab.gold_reviewed import PARENT, TAPE
 
 PAYMENTS="e4ec2dcddb63342930afb0ad2b4c4a7604ed58c85ca1e26ce255ff96b4a5ca9b"
+# Issuer documents override the archive's assumption of a single cash leg.
+CONTINGENT={
+    (33757,"ALDR"):("18","2.00","https://www.sec.gov/Archives/edgar/data/1206828/000119312519271317/d797829dex99a5f.htm"),
+    (61013,"DOVA"):("27.5","1.50","https://www.sobi.com/en/press-releases/sobi-successfully-completes-acquisition-dova-pharmaceuticals-1744009"),
+}
 QUERY="""
 create temp table windows as
  select id,code,k,next_k as stop from gold join periods using(k)
@@ -79,6 +85,13 @@ def basis_check(row):
 
 
 def terms(records,row):
+    try:
+        return _terms(records,row)
+    except (InvalidOperation,ValueError,TypeError):
+        return dict(result="invalid terms")
+
+
+def _terms(records,row):
     if not positive(row["prior"]):
         return dict(result="missing final price")
     if not records:
@@ -104,7 +117,7 @@ def terms(records,row):
             return dict(result="terms review")
         effective=r.get("day") or r.get("effective")
         amount=Decimal(r["cash"])
-        if (not effective or not row["previous"]<=effective<=row["day"]
+        if (not effective or date.fromisoformat(effective).isoformat()!=effective or not row["previous"]<=effective<=row["day"]
                 or not amount.is_finite() or amount<=0):
             return dict(result="date or amount review")
         matches.add((effective,amount))
@@ -112,6 +125,17 @@ def terms(records,row):
     if len(matches)!=1:
         return dict(result="conflicting terms")
     day,amount=matches.pop()
+    contingent=CONTINGENT.get((row["id"],row["code"]))
+    if contingent:
+        base,maximum,url=contingent
+        if amount!=Decimal(base):
+            return dict(result="conflicting terms")
+        return dict(result="contingent rights review",upfront=base,conditional_max=maximum,
+                    sources=sorted(sources|{url}),settlement=None,available_cash=0)
+    if (row["id"],row["code"])==(102098,"PCP"):
+        return dict(result="closing date review",archive_date=day,issuer_date="2016-01-29",
+                    sources=sorted(sources|{"https://berkshirehathaway.com/news/jan2916.pdf#page=1"}),
+                    settlement=None,available_cash=0)
     return dict(result="documented claim" if MERGER in sources else "cash terms candidate",
                 gross_per_share=str(amount),effective=day,sources=sorted(sources),
                 settlement=None,available_cash=0)
@@ -182,14 +206,15 @@ def run(package,history,out):
             else:
                 continue
             data.append(dict(id=r["id"],code=r["code"],day=r["day"],prior=r["prior"],close=r["px"],
-                             trade_required=r["entry"] or r["sale"],**finding))
+                             entry=r["entry"],sale=r["sale"],trade_required=r["entry"] or r["sale"],**finding))
         return kind,data
     with ThreadPoolExecutor(max_workers=3) as pool:
         sections=dict(pool.map(batch,["dividends","basis","exits"]))
     covered={(r["id"],r["day"]) for data in sections.values() for r in data}
+    overlaps=Counter((r["id"],r["day"]) for rows in sections.values() for r in rows)
     summary={k:dict(Counter(r["result"] for r in rows)) for k,rows in sections.items()}
     report=dict(snapshot=PARENT,raw=RAW,execution_authorized=False,quarters=n,listing_quarters=total,
-                gaps=len(gaps),distinct_reviewed=len(covered),summary=summary,**sections)
+                overlap_keys=sum(n>1 for n in overlaps.values()),gaps=len(gaps),distinct_reviewed=len(covered),summary=summary,**sections)
     report["other"]=[{k:r[k] for k in ("id","code","day","status","entry","sale")}
                      for r in gaps if (r["id"],r["day"]) not in covered]
     out.mkdir(mode=0o700,exist_ok=True)
