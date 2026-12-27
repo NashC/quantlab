@@ -1,0 +1,60 @@
+"""Pinned exploratory dividend marks. No change to signals or execution prices."""
+from functools import lru_cache
+from hashlib import sha256
+import json
+from math import isfinite
+
+import duckdb
+
+from quantlab.gold_lab import checked
+from quantlab.gold_reviewed import PARENT, TAPE
+from quantlab.historian import require
+
+PATHS = "92a59e0ef88fb438e230dfafed8441840c20024ae3f16ae3a3201b4ffa4ece3d"
+RELEASE = sha256((PARENT+PATHS+TAPE).encode()).hexdigest()
+
+
+def inputs(folder, snapshot):
+    require(snapshot==PARENT, "Silver requires the original strict execution release")
+    paths=folder/"dividend-paths.json"
+    saved=folder.parent.parent/"cash-reconciliation/sensitivity.parquet"
+    require(paths.is_file() and saved.is_file(),"Silver evidence unavailable. Restore the dividend packet.")
+    checked(paths,PATHS)
+    checked(saved,TAPE)
+    return paths,saved
+
+
+@lru_cache(maxsize=2)
+def _load(paths,saved,market,days):
+    packet=json.loads(paths.read_bytes())
+    require(packet["source"]==PARENT and packet["promotions"]==0,"Invalid Silver provenance")
+    calendar={day:i for i,day in enumerate(days)}
+    returns={}
+    notes={}
+    with duckdb.connect(config={"threads":2}) as db:
+        rows=db.execute("""select id,i,ex_date::date,receipt,px,prior_px,amount,ret
+            from read_parquet(?) where market=?
+            qualify count(*) over(partition by id,i)=1""",[str(saved),market]).fetchall()
+    prices={(k,i):(str(day),receipt,px,prev,cash,r) for k,i,day,receipt,px,prev,cash,r in rows}
+    for path in packet["paths"][market]:
+        if path["level"]=="review":
+            continue
+        require(path["level"] in ("issuer","archive") and path["wealth"]>0 and
+                not path["reasons"] and path["payments"], "Invalid Silver path")
+        for day,source,status,receipt in path["payments"]:
+            key=path["id"],calendar[day]
+            require(key not in returns and status=="matched" and source in ("archive","issuer")
+                    and path["start"]<day<path["stop"]<="2020-12-31" and key in prices,
+                    "Ambiguous or unverified Silver payment")
+            date,ref,px,prev,cash,r=prices[key]
+            require((day,receipt)==(date,ref) and 0<cash<prev and px>0 and isfinite(r)
+                    and abs((px+cash)/prev-1-r)<1e-10,"Dividend receipt mismatch")
+            returns[key]=r
+            notes[key]=dict(id=key[0],day=day,amount=cash,source=source,receipt=receipt,
+                            prior_close=prev,close=px,economic_return=r)
+    return returns,notes
+
+
+def supplemental(folder,snapshot,market,days):
+    require(market in ("US","TO"), "Silver supports only US and Toronto listings")
+    return _load(*inputs(folder,snapshot),market,tuple(days))

@@ -48,6 +48,7 @@ globalThis.mountGold=function(root,request){
  el("summary","Gold backtests · 2011–2020");
  el("p","Monthly Gold signals use 252 prior local sessions. Orders require a traded close on the scheduled fill date. There is no substitution or forward filling. Missing prices block the run. Historical directories can contain later information and incomplete delisted coverage.");
  el("p","Retrospective discovery only. Leveraged and inverse ETFs can enter the rankings. Quote amounts use local units. Results omit FX, taxes and market impact.");
+ const tierName=p=>p.tier==="silver"?"Silver":p.estimate?"Estimated exits":reviewed?"Reviewed":"Gold";
  const status=el("p","");status.setAttribute("role","status");
  const form=el("form",""),grid=el("div","",form),fields={};
  grid.className="grid";form.hidden=true;
@@ -64,7 +65,7 @@ globalThis.mountGold=function(root,request){
   for(const {encoded,check} of items){
    const p=JSON.parse(encoded);
    if(experiments.has(check))continue;
-   const label=[p.market,p.asset,p.start+"–"+p.end,ruleName(p),limits(p),p.bp+" bp",check.slice(0,10)].join(" · ");
+   const label=[tierName(p),p.market,p.asset,p.start+"–"+p.end,ruleName(p),limits(p),p.bp+" bp",check.slice(0,10)].join(" · ");
    const b=el("button","Restore and verify · "+label,saved);
    b.onclick=()=>launch(p,check);
   }
@@ -135,6 +136,8 @@ globalThis.mountGold=function(root,request){
   for(const [key,node] of Object.entries(fields))if(key!=="scope"){
    if(node.type==="checkbox")node.checked=p[key];else node.value=p[key]??(key==="cap"?100:key==="weighting"?"equal":"");
   }
+  tier.value=p.tier||"gold";
+  restrictions();
   showWeights();
  }
  function comparisonChart(box,items){
@@ -188,7 +191,7 @@ globalThis.mountGold=function(root,request){
    const p=receipt.report.plan;
    const key=JSON.stringify(Object.keys(p).sort().filter(k=>!["rule","weights","cap","weighting"].includes(k)).map(k=>
     [k,k==="symbols"?[...new Set(p.symbols.toUpperCase().split(/[,\s]+/).filter(Boolean))].sort():p[k]]));
-   const desc=[p.market,p.asset,p.currency,p.start+"–"+p.end,p.frequency,p.bp+" bp",p.count+" positions",p.symbols||"all tickers",limits(p),p.members?"historical members":"",p.unique?"unique line":"",p.estimate?"estimated exits":"strict exits","vs "+names[p.control]].filter(Boolean).join(" · ");
+   const desc=[tierName(p),p.market,p.asset,p.currency,p.start+"–"+p.end,p.frequency,p.bp+" bp",p.count+" positions",p.symbols||"all tickers",limits(p),p.members?"historical members":"",p.unique?"unique line":"",p.estimate?"estimated exits":"strict exits","vs "+names[p.control]].filter(Boolean).join(" · ");
    if(![desc,ruleName(p),id].join(" ").toLowerCase().includes(search.value.trim().toLowerCase()))continue;
    if(!groups.has(key)){
     const box=el("article","",results);el("strong",desc,box);groups.set(key,box);
@@ -230,6 +233,11 @@ globalThis.mountGold=function(root,request){
   node.replaceChildren(...Object.entries(values).map(([k,v])=>new Option(v,k)));
   if(Object.hasOwn(values,selected))node.value=selected;
  }
+ const tierLabel=el("label","Data tier",grid);
+ tierLabel.hidden=true;
+ const tier=el("select","",tierLabel);
+ options(tier,{gold:"Gold · strict prices",silver:"Silver · exploratory dividends"},"gold");
+ const tierNote=el("p","",form);
  const market=field("market","Gold market","select"),scope=field("scope","Instrument and quote currency","select");
  const start=field("start","First year","number",2020),end=field("end","Last year","number",2020);
  for(const node of [start,end])Object.assign(node,{min:2011,max:2020,required:true});
@@ -301,18 +309,54 @@ globalThis.mountGold=function(root,request){
   restrictions();
  }
  function restrictions(){
+  const supported=["US","TO"].includes(market.value);
+  tier.options[1].disabled=!supported;
+  const silver=tier.value==="silver";
+  fields.unique.disabled=silver;
+  if(silver){
+   fields.unique.checked=true;
+   fields.estimate.checked=false;
+  }
+  run.textContent=silver?"Run Silver comparison":"Run Gold comparison";
+  if(!tierLabel.hidden){
+   tierNote.textContent=silver
+    ? "Silver · Exploratory only. Both portfolios can use validated dividend returns between trades. Unique listings and strict exits are required. Gold prices still determine every trade."
+    : "Gold · Strict prices only. Silver is available for US and Toronto listings. Silver requires the unique-line filter and turns off estimated exits.";
+  }
   for(const node of [fields.members,fields.estimate]){
-   node.disabled=market.value!=="US"||!scope.value.startsWith("Common Stock|");
+   node.disabled=(silver&&node===fields.estimate)||market.value!=="US"||!scope.value.startsWith("Common Stock|");
    if(node.disabled)node.checked=false;
   }
  }
- market.onchange=()=>scopeOptions("ETF|USD");scope.onchange=restrictions;
+ tier.onchange=()=>{clear();restrictions();};
+ market.onchange=()=>{tier.value="gold";scopeOptions("ETF|USD");};scope.onchange=restrictions;
  root.ontoggle=async()=>{
   if(!root.open||markets)return;
   status.textContent="Opening local Gold catalog…";
   try{
    const catalog=await request({action:"gold_catalog"});
    ({snapshot,markets,presets,reviewed}=catalog);
+   if(catalog.silverRelease){
+    tierLabel.hidden=false;
+    root.querySelector("summary").textContent="Gold and Silver backtests · 2011–2020";
+    file.parentNode.firstChild.textContent="Replay Gold or Silver result JSON";
+    const examples=el("div","",form);
+    form.insertBefore(examples,grid);
+    el("p","Try a matched comparison · 63-session momentum vs low volatility, 5 bp per side.",examples);
+    for(const [venue,asset,unit,year,freq,count,title] of [
+      ["US","ETF","USD",2019,"quarterly",3,"Load Silver example · US ETFs 2019"],
+      ["TO","Common Stock","CAD",2013,"monthly",1,"Load Silver example · Toronto 2013"]]){
+    const example=el("button",title,examples);
+    example.type="button";
+    example.onclick=()=>{
+     clear();
+     loadPlan({market:venue,asset,currency:unit,start:year,end:year,
+       frequency:freq,rule:"momentum_63",control:"volatility_63",count,bp:5,
+       symbols:"",members:false,unique:true,estimate:false,tier:"silver"});
+     status.textContent="Example loaded. Run to compare identical Gold and Silver settings.";
+    };
+    }
+   }else if(catalog.silverError)tierNote.textContent=catalog.silverError;
    if(catalog.inventoryAvailable){
     const panel=el("details","");
     panel.id="marketInventory";root.insertBefore(panel,form);
@@ -383,7 +427,7 @@ globalThis.mountGold=function(root,request){
       if(data.markets.some(m=>m.market===market.value))venue.value=market.value;
       venue.onchange=groups;group.onchange=years;year.onchange=render;groups();
       use.onclick=()=>{
-       clear();market.value=venue.value;scopeOptions(group.value);
+       clear();tier.value="gold";market.value=venue.value;scopeOptions(group.value);
        fields.unique.checked=true;fields.members.checked=fields.estimate.checked=false;
        fields.symbols.value="";weights.value="";resetFilters();
        if(fields.rule.value==="custom")fields.rule.value=fields.control.value==="momentum_63"?"volatility_63":"momentum_63";
@@ -414,7 +458,11 @@ globalThis.mountGold=function(root,request){
      rows.forEach(({name},i)=>pick.add(new Option(name,i)));
      pick.onchange=()=>{
       if(!pick.value)return;
-      const item=rows[+pick.value];clear();loadPlan(item.plan);
+      const item=rows[+pick.value];clear();
+      if(item.plan.tier==="silver"&&tierLabel.hidden){
+       note.textContent="Restore the Silver evidence to open this setup.";pick.value="";return;
+      }
+      loadPlan(item.plan);
       titleInput.value=item.name;pick.value="";note.textContent="Loaded "+item.name+". Check coverage before running.";
      };
     }
@@ -615,7 +663,7 @@ globalThis.mountGold=function(root,request){
      const blocked=el("details","",guide);
      el("summary",catalog.equity.filter(x=>x.reason).length+" blocked equity screens",blocked);
      catalog.equity.forEach(({plan:p,reason,minimum,maximum},i)=>{
-      const label=[p.market,p.symbols,p.start+"–"+p.end,p.frequency,ruleName(p)].join(" · ");
+      const label=[tierName(p),p.market,p.symbols,p.start+"–"+p.end,p.frequency,ruleName(p)].join(" · ");
       if(reason)el("p",label+" · "+reason,blocked);
       else equity.add(new Option(label+" · "+minimum+"–"+maximum+" eligible",i));
      });
@@ -654,7 +702,7 @@ globalThis.mountGold=function(root,request){
      if(!choose.value)return;
      clear();
      const [m,a,c,y,f,rules,span=1]=presets[+choose.value];
-     market.value=m;scopeOptions(a+"|"+c);
+     tier.value="gold";market.value=m;scopeOptions(a+"|"+c);
      start.value=y;end.value=+y+span-1;fields.frequency.value=f;
      resetFilters();fields.rule.value=rules[0];fields.control.value=rules.at(-1);weights.value="";showWeights();
      fields.bp.value=5;fields.count.value=3;fields.symbols.value="";
@@ -673,6 +721,7 @@ globalThis.mountGold=function(root,request){
  function plan(){
   const [asset,currency]=scope.value.split("|");
   const p={asset,currency};
+  if(tier.value==="silver")p.tier="silver";
   for(const [k,node] of Object.entries(fields))if(k!=="scope")
    if(!["weights","cap"].includes(k)||fields.rule.value==="custom")p[k]=node.type==="number"?node.valueAsNumber:node.type==="checkbox"?node.checked:node.value;
   if(p.weighting==="equal")delete p.weighting;
@@ -694,6 +743,24 @@ globalThis.mountGold=function(root,request){
   }
   el("p",p.market+" · "+p.asset+" · "+packet.days[0]+" – "+packet.days.at(-1)+" · "+p.bp+" bp · "+(p.estimate?"Estimated cash scenario":"Strict exits"),output);
   if(limits(p))el("p","Both portfolios · "+limits(p),output);
+  if(p.tier==="silver"){
+   const box=el("article","",output);
+   box.id="silverEvidence";
+   el("strong","Silver · exploratory comparison",box);
+   const added=!blocked&&packet.strictReasons.some(Boolean);
+   el("p",blocked?"Silver remains blocked.":added?"Silver completed a comparison blocked under Gold.":"Gold also completed. Both accounts are unchanged.",box);
+   const line=table(box,["Portfolio","Gold control","Silver","Payments"]);
+   packet.legs.forEach((leg,i)=>line([i?"Benchmark":"Strategy",packet.strictReasons[i]||"Complete",
+       accounts[i].reason||"Complete",leg.distributions.length]));
+   const evidence=el("details","",box);
+   el("summary","Dividend evidence · "+packet.silverRelease.slice(0,12),evidence);
+   el("p","Gross distributions enter the holding return on the ex-date. Archive evidence lacks independent issuer confirmation. Neither source changes the Gold grade.",evidence);
+   const row=table(evidence,["Portfolio","Listing","Ex-date","Gross amount","Evidence","Receipt"]);
+   packet.legs.forEach((leg,i)=>leg.distributions.forEach(e=>row([i?"Benchmark":"Strategy",
+       e.code+" · "+e.id,e.day,e.amount+" "+p.currency,e.source,e.receipt])));
+   const strict=el("button","Run matching Gold control",box);
+   strict.onclick=()=>{const {tier:ignored,...control}=p;loadPlan(control);launch(control);};
+  }
   const periods=el("button","Compare historical periods",output);
   periods.type="button";
   periods.onclick=async()=>{
@@ -795,7 +862,7 @@ globalThis.mountGold=function(root,request){
    }
    experiments.set(receipt.check,{...receipt,days:packet.days,risk:goldRiskStats(accounts[0].path)});refresh();
    if(persistent)void remember(receipt);
-   const download=el("button","Save Gold result JSON",output);download.type="button";
+   const download=el("button",p.tier?"Save Silver result JSON":"Save Gold result JSON",output);download.type="button";
    download.onclick=()=>downloadFundReport({check:receipt.check,report:receipt.report});
   }
   packet.legs.forEach((leg,i)=>{
@@ -818,13 +885,19 @@ globalThis.mountGold=function(root,request){
    if(packet.snapshot!==snapshot)throw Error("Snapshot changed.");
    const accounts=goldReplay(packet,p.bp);
    const report={type:"gold",version:1,snapshot,plan:p,accounts,inputs:await signalMemoCheck(packet)};
+   if(p.tier==="silver"){
+    report.type="silver";
+    if(!packet.silverRelease||!packet.strictReasons)throw Error("Silver evidence unavailable.");
+    report.silver={release:packet.silverRelease,strictReasons:packet.strictReasons,
+       distributions:packet.legs.map(l=>l.distributions)};
+   }
    if(reviewed)report.reviewedCash=packet.legs.map(leg=>leg.distributions);
    const check=await signalMemoCheck(report);
    if(id!==version)return;
-   if(expected&&expected!==check)throw Error("Gold replay differs. Results withheld.");
+   if(expected&&expected!==check)throw Error("Backtest replay differs. Results withheld.");
    if(expected)loadPlan(p);
    display(p,packet,accounts,{report,check});
-   status.textContent=(expected?"Gold replay matched · ":"")+packet.days.length+" sessions · "+Math.round(performance.now()-begin)+" ms · "+check.slice(0,12);
+   status.textContent=(expected?tierName(p)+" replay matched · ":"")+packet.days.length+" sessions · "+Math.round(performance.now()-begin)+" ms · "+check.slice(0,12);
   }catch(e){if(id===version){output.replaceChildren();status.textContent=e.message;}}
   finally{if(id===version)run.disabled=false;}
  }
@@ -835,7 +908,7 @@ globalThis.mountGold=function(root,request){
   try{
    if(input.size>6*1024*1024)throw Error("Choose a Gold result up to 6 MiB.");
    const {report,check}=JSON.parse(await input.text());
-   if(report.type!=="gold"||report.snapshot!==snapshot||await signalMemoCheck(report)!==check)
+   if(report.type!==(report.plan.tier==="silver"?"silver":"gold")||report.snapshot!==snapshot||await signalMemoCheck(report)!==check)
     throw Error("Changed report or different Gold snapshot.");
    if(id===version)await launch(report.plan,check);
   }catch(e){if(id===version)status.textContent=e.message;}

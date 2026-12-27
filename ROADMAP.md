@@ -25,6 +25,10 @@ Prioritize completed, reproducible comparisons on existing data. Keep EODHD as t
 | Independent validation | Worker 3 | Check reconstructed returns, duplicate actions, boundaries, timing and both accounts. Verify identical results where no repair is used and no silent fallback on missing evidence. |
 | Product acceptance | Shared | Test a newly completed run, unchanged control and unresolved case. Track complete pairs by tier, blocked reasons, changed conclusions, replay equality and latency. Verify recovery before formal use. |
 
+**Paired Lab pilot.** On frozen release `7db23ecc`, 70 of 328 planned comparisons completed under strict Gold and 101 under exploratory Silver. All 70 prior pairs stayed unchanged. The other 227 requests remained blocked. Worker 3 independently matched the counts. These are annual discovery trials for US and Toronto stocks and ETFs, monthly and quarterly, 1/3/5/10 positions, 63-session momentum against low volatility, 5 bp per side. This grid measures usability, not strategy quality or the completion rate of arbitrary requests. See [running the tier comparison](GOLD_DISCOVERY.md#gold-and-silver-in-the-comparison-lab).
+
+**Next decision.** Test passive benchmarks and user-selected baskets. Rank causes across the 227 blocked requests by additional complete pairs, including the benchmark. Check saved comparisons after encrypted restore and test the production workspace separately before deployment.
+
 Focus subsequent sprints on the highest-impact blocker measured by additional complete pairs. Do not pursue every price difference or add arbitrary ticker exceptions. The following P1–P4 requirements still apply.
 
 ### Broad historical backtesting

@@ -53,7 +53,7 @@ def allocation(p):
 def validate(p, meta):
     require(isinstance(p,dict),"Check Gold settings")
     custom=p.get("rule")=="custom"
-    optional={"min_adv","max_vol_pct","weighting"}
+    optional={"tier","min_adv","max_vol_pct","weighting"}
     require(set(p)-optional==(FIELDS|{"weights","cap"} if custom else FIELDS) and p["control"]!="custom",
             "Custom weights apply to the strategy only")
     for field,limit in (("min_adv",1e15),("max_vol_pct",10000)):
@@ -64,6 +64,9 @@ def validate(p, meta):
                 and isinstance(p["rule"],str) and p["rule"] not in BROAD,"Risk weighting requires a ranked strategy")
     m = p["market"]
     require(m in CAL and m in meta["markets"], "Unknown Gold market")
+    if "tier" in p:
+        require(p["tier"]=="silver" and m in ("US","TO") and p["unique"] is True
+                and p["estimate"] is False, "Silver requires US or Toronto, unique lines and strict exits")
     scope = meta["markets"][m]
     require(any([p["asset"], p["currency"]] == row[:2] for row in scope["choices"]),
             "Unavailable asset or currency")
@@ -158,7 +161,8 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
         return type(value) in (int,float) and isfinite(value) and value>floor
 
     def block(code, k, message, kind="coverage", key=None):
-        return dict(reason=f"{code} · {days[k]} · {message}", events=events,
+        extra={"used_marks":used_marks} if used_marks and p.get("tier")=="silver" else {}
+        return dict(**extra,reason=f"{code} · {days[k]} · {message}", events=events,
                     blocker=dict(code=code, day=days[k], kind=kind, id=key))
     for k, until in zip(fills, fills[1:]+[end], strict=True):
         names = selected[k]
@@ -191,6 +195,8 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
                 # The outgoing holding must also trade when it is sold.
                 if (last is not None and j<=last and mark_returns is not None
                         and (key,j) in mark_returns and not p["estimate"]):
+                    if p.get("tier")=="silver" and j==end:
+                        return block(code,j,"No strict closing price for terminal valuation","execution",key)
                     if j in fills:
                         return block(code,j,"No strict traded close for selling or rebalancing","execution",key)
                     if not valid(mark_returns[key,j],-1):
@@ -318,10 +324,23 @@ def dispatch(studio, request):
             require(sha256(source).hexdigest()=="fa82d4803b4f06227111b61bc05cec1cf98415da395b4724c945e2c8ff509378",
                     "Unrecognized calendar replay")
             recovery["pse"],=json.loads(source)
+        if hasattr(studio,"silver_folder") and review is None:
+            from quantlab.gold_silver import inputs, RELEASE
+            try:
+                inputs(studio.silver_folder,snapshot)
+                recovery["silverRelease"]=RELEASE
+            except (ValueError,OSError):
+                recovery["silverError"]="Silver evidence is missing or changed. Gold remains available."
         return dict(**recovery,snapshot=snapshot, reviewed=review is not None, combined=combined is not None, presets=presets, markets={m:s["choices"] for m,s in meta["markets"].items()})
     require(request.get("snapshot")==snapshot, "Gold snapshot changed. Reload the Lab.")
     p = request["plan"]
     scope = validate(p,meta)
+    silver=p.get("tier")=="silver"
+    if silver:
+        from quantlab.gold_silver import supplemental, RELEASE
+        require(review is None and hasattr(studio,"silver_folder"),
+                "Silver unavailable. Open the Lab with its matching dividend evidence.")
+        silver_marks,silver_notes=supplemental(studio.silver_folder,snapshot,p["market"],scope["days"])
     fills,end = schedule(scope["days"],p)
     tape = root/(p["market"]+".parquet")
     checked(root/"gold.parquet",meta["signals"])
@@ -356,7 +375,10 @@ def dispatch(studio, request):
             marks,notes = gold_reviewed.reviewed(db,review,p["market"],scope["days"])
             if combined is not None:
                 gold_combined.extend(db, combined, p["market"], scope, marks, notes)
+        if silver:
+            marks,notes=silver_marks,silver_notes
         legs = []
+        strict = []
         for metric,rows in book.items():
             method = p.get("weighting",metric) if metric==p["rule"] else metric
             weights = risk_orders(db,rows,fills,method) if method in RISK else None
@@ -369,8 +391,15 @@ def dispatch(studio, request):
                             {code.upper() for _,code,_ in selected}==set(targets_by_code),
                             f"Custom basket incomplete on {scope['days'][i]}. Check signal coverage.")
                     weights[i]={str(key):targets_by_code[code.upper()] for key,code,_ in selected}
+            if silver:
+                baseline=leg(rows,metric,p,scope,fills,end,data,meta["estimates"],weights)
+                strict.append(baseline.get("reason"))
+                if "reason" not in baseline:
+                    legs.append(dict(baseline,distributions=[]))
+                    continue
             result = leg(rows,metric,p,scope,fills,end,data,meta["estimates"],weights,mark_returns=marks)
             if notes is not None:
-                result["distributions"] = [notes[key,i] for key,_,i in result.pop("used_marks",[])]
+                result["distributions"] = [dict(notes[key,i],code=code) if silver else notes[key,i] for key,code,i in result.pop("used_marks",[])]
             legs.append(result)
-        return dict(snapshot=snapshot,days=scope["days"][fills[0]:end+1],legs=legs)
+        extra=dict(silverRelease=RELEASE,strictReasons=strict) if silver else {}
+        return dict(**extra,snapshot=snapshot,days=scope["days"][fills[0]:end+1],legs=legs)

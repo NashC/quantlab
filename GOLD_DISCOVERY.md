@@ -347,3 +347,20 @@ Run the following modules with private frozen paths. Keep generated data outside
 - `tests/browser/verify_repair_pilot.py ROOT HISTORY WIDE SAVED_PARQUET` independently rebuilds the counts and checks bridge returns and dividend conventions. WIDE contains decade.json, chains.json, conventions.json and eligibility.json.
 
 The discovery cutoff is 2020-12-31. No pilot modifies strict eligibility or authorizes trades.
+
+### Gold and Silver in the Comparison Lab
+
+Start an isolated Lab with the frozen execution directory and private dividend pilot.
+
+```sh
+PYTHONPATH=src .venv/bin/python -m quantlab.etf_lab \
+  --gold-folder "$ROOT" --silver-folder "$WIDE" --lab-root "$PRIVATE_LAB"
+```
+
+Use execution-v2 for ROOT and the market-wide directory for WIDE. The Lab verifies execution.json, the selected market tape, gold.parquet, WIDE/dividend-paths.json and WIDE/../../cash-reconciliation/sensitivity.parquet. Keep those files private. The Silver option requires the original Gold package without other overlays. Missing or changed evidence disables Silver. No network access or live database is required.
+
+Open the backtesting panel and select **Load Silver example · US ETFs 2019** or **Load Silver example · Toronto 2013**. Run the comparison, expand Dividend evidence, save the JSON and select **Run matching Gold control**. Replay the downloaded file in the same workspace after restart. Receipts bind the tier, plan, source release, cash events and both accounts. Old strict receipts retain their original format. Without the optional persistent workspace, use JSON to keep results after closing the page.
+
+Silver selects the unique-line filter and disables estimated exits. The matching control retains those settings. Changing markets returns to Gold. The ranking and risk model always see strict inputs. Only missing interior observations in supported paths can use gross cash on the ex-date. Both legs require strict entry, rebalance and terminal prices. Distribution support does not certify listing history, independent issuer evidence or formal study eligibility.
+
+Run `tests/browser/verify_silver.py ROOT WIDE` with PYTHONPATH=src to check the 328-pair grid. Run `node tests/browser/gold_silver.cjs LAB_URL` with Playwright and Chrome for desktop and narrow-screen replay. The server timings exclude rendering and are measured after the strict control queried the tape.

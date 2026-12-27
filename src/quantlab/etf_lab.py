@@ -304,6 +304,7 @@ def main():
     parser.add_argument("--port",type=int,default=0)
     parser.add_argument("--no-browser",action="store_true")
     parser.add_argument("--gold-research", help="Frozen Strategy Builder input folder, opened read-only")
+    parser.add_argument("--silver-folder",help="Frozen market-wide dividend evidence for exploratory comparisons")
     parser.add_argument("--gold-folder", help="Local frozen Gold execution package")
     parser.add_argument("--gold-readiness", help="Optional matching Gold trials CSV")
     parser.add_argument("--gold-expanded", help="Pinned issuer signal trials")
@@ -323,6 +324,11 @@ def main():
     studio = explore_studio.Studio(Path(args.lab_root) if args.lab_root else explore_studio.DEFAULT_ROOT)
     if args.endpoint_report:
         studio.endpoint_grid = endpoint_report(Path(args.endpoint_report).expanduser(),allow_resolved=True)
+    if args.silver_folder:
+        from pathlib import Path
+        if not args.gold_folder or args.gold_reviewed or args.gold_combined:
+            parser.error("--silver-folder requires a strict --gold-folder without scenario overlays")
+        studio.silver_folder=Path(args.silver_folder).expanduser().resolve()
     if args.gold_folder:
         from pathlib import Path
         studio.gold_folder = Path(args.gold_folder).expanduser().resolve()
