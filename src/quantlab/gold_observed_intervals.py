@@ -15,6 +15,8 @@ from quantlab.historian import require
 
 
 def intervals(db, days):
+    require(days and days[-1]<="2020-12-31" and all(a<b for a,b in zip(days,days[1:])),
+            "Invalid discovery calendar")
     db.execute("""create or replace temp table days as
         select ordinality-1 i, d::date as day from unnest(?) with ordinality t(d,ordinality)""",[days])
     # A gap is bracketed by a strict trade and a positive-volume resumption.
@@ -25,6 +27,7 @@ def intervals(db, days):
             (select max(t.i) from tape t where t.id=b.id and t.i<b.i) j
             from unique_raw b join tape c on c.id=b.id and c.i=b.i+1
             join unique_raw u on u.id=c.id and u.i=c.i and c.px=u.px and u.n=1
+            anti join tape seen on seen.id=b.id and seen.i=b.i
             where b.status in (2,3) and b.n=1 and b.volume>0 and b.px>0 and b.adj>0
               and isfinite(b.px*b.volume*b.adj) and not b.unmatched and not b.recovered
               and abs(c.px/b.px-1-c.ret)<1e-10 and abs(c.px/b.px-u.adj/b.adj)<=0.0001),
@@ -37,8 +40,8 @@ def intervals(db, days):
             where b.i>b.j+1 and abs(b.px/a.px-b.adj/a.adj)<=0.0001 and e.day<='2020-12-31')
         select a.id,a.j,a.i,a.change,
           case when count(b.i)=0 and a.status=3 then 'absent'
-            when a.status=2 and count(b.i)=a.i-a.j-1 and bool_and(b.n=1 and b.volume=0
-              and b.px=a.px and b.adj=a.adj and not b.recovered and not b.unmatched)
+            when a.status=2 and count(b.i)=a.i-a.j-1 and count(distinct b.i)=a.i-a.j-1 and bool_and((b.n=1 and b.volume=0
+              and b.px=a.px and b.adj=a.adj and not b.recovered and not b.unmatched) is true)
               then 'flat zero volume' end as route
         from endpoints a left join unique_raw b on a.id=b.id and b.i>a.j and b.i<a.i
         group by a.id,a.j,a.i,a.change,a.status having route is not null""")
@@ -95,7 +98,7 @@ def build(root,history,out):
     checked(root/"execution.json",PARENT)
     meta=json.loads((root/"execution.json").read_bytes())
     checked(root/"gold.parquet",meta["signals"])
-    report = dict(promotions=0,daily_marks_added=0,markets={})
+    report = dict(release=PARENT,promotions=0,daily_marks_added=0,markets={})
     with duckdb.connect(config={"threads":2}) as db:
         db.read_parquet(str(root/"gold.parquet")).create_view("gold")
         raw_files(db,history)
@@ -110,6 +113,7 @@ def build(root,history,out):
             rows,conflicts=monthly(db,market,scope["days"])
             spans=db.sql("select id,j,i,change,route from spans order by id,j").fetchall()
             report["markets"][market]=dict(intervals=spans,monthly_candidates=rows,basis_review=conflicts)
+            checked(folder/"all_actions.parquet",ACTIONS[market])
             print(market,Counter(s[-1] for s in spans),Counter(r["kind"] for r in rows))
         raw_files(db,history)
     with out.open("x") as f:

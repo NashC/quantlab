@@ -42,6 +42,7 @@ def read(path,year,ids):
 def classify(quote, px):
     if quote is None:
         return "no exact symbol and ISIN quote"
+    require(quote[0]>0 and quote[1]>=0, "Invalid exchange observation")
     if not quote[1]:
         return "no exchange trade"
     if px is None:
@@ -67,25 +68,25 @@ def build(root, first, second, out):
             require(len(ids)==len(universe)==len(set(ids.values())), "Ambiguous listing")
             prices=read(path,year,ids)
             rows=db.execute("""with periods as (select distinct id,k from gold where market='SA'
-                and year(fill)=? and cash_flag='' and isin_lines=1)
+                and currency='BRL' and length(isin)=12 and year(fill)=? and cash_flag='' and isin_lines=1)
                 select id,k from periods order by id,k""",[year]).fetchall()
             tape={(key,i):px for key,i,px in db.sql("select id,i,px from tape").fetchall()}
             checks={}
             for key,k in rows:
-                if key not in ids.values():
-                    continue
+                require(key in ids.values() and int(days[k][:4])==year,"Missing dated identity")
                 i=k
                 while i<len(days) and days[i][:7]==days[k][:7]:
+                    require((key,i) not in checks,"Duplicate observation")
                     checks[key,i]=classify(prices.get((key,days[i])),tape.get((key,i)))
                     i+=1
             results[year]=dict(sha256=DIGESTS[year],source=
                 f"https://bvmf.bmfbovespa.com.br/InstDados/SerHist/COTAHIST_A{year}.ZIP",
-                listings=len(ids),quotes=len(prices),checks=dict(Counter(checks.values())),
+                listings=len(ids),observations=len(checks),quotes=len(prices),checks=dict(Counter(checks.values())),
                 exceptions=[[k,days[i],v,prices.get((k,days[i])),tape.get((k,i))]
                             for (k,i),v in checks.items() if v!="same close"])
             print(year,len(prices),Counter(checks.values()))
     with out.open("x") as stream:
-        json.dump(dict(years=results,promotions=0),stream,allow_nan=False)
+        json.dump(dict(release=PARENT,scope="BRL eligible fill months",years=results,promotions=0),stream,allow_nan=False)
 
 
 if __name__=="__main__":

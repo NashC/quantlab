@@ -32,3 +32,8 @@ class EndpointTests(unittest.TestCase):
         self.assertNotEqual(classify(None,10),classify((10,0),10))
         self.assertEqual(classify((10,1),None),"strict gap with exchange trade")
         self.assertEqual(classify((10,1),12),"basis review")
+
+    def test_invalid_exchange_values(self):
+        for quote in ((-1,3),(10,-1)):
+            with self.assertRaisesRegex(ValueError,"Invalid exchange"):
+                classify(quote,10)
