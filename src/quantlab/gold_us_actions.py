@@ -16,11 +16,11 @@ def inventory(db, history, days):
     db.execute("""create or replace temp table us_ids as
         select distinct id,code,asset_class,currency from gold where market='US'""")
     n,unique=db.sql("select count(*),count(distinct id) from us_ids").fetchone()
-    counts=db.sql("""select count(*),count(distinct div_id),count(distinct split_id)
+    counts=db.sql("""select count(*),count(distinct id),count(distinct div_id),count(distinct split_id)
         from us_ids join us_feeds using(id,code,asset_class,currency)
         where market='US' and action_rejects=0 and div_id>0 and split_id>0 and div_id<>split_id
           and regexp_full_match(div_hash,'[0-9a-f]{64}') and regexp_full_match(split_hash,'[0-9a-f]{64}')""").fetchone()
-    require(n==unique==7098 and counts==(n,n,n),"Missing or ambiguous US receipts")
+    require(n==unique==7098 and counts==(n,n,n,n),"Missing or ambiguous US receipts")
     db.execute("""create or replace temp table us_events as select a.*
         from us_actions a semi join us_ids using(id)
         where ex_date between '2011-01-01' and '2020-12-31'""")
@@ -38,5 +38,6 @@ def inventory(db, history, days):
         union all (from new_us except all from old_us) limit 1""").fetchone(),"Session events changed")
     extra=dict(db.sql("""select kind,count(*) from us_events anti join us_days using(ex_date)
                           group by kind""").fetchall())
+    require(extra=={"cash":190,"split":1},"Off-session coverage changed")
     return dict(listings=n,dividend_receipts=n,split_receipts=n,off_session=extra,
                 events=db.sql("select count(*) from us_events").fetchone()[0],feeds=FEEDS,actions=ACTIONS)

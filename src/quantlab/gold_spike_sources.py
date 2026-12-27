@@ -3,6 +3,7 @@ import json
 import re
 import sys
 import time
+from math import isfinite
 import subprocess
 from collections import Counter
 from datetime import date
@@ -20,7 +21,19 @@ from quantlab.gold_reviewed import PARENT
 EVIDENCE = "d5aa32bdb80ea645396116c6952869639bb2998cb0aa1d135a1677a621219fcc"
 
 
+KOREA_CACHE = "9d6daa8f86182e56ec679d3ef8b2c328263437263b14c4237227dffc5085d5ee"
+
+
+def check_cache(files):
+    digest = sha256(json.dumps(files,sort_keys=True).encode()).hexdigest()
+    if len(files)!=43 or digest!=KOREA_CACHE:
+        raise ValueError("Changed or incomplete Korean price evidence")
+
+
 def compare(pair, observed):
+    if len(pair)!=2 or not isfinite(observed) or any(
+            x and not all(isfinite(v) for v in x) for x in pair):
+        return "invalid quote"
     if any(not x or x[1]<=0 for x in pair):
         return "missing trade"
     a,b = pair[0][0],pair[1][0]
@@ -54,6 +67,7 @@ def build(root,evidence,b3,folder,fetch=False):
     brazil=read(b3,2019,{(code,isin):k for (m,k),(code,isin,c) in names.items()
                          if m=="SA" and c=="BRL"})
     output='fetched.json' if fetch else 'replayed.json'
+    hashes={}
     results=[]
     for m,k,d,move,_ in events:
         days=meta["markets"][m]["days"]
@@ -80,6 +94,7 @@ def build(root,evidence,b3,folder,fetch=False):
                     time.sleep(1)
                 data=cached(path,url,fetch,40000)
                 row["sha256"]=sha256(data).hexdigest()
+                hashes[path.name]=row["sha256"]
                 quotes=korea(data)
                 if any(not days[i-1]<=str(day)<=d for day in quotes):
                     raise ValueError("Outside period")
@@ -97,6 +112,8 @@ def build(root,evidence,b3,folder,fetch=False):
         if status=="within 10 bp":
             status="both closes match" if all(x and abs(x-q[0])<1e-8 for x,q in zip(closes,pair)) else "return only"
         row.update(quotes=pair,tape_closes=closes,status=status)
+    if output=="replayed.json":
+        check_cache(hashes)
     print(Counter(x["status"] for x in results))
     with (folder/output).open("x") as f:
         json.dump(results,f,allow_nan=False,indent=2)

@@ -1,7 +1,7 @@
 import unittest
 
 from quantlab.gold_review_resolution import clears, convention
-from quantlab.gold_spike_sources import compare
+from quantlab.gold_spike_sources import compare, check_cache
 
 
 class ResolutionTests(unittest.TestCase):
@@ -19,6 +19,9 @@ class ResolutionTests(unittest.TestCase):
         self.assertFalse(clears(row,dict(case,spikes=[key]),splits))
         for field,value in (("account_route","endpoint"),("ratio",1),("comparison","conflict")):
             self.assertFalse(clears(row,case,{key:("ratio reflected",info | {field:value})}))
+        legs[1]["review"]=["split review"]
+        self.assertFalse(clears(row,case,splits))
+        legs[1]["review"]=[]
         item["start"] = key[2]
         self.assertFalse(clears(row,case,splits))
 
@@ -28,6 +31,11 @@ class ResolutionTests(unittest.TestCase):
         for k,v in (("route","strict"),("archive_days",0),("split_count",1),
                     ("alternative_residual_bp",None),("alternative_residual_bp",1.001)):
             self.assertFalse(convention(info | {k:v}))
+
+    def test_bad_cache_or_quote(self):
+        with self.assertRaises(ValueError):
+            check_cache({"other.txt":"changed"})
+        self.assertEqual(compare([(10,1),(float("nan"),1)],.3),"invalid quote")
 
     def test_second_source_needs_two_trades(self):
         self.assertEqual(compare([(10,1),(13,1)],.30),"within 10 bp")

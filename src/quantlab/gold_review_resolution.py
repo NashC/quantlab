@@ -19,13 +19,15 @@ def convention(info):
 
 def clears(row, case, splits):
     legs = row["scenarios"]["endpoint"]
-    if (row["plan"] != case["plan"] or case["spikes"] or case["basis"]
+    if (len(legs)!=2 or len(row["flags"])!=2 or row["plan"] != case["plan"] or case["spikes"] or case["basis"]
             or not case["splits"] or any("nav" not in a for a in legs)
             or {flag for a in legs for flag in a["review"]} != {"split review"}):
         return False
     remaining = set(map(tuple, case["splits"]))
     matched = set()
-    for side in row["flags"]:
+    for side, leg in zip(row["flags"], legs):
+        if bool(side) != bool(leg["review"]):
+            return False
         for item in side:
             hits = [key for key in remaining if key[:2] == (row["plan"]["market"],item["id"])
                     and item["start"] < key[2] <= item["end"]]
@@ -35,7 +37,7 @@ def clears(row, case, splits):
     for key in remaining:
         kind, info = splits.get(key, (None, {}))
         if (kind != "ratio reflected" or info.get("account_route") != "strict"
-                or info.get("comparison") != "aligned" or not 0 < info["ratio"] < float("inf")
+                or info.get("comparison") != "aligned" or not 0 < info.get("ratio",0) < float("inf")
                 or info["ratio"] == 1):
             return False
     return matched == remaining
