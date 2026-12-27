@@ -3,6 +3,7 @@ from collections import Counter
 from decimal import Decimal
 from pathlib import Path
 import json
+from math import isfinite
 import sys
 import duckdb
 
@@ -37,7 +38,7 @@ def swiss(db,records):
     def resolve(key,a,b,reason,*,bars,tape,days):
         if reason!="action" or b-a!=2 or a<1 or a+1 in bars:
             return reason,None
-        hits=[x for x in actions[key] if days[a]<=x[0]<=days[b+1]]
+        hits=[x for x in actions.get(key,()) if days[a]<=x[0]<=days[b+1]]
         if len(hits)!=1:
             return reason,None
         day,n,kind,cash,wrong,receipt=hits[0]
@@ -48,7 +49,9 @@ def swiss(db,records):
         indices=[a,b,b+1]
         if days[a]==day:
             indices.insert(0,a-1)
-        if any(i not in bars or bars[i][3]<=0 or bars[i][4:]!=[False,False] for i in indices):
+        if any(i not in bars or not all(x is not None and isfinite(x) and x>0
+                   for x in (bars[i][0],bars[i][1],bars[i][3]))
+                   or bars[i][4] is not False or bars[i][5] is not False for i in indices):
             return reason,None
         if bars[b][2]!=3 or any(i not in tape or tape[i][0]!=bars[i][0] for i in indices if i!=b):
             return reason,None
@@ -77,7 +80,10 @@ def changed(db,days,market):
                 continue
             bars=db.execute("""select i,px,adj,volume from b where id=? and i between ? and ? order by i""",
                             [k,a,b+1]).fetchall()
-            require(len(bars)==b-a+2,"Incomplete volume sequence")
+            require([x[0] for x in bars]==list(range(a,b+2)),"Incomplete volume sequence")
+            require(all(isfinite(px) and isfinite(adj) and isfinite(vol)
+                        and px>0 and adj>0 and vol>=0 for _,px,adj,vol in bars),
+                    "Invalid volume evidence")
             prior=bars[0]
             jumps=[]
             for current in bars[1:]:
@@ -134,6 +140,10 @@ def run(root,wide,history,out):
             require(previous[x["index"]]==x,"Changed prior account")
         else:
             extra.append(x)
+    require(len(previous)==38 and len(extra)==16 and len(proof)==3 and
+            len({x["index"] for x in extra})==len(extra),"Unexpected cash recovery scope")
+    require({(e["id"],e["start"],e["stop"]) for e in proof.values()} <=
+            {(k,a,b) for x in extra for k,a,b,_,_ in x["intervals"]},"Unbound cash receipt")
     print("Swiss extra",len(extra),"receipts",len(proof))
     with out.open("x") as stream:
         json.dump(dict(source=GLOBAL,volume=volume,swiss=extra,cash=list(proof.values()),

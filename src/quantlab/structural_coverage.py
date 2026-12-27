@@ -37,6 +37,8 @@ def run(root,wide,out):
         for item in section["records"]:
             idx=item["index"]
             p=rows[idx]["plan"]
+            require(p["market"]==m and [not leg for leg in item["legs"]]==rows[idx]["trial"],
+                    "Incorrect structural comparison")
             reasons={x[0] for leg in item["legs"] for x in leg}
             if not reasons&PROTECTED:
                 continue
@@ -58,7 +60,7 @@ def run(root,wide,out):
             else:
                 route="local size met but replay blocked"
             results.append(dict(index=idx,market=m,route=route,minimum=minimum))
-    require(len(results)==2285,"Unexpected structural scope")
+    require(len(results)==len({x["index"] for x in results})==2285,"Unexpected structural scope")
     summary=Counter(r["route"] for r in results)
     print(summary)
     with out.open("x") as stream:

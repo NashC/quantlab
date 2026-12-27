@@ -309,6 +309,8 @@ def dispatch(studio, request):
         from quantlab.gold_silver import inputs, RELEASE
         require(request.get("snapshot")==snapshot and hasattr(studio,"silver_folder")
                 and review is None,"Reload the interval catalog")
+        require("cohort" not in request or request.get("international") is True,
+                "Interval cohort requires international evidence")
         inputs(studio.silver_folder,snapshot)
         if "international" in request:
             from quantlab.gold_silver import international_inputs,WORLD_RELEASE
@@ -321,7 +323,7 @@ def dispatch(studio, request):
             checked(studio.silver_folder/"coverage77.json",COVERAGE)
             if "cohort" in request:
                 group=request["cohort"]
-                require(group in extra_reports,"Unknown interval cohort")
+                require(isinstance(group,str) and group in extra_reports,"Unknown interval cohort")
                 file,digest=extra_reports[group]
                 content=(studio.silver_folder/file).read_bytes()
                 require(sha256(content).hexdigest()==digest,"Changed interval packet")
