@@ -21,7 +21,15 @@ folders={"US":"breadth-v14","TO":"breadth-v18/TO"}
 if international:
     report["results"]=[x for m in report["markets"].values() for x in m["results"]]
     folders={m:next((wide/"history77").glob("*/"+m)) for m in report["markets"]}
+    grid=json.loads((wide/"world74.json").read_bytes())["rows"]
     assert len({x["index"] for x in report["results"]})==48
+    for venue,group in report["markets"].items():
+        items=group["results"]+group["blocked"]
+        assert len(items)==len({x["index"] for x in items})==group["tested"]
+        for item in items:
+            original=grid[item["index"]]
+            assert original["status"]=="blocked" and original["plan"]==item["plan"]
+            assert item["plan"]["market"]==venue
 meta=json.loads((root/"execution.json").read_bytes())
 db=duckdb.connect()
 db.read_parquet(str(root/"gold.parquet")).create_view("g")

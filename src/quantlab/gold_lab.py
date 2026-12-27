@@ -313,6 +313,9 @@ def dispatch(studio, request):
             from quantlab.market_intervals import COVERAGE,COHORTS
             require(request["international"] is True,"Invalid interval selection")
             international_inputs(studio.silver_folder,snapshot)
+            from quantlab.world_blockers import GRID
+            checked(root/"gold.parquet",meta["signals"])
+            checked(studio.silver_folder/"world74.json",GRID)
             checked(studio.silver_folder/"coverage77.json",COVERAGE)
             for venue in COHORTS:
                 checked(root/f"{venue}.parquet",meta["markets"][venue]["sha256"])

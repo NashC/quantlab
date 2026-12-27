@@ -1,5 +1,5 @@
 import unittest
-from quantlab.market_intervals import cohort
+from quantlab.market_intervals import cohort,check_intervals
 
 
 class MarketIntervals(unittest.TestCase):
@@ -12,3 +12,12 @@ class MarketIntervals(unittest.TestCase):
         self.assertEqual(cohort(rows,"XETRA"),list(range(42)))
         with self.assertRaises(ValueError):
             cohort(rows+[rows[0]],"XETRA")
+
+    def test_exact_recovery_and_no_overlap(self):
+        record={"legs":[[("absent",7,1),("absent",7,2)],[]]}
+        result={"intervals":[[7,"a","c","missing",1.02]]}
+        check_intervals(result,record,list("abcd"))
+        for bad in ({"intervals":[]},{"intervals":result["intervals"]*2},
+                    {"intervals":[[8,"a","c","missing",1.02]]}):
+            with self.assertRaises(ValueError):
+                check_intervals(bad,record,list("abcd"))

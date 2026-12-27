@@ -29,11 +29,26 @@ def cohort(records,market):
     return chosen
 
 
+def check_intervals(result,record,days):
+    expected={(k,i) for leg in record["legs"] for _,k,i in leg}
+    actual=set()
+    positions={d:i for i,d in enumerate(days)}
+    for k,a,b,route,multiple in result["intervals"]:
+        lo,hi=positions[a],positions[b]
+        require(hi-lo>=2 and hi+1<len(days) and route in {"flat","missing","compound"}
+                and .8<multiple<1.2,"Invalid recovered interval")
+        for i in range(lo+1,hi+1):
+            require((k,i) not in actual,"Overlapping intervals")
+            actual.add((k,i))
+    require(actual==expected,"Recovered sessions differ from the frozen gaps")
+
+
 def investigate(root,wide,folder,scope,market,rows,records):
     days=scope["days"]
     checked(root/f"{market}.parquet",scope["sha256"])
     marks,_=international(wide,PARENT,market,days)
     selected=cohort(records,market)
+    by_index={r["index"]:r for r in records}
     holdings=defaultdict(dict)
     bars=defaultdict(dict)
     actions=defaultdict(set)
@@ -65,6 +80,7 @@ def investigate(root,wide,folder,scope,market,rows,records):
             require(p["market"]==market and p["unique"] and not p["estimate"],"Unexpected selection")
             result=simulate(p,db,days,holdings,bars,actions,marks,counts,failures,compound=True)
             if result:
+                check_intervals(result,by_index[idx],days)
                 result["index"]=idx
                 results.append(result)
             else:
