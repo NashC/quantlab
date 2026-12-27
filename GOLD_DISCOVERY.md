@@ -372,3 +372,21 @@ Choose Fixed equal-weight benchmark in Gold comparison. Enter one ticker for a s
 When the private Silver directory also contains the pinned chains.json, Brazil is available for BRL exploration. Only verified interior chains between observed prices are considered. The following strict return must agree, and a rejected chain excludes its entire candidate month. This adds 20 possible holding marks. The 20 fixed Brazilian requests did not gain a complete pair. Keep this pilot separate from the US and Toronto completion scorecard.
 
 Run `python -m quantlab.silver_blockers ROOT WIDE HISTORY OUTPUT` against the private frozen inputs. The report preserves each missing observation on both sides, including failures beyond the first one. Each cause is counted once per affected pair. Among 227 blocked pairs, 137 require execution, exit or eligibility evidence. The remaining 90 have interior issues only. Removing all interior problems would give an upper bound of 191 complete pairs out of 328. No such assumptions are applied to performance.
+
+### US and Toronto holding intervals · offline pilot
+
+Run `python -m quantlab.silver_blockers ROOT WIDE HISTORY WIDE/review-72.json` once
+with the frozen release. Use `python -m quantlab.silver_intervals ROOT WIDE HISTORY OUT.json`
+to reproduce the experiment. HISTORY must include the original canonical-v3 action
+and feed files and the frozen breadth directories. Both commands require new output files.
+
+The fixed 328 comparisons include 70 Gold and 31 additional Silver completions.
+Only 55 of the 227 blocked pairs have exclusively missing or zero-volume holding
+observations and associated successor failures. Require unchanged raw and adjusted
+zero-volume prices or an entirely absent run, a positive-volume resumed trade
+and a matching strict next return. Reject intervening actions including off-session
+events. The observed price ratio spans the whole gap. Never allocate it across days.
+
+The pilot adds 11 flat-only, 12 missing-only and 9 mixed-route comparisons
+(25 Toronto, 7 US). These are interval sensitivities only. No daily volatility,
+daily drawdown, new trading permissions or changes to either Lab tier.
