@@ -326,6 +326,7 @@ globalThis.mountGold=function(root,request){
  function restrictions(){
   const supported=silverMarkets.has(market.value);
   tier.options[1].disabled=!supported;
+  tier.options[1].textContent=market.value==="SA"?"Silver · B3 exchange prices":"Silver · exploratory dividends";
   if(tier.options[2])tier.options[2].disabled=market.value!=="SA";
   const silver=tier.value==="silver"||tier.value==="dividends";
   fields.unique.disabled=silver;
@@ -335,7 +336,7 @@ globalThis.mountGold=function(root,request){
   }
   run.textContent=silver?"Run Silver comparison":"Run Gold comparison";
   if(!tierLabel.hidden){
-   tierNote.textContent=world[market.value]&&(market.value!=="SA"||tier.value==="dividends")
+   tierNote.textContent=!silver?"Gold · Strict prices only. Choose Silver to test supplemental evidence.":world[market.value]&&(market.value!=="SA"||tier.value==="dividends")
     ? "Silver dividends · "+world[market.value]+" supported monthly holding paths across this market. Strict trading prices required. No exchange price repairs."
     : market.value==="SA"&&supported
     ? "Brazil · Silver tests B3 exchange closes inside verified holding intervals. Trading dates and terminal valuations always require strict prices."
@@ -584,7 +585,7 @@ globalThis.mountGold=function(root,request){
      pick.onchange=()=>{
       if(!pick.value)return;
       const item=rows[+pick.value];clear();
-      if(item.plan.tier==="silver"&&tierLabel.hidden){
+      if(item.plan.tier==="silver"&&(tierLabel.hidden||(item.plan.international?!world[item.plan.market]:!silverMarkets.has(item.plan.market)))){
        note.textContent="Restore the Silver evidence to open this setup.";pick.value="";return;
       }
       loadPlan(item.plan);

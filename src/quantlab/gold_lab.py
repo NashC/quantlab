@@ -371,14 +371,26 @@ def dispatch(studio, request):
                     from quantlab.gold_silver import international_inputs,international_counts
                     try:
                         paths,_=international_inputs(studio.silver_folder,snapshot)
-                        recovery["international"]=international_counts(paths)
+                        available=set()
+                        for venue in international_counts(paths):
+                            tape=root/(venue+".parquet")
+                            if tape.is_file():
+                                try:
+                                    checked(tape,meta["markets"][venue]["sha256"])
+                                    available.add(venue)
+                                except (ValueError,OSError):
+                                    continue
+                        recovery["international"]={k:v for k,v in international_counts(paths).items()
+                                                   if k in available}
                         grid=studio.silver_folder/"world74.json"
                         if grid.is_file():
                             data=grid.read_bytes()
                             if sha256(data).hexdigest()=="081bc2319e5e9533aef23f8d0f5abd14ab9f4eb154516127f723bf31f233bdaf":
                                 recovery["worldPlans"]=[dict(x["plan"],tier="silver",international=True)
                                     for x in json.loads(data)["rows"] if x["status"]=="added"
-                                    and (root/(x["plan"]["market"]+".parquet")).is_file()]
+                                    and x["plan"]["market"] in available]
+                            else:
+                                recovery["internationalError"]="International examples changed. Rebuild the coverage report."
                     except (ValueError,OSError):
                         recovery["internationalError"]="International dividend evidence changed."
                 intervals=studio.silver_folder/"interval-review.json"

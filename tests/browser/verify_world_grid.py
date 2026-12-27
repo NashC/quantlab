@@ -51,6 +51,9 @@ with duckdb.connect() as db:
                             if a in missing or b in missing or missing-cash[k]:
                                 silver=False
                 assert (strict,silver)==(row["strict"][j],row["trial"][j]),(p,j)
-            totals[row["status"]]+=1
+            actual="strict" if all(row["strict"]) else "added" if all(row["trial"]) else "blocked"
+            assert row["status"]==actual
+            assert all(not before or after for before,after in zip(row["strict"],row["trial"],strict=True))
+            totals[actual]+=1
 assert totals=={"strict":366,"added":146,"blocked":3112}
 print(totals)
