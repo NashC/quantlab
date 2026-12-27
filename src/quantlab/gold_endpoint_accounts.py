@@ -135,7 +135,7 @@ def evaluate(db, meta, trial, inputs, cache, inventory):
     return dict(plan=p,scenarios=results,flags=details)
 
 
-def build(root, history, events, saved, control, out):
+def build(root, history, events, saved, control, out, *, include_us=False):
     for path,digest in ((root/"execution.json",PARENT),(events,EVENTS),(saved,TAPE),(control,CONTROL)):
         checked(path,digest)
     meta = json.loads((root/"execution.json").read_bytes())
@@ -158,6 +158,9 @@ def build(root, history, events, saved, control, out):
         db.read_csv(str(events),header=True).create_view("events")
         db.read_parquet(str(saved)).create_view("saved")
         folders = check_inputs(db,history)
+        if include_us:
+            from quantlab.gold_us_actions import inventory as check_us
+            us_summary=check_us(db,history,meta["markets"]["US"]["days"])
         for market,scope in sorted(meta["markets"].items()):
             checked(root/f"{market}.parquet",scope["sha256"])
             plans = [t for t in trials if t["plan"]["market"]==market]
@@ -176,9 +179,12 @@ def build(root, history, events, saved, control, out):
                 tape[key][i] = r,px
             inventory = None
             actions,adjusted = None,{}
-            if market in folders:
-                folder = folders[market]
-                db.read_parquet(str(folder/"all_actions.parquet")).create_view("a",replace=True)
+            if market in folders or (market=="US" and include_us):
+                folder = folders.get(market,history/"breadth-v14")
+                if market=="US":
+                    db.execute("create or replace temp view a as from us_events")
+                else:
+                    db.read_parquet(str(folder/"all_actions.parquet")).create_view("a",replace=True)
                 db.read_parquet(str(folder/"bars-*.parquet"),union_by_name=True).create_view("b",replace=True)
                 actions = defaultdict(list)
                 inventory = defaultdict(list)
@@ -211,10 +217,17 @@ def build(root, history, events, saved, control, out):
     report = dict(screened=screened,limits=LIMITS,fixed_pairs=controls,requests=len(results),release=PARENT,control=CONTROL,action_inventory=ACTIONS,markets=25,
                   fallback_unavailable=["US"],promotions=0,intervals=dict(counts),
                   pairs=summary,comparisons=results)
+    if include_us:
+        report.update(us_inventory=us_summary,fallback_unavailable=[])
     with out.open("x") as stream:
         json.dump(report,stream,sort_keys=True,allow_nan=False)
     print(counts,summary)
 
 
 if __name__=="__main__":
-    build(*map(Path,sys.argv[1:]))
+    import argparse
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("paths",type=Path,nargs=6)
+    parser.add_argument("--include-us",action="store_true")
+    args=parser.parse_args()
+    build(*args.paths,include_us=args.include_us)

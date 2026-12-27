@@ -52,7 +52,7 @@ globalThis.mountEndpoints = async function(root, request) {
   const info=el(body,"details");
   el(info,"summary","What the checks cover");
   el(info,"p","Screened means no automated flag on either account. It does not confer Gold status. Review triggers include splits, cash conflicts, unavailable action evidence, adjusted-return differences over 10 bp, moves of at least 20% daily or 50% quarterly, and annual gains of 100% or losses of 50%.");
-  el(info,"p","The US has no full frozen action inventory for endpoint recovery. An unobserved daily move cannot be screened. These retrospective results use the archived universe and may include leveraged products.");
+  el(info,"p",(data.us_inventory?"US dividend and split receipts cover 7,098 listings. Three split-only comparisons passed arithmetic review. ":"The US has no full frozen action inventory for endpoint recovery. ")+"An unobserved daily move cannot be screened. These retrospective results use the archived universe and may include leveraged products.");
   function accounts(row){return row.scenarios[scope.value];}
   function state(row){
     const pair=accounts(row);
@@ -89,6 +89,9 @@ globalThis.mountEndpoints = async function(root, request) {
         table(detail,["Listing ID","From","To","Flag"],row.flags[i].map(f=>[f.id,f.start,f.end,f.flags.join(", ")]));
       }
     });
+    for(const split of row.resolved_splits||[]){
+      el(result,"p","Split arithmetic checked · listing "+split.id+" · "+split.day+" · ratio "+split.ratio+". Original holdings and returns retained.");
+    }
     if(state(row)==="blocked")return;
     const panel=flagged?el(result,"details"):result;
     if(flagged)el(panel,"summary","Inspect flagged results for diagnosis");

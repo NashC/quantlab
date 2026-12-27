@@ -121,11 +121,14 @@ def _batch(folder, cache, plan, creator, frozen, loaded):
     return dict(rows=rows,summary=summarize(rows),retrospective=True,research_authorized=False)
 
 
-def endpoint_report(path):
+def endpoint_report(path, *, allow_resolved=False):
     from hashlib import sha256
     import json
     raw = path.read_bytes()
-    require(sha256(raw).hexdigest()=="30ae7a4e1f68617e2e73b58108b5def810845268ce850bd3ba34575fffba4d4c",
+    allowed = {"30ae7a4e1f68617e2e73b58108b5def810845268ce850bd3ba34575fffba4d4c"}
+    if allow_resolved:
+        allowed.add("91c29079f568b23532619cb88372db5ef262e4d4b34fd9ceb57d4fbc31ec44c2")
+    require(sha256(raw).hexdigest() in allowed,
             "Changed endpoint report. Restore the verified file.")
     return json.loads(raw)
 
@@ -319,7 +322,7 @@ def main():
     from pathlib import Path
     studio = explore_studio.Studio(Path(args.lab_root) if args.lab_root else explore_studio.DEFAULT_ROOT)
     if args.endpoint_report:
-        studio.endpoint_grid = endpoint_report(Path(args.endpoint_report).expanduser())
+        studio.endpoint_grid = endpoint_report(Path(args.endpoint_report).expanduser(),allow_resolved=True)
     if args.gold_folder:
         from pathlib import Path
         studio.gold_folder = Path(args.gold_folder).expanduser().resolve()

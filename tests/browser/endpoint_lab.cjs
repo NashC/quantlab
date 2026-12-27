@@ -2,6 +2,7 @@
 const assert=require("node:assert/strict");
 const {chromium}=require("playwright");
 (async()=>{
+ const revised=process.argv.includes("--resolved");
  const browser=await chromium.launch({channel:"chrome"});
  try{
   for(const width of [1280,390]){
@@ -17,27 +18,27 @@ const {chromium}=require("playwright");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    }
    const choose=(field,value)=>page.selectOption("#ep"+field,value);
-   await verify(494,57,75,362);
-   assert.equal(await page.locator("#epPlan option").count(),57);
+   await verify(...(revised?[494,61,74,359]:[494,57,75,362]));
+   assert.equal(await page.locator("#epPlan option").count(),revised?61:57);
    await choose("Status","review");
    await choose("Reason","split review");
-   assert.equal(await page.locator("#epPlan option").count(),18);
+   assert.equal(await page.locator("#epPlan option").count(),revised?17:18);
    await choose("Reason","extreme daily return");
-   assert.equal(await page.locator("#epPlan option").count(),53);
+   assert.equal(await page.locator("#epPlan option").count(),revised?56:53);
    await page.locator("#endpoints summary").filter({hasText:"Inspect flagged results"}).click();
    await page.locator("#endpoints summary").filter({hasText:"Inspect the holdings"}).click();
-   await verify(494,57,75,362);
+   await verify(...(revised?[494,61,74,359]:[494,57,75,362]));
    await choose("Status","screened");
    assert(await page.isDisabled("#epReason"));
    assert.equal(await page.inputValue("#epReason"),"");
    const plan=await page.inputValue("#epPlan");
    await choose("Scenario","strict");
    assert.equal(await page.inputValue("#epPlan"),plan);
-   await verify(494,18,24,452);
+   await verify(...(revised?[494,19,23,452]:[494,18,24,452]));
    await choose("Scenario","archive");
-   await verify(494,29,41,424);
+   await verify(...(revised?[494,30,40,424]:[494,29,41,424]));
    await choose("Scenario","regional");
-   await verify(494,29,41,424);
+   await verify(...(revised?[494,30,40,424]:[494,29,41,424]));
    await choose("Scenario","endpoint");
    await choose("Status","screened");
    await choose("Market","LSE");
@@ -49,7 +50,7 @@ const {chromium}=require("playwright");
    const reset=page.getByRole("button",{name:"Reset filters",exact:true});
    await reset.first().click();
    await choose("Market","US");
-   await verify(20,0,5,15);
+   await verify(...(revised?[20,1,7,12]:[20,0,5,15]));
    await choose("Status","review");
    assert.equal(await page.locator("#endpoints details details[open]").count(),0);
    await reset.first().click();
