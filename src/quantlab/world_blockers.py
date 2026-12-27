@@ -1,14 +1,13 @@
 """Discovery-only paired coverage diagnostics. No price substitutions or trading waivers."""
 from collections import Counter,defaultdict
+from hashlib import sha256
 from pathlib import Path
 import json
 import sys
 
 import duckdb
 
-from hashlib import sha256
-from quantlab.gold_lab import fingerprint
-from quantlab.gold_lab import checked,schedule
+from quantlab.gold_lab import checked,fingerprint,schedule
 from quantlab.gold_silver import international,international_counts,international_inputs,PARENT,WORLD_RELEASE
 from quantlab.historian import require
 
@@ -24,6 +23,7 @@ def diagnose(p,scope,ranks,traded,cash,reasons):
         for a,b in zip(fills,fills[1:]+[end],strict=True):
             names=sorted(ranks.get((p["asset"],p["currency"],a),()),
                          key=lambda row:(row[rule],row[2]))[:p["count"]]
+            require(len({k for _,_,k in names})==len(names),"Repeated holding")
             if len(names)<p["count"]:
                 missing.add(("underfilled",0,a))
             for _,_,k in names:
@@ -74,7 +74,7 @@ def run(root,wide,history,out):
     checked(root/"gold.parquet",meta["signals"])
     checked(wide/"world74.json",GRID)
     grid=json.loads((wide/"world74.json").read_bytes())
-    require(grid["release"]==WORLD_RELEASE,"Unexpected grid")
+    require(grid["source"]==PARENT and grid["release"]==WORLD_RELEASE,"Unexpected grid")
     support=international_counts(international_inputs(wide,PARENT)[0])
     report={}
     all_rows=[]
@@ -104,6 +104,10 @@ def run(root,wide,history,out):
             db.read_parquet(str(folders[m]/"bars-*.parquet"),union_by_name=True).create_view("b",replace=True)
             require(not db.sql("select 1 from t anti join b using(id,i,px) limit 1").fetchall(),
                     "Strict price missing from frozen bars")
+            require(not db.sql("select id,i from t group by id,i having count(*)>1 limit 1").fetchall(),
+                    "Duplicate strict mark")
+            require(not db.sql("select 1 from t where px is null or ret is null or not isfinite(px) or not isfinite(ret) or px<=0 or ret<=-1 limit 1").fetchall(),
+                    "Invalid strict mark")
             reasons={(k,i):w for k,i,w in db.sql("""select id,i,case when count(*)>1 then 'duplicate'
                 when bool_or(recovered) then 'recovered'
                 when min(volume)<=0 or min(status)=2 then 'volume sequence'
@@ -145,6 +149,8 @@ def run(root,wide,history,out):
                     continue
                 legs=diagnose(p,scope,global_book,traded,cash,reasons)
                 require([not leg for leg in legs]==row["trial"],"Blocker mismatch")
+                expected="blocked" if any(legs) else "strict" if all(row["strict"]) else "added"
+                require(expected==row["status"],"Pair status mismatch")
                 local=diagnose(p,scope,local_book,traded,cash,reasons)
                 records.append(dict(index=idx,status=row["status"],legs=[sorted(x) for x in legs],
                                     local_complete=not any(local)))
@@ -167,8 +173,9 @@ def dashboard(folder):
     path=folder/"coverage77.json"
     if not path.is_file():
         return None
-    checked(path,"768bb5b8662f480225abc1e8c30aa816fbeae2f7d0c2542b7950002e744fe339")
-    packet=json.loads(path.read_bytes())
+    raw=path.read_bytes()
+    require(sha256(raw).hexdigest()=="768bb5b8662f480225abc1e8c30aa816fbeae2f7d0c2542b7950002e744fe339","Blocker report changed")
+    packet=json.loads(raw)
     require(packet["source"]==GRID and packet["promotions"]==0,"Wrong coverage source")
     venues=[]
     queue=[]
@@ -188,4 +195,5 @@ def dashboard(folder):
         for reason,groups in grouped.items():
             queue.append([m,reason,len(groups),len(set.union(*groups))])
     queue.sort(key=lambda x:(-x[2],x[3],x[0],x[1]))
+    require(sum(x[2] for x in queue)==sum(x[5] for x in venues),"Repair queue mismatch")
     return dict(venues=venues,queue=queue,counts=packet["summary"]["counts"])

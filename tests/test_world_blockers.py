@@ -20,6 +20,9 @@ class WorldCoverage(unittest.TestCase):
         days=["2019-12-31"]+[f"2020-{m:02}-{d:02}" for m in range(1,13) for d in (2,3)]
         scope=dict(days=days,last={"7":23})
         ranks={("ETF","EUR",a):[(1,2,7)] for a in range(1,24,2)}
+        duplicate={i:rows*2 for i,rows in ranks.items()}
+        with self.assertRaisesRegex(ValueError,"Repeated holding"):
+            diagnose(dict(p,count=2),scope,duplicate,{},set(),{})
         traded={7:set(range(1,25))-{2,3,24}}
         for leg in diagnose(p,scope,ranks,traded,{(7,i) for i in (2,3,24)},{}):
             self.assertEqual(leg,{("entry",7,3),("boundary",7,3),("ended",7,24)})

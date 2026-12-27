@@ -461,8 +461,10 @@ globalThis.mountGold=function(root,request){
      const pick=el("select","",el("label","Coverage market",panel));
      pick.add(new Option("All markets",""));
      for(const [m] of w.venues)pick.add(new Option(m,m));
+     const all=el("input","",el("label","Show all evidence groups",panel));
+     all.type="checkbox";all.style.width="auto";
      const summary=el("div","",panel);
-     pick.onchange=()=>{
+     all.onchange=pick.onchange=()=>{
       summary.replaceChildren();
       const filtered=rows=>rows.filter(r=>!pick.value||r[0]===pick.value);
       const venues=filtered(w.venues);
@@ -471,7 +473,9 @@ globalThis.mountGold=function(root,request){
       el("p","Single-venue listing simulation · "+totals[5]+" gained · "+totals[6]+" lost. Global listing protection stays on.",summary);
       el("strong","Highest potential by evidence group",summary);
       el("p","Upper bounds if every listed gap passes. No new trading permissions.",summary);
-      const queue=filtered(w.queue).slice(0,10);
+      const groups=filtered(w.queue);
+      const queue=all.checked?groups:groups.slice(0,10);
+      if(groups.length)el("p","Showing "+queue.length+" of "+groups.length+" groups. A listing session can appear in multiple groups.",summary);
       if(!queue.length)el("p","No holding-only cases.",summary);
       for(const [m,why,pairs,marks] of queue)
        el("p",m+" · "+why+" · up to "+pairs+" pairs · "+marks+" listing sessions",summary);
