@@ -25,7 +25,7 @@ def reason(row):
     if not all(x and D(str(x)).is_finite() and x>0 for x in (amount,prev,close,adjprev,adj)) or amount>=prev:
         return "terms"
     cash,p,q,l,r=map(lambda v:D(str(v)),(amount,prev,close,adjprev,adj))
-    if raw_ret is None or abs((q+cash)/p-1-D(str(raw_ret)))>=D("1e-10"):
+    if raw_ret is None or not D(str(raw_ret)).is_finite() or abs((q+cash)/p-1-D(str(raw_ret)))>=D("1e-10"):
         return "cash return"
     if abs(r/l-q/(p-cash))>D("0.0001"):
         return "adjustment"
@@ -88,6 +88,9 @@ def run(root,history,wide,out,*,international=False):
                 level="review" if missing else "issuer" if all(l=="issuer" for _,l,_,_ in items) else "archive"
                 nav=None
                 if not missing:
+                    require(len({i for i,*_ in items})==len(items) and
+                            all(start<i<stop and (k,i) not in tape for i,*_ in items),
+                            "Duplicate payment or overlapping execution mark")
                     require((k,start) in tape and (k,stop) in tape,"Trading boundary")
                     wealth=D(1)
                     for i in range(start+1,stop+1):

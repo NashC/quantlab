@@ -21,6 +21,8 @@ def bridge(a, b, bars, tape, events, days, *, compound=False):
     """From strict a through the first resumed trade at b. Require strict b+1."""
     if a<0 or b+1>=len(days) or b-a < 2 or a not in tape or b+1 not in tape:
         return "anchors", None
+    if any(i in tape for i in range(a+1,b+1)):
+        return "strict overlap", None
     if any(days[a] <= day <= days[b+1] for day in events):
         return "action", None
     rows = [bars.get(i) for i in range(a,b+2)]

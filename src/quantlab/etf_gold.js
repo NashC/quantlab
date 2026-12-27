@@ -367,7 +367,7 @@ globalThis.mountGold=function(root,request){
   Object.assign(cost,{type:"number",min:"0",max:"100",step:"1",value:"5"});
   const result=el("div","",box);
   result.setAttribute("aria-live","polite");
-  let rows;
+  let rows,loading=false;
   function show(){
    result.replaceChildren();
    if(!rows)return;
@@ -391,7 +391,11 @@ globalThis.mountGold=function(root,request){
      }
      orders[start]=[null,weights];
     });
-    const replay=replayTargets({days,columns},orders,"strict",bp,[]);
+    const values=[];
+    const replay=replayTargets({days,columns},orders,"strict",bp,values);
+    if(bp===5&&(values.length!==days.length||Math.abs(values[0]+leg.path[0].cost-1)>1e-9||
+      leg.path.some((step,i)=>Math.abs(values[i+1]+(leg.path[i+1]?.cost??0)-step.nav)>1e-9)))
+     throw Error("Interval path mismatch.");
     if(replay.reason||!Number.isFinite(replay.nav)||bp===5&&["fees","turnover","nav"].some(k=>Math.abs(replay[k]-leg[k])>1e-9))
      throw Error("Interval replay mismatch.");
     return replay;
@@ -411,7 +415,8 @@ globalThis.mountGold=function(root,request){
   }
   pick.onchange=cost.oninput=refresh;
   box.ontoggle=async()=>{
-   if(!box.open||rows)return;
+   if(!box.open||rows||loading)return;
+   loading=true;
    result.textContent="Loading interval evidence…";
    try{
     const packet=await request({action:"gold_intervals",snapshot});
@@ -420,7 +425,7 @@ globalThis.mountGold=function(root,request){
     for(const {plan:p} of rows)
      pick.add(new Option([p.market,p.currency,p.asset,p.start,p.frequency,"top "+p.count].join(" · ")));
     refresh();
-   }catch(e){result.textContent="Interval evidence unavailable. Reload the Lab.";}
+   }catch(e){result.textContent="Interval evidence unavailable. Reload the Lab.";}finally{loading=false;}
   };
  }
  root.ontoggle=async()=>{

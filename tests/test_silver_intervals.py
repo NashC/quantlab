@@ -52,3 +52,7 @@ class IntervalChecks(unittest.TestCase):
         self.assertIsNone(bridge(0,4,bars,tape,[],days,compound=True)[1])
         bars[2][1]=100
         self.assertIsNone(bridge(0,4,bars,tape,[],days,compound=True)[1])
+
+    def test_no_bridge_can_replace_a_strict_observation(self):
+        self.tape[1]=(100,0)
+        self.assertEqual(self.check(),("strict overlap",None))
