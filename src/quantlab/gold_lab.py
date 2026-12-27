@@ -53,7 +53,7 @@ def allocation(p):
 def validate(p, meta):
     require(isinstance(p,dict),"Check Gold settings")
     custom=p.get("rule")=="custom"
-    optional={"tier","min_adv","max_vol_pct","weighting"}
+    optional={"benchmark_symbols","tier","min_adv","max_vol_pct","weighting"}
     require(set(p)-optional==(FIELDS|{"weights","cap"} if custom else FIELDS) and p["control"]!="custom",
             "Custom weights apply to the strategy only")
     for field,limit in (("min_adv",1e15),("max_vol_pct",10000)):
@@ -62,16 +62,22 @@ def validate(p, meta):
     if "weighting" in p:
         require(isinstance(p["weighting"],str) and p["weighting"] in RISK
                 and isinstance(p["rule"],str) and p["rule"] not in BROAD,"Risk weighting requires a ranked strategy")
+    if "benchmark_symbols" in p:
+        require(p["control"]=="passive" and isinstance(p["benchmark_symbols"],str)
+                and len(p["benchmark_symbols"])<=1200,"Choose a fixed benchmark basket")
+        codes=p["benchmark_symbols"].upper().replace(","," ").split()
+        require(1<=len(codes)<=50 and len(set(codes))==len(codes),
+                "Choose 1–50 distinct benchmark tickers")
     m = p["market"]
     require(m in CAL and m in meta["markets"], "Unknown Gold market")
     if "tier" in p:
-        require(p["tier"]=="silver" and m in ("US","TO") and p["unique"] is True
-                and p["estimate"] is False, "Silver requires US or Toronto, unique lines and strict exits")
+        require(p["tier"]=="silver" and m in ("US","TO","SA") and p["unique"] is True
+                and p["estimate"] is False, "Silver requires US, Toronto or Brazil, unique lines and strict exits")
     scope = meta["markets"][m]
     require(any([p["asset"], p["currency"]] == row[:2] for row in scope["choices"]),
             "Unavailable asset or currency")
     require(all(isinstance(p[k],str) for k in ("rule","control")), "Invalid strategy name")
-    require(p["rule"] in METRICS and p["control"] in METRICS and p["rule"] != p["control"],
+    require(p["rule"] in METRICS and (p["control"] in METRICS or (p["control"]=="passive" and "benchmark_symbols" in p)) and p["rule"] != p["control"],
             "Choose two different rules")
     require(p["frequency"] in ("monthly", "quarterly"), "Check schedule")
     require(all(type(p[k]) is int for k in ("start","end","count")) and
@@ -107,6 +113,14 @@ class BasketUnavailable(ValueError):
 
 
 def targets(db, p, days, fills):
+    passive=None
+    if p["control"]=="passive":
+        bench=dict(p,rule="equal",control="momentum_63",symbols=p["benchmark_symbols"])
+        passive=targets(db,bench,days,fills)["equal"]
+        required=set(bench["symbols"].upper().replace(","," ").split())
+        for i in fills:
+            require(len(passive[i])==len(required) and {c.upper() for _,c,_ in passive[i]}==required,
+                    f"Fixed benchmark incomplete on {days[i]}. Every ticker must qualify.")
     codes = sorted(set(p["symbols"].upper().replace(",", " ").split()))
     require(codes or not p["symbols"].strip(), "Enter ticker symbols or leave the basket blank")
     db.execute("""create or replace temp table candidates as select * from gold where market=? and asset_class=?
@@ -126,6 +140,9 @@ def targets(db, p, days, fills):
                        f"or not ({column} {op} ?)",[p[field]/scale])
     book = {}
     for metric in (p["rule"],p["control"]):
+        if metric=="passive":
+            book[metric]=passive
+            continue
         column = metric.replace("reversal_", "momentum_")
         direction = " asc" if metric.startswith(("reversal_", "volatility_")) else " desc"
         order = "id" if metric in BROAD else column+direction+",id"
@@ -166,7 +183,7 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
                     blocker=dict(code=code, day=days[k], kind=kind, id=key))
     for k, until in zip(fills, fills[1:]+[end], strict=True):
         names = selected[k]
-        if not names or (metric not in BROAD and len(names)!=p["count"]):
+        if not names or (metric!="passive" and metric not in BROAD and len(names)!=p["count"]):
             return block(metric,k,f"Only {len(names)} eligible. No substitution.")
         ids = {str(key):code for key,code,_ in names}
         require(len(ids)==len(names), "Duplicate receipt")
@@ -329,6 +346,13 @@ def dispatch(studio, request):
             try:
                 inputs(studio.silver_folder,snapshot)
                 recovery["silverRelease"]=RELEASE
+                if (studio.silver_folder/"chains.json").is_file():
+                    from quantlab.gold_silver import BRIDGES, B3_RELEASE
+                    try:
+                        checked(studio.silver_folder/"chains.json",BRIDGES)
+                        recovery["exchangeRelease"]=B3_RELEASE
+                    except (ValueError,OSError):
+                        recovery["exchangeError"]="Brazilian evidence changed."
             except (ValueError,OSError):
                 recovery["silverError"]="Silver evidence is missing or changed. Gold remains available."
         return dict(**recovery,snapshot=snapshot, reviewed=review is not None, combined=combined is not None, presets=presets, markets={m:s["choices"] for m,s in meta["markets"].items()})
@@ -340,7 +364,14 @@ def dispatch(studio, request):
         from quantlab.gold_silver import supplemental, RELEASE
         require(review is None and hasattr(studio,"silver_folder"),
                 "Silver unavailable. Open the Lab with its matching dividend evidence.")
-        silver_marks,silver_notes=supplemental(studio.silver_folder,snapshot,p["market"],scope["days"])
+        if p["market"]=="SA":
+            from quantlab.gold_silver import exchange_marks, B3_RELEASE
+            require(p["currency"]=="BRL" and (studio.silver_folder/"chains.json").is_file(),
+                    "Brazilian exchange evidence unavailable")
+            release=B3_RELEASE
+        else:
+            release=RELEASE
+            silver_marks,silver_notes=supplemental(studio.silver_folder,snapshot,p["market"],scope["days"])
     fills,end = schedule(scope["days"],p)
     tape = root/(p["market"]+".parquet")
     checked(root/"gold.parquet",meta["signals"])
@@ -376,7 +407,10 @@ def dispatch(studio, request):
             if combined is not None:
                 gold_combined.extend(db, combined, p["market"], scope, marks, notes)
         if silver:
-            marks,notes=silver_marks,silver_notes
+            if p["market"]=="SA":
+                marks,notes=exchange_marks(studio.silver_folder,snapshot,scope["days"],db)
+            else:
+                marks,notes=silver_marks,silver_notes
         legs = []
         strict = []
         for metric,rows in book.items():
@@ -401,5 +435,5 @@ def dispatch(studio, request):
             if notes is not None:
                 result["distributions"] = [dict(notes[key,i],code=code) if silver else notes[key,i] for key,code,i in result.pop("used_marks",[])]
             legs.append(result)
-        extra=dict(silverRelease=RELEASE,strictReasons=strict) if silver else {}
+        extra=dict(silverRelease=release,strictReasons=strict) if silver else {}
         return dict(**extra,snapshot=snapshot,days=scope["days"][fills[0]:end+1],legs=legs)

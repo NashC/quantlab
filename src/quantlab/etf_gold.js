@@ -136,6 +136,7 @@ globalThis.mountGold=function(root,request){
   for(const [key,node] of Object.entries(fields))if(key!=="scope"){
    if(node.type==="checkbox")node.checked=p[key];else node.value=p[key]??(key==="cap"?100:key==="weighting"?"equal":"");
   }
+  showBenchmark();
   tier.value=p.tier||"gold";
   restrictions();
   showWeights();
@@ -191,7 +192,7 @@ globalThis.mountGold=function(root,request){
    const p=receipt.report.plan;
    const key=JSON.stringify(Object.keys(p).sort().filter(k=>!["rule","weights","cap","weighting"].includes(k)).map(k=>
     [k,k==="symbols"?[...new Set(p.symbols.toUpperCase().split(/[,\s]+/).filter(Boolean))].sort():p[k]]));
-   const desc=[tierName(p),p.market,p.asset,p.currency,p.start+"–"+p.end,p.frequency,p.bp+" bp",p.count+" positions",p.symbols||"all tickers",limits(p),p.members?"historical members":"",p.unique?"unique line":"",p.estimate?"estimated exits":"strict exits","vs "+names[p.control]].filter(Boolean).join(" · ");
+   const desc=[tierName(p),p.market,p.asset,p.currency,p.start+"–"+p.end,p.frequency,p.bp+" bp",p.count+" positions",p.symbols||"all tickers",limits(p),p.members?"historical members":"",p.unique?"unique line":"",p.estimate?"estimated exits":"strict exits","vs "+names[p.control],p.benchmark_symbols].filter(Boolean).join(" · ");
    if(![desc,ruleName(p),id].join(" ").toLowerCase().includes(search.value.trim().toLowerCase()))continue;
    if(!groups.has(key)){
     const box=el("article","",results);el("strong",desc,box);groups.set(key,box);
@@ -233,6 +234,7 @@ globalThis.mountGold=function(root,request){
   node.replaceChildren(...Object.entries(values).map(([k,v])=>new Option(v,k)));
   if(Object.hasOwn(values,selected))node.value=selected;
  }
+ const silverMarkets=new Set(["US","TO"]);
  const tierLabel=el("label","Data tier",grid);
  tierLabel.hidden=true;
  const tier=el("select","",tierLabel);
@@ -245,6 +247,18 @@ globalThis.mountGold=function(root,request){
  names.custom="Custom weights";
  fields.rule.add(new Option(names.custom,"custom"));
  options(field("control","Gold comparison","select"),Object.fromEntries(Object.entries(names).filter(([k])=>k!=="custom")),"volatility_63");
+ names.passive="Fixed equal-weight benchmark";
+ fields.control.add(new Option(names.passive,"passive"));
+ const benchmark=field("benchmark_symbols","Benchmark tickers · same market, asset and currency","text");
+ benchmark.maxLength=1200;
+ function showBenchmark(){
+  const passive=fields.control.value==="passive";
+  benchmark.disabled=!passive;
+  benchmark.required=passive;
+  benchmark.parentNode.hidden=!passive;
+ }
+ fields.control.onchange=showBenchmark;
+ showBenchmark();
  Object.assign(field("count","Positions per ranked rule","number",3),{min:1,max:50,required:true});
  options(field("frequency","Gold schedule","select"),{monthly:"Monthly",quarterly:"Quarterly"});
  Object.assign(field("bp","Trading cost per side (bp)","number",5),{min:0,max:100,step:"any",required:true});
@@ -282,7 +296,7 @@ globalThis.mountGold=function(root,request){
  field("unique","Require a single identified ISIN line worldwide ","checkbox");
  field("members","Historical US stock members only ","checkbox");
  field("estimate","Scenario · estimate US cash acquisitions ","checkbox");
- el("p","Momentum buys the strongest returns. Reversal buys the weakest. Position count applies to those rules and low volatility. Equal weighting uses the full eligible set. Standalone inverse volatility and risk parity use all eligible basket names, up to 50, with 63 prior sessions. Eligibility limits apply to both portfolios. Leave blank for no limit. Ranked weights apply only to selected positions. Risk parity shrinks covariance 10% toward its diagonal.",form);
+ el("p","A fixed benchmark holds every listed benchmark ticker at equal weights and rebalances on the same dates. An unavailable ticker blocks the comparison. Momentum buys the strongest returns. Reversal buys the weakest. Position count applies to those rules and low volatility. Equal weighting uses the full eligible set. Standalone inverse volatility and risk parity use all eligible basket names, up to 50, with 63 prior sessions. Eligibility limits apply to both portfolios. Leave blank for no limit. Ranked weights apply only to selected positions. Risk parity shrinks covariance 10% toward its diagonal.",form);
  el("p","Delisted names remain eligible on their historical dates. Cash-review flags are excluded. The optional scenario converts matched all-cash terms on the first missing session at or after effectiveness. It assumes immediate liquidity. Payment dates are unverified. Other unresolved exits still block results.",form);
  const inspect=el("button","Check signal coverage",form);inspect.type="button";
  inspect.onclick=async()=>{
@@ -309,7 +323,7 @@ globalThis.mountGold=function(root,request){
   restrictions();
  }
  function restrictions(){
-  const supported=["US","TO"].includes(market.value);
+  const supported=silverMarkets.has(market.value);
   tier.options[1].disabled=!supported;
   const silver=tier.value==="silver";
   fields.unique.disabled=silver;
@@ -319,9 +333,11 @@ globalThis.mountGold=function(root,request){
   }
   run.textContent=silver?"Run Silver comparison":"Run Gold comparison";
   if(!tierLabel.hidden){
-   tierNote.textContent=silver
+   tierNote.textContent=market.value==="SA"&&supported
+    ? "Brazil · Silver tests B3 exchange closes inside verified holding intervals. Trading dates and terminal valuations always require strict prices."
+    : silver
     ? "Silver · Exploratory only. Both portfolios can use validated dividend returns between trades. Unique listings and strict exits are required. Gold prices still determine every trade."
-    : "Gold · Strict prices only. Silver is available for US and Toronto listings. Silver requires the unique-line filter and turns off estimated exits.";
+    : "Gold · Strict prices only. Silver requires the unique-line filter and turns off estimated exits.";
   }
   for(const node of [fields.members,fields.estimate]){
    node.disabled=(silver&&node===fields.estimate)||market.value!=="US"||!scope.value.startsWith("Common Stock|");
@@ -331,7 +347,7 @@ globalThis.mountGold=function(root,request){
  tier.onchange=()=>{clear();restrictions();};
  market.onchange=()=>{
   clear();
-  const reset=tier.value==="silver"&&!["US","TO"].includes(market.value);
+  const reset=tier.value==="silver"&&!silverMarkets.has(market.value);
   if(reset)tier.value="gold";
   scopeOptions(market.value==="TO"?"ETF|CAD":"ETF|USD");
   if(reset)status.textContent="Silver is unavailable in this market. Gold is selected.";
@@ -343,6 +359,7 @@ globalThis.mountGold=function(root,request){
    const catalog=await request({action:"gold_catalog"});
    ({snapshot,markets,presets,reviewed}=catalog);
    if(catalog.silverRelease){
+    if(catalog.exchangeRelease)silverMarkets.add("SA");
     tierLabel.hidden=false;
     root.querySelector("summary").textContent="Gold and Silver backtests · 2011–2020";
     file.parentNode.firstChild.textContent="Replay Gold or Silver result JSON";
@@ -710,7 +727,7 @@ globalThis.mountGold=function(root,request){
      const [m,a,c,y,f,rules,span=1]=presets[+choose.value];
      tier.value="gold";market.value=m;scopeOptions(a+"|"+c);
      start.value=y;end.value=+y+span-1;fields.frequency.value=f;
-     resetFilters();fields.rule.value=rules[0];fields.control.value=rules.at(-1);weights.value="";showWeights();
+     resetFilters();fields.rule.value=rules[0];fields.control.value=rules.at(-1);weights.value="";showWeights();showBenchmark();
      fields.bp.value=5;fields.count.value=3;fields.symbols.value="";
      fields.members.checked=fields.unique.checked=fields.estimate.checked=false;
      choose.value="";
@@ -730,15 +747,16 @@ globalThis.mountGold=function(root,request){
   if(tier.value==="silver")p.tier="silver";
   for(const [k,node] of Object.entries(fields))if(k!=="scope")
    if(!["weights","cap"].includes(k)||fields.rule.value==="custom")p[k]=node.type==="number"?node.valueAsNumber:node.type==="checkbox"?node.checked:node.value;
+  if(p.control!=="passive")delete p.benchmark_symbols;
   if(p.weighting==="equal")delete p.weighting;
   for(const key of ["min_adv","max_vol_pct"])if(fields[key].value===""||p[key]===0)delete p[key];
   return p;
  }
  function display(p,packet,accounts,receipt){
   const blocked=accounts.some(a=>a.reason);
-  const labels=[ruleName(p),names[p.control]];
+  const labels=[ruleName(p),names[p.control]+(p.benchmark_symbols?" · "+p.benchmark_symbols:"")];
   const size=new Set(p.symbols.toUpperCase().split(/[,\s]+/).filter(Boolean)).size;
-  if(size&&packet.legs.some(l=>Object.values(l.orders||{}).some(o=>o.eligible<size)))
+  if(size&&packet.legs.slice(0,p.benchmark_symbols?1:2).some(l=>Object.values(l.orders||{}).some(o=>o.eligible<size)))
    el("strong","Some requested tickers lacked signals. This run used a changing subset. Check signal coverage for dates.",output);
   const fmt=x=>(x*100).toFixed(2)+"%";
   function table(parent,headers){
@@ -755,20 +773,27 @@ globalThis.mountGold=function(root,request){
    el("strong","Silver · exploratory comparison",box);
    const added=!blocked&&packet.strictReasons.some(Boolean);
    el("p",blocked?"Silver remains blocked.":added?"Silver completed a comparison blocked under Gold.":"Gold also completed. Both accounts are unchanged.",box);
-   const line=table(box,["Portfolio","Gold control","Silver","Payments"]);
+   const exchange=p.market==="SA";
+   const line=table(box,["Portfolio","Gold control","Silver",exchange?"B3 marks":"Payments"]);
    packet.legs.forEach((leg,i)=>line([i?"Benchmark":"Strategy",packet.strictReasons[i]||"Complete",
        accounts[i].reason||"Complete",leg.distributions.length]));
    const sources=packet.legs.flatMap(l=>l.distributions);
-   if(sources.length){
+   if(sources.length&&!exchange){
     const issuers=sources.filter(e=>e.source==="issuer").length;
     el("p","Payments across both portfolios · "+issuers+" issuer-supported · "+(sources.length-issuers)+" archive-only",box);
    }
    const evidence=el("details","",box);
-   el("summary","Dividend evidence · "+packet.silverRelease.slice(0,12),evidence);
+   el("summary",(exchange?"Exchange":"Dividend")+" evidence · "+packet.silverRelease.slice(0,12),evidence);
+   if(exchange){
+    const row=table(evidence,["Portfolio","Listing","Session","Return","Source"]);
+    packet.legs.forEach((leg,i)=>leg.distributions.forEach(e=>row([i?"Benchmark":"Strategy",
+        e.code+" · "+e.id,e.day,fmt(e.economic_return),e.source])));
+   }else{
    el("p","Gross distributions enter the holding return on the ex-date. Archive evidence lacks independent issuer confirmation. Neither source changes the Gold grade.",evidence);
    const row=table(evidence,["Portfolio","Listing","Ex-date","Gross amount","Evidence","Receipt"]);
    packet.legs.forEach((leg,i)=>leg.distributions.forEach(e=>row([i?"Benchmark":"Strategy",
        e.code+" · "+e.id,e.day,e.amount+" "+p.currency,e.source,e.receipt])));
+   }
    const strict=el("button","Run matching Gold control",box);
    strict.onclick=()=>{const {tier:ignored,...control}=p;loadPlan(control);launch(control);};
   }

@@ -66,3 +66,18 @@ def _load(paths,saved,market,days):
 def supplemental(folder,snapshot,market,days):
     require(market in ("US","TO"), "Silver supports only US and Toronto listings")
     return _load(*inputs(folder,snapshot),market,tuple(days))
+
+BRIDGES = "c60eb45aea0eb12eb670e20147d251093543c32367a328e377592f68ee72ccfb"
+B3_RELEASE = sha256((PARENT+BRIDGES).encode()).hexdigest()
+
+
+def exchange_marks(folder,snapshot,days,db):
+    """Only full B3 chains with matching strict successor returns qualify."""
+    from quantlab.gold_repair_impact import bridges, load
+    require(snapshot==PARENT,"Different exchange release")
+    packet=load(folder/"chains.json",BRIDGES)
+    tape={(k,i):r for k,i,r in db.sql("select id,i,ret from tape").fetchall()}
+    overlay=bridges(days,tape,packet)
+    notes={(k,i):dict(id=k,day=days[i],economic_return=r,source="B3",kind="exchange")
+           for (k,i),r in overlay.items()}
+    return overlay,notes
