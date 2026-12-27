@@ -76,7 +76,7 @@ def bridge(a, b, bars, tape, events, days, *, compound=False):
     return route, trade[0]/left[0]
 
 
-def simulate(plan, db, days, tape, raw, events, cash, counts, issues=None, compound=False):
+def simulate(plan, db, days, tape, raw, events, cash, counts, issues=None, compound=False, resolver=None):
     fills,end = schedule(days,plan)
     spans = list(zip(fills,fills[1:]+[end],strict=True))
     periods = [(days[a],days[b]) for a,b in spans]
@@ -109,6 +109,8 @@ def simulate(plan, db, days, tape, raw, events, cash, counts, issues=None, compo
                             i += 1
                         require(start<=a<i<stop and i+1<=stop,"Gap outside holding period")
                         route,factor = bridge(a,i,raw[key],prices,events[key],days,compound=compound)
+                        if factor is None and resolver is not None:
+                            route,factor=resolver(key,a,i,route,bars=raw[key],tape=prices,days=days)
                         if factor is None:
                             failures.append(dict(rule=rule,id=key,first=days[a+1],last=days[i],
                                                  reason=route,observations=i-a))

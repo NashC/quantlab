@@ -301,6 +301,8 @@ def dispatch(studio, request):
         from quantlab.gold_inventory import inventory
         require(request.get("snapshot")==snapshot, "Reload the Gold catalog")
         return inventory(root)
+    extra_reports={"global":("global83.json","4ae751711f3e0c16d6fc5125b58b1bacec11cc846d56e77e1890c7fd96d5e158"),
+                   "swiss":("evidence83.json","eaa6b647e5b069838b95a94e871999aa19ee9a40df3b8b701c45410086802cd1")}
     market_digest="f9de4dbec6e3454a04c18568858145e8dbb2f6aa5e6eae47828a4c557e378f73"
     interval_digest="6d9da9b829bee0654a44d7351d63c087316b915c3ebf15c01cf6e670705cc954"
     if request["action"]=="gold_intervals":
@@ -317,6 +319,21 @@ def dispatch(studio, request):
             checked(root/"gold.parquet",meta["signals"])
             checked(studio.silver_folder/"world74.json",GRID)
             checked(studio.silver_folder/"coverage77.json",COVERAGE)
+            if "cohort" in request:
+                group=request["cohort"]
+                require(group in extra_reports,"Unknown interval cohort")
+                file,digest=extra_reports[group]
+                content=(studio.silver_folder/file).read_bytes()
+                require(sha256(content).hexdigest()==digest,"Changed interval packet")
+                packet=json.loads(content)
+                if group=="swiss":
+                    checked(studio.silver_folder/"global83.json",extra_reports["global"][1])
+                    results=packet["swiss"]
+                else:
+                    results=[r for item in packet["markets"].values() for r in item["results"]]
+                for venue in {r["plan"]["market"] for r in results}:
+                    checked(root/f"{venue}.parquet",meta["markets"][venue]["sha256"])
+                return dict(results=results,cash=packet.get("cash",[]))
             for venue in COHORTS:
                 checked(root/f"{venue}.parquet",meta["markets"][venue]["sha256"])
             content=(studio.silver_folder/"market-intervals.json").read_bytes()
@@ -410,6 +427,12 @@ def dispatch(studio, request):
                                 if (recovery["worldCoverage"] and pilot.is_file()
                                         and {"SW","KO","LSE","XETRA"}<=available):
                                     recovery["marketIntervals"]=fingerprint(pilot)==market_digest
+                                if recovery.get("marketIntervals"):
+                                    for name,(file,digest) in extra_reports.items():
+                                        source=studio.silver_folder/file
+                                        if not source.is_file() or fingerprint(source)!=digest:
+                                            break
+                                        recovery[name+"Intervals"]=True
                                 recovery["worldPlans"]=[dict(x["plan"],tier="silver",international=True)
                                     for x in json.loads(data)["rows"] if x["status"]=="added"
                                     and x["plan"]["market"] in available]

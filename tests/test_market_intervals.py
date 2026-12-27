@@ -21,3 +21,18 @@ class MarketIntervals(unittest.TestCase):
                     {"intervals":[[8,"a","c","missing",1.02]]}):
             with self.assertRaises(ValueError):
                 check_intervals(bad,record,list("abcd"))
+
+    def test_anchor_cash_and_interior_cash_have_different_returns(self):
+        from quantlab.interval_evidence import distribution_factor
+        self.assertAlmostEqual(distribution_factor([100,99],[99,99],1),1)
+        self.assertAlmostEqual(distribution_factor([99,99],[100,100],0),100/99)
+        with self.assertRaises(ValueError):
+            distribution_factor([99,99],[100,100],1)
+        with self.assertRaises(ValueError):
+            distribution_factor([100,99],[99,99],0)
+
+    def test_expanded_screen_excludes_boundaries_and_unrelated_holes(self):
+        from quantlab.market_intervals import eligible
+        cases=[dict(index=i,status="blocked",legs=[[("absent",1,5)],[(why,2,6)]])
+               for i,why in enumerate(["volume sequence","entry","ended","cash","underfilled"])]
+        self.assertEqual(eligible(cases),[0])

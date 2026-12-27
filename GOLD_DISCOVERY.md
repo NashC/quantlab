@@ -479,3 +479,34 @@ affect the 16 remaining Swiss pairs. Neither condition is waived. No daily retur
 or risk metric is inferred inside an interval. Verify the frozen report with
 `tests/browser/verify_intervals.py ROOT WIDE --international` using the pinned
 HISTORY at WIDE/history77. The check rebuilds positions, prices, fees and turnover.
+
+### International interval expansion and structural coverage
+
+Use the same pinned ROOT, WIDE and HISTORY as the four-venue checks.
+Generate the following reports in order, keeping all output private.
+
+```sh
+python -m quantlab.market_intervals "$ROOT" "$WIDE" "$HISTORY" "$WIDE/global83.json" --global
+python -m quantlab.interval_evidence "$ROOT" "$WIDE" "$HISTORY" "$WIDE/evidence83.json"
+python -m quantlab.structural_coverage "$ROOT" "$WIDE" "$WIDE/structural83.json"
+```
+
+Of 498 comparisons blocked solely by missing or volume sequences, 227
+complete at interval frequency. These include the original 48. A separate
+Swiss archive-cash sensitivity adds 16 distinct comparisons. Four use an
+opening-anchor distribution, six a strict successor distribution and six
+a distribution on the resumed trade. Only the last group credits cash inside
+the interval. All three events still require independent issuer confirmation.
+There are no Gold or Silver promotions.
+
+Review of changing zero-volume marks found 44 distinct London intervals,
+47 on Xetra and 11 in Korea, including one Korean adjustment discrepancy.
+All remain blocked without traded prices. In the separate structural review,
+1,672 pairs lack sufficient observed listings on a required date. Another
+518 have full selections and fail entry, boundary or exit checks. Of the
+remaining 95, seven still require identity or cash review and 88 meet the
+local-line count. Only 17 of those 88 complete after reranking. Global
+uniqueness remains the default. These simulations cannot be added together.
+
+Use the independent interval verifier with --global and --swiss. For both
+modes the frozen HISTORY directory is WIDE/history77.

@@ -14,15 +14,19 @@ def close(a,b):
 
 root,wide=map(Path,sys.argv[1:3])
 compound=sys.argv[3:]==['--compound']
-international=sys.argv[3:]==['--international']
-filename="market-intervals.json" if international else ("compound73.json" if compound else "interval-review.json")
+swiss=sys.argv[3:]==['--swiss']
+expanded=sys.argv[3:]==['--global']
+international=swiss or expanded or sys.argv[3:]==['--international']
+filename="evidence83.json" if swiss else "global83.json" if expanded else "market-intervals.json" if international else ("compound73.json" if compound else "interval-review.json")
 report=json.loads((wide/filename).read_bytes(),parse_float=D)
+if swiss:
+    report["markets"]={"SW":{"results":report["swiss"],"blocked":[],"tested":16}}
 folders={"US":"breadth-v14","TO":"breadth-v18/TO"}
 if international:
     report["results"]=[x for m in report["markets"].values() for x in m["results"]]
     folders={m:next((wide/"history77").glob("*/"+m)) for m in report["markets"]}
     grid=json.loads((wide/"world74.json").read_bytes())["rows"]
-    assert len({x["index"] for x in report["results"]})==48
+    assert len({x["index"] for x in report["results"]})==(16 if swiss else 227 if expanded else 48)
     for venue,group in report["markets"].items():
         items=group["results"]+group["blocked"]
         assert len(items)==len({x["index"] for x in items})==group["tested"]
@@ -45,13 +49,27 @@ for market,folder in folders.items():
     db.read_parquet(str(root/(market+".parquet"))).create_view("t",replace=True)
     base=folder if international else wide/"pilot-inputs"/folder
     db.read_parquet(str(base/"bars-*.parquet"),union_by_name=True).create_view("b",replace=True)
+    credits={}
     if international:
         db.read_parquet(str(base/"all_actions.parquet")).create_view("actions",replace=True)
         for item in rows:
             for k,first,last,route,mult in item["intervals"]:
-                assert not db.execute("""select 1 from actions where id=? and ex_date::date
-                    between ?::date and ?::date limit 1""",[k,first,days[days.index(last)+1]]).fetchall()
+                actions=db.execute("""select ex_date::date,kind,amount,wrong_unit,receipt from actions where id=? and ex_date::date
+                    between ?::date and ?::date""",[k,first,days[days.index(last)+1]]).fetchall()
                 a,z=days.index(first),days.index(last)
+                credit=D(0)
+                if actions:
+                    assert swiss and len(actions)==1
+                    day,kind,cash,wrong,ref=actions[0]
+                    assert kind=="cash" and not wrong and cash>0 and ref
+                    if first<str(day)<=last:
+                        credit=D(str(cash))
+                        credits[k,z]=credit
+                    else:
+                        t=days.index(str(day))
+                        (prev,px,ret),=db.execute("""select x.px,y.px,y.ret from b x join t y
+                            on x.id=y.id and x.i=y.i-1 where y.id=? and y.i=?""",[k,t]).fetchall()
+                        assert abs((px+cash)/prev-1-ret)<1e-10
                 bars=db.execute("select i,px,adj,volume,status from b where id=? and i between ? and ? order by i",
                                 [k,a,z+1]).fetchall()
                 assert bars[0][0]==a and bars[-1][0]==z+1 and bars[-2][0]==z
@@ -62,7 +80,7 @@ for market,folder in folders.items():
                     assert len(bars)==z-a+2
                     for prior,current in zip(bars,bars[1:]):
                         if current[3]==0:assert current[1:3]==prior[1:3]
-                close(mult,D(str(bars[-2][1]))/D(str(bars[0][1])))
+                close(mult,(D(str(bars[-2][1]))+credit)/D(str(bars[0][1])))
     prices={(k,i):D(str(px)) for k,i,px in db.execute(
         "select id,i,px from b where id in (select unnest(?))",[ids]).fetchall()}
     changes={(k,i):D(str(r))+1 for k,i,r in db.execute(
@@ -111,7 +129,7 @@ for market,folder in folders.items():
                             seen.add((k,i))
                             j=gaps[k,i]
                             assert a<i<j<b and (k,i-1) in changes and (k,j+1) in changes
-                            multiple*=prices[k,j]/prices[k,i-1]
+                            multiple*=(prices[k,j]+credits.get((k,j),0))/prices[k,i-1]
                             i=j
                         else:
                             multiple*=payments[k,i]
@@ -129,5 +147,5 @@ for market,folder in folders.items():
             elapsed=(date.fromisoformat(days[dates[-1]])-date.fromisoformat(days[dates[0]])).days
             close(turn*D("365.25")/elapsed,leg["turnover"])
         assert seen==set(gaps)
-assert (len(report["results"]),periods)==((48,768) if international else (38,608) if compound else (32,512))
+assert (len(report["results"]),periods)==((16,256) if swiss else (227,3592) if expanded else (48,768) if international else (38,608) if compound else (32,512))
 print("Verified",periods,"periods and",holdings,"holding multiples")

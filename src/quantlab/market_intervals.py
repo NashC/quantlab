@@ -10,7 +10,7 @@ import duckdb
 
 from quantlab.gold_endpoint_accounts import ACTIONS
 from quantlab.gold_lab import checked,fingerprint
-from quantlab.gold_silver import international,PARENT,WORLD_RELEASE
+from quantlab.gold_silver import international,international_counts,international_inputs,PARENT,WORLD_RELEASE
 from quantlab.historian import require
 from quantlab.silver_intervals import simulate
 from quantlab.world_blockers import GRID
@@ -43,11 +43,20 @@ def check_intervals(result,record,days):
     require(actual==expected,"Recovered sessions differ from the frozen gaps")
 
 
-def investigate(root,wide,folder,scope,market,rows,records):
+def eligible(rows):
+    return [r["index"] for r in rows if r["status"]=="blocked"
+            and {why for leg in r["legs"] for why,_,_ in leg} in
+            ({"absent"},{VOLUME},{"absent",VOLUME})]
+
+
+def investigate(root,wide,folder,scope,market,rows,records,expanded=False,resolver=None):
     days=scope["days"]
     checked(root/f"{market}.parquet",scope["sha256"])
-    marks,_=international(wide,PARENT,market,days)
-    selected=cohort(records,market)
+    paths,_=international_inputs(wide,PARENT)
+    marks=international(wide,PARENT,market,days)[0] if market in international_counts(paths) else {}
+    selected=eligible(records) if expanded else cohort(records,market)
+    if not selected:
+        return dict(tested=0,complete=0,overlapping={},results=[],blocked=[])
     by_index={r["index"]:r for r in records}
     holdings=defaultdict(dict)
     bars=defaultdict(dict)
@@ -78,7 +87,7 @@ def investigate(root,wide,folder,scope,market,rows,records):
         for idx in selected:
             p=rows[idx]["plan"]
             require(p["market"]==market and p["unique"] and not p["estimate"],"Unexpected selection")
-            result=simulate(p,db,days,holdings,bars,actions,marks,counts,failures,compound=True)
+            result=simulate(p,db,days,holdings,bars,actions,marks,counts,failures,compound=True,resolver=resolver)
             if result:
                 check_intervals(result,by_index[idx],days)
                 result["index"]=idx
@@ -93,7 +102,7 @@ def investigate(root,wide,folder,scope,market,rows,records):
                 results=results,blocked=failures)
 
 
-def run(root,wide,history,out):
+def run(root,wide,history,out,*,expanded=False):
     checked(root/"execution.json",PARENT)
     meta=json.loads((root/"execution.json").read_bytes())
     checked(root/"gold.parquet",meta["signals"])
@@ -114,16 +123,21 @@ def run(root,wide,history,out):
     require(sha256(json.dumps(hashes,sort_keys=True).encode()).hexdigest()==
             "ec516d3ae9d5736b3be9b4bf77ff28339242f69c1aee6125a0de23beddd5d261",
             "Frozen venue bars changed")
+    venues=sorted(coverage["markets"]) if expanded else COHORTS
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures={m:pool.submit(investigate,root,wide,folders[m],meta["markets"][m],m,
-                               grid["rows"],coverage["markets"][m]["records"]) for m in COHORTS}
+                               grid["rows"],coverage["markets"][m]["records"],expanded) for m in venues}
         markets={m:f.result() for m,f in futures.items()}
+    if expanded:
+        require(sum(x["tested"] for x in markets.values())==498,"Changed international scope")
+        print("International completions",sum(x["complete"] for x in markets.values()))
     for m,d in markets.items():
         print(m,d["tested"],d["complete"],d["overlapping"])
     with out.open("x") as stream:
-        json.dump(dict(source=COVERAGE,release=WORLD_RELEASE,mode="interval-only",
+        json.dump(dict(source=COVERAGE,release=WORLD_RELEASE,mode="global-intervals" if expanded else "interval-only",
                        promotions=0,markets=markets),stream,sort_keys=True,allow_nan=False)
 
 
 if __name__=="__main__":
-    run(*map(Path,sys.argv[1:]))
+    require(len(sys.argv)==5 or (len(sys.argv)==6 and sys.argv[-1]=="--global"),"Invalid arguments")
+    run(*map(Path,sys.argv[1:5]),expanded=len(sys.argv)==6)

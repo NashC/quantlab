@@ -357,13 +357,13 @@ globalThis.mountGold=function(root,request){
   scopeOptions(market.value==="TO"?"ETF|CAD":"ETF|USD");
   if(reset)status.textContent="Previous evidence unavailable here. Gold is selected.";
  };scope.onchange=restrictions;
- function intervalPanel(worldPilot=false){
+ function intervalPanel(worldPilot=false,cohort=""){
   const box=el("details","");
-  box.id=worldPilot?"marketIntervals":"intervalPilot";
+  box.id=cohort?cohort+"Intervals":worldPilot?"marketIntervals":"intervalPilot";
   root.insertBefore(box,form);
-  el("summary",worldPilot?"International intervals · 48 experimental comparisons":"Interval backtests · 32 experimental comparisons",box);
+  el("summary",cohort==="global"?"Expanded intervals · 227 experimental comparisons":cohort==="swiss"?"Swiss cash sensitivity · 16 comparisons":worldPilot?"International intervals · 48 experimental comparisons":"Interval backtests · 32 experimental comparisons",box);
   el("p","Separate from Gold and Silver. At least one leg lacks daily coverage. These fixed selections use observed prices across holding gaps. No daily volatility or drawdown estimates.",box);
-  el("p",worldPilot?"63-session momentum vs low volatility · equal weights · 48 of 157 blocked comparisons. Switzerland 29/45, Xetra 5/42, London 0/38, Korea 14/32. London remains blocked because prices changed with zero volume.":"63-session momentum vs 63-session low volatility · equal weights · US and Toronto · 32 of 55 gap candidates from 328 comparisons. The other 23 remain blocked.",box);
+  el("p",cohort==="global"?"227 of 498 candidates across the international grid. Includes the original 48. Strict execution dates and unchanged zero-volume marks only.":cohort==="swiss"?"Additional Swiss experiments using three archive distributions. Cash at either strict anchor remains in the strict return. Only a distribution inside the gap enters the interval return. Independent issuer confirmation is pending.":worldPilot?"63-session momentum vs low volatility · equal weights · 48 of 157 blocked comparisons. Switzerland 29/45, Xetra 5/42, London 0/38, Korea 14/32. London remains blocked because prices changed with zero volume.":"63-session momentum vs 63-session low volatility · equal weights · US and Toronto · 32 of 55 gap candidates from 328 comparisons. The other 23 remain blocked.",box);
   const controls=el("div","",box);
   controls.className="grid";
   const pick=el("select","",el("label","Interval configuration",controls));
@@ -372,7 +372,7 @@ globalThis.mountGold=function(root,request){
   Object.assign(cost,{type:"number",min:"0",max:"100",step:"1",value:"5"});
   const result=el("div","",box);
   result.setAttribute("aria-live","polite");
-  let rows,loading=false;
+  let rows,loading=false,cash=[];
   function show(){
    result.replaceChildren();
    if(!rows)return;
@@ -410,6 +410,10 @@ globalThis.mountGold=function(root,request){
    el("p",path[0].start+" to "+path.at(-1).end+" · "+bp+" bp per side · terminal mark without sale",result);
    returns.forEach((v,i)=>el("p",(i?"Low volatility":"Momentum")+" · net "+pct(v.nav-1)+" · fees "+pct(v.fees)+" of starting capital · annual turnover "+pct(v.turnover),result));
    el("p","Momentum minus low volatility · "+((returns[0].nav-returns[1].nav)*100).toFixed(2)+" percentage points",result);
+   if(cohort==="swiss"){
+    for(const x of cash)if(row.intervals.some(([k,a,b])=>k===x.id&&a===x.start&&b===x.stop))
+     el("p",x.day+" · "+x.amount+" "+row.plan.currency+" · "+(x.inside?"inside interval":"strict anchor"),result);
+   }
    const gaps=el("details","",result);
    el("summary","Holding intervals used · "+row.intervals.length,gaps);
    for(const [id,a,b,route,factor] of row.intervals)
@@ -424,8 +428,8 @@ globalThis.mountGold=function(root,request){
    loading=true;
    result.textContent="Loading interval evidence…";
    try{
-    const packet=await request({action:"gold_intervals",snapshot,...(worldPilot?{international:true}:{})});
-    rows=packet.results;
+    const packet=await request({action:"gold_intervals",snapshot,...(worldPilot?{international:true}:{}),...(cohort?{cohort}:{})});
+    rows=packet.results;cash=packet.cash||[];
     pick.replaceChildren();
     for(const {plan:p} of rows)
      pick.add(new Option([p.market,p.currency,p.asset,p.start,p.frequency,"top "+p.count].join(" · ")));
@@ -441,6 +445,8 @@ globalThis.mountGold=function(root,request){
    ({snapshot,markets,presets,reviewed}=catalog);
    if(catalog.marketIntervals)intervalPanel(true);
    if(catalog.intervalAvailable)intervalPanel();
+   if(catalog.globalIntervals)intervalPanel(true,"global");
+   if(catalog.swissIntervals)intervalPanel(true,"swiss");
    if(catalog.intervalError)el("p",catalog.intervalError);
    if(catalog.silverRelease){
     if(catalog.exchangeRelease)silverMarkets.add("SA");

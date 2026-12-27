@@ -8,8 +8,8 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    const errors=[];
    page.on("pageerror",e=>errors.push(e.message));
    await page.goto(process.argv[2]+"#goldPanel");
-   const international=process.argv.includes("--international"),count=international?48:32;
-   const box=page.locator(international?"#marketIntervals":"#intervalPilot");
+   const international=process.argv.includes("--international"),globalGrid=process.argv.includes("--global"),swiss=process.argv.includes("--swiss"),count=globalGrid?227:swiss?16:international?48:32;
+   const box=page.locator(globalGrid?"#globalIntervals":swiss?"#swissIntervals":international?"#marketIntervals":"#intervalPilot");
    await box.locator("summary").first().click();
    const pick=box.getByLabel("Interval configuration");
    await box.getByText(/Momentum minus/).waitFor();
@@ -17,6 +17,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    for(let i=0;i<count;i++){
     await pick.selectOption({index:i});
     assert.match(await box.innerText(),/Momentum minus/);
+    if(swiss)assert.match(await box.innerText(),/inside interval|strict anchor/);
    }
    const bp=box.getByLabel(/Interval cost/);
    await bp.fill("0");
