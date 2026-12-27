@@ -329,7 +329,13 @@ globalThis.mountGold=function(root,request){
   }
  }
  tier.onchange=()=>{clear();restrictions();};
- market.onchange=()=>{tier.value="gold";scopeOptions("ETF|USD");};scope.onchange=restrictions;
+ market.onchange=()=>{
+  clear();
+  const reset=tier.value==="silver"&&!["US","TO"].includes(market.value);
+  if(reset)tier.value="gold";
+  scopeOptions(market.value==="TO"?"ETF|CAD":"ETF|USD");
+  if(reset)status.textContent="Silver is unavailable in this market. Gold is selected.";
+ };scope.onchange=restrictions;
  root.ontoggle=async()=>{
   if(!root.open||markets)return;
   status.textContent="Opening local Gold catalog…";
@@ -752,6 +758,11 @@ globalThis.mountGold=function(root,request){
    const line=table(box,["Portfolio","Gold control","Silver","Payments"]);
    packet.legs.forEach((leg,i)=>line([i?"Benchmark":"Strategy",packet.strictReasons[i]||"Complete",
        accounts[i].reason||"Complete",leg.distributions.length]));
+   const sources=packet.legs.flatMap(l=>l.distributions);
+   if(sources.length){
+    const issuers=sources.filter(e=>e.source==="issuer").length;
+    el("p","Payments across both portfolios · "+issuers+" issuer-supported · "+(sources.length-issuers)+" archive-only",box);
+   }
    const evidence=el("details","",box);
    el("summary","Dividend evidence · "+packet.silverRelease.slice(0,12),evidence);
    el("p","Gross distributions enter the holding return on the ex-date. Archive evidence lacks independent issuer confirmation. Neither source changes the Gold grade.",evidence);
@@ -878,7 +889,7 @@ globalThis.mountGold=function(root,request){
  }
  async function launch(p,expected){
   clear();const id=version,begin=performance.now();
-  run.disabled=true;status.textContent="Checking Gold signals, fills and exits…";
+  run.disabled=true;status.textContent="Checking "+tierName(p)+" signals, fills and exits…";
   try{
    const packet=await request({action:"gold_replay",plan:p,snapshot});
    if(id!==version)return;
@@ -908,6 +919,7 @@ globalThis.mountGold=function(root,request){
   try{
    if(input.size>6*1024*1024)throw Error("Choose a Gold result up to 6 MiB.");
    const {report,check}=JSON.parse(await input.text());
+   if(id!==version)return;
    if(report.type!==(report.plan.tier==="silver"?"silver":"gold")||report.snapshot!==snapshot||await signalMemoCheck(report)!==check)
     throw Error("Changed report or different Gold snapshot.");
    if(id===version)await launch(report.plan,check);

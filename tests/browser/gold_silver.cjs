@@ -23,6 +23,7 @@ const assert=require("node:assert/strict"),{chromium}=require("playwright");
    assert.equal(await detail.locator("details tbody tr").count(),2);
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    const [download]=await Promise.all([page.waitForEvent("download"),button("Save Silver result JSON").click()]);
+   if(process.env.EXPORT_DIR&&width===1280)await download.saveAs(process.env.EXPORT_DIR+"/silver.json");
    await button("Run matching Gold control").click();
    await panel.getByText("Comparison blocked.",{exact:false}).first().waitFor();
    assert.equal(await mode.inputValue(),"gold");
@@ -46,6 +47,16 @@ const assert=require("node:assert/strict"),{chromium}=require("playwright");
    await button("Run matching Gold control").click();
    await button("Save Gold result JSON").waitFor();
    assert.equal(await mode.inputValue(),"gold");
+   if(process.env.EXPORT_DIR&&width===1280){
+    const [gold]=await Promise.all([page.waitForEvent("download"),button("Save Gold result JSON").click()]);
+    await gold.saveAs(process.env.EXPORT_DIR+"/gold.json");
+   }
+   await mode.selectOption("silver");
+   await panel.getByLabel("Gold market").selectOption("TO");
+   assert.equal(await mode.inputValue(),"silver");
+   await panel.getByLabel("Gold market").selectOption("XETRA");
+   assert.equal(await mode.inputValue(),"gold");
+   assert.equal(await mode.locator("option[value=silver]").getAttribute("disabled"),"");
    assert.deepEqual(errors,[]);
    console.log("Passed",width);
    await page.close();

@@ -36,12 +36,20 @@ def _load(paths,saved,market,days):
             from read_parquet(?) where market=?
             qualify count(*) over(partition by id,i)=1""",[str(saved),market]).fetchall()
     prices={(k,i):(str(day),receipt,px,prev,cash,r) for k,i,day,receipt,px,prev,cash,r in rows}
+    seen=set()
     for path in packet["paths"][market]:
+        interval=(path["id"],path["start"],path["stop"])
+        require(interval not in seen and path["start"] in calendar and path["stop"] in calendar,
+                "Duplicate or off-calendar Silver interval")
+        seen.add(interval)
         if path["level"]=="review":
             continue
         require(path["level"] in ("issuer","archive") and path["wealth"]>0 and
                 not path["reasons"] and path["payments"], "Invalid Silver path")
+        require((path["level"]=="issuer")==all(x[1]=="issuer" for x in path["payments"]),
+                "Silver evidence label disagrees with its payments")
         for day,source,status,receipt in path["payments"]:
+            require(day in calendar, "Off-calendar Silver payment")
             key=path["id"],calendar[day]
             require(key not in returns and status=="matched" and source in ("archive","issuer")
                     and path["start"]<day<path["stop"]<="2020-12-31" and key in prices,
