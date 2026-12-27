@@ -116,7 +116,10 @@ def targets(db, p, days, fills):
     passive=None
     if p["control"]=="passive":
         bench=dict(p,rule="equal",control="momentum_63",symbols=p["benchmark_symbols"])
-        passive=targets(db,bench,days,fills)["equal"]
+        try:
+            passive=targets(db,bench,days,fills)["equal"]
+        except BasketUnavailable as exc:
+            raise BasketUnavailable(f"Fixed benchmark unavailable. {exc}") from exc
         required=set(bench["symbols"].upper().replace(","," ").split())
         for i in fills:
             require(len(passive[i])==len(required) and {c.upper() for _,c,_ in passive[i]}==required,
@@ -130,6 +133,9 @@ def targets(db, p, days, fills):
     if codes:
         known = dict(db.sql("select upper(code),count(distinct id) from candidates group by all").fetchall())
         missing = [code for code in codes if known.get(code)!=1]
+        duplicates=db.sql("""select upper(code) from candidates
+            group by k,upper(code) having count(*)>1""").fetchall()
+        missing.extend(sorted({code for code, in duplicates if code in codes and code not in missing}))
         if missing:
             raise BasketUnavailable("No eligible history or ambiguous ticker · "+", ".join(missing[:8]))
         db.execute("delete from candidates where upper(code) not in (select unnest(?))", [codes])

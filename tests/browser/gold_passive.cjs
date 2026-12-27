@@ -20,6 +20,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    await button("Run Silver comparison").click();
    await button("Save Silver result JSON").waitFor();
    const [file]=await Promise.all([page.waitForEvent("download"),button("Save Silver result JSON").click()]);
+   if(process.env.EXPORT_DIR&&width===1280)await file.saveAs(process.env.EXPORT_DIR+"/passive.json");
    await page.reload();
    await label("Data tier").waitFor();
    await g.locator("input[type=file]").setInputFiles(await file.path());

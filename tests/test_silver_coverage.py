@@ -22,3 +22,15 @@ class CoverageChecks(unittest.TestCase):
         self.assertEqual(set(reasons),{("entry",1,5),("no volume",3,5),("absent",4,5),("ended",5,5)})
         reasons=inspect({1:[(5,"ABC",1)]},[(1,2)],{"last":{"5":2}},{5:{1}},{(5,2)}, {},1)
         self.assertEqual(reasons,[("boundary",2,5)])
+
+    def test_duplicate_fill_and_unknown_benchmark_are_rejected(self):
+        import duckdb
+        from quantlab.gold_lab import targets, BasketUnavailable
+        p=dict(market="TO",asset="ETF",currency="CAD",members=False,unique=True,
+               rule="equal",control="passive",symbols="ABC",benchmark_symbols="XYZ")
+        with duckdb.connect() as db:
+            db.sql("""create table gold as select 'TO' market,'ETF' asset_class,'CAD' currency,
+                '' cash_flag,false us_member,1 isin_lines,1 k,3 id,'ABC' code from range(2)""")
+            for ticker in ("XYZ","ABC"):
+                with self.assertRaisesRegex(BasketUnavailable,"Fixed benchmark unavailable"):
+                    targets(db,dict(p,benchmark_symbols=ticker),["a","b"],[1])

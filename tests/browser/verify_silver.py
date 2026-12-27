@@ -71,9 +71,18 @@ def compare_accounts(packets):
     accounts=json.loads(subprocess.check_output(["node","-e",script],input=json.dumps(packets).encode()))
     return sum(audit(packet,js,bp) for (packet,bp),js in zip(packets,accounts,strict=True))
 
+def signature(p):
+    return tuple(p[k] for k in ("market","asset","currency","start","frequency","count"))
+
 jobs=[]
 root,wide=map(Path,sys.argv[1:])
 studio=SimpleNamespace(root=root,gold_folder=root,silver_folder=wide)
+report=wide/"blocked-silver-complete.json"
+failures={}
+if report.exists():
+    rows=json.loads(report.read_bytes())["rows"]
+    failures={signature(row["plan"]):[bool(x) for x in row["legs"]] for row in rows}
+    assert len(failures)==len(rows)==227
 catalog=dispatch(studio,dict(action="gold_catalog"))
 results=Counter()
 elapsed=[]
@@ -91,6 +100,8 @@ with duckdb.connect() as db:
                     gold=run(p)
                     start=perf_counter()
                     silver=run(dict(p,tier="silver"))
+                    if report.exists():
+                        assert failures.pop(signature(p),[False,False])==["reason" in l for l in silver["legs"]],p
                     elapsed.append(perf_counter()-start)
                     jobs.extend([(gold,p["bp"]),(silver,p["bp"])])
                     assert gold["days"]==silver["days"] and silver["silverRelease"]==catalog["silverRelease"]
@@ -111,6 +122,16 @@ with duckdb.connect() as db:
                             assert abs(D(str(trial["values"][str(e["id"])][idx]))-expected)<D("1e-10")
                     results["blocked" if any("reason" in l for l in silver["legs"])
                             else "added" if any(silver["strictReasons"]) else "unchanged"]+=1
+assert not failures
+custom=run(dict(p,market="US",asset="ETF",currency="USD",start=2017,end=2017,
+                frequency="monthly",rule="custom",symbols="SPY BIL",weights="80 20",cap=100,
+                control="passive",benchmark_symbols="SPY",tier="silver"))
+strategy,benchmark=custom["legs"]
+assert len(strategy["orders"])==len(benchmark["orders"])==12
+for day,order in strategy["orders"].items():
+    spy,=benchmark["orders"][day]["ids"]
+    assert order["weights"][str(spy)]==.8 and sorted(order["weights"].values())==[.2,.8]
+jobs.append((custom,5))
 print("Verified complete accounts",compare_accounts(jobs))
 assert results=={"unchanged":70,"added":31,"blocked":227}
 print(results,"Silver server seconds, first / median / p95",elapsed[0],sorted(elapsed)[164],sorted(elapsed)[311])

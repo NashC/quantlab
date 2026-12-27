@@ -76,8 +76,21 @@ def exchange_marks(folder,snapshot,days,db):
     from quantlab.gold_repair_impact import bridges, load
     require(snapshot==PARENT,"Different exchange release")
     packet=load(folder/"chains.json",BRIDGES)
-    tape={(k,i):r for k,i,r in db.sql("select id,i,ret from tape").fetchall()}
+    from math import isclose, prod
+    anchors={(k,i):(px,r) for k,i,px,r in db.sql("select id,i,px,ret from tape").fetchall()}
+    tape={key:r for key,(_,r) in anchors.items()}
     overlay=bridges(days,tape,packet)
+    for row in packet["paths"]:
+        if not row["candidate"]:
+            continue
+        for chain in row["chains"]:
+            start=days.index(chain["start"])
+            stop=days.index(chain["end"])+1
+            before=anchors[row["id"],start-1][0]
+            after=anchors[row["id"],stop][0]
+            require(row["fill"]<days[start] and before>0 and after>0 and
+                    isclose(prod(1+r for r in chain["moves"]),after/before,rel_tol=1e-8),
+                    "B3 holding chain disagrees with strict price anchors")
     notes={(k,i):dict(id=k,day=days[i],economic_return=r,source="B3",kind="exchange")
            for (k,i),r in overlay.items()}
     return overlay,notes

@@ -76,6 +76,7 @@ def run(root,wide,history,out):
             checked(root/f"{market}.parquet",scope["sha256"])
             tape=defaultdict(set)
             for k,i in db.execute("select id,i from read_parquet(?)",[str(root/f"{market}.parquet")]).fetchall():
+                require(0<=i<len(days) and i not in tape[k],"Duplicate or off-calendar strict mark")
                 tape[k].add(i)
             for asset,currency,first,last,_ in scope["choices"]:
                 for year,freq,count in product(range(max(2011,first),min(2020,last)+1),
@@ -95,7 +96,9 @@ def run(root,wide,history,out):
                             isolated.update(reasons)
                         blocked.append(dict(plan=p,legs=legs,reasons=reasons))
     require((total,len(blocked))==(328,227),"Unexpected grid coverage")
-    summary=dict(total=total,blocked=len(blocked),overlapping=dict(all_reasons.most_common()),
+    protected=sum(bool(set(row["reasons"]) & {"entry","boundary","ended","underfilled"})
+                  for row in blocked)
+    summary=dict(protected=protected,interior_only=len(blocked)-protected,total=total,blocked=len(blocked),overlapping=dict(all_reasons.most_common()),
                  sole_cause=dict(isolated.most_common()))
     with out.open("x") as f:
         json.dump(dict(source=PARENT,summary=summary,rows=blocked),f)
