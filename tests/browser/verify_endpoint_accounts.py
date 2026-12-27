@@ -1,5 +1,6 @@
 """Check every completed endpoint account via fixed-point fees and export the comparison list."""
 import csv
+from datetime import date
 from decimal import Decimal as D
 import json
 from pathlib import Path
@@ -10,7 +11,7 @@ def verify(a, p):
     if "block" in a:
         return
     nav = peak = D(1)
-    fees = dd = D(0)
+    fees = dd = turnover = D(0)
     positions = {}
     assert len(a["path"])==4
     for row in a["path"]:
@@ -22,6 +23,9 @@ def verify(a, p):
             cost = sum(abs(positions.get(k,0)-(weight if k in factors else 0))
                        for k in positions.keys()|factors.keys())*p["bp"]/10000
             nav = start-cost
+        assert abs(cost-row["cost"])<D("1e-10")
+        if positions:
+            turnover += cost*5000/(p["bp"]*start)
         fees += cost
         positions = {k:nav*v/len(factors) for k,v in factors.items()}
         nav = sum(positions.values())
@@ -30,6 +34,8 @@ def verify(a, p):
         assert abs(nav-row["nav"])<D("1e-10")
         assert abs(nav/start-1-row["net_return"])<D("1e-10")
     assert abs(nav-a["nav"])<D("1e-10") and abs(fees-a["fees"])<D("1e-10")
+    days = (date.fromisoformat(a["path"][-1]["end"])-date.fromisoformat(a["path"][0]["start"])).days
+    assert abs(turnover*D("365.25")/days-a["turnover"])<D("1e-10")
     assert abs(dd-a["quarter_end_drawdown"])<D("1e-10")
 
 
