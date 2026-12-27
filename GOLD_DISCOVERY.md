@@ -336,3 +336,14 @@ Xetra plans changed reasons or flags. All valuation paths stayed identical.
 The 43 Korean two-session files must match as a set for offline replay.
 Sixteen matched both closes, 23 matched returns within ten basis points only
 and four had invalid daily high/low ranges. No observation grants eligibility.
+
+### Market repair pilot
+
+Run the following modules with private frozen paths. Keep generated data outside the checkout.
+
+- `gold_b3_paths ROOT HISTORY DECADE_JSON OUTPUT` checks contiguous interior gaps. Entry, rebalance and ended observations remain protected. A candidate means every gap in one listing-month is bridged. It does not imply a complete comparison.
+- `gold_cash_conventions ROOT HISTORY RESOLVED_JSON EVENTS_CSV SAVED_PARQUET OUTPUT` requires disjoint and exhaustive daily coverage by strict and archived returns. It checks the two adjacent raw closes for each distribution. The 1 bp residual threshold measures arithmetic agreement only.
+- `gold_eligibility_queue ROOT OUTPUT` counts each eligible listing-month by its first failure. Korean request targets retain every relevant role, including both entry and boundary when a date is shared. Deduplicate by listing and session for gap counts and by feed and day for request counts. No network calls are made.
+- `tests/browser/verify_repair_pilot.py ROOT HISTORY WIDE SAVED_PARQUET` independently rebuilds the counts and checks bridge returns and dividend conventions. WIDE contains decade.json, chains.json, conventions.json and eligibility.json.
+
+The discovery cutoff is 2020-12-31. No pilot modifies strict eligibility or authorizes trades.

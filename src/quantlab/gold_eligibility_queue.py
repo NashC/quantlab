@@ -27,6 +27,8 @@ def run(root,out):
         for market,scope in sorted(meta["markets"].items()):
             checked(root/f"{market}.parquet",scope["sha256"])
             db.read_parquet(str(root/f"{market}.parquet")).create_view("tape",replace=True)
+            require(db.sql("select count(*)=count(distinct (id,i)) and countif(px is null or not isfinite(px) or px<=0)=0 from tape").fetchone()[0],
+                    "Invalid or duplicate strict prices")
             build_paths(db,market,scope)
             rows=db.sql("""select currency,asset_class,year(fill),count(*),countif(result='complete'),
                 countif(result='entry'),countif(result='holding'),countif(result='boundary'),

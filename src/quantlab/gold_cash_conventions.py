@@ -54,13 +54,23 @@ def run(root,history,report,events,tape,out):
             a,b=days.index(start),days.index(end)
             folder=folders.get(market,history/"breadth-v14")
             db.read_parquet(str(folder/"bars-*.parquet"),union_by_name=True).create_view("raw",replace=True)
-            (left,),(right,)=db.execute("select adj from raw where id=? and i in (?,?) order by i",
-                                       [k,a,b]).fetchall()
+            rows=db.execute("select i,px,adj from raw where id=? and i between ? and ? order by i",
+                            [k,a,b]).fetchall()
+            require([x[0] for x in rows]==list(range(a,b+1)), "Ambiguous or missing interval price")
+            left,right=rows[0][2],rows[-1][2]
             archive=marks(db,market,days)["archive"]
             cash=[(i,*map(lambda x:D(str(x)),vals)) for i,*vals in db.execute("""
                 select i,prior_px,px,amount from saved where market=? and id=? and i>? and i<=?
                 order by i""",[market,k,a,b]).fetchall() if (k,i) in archive]
             require(len(cash)==len({x[0] for x in cash}),"Duplicate payment")
+            checked(root/f"{market}.parquet",meta["markets"][market]["sha256"])
+            strict=db.execute("select i from read_parquet(?) where id=? and i>? and i<=?",
+                              [str(root/f"{market}.parquet"),k,a,b]).fetchall()
+            require(sorted([i for i, in strict]+[x[0] for x in cash])==list(range(a+1,b+1)),
+                    "Dividend overlaps strict mark or leaves a gap")
+            for i,prev,close,_ in cash:
+                require((prev,close)==(D(str(rows[i-a-1][1])),D(str(rows[i-a][1]))),
+                        "Dividend prices disagree with raw observations")
             info=reconcile(multiple,D(str(right))/D(str(left)),[x[1:] for x in cash])
             require(abs(info["original_bp"])>10,"Flag not reproduced")
             results.append(dict(market=market,id=k,start=start,end=end,days=[days[x[0]] for x in cash],**info))

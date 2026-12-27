@@ -54,11 +54,15 @@ def run(root,history,report,out):
         for key,d in db.sql("select id,ex_date::date from acts").fetchall():
             actions[key].append(str(d) if d else None)
         anchors={(key,i):(px,adj) for key,i,px,adj in db.sql("""
-            select id,i,px,adj from raw join tape using(id,i,px)
+            with unique_raw as (
+              select * from raw qualify count(*) over(partition by id,i)=1)
+            select id,i,px,adj from unique_raw join tape using(id,i,px)
             where volume>0 qualify count(*) over(partition by id,i)=1""").fetchall()}
         gaps=defaultdict(list)
         for key,k,i,role in db.sql("from gaps order by id,k,i").fetchall():
             gaps[key,k].append((i,role))
+        require(db.sql("select count(*)=count(distinct (id,i)) from tape").fetchone()[0],
+                "Duplicate strict tape observation")
         rows=db.sql("select id,k,stop,result from paths where currency='BRL' order by id,k").fetchall()
     results=[]
     for key,k,stop,result in rows:
