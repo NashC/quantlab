@@ -73,6 +73,9 @@ def prepare(studio,raw,deliveries):
     if hasattr(studio,"gold_long"):
         from quantlab.gold_dashboard import research_summary
         data["research"]=research_summary(studio.gold_long.parent)
+    if hasattr(studio,"silver_folder"):
+        from quantlab.world_blockers import dashboard
+        data["worldCoverage"]=dashboard(studio.silver_folder)
     data["inventory"]=info
     data["deliveries"]=deliveries
     data["generation"]=sha256(raw+json.dumps(deliveries).encode()).hexdigest()

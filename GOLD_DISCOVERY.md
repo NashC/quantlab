@@ -436,3 +436,25 @@ not independent investment opportunities or future performance. No Gold upgrades
 Run tests/browser/verify_international.py with ROOT WIDE to check cash arithmetic.
 Run tests/browser/verify_world_grid.py and tests/browser/verify_silver.py with
 ROOT WIDE WIDE/world74.json to verify both legs and new daily account paths.
+
+### International blocker queue and listing sensitivity
+
+Run `python -m quantlab.world_blockers ROOT WIDE HISTORY WIDE/coverage77.json`
+against the pinned international bar files. The Lab and coverage dashboard
+display aggregate counts when this frozen report is present. The diagnostic
+uses no live archive or issuer files. Every strict price must match a raw
+listing, session and close. Each comparison must match both reference accounts.
+
+Of 3,112 blocked configurations, 2,285 include underfilled selections,
+execution, rebalance or lifecycle issues. Of the remaining 827, 234 require
+missing observations and successors alone, 152 need volume sequences alone,
+112 require both and 51 require cash review alone. A queue row groups both
+legs and all holding intervals. Listing sessions are distinct within a row.
+Counts are upper bounds assuming every required observation is resolved.
+Status 3 is grouped with missing observations and status 2 with volume review.
+
+Monthly ISIN counts reconcile to the full archive before applying any filter.
+Within-venue, single-currency uniqueness would admit 5,794 additional listing
+months. Reranking and rechecking every new holding gains 30 pairs and loses 20.
+The trial does not establish historical identity or promote data. Keep the
+global protection for all standard portfolios.

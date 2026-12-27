@@ -386,6 +386,8 @@ def dispatch(studio, request):
                         if grid.is_file():
                             data=grid.read_bytes()
                             if sha256(data).hexdigest()=="081bc2319e5e9533aef23f8d0f5abd14ab9f4eb154516127f723bf31f233bdaf":
+                                from quantlab.world_blockers import dashboard
+                                recovery["worldCoverage"]=dashboard(studio.silver_folder)
                                 recovery["worldPlans"]=[dict(x["plan"],tier="silver",international=True)
                                     for x in json.loads(data)["rows"] if x["status"]=="added"
                                     and x["plan"]["market"] in available]

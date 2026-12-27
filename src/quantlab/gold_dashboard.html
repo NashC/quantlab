@@ -11,7 +11,7 @@ label{display:grid;gap:4px;font-size:14px}b{color:#087763}i{display:block;backgr
 .line{display:flex;justify-content:space-between;gap:8px}.wide{flex-basis:350px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{text-align:right;padding:9px;border-bottom:1px solid #edf1f3}td:first-child,th:first-child{text-align:left}
 </style>
 <header><small>QUANTLAB &nbsp; / &nbsp; RESEARCH DATA</small><h1>Coverage &amp; quality</h1><p id="stamp"></p></header>
-<main><div id="deliveries"></div><section id="archive"></section><article><h2>Common stock price intake · global</h2><div class="scroll" id="stocks"></div>
+<main><div id="international"></div><div id="deliveries"></div><section id="archive"></section><article><h2>Common stock price intake · global</h2><div class="scroll" id="stocks"></div>
 <p>Receipt counts include incomplete histories. <span id="calendar"></span></p></article>
 <p id="trend"></p><h2 style="margin-top:28px">Gold research sample</h2>Separate historical execution package. Filters apply to signals and trials only.<nav><label>Market<select id="venue"><option value="">All markets</option></select></label><label>Instrument<select id="asset"><option value="">All instruments</option><option>ETF</option><option>Common Stock</option></select></label></nav>
 <article><h2>Recovery priorities</h2>
@@ -29,6 +29,19 @@ function table(parent,labels,rows){
  const t=add(parent,"table",""),h=t.createTHead().insertRow(),body=t.createTBody();
  for(const title of labels)add(h,"th",title);
  for(const row of rows){const tr=body.insertRow();for(const v of row)add(tr,"td",typeof v==="number"?num(v):v)}
+}
+if(data.worldCoverage){
+ const panel=add(get("international"),"article",""),w=data.worldCoverage;
+ add(panel,"h2","International portfolio coverage · 2011–2020");
+ add(panel,"p","366 Gold pairs · 512 with Silver dividends · 3,112 blocked. Across 23 markets, 827 pairs lack only holding evidence. The other 2,285 require eligibility, trading or exit review.");
+ const detail=add(panel,"details","");
+ add(detail,"summary","All markets and evidence priorities");
+ add(detail,"p","Gains and losses show a separate simulation using one listing per venue and currency. Global listing protection remains active.");
+ const byMarket=add(detail,"div","");byMarket.className="scroll";
+ table(byMarket,["Venue","Tested","Gold","With Silver","Blocked","Holding only","Gained","Lost"],w.venues);
+ add(detail,"p","Maximum additional pairs if every gap in a group passes verification. The simulation preserves all selections and trades.");
+ const tasks=add(detail,"div","");tasks.className="scroll";
+ table(tasks,["Venue","Needed together","Pair ceiling","Listing sessions"],w.queue.slice(0,10));
 }
 if(data.deliveries?.length){
  const panel=add(get("deliveries"),"article",""),rows=data.deliveries;

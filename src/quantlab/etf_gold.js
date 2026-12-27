@@ -452,6 +452,32 @@ globalThis.mountGold=function(root,request){
     file.parentNode.firstChild.textContent="Replay Gold or Silver result JSON";
     const examples=el("div","",form);
     form.insertBefore(examples,grid);
+    if(catalog.worldCoverage){
+     const w=catalog.worldCoverage;
+     const panel=el("details","",examples);
+     panel.id="worldCoverage";
+     el("summary","International coverage · 512 of 3,624 comparisons",panel);
+     el("p","Frozen 2011–2020 grid across 23 markets. Gold completed 366 pairs. Silver dividends added 146. Holdings alone block 827 pairs. Another 2,285 face eligibility, trading or exit issues.",panel);
+     const pick=el("select","",el("label","Coverage market",panel));
+     pick.add(new Option("All markets",""));
+     for(const [m] of w.venues)pick.add(new Option(m,m));
+     const summary=el("div","",panel);
+     pick.onchange=()=>{
+      summary.replaceChildren();
+      const filtered=rows=>rows.filter(r=>!pick.value||r[0]===pick.value);
+      const venues=filtered(w.venues);
+      const totals=venues.reduce((a,r)=>a.map((x,i)=>x+r[i+1]),[0,0,0,0,0,0,0]);
+      el("p",totals[0]+" tested · "+totals[1]+" Gold · "+totals[2]+" with Silver · "+totals[3]+" blocked · "+totals[4]+" holding only",summary);
+      el("p","Single-venue listing simulation · "+totals[5]+" gained · "+totals[6]+" lost. Global listing protection stays on.",summary);
+      el("strong","Highest potential by evidence group",summary);
+      el("p","Upper bounds if every listed gap passes. No new trading permissions.",summary);
+      const queue=filtered(w.queue).slice(0,10);
+      if(!queue.length)el("p","No holding-only cases.",summary);
+      for(const [m,why,pairs,marks] of queue)
+       el("p",m+" · "+why+" · up to "+pairs+" pairs · "+marks+" listing sessions",summary);
+     };
+     pick.onchange();
+    }
     if(catalog.worldPlans?.length){
      const plans=catalog.worldPlans;
      const label=el("label","International Silver examples",examples);
