@@ -19,3 +19,14 @@ class FlagTests(unittest.TestCase):
         flags=["adjusted return mismatch","split review","extreme daily return"]
         self.assertEqual(route(flags),"basis discrepancy")
         self.assertEqual(route(flags+["action inventory unavailable"]),"missing inventory")
+
+    def test_duplicate_case_rejected(self):
+        from quantlab.gold_flag_investigation import cases
+        row=dict(plan=dict(market="SW",asset="ETF",currency="EUR",start=2012),
+                 scenarios=dict(endpoint=[dict(review=["split review"]),dict(review=[])]))
+        with self.assertRaisesRegex(ValueError,"Ambiguous comparison"):
+            cases(dict(comparisons=[row,row]))
+
+    def test_no_assumed_split_basis(self):
+        self.assertEqual(split_check((5,5),(5,5),1),"ambiguous")
+        self.assertEqual(split_check((5,0),(5,5),2),"insufficient")

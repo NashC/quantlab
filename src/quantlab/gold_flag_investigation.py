@@ -1,9 +1,8 @@
 """Reconcile overlapping flags against frozen prices. Never change selection or eligibility."""
-from math import prod
+from math import prod, isfinite
 from collections import Counter, defaultdict
 import csv
 import json
-from math import isfinite
 from pathlib import Path
 import sys
 
@@ -50,8 +49,13 @@ def dividend_ratio(previous, close, amount, used):
 
 def cases(data):
     grouped=defaultdict(list)
+    seen=set()
     for row in data["comparisons"]:
         pair=row["scenarios"]["endpoint"]
+        plan=row["plan"]
+        key=tuple(plan[k] for k in ("market","asset","currency","start"))
+        require(key not in seen and len(pair)==2,"Ambiguous comparison")
+        seen.add(key)
         if any("block" in a for a in pair):
             continue
         reasons=sorted(set().union(*(a["review"] for a in pair)))
@@ -68,6 +72,7 @@ def build(root,history,report,events,saved,out):
     meta=json.loads((root/"execution.json").read_bytes())
     checked(root/"gold.parquet",meta["signals"])
     records=[]
+    links=[]
     splits={}
     split_returns={}
     discrepancies={}
@@ -99,10 +104,14 @@ def build(root,history,report,events,saved,out):
                 changes.update(repair(db,root,history,market,scope))
             changes.update({(k,i):r for k,i,r in db.sql("select id,i,ret from strict semi join wanted using(id)").fetchall()})
             actions=defaultdict(list)
+            split_days=set()
             if market in folders:
                 db.read_parquet(str(folder/"all_actions.parquet")).create_view("actions",replace=True)
-                for k,day,ratio in db.sql("""select id,cast(ex_date as date),amount from actions semi join wanted using(id)
+                for k,day,ratio,n in db.sql("""select id,cast(ex_date as date),amount,events from actions semi join wanted using(id)
                     where kind='split' order by id,ex_date""").fetchall():
+                    require(day is not None and (k,day) not in split_days and n==1,
+                            "Ambiguous split event")
+                    split_days.add((k,day))
                     actions[k].append((str(day),ratio))
             for row,reasons in group:
                 p=row["plan"]
@@ -132,7 +141,8 @@ def build(root,history,report,events,saved,out):
                                         price_multiple=prices[k,j][0]/prices[k,i][0])
                             for day,ratio in actions[k]:
                                 if start<day<=end:
-                                    t=index.get(day,-1)
+                                    require(day in index and index[day]>0, "Off-session split")
+                                    t=index[day]
                                     key=(market,k,day)
                                     splits[key]=split_check(prices.get((k,t-1)),prices.get((k,t)),ratio)
                                     used=changes.get((k,t))
@@ -161,6 +171,8 @@ def build(root,history,report,events,saved,out):
                 for flag,found in [("extreme daily return",daily),("split review",events_seen),
                                    ("adjusted return mismatch",differences)]:
                     require((flag in reasons)==bool(found),"Flag reconstruction mismatch")
+                links.append(dict(plan=p,spikes=sorted(daily),splits=sorted(events_seen),
+                                  basis=[[market,*key] for key in sorted(differences)]))
                 records.append(dict(market=market,year=p["start"],asset=p["asset"],currency=p["currency"],
                     queue=route(reasons),arithmetic_only=set(reasons)<=
                     {"split review","adjusted return mismatch"},flags=" | ".join(reasons),daily_events=len(daily),
@@ -181,7 +193,7 @@ def build(root,history,report,events,saved,out):
                  same_day_splits=len(spikes.keys() & splits.keys()))
     print(summary)
     with (out/"evidence.json").open("x") as f:
-        json.dump(dict(summary=summary,spikes=[[*k,v,diagnostics[k]] for k,v in sorted(spikes.items())],
+        json.dump(dict(summary=summary,case_evidence=links,spikes=[[*k,v,diagnostics[k]] for k,v in sorted(spikes.items())],
                        basis=[[*k,v] for k,v in sorted(discrepancies.items())],
                        splits=[[*k,v,split_returns[k]] for k,v in sorted(splits.items())]),f,allow_nan=False,indent=2)
 
