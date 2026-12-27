@@ -8,12 +8,13 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    const errors=[];
    page.on("pageerror",e=>errors.push(e.message));
    await page.goto(process.argv[2]+"#goldPanel");
-   const box=page.locator("#intervalPilot");
+   const international=process.argv.includes("--international"),count=international?48:32;
+   const box=page.locator(international?"#marketIntervals":"#intervalPilot");
    await box.locator("summary").first().click();
    const pick=box.getByLabel("Interval configuration");
    await box.getByText(/Momentum minus/).waitFor();
-   assert.equal(await pick.locator("option").count(),32);
-   for(let i=0;i<32;i++){
+   assert.equal(await pick.locator("option").count(),count);
+   for(let i=0;i<count;i++){
     await pick.selectOption({index:i});
     assert.match(await box.innerText(),/Momentum minus/);
    }
@@ -27,7 +28,7 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    assert.equal(await page.getByLabel("Data tier").inputValue(),"gold");
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
    assert.deepEqual(errors,[]);
-   console.log("32 interval matches",width);
+   console.log(count,"interval matches",width);
    await page.close();
   }
  } finally{await browser.close();}

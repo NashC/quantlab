@@ -357,13 +357,13 @@ globalThis.mountGold=function(root,request){
   scopeOptions(market.value==="TO"?"ETF|CAD":"ETF|USD");
   if(reset)status.textContent="Previous evidence unavailable here. Gold is selected.";
  };scope.onchange=restrictions;
- function intervalPanel(){
+ function intervalPanel(worldPilot=false){
   const box=el("details","");
-  box.id="intervalPilot";
+  box.id=worldPilot?"marketIntervals":"intervalPilot";
   root.insertBefore(box,form);
-  el("summary","Interval backtests · 32 experimental comparisons",box);
+  el("summary",worldPilot?"International intervals · 48 experimental comparisons":"Interval backtests · 32 experimental comparisons",box);
   el("p","Separate from Gold and Silver. At least one leg lacks daily coverage. These fixed selections use observed prices across holding gaps. No daily volatility or drawdown estimates.",box);
-  el("p","63-session momentum vs 63-session low volatility · equal weights · US and Toronto · 32 of 55 gap candidates from 328 comparisons. The other 23 remain blocked.",box);
+  el("p",worldPilot?"63-session momentum vs low volatility · equal weights · 48 of 157 blocked comparisons. Switzerland 29/45, Xetra 5/42, London 0/38, Korea 14/32. London remains blocked because prices changed with zero volume.":"63-session momentum vs 63-session low volatility · equal weights · US and Toronto · 32 of 55 gap candidates from 328 comparisons. The other 23 remain blocked.",box);
   const controls=el("div","",box);
   controls.className="grid";
   const pick=el("select","",el("label","Interval configuration",controls));
@@ -413,7 +413,7 @@ globalThis.mountGold=function(root,request){
    const gaps=el("details","",result);
    el("summary","Holding intervals used · "+row.intervals.length,gaps);
    for(const [id,a,b,route,factor] of row.intervals)
-    el("p",id+" · "+a+" to "+b+" · "+(route==="flat"?"unchanged zero-volume marks":"absent sessions")+" · "+pct(factor-1),gaps);
+    el("p",id+" · "+a+" to "+b+" · "+(route==="missing"?"absent sessions":"unchanged zero-volume marks")+" · "+pct(factor-1),gaps);
   }
   function refresh(){
    try{show();}catch(e){result.textContent=e.message;}
@@ -424,7 +424,7 @@ globalThis.mountGold=function(root,request){
    loading=true;
    result.textContent="Loading interval evidence…";
    try{
-    const packet=await request({action:"gold_intervals",snapshot});
+    const packet=await request({action:"gold_intervals",snapshot,...(worldPilot?{international:true}:{})});
     rows=packet.results;
     pick.replaceChildren();
     for(const {plan:p} of rows)
@@ -439,6 +439,7 @@ globalThis.mountGold=function(root,request){
   try{
    const catalog=await request({action:"gold_catalog"});
    ({snapshot,markets,presets,reviewed}=catalog);
+   if(catalog.marketIntervals)intervalPanel(true);
    if(catalog.intervalAvailable)intervalPanel();
    if(catalog.intervalError)el("p",catalog.intervalError);
    if(catalog.silverRelease){

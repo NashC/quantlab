@@ -301,12 +301,27 @@ def dispatch(studio, request):
         from quantlab.gold_inventory import inventory
         require(request.get("snapshot")==snapshot, "Reload the Gold catalog")
         return inventory(root)
+    market_digest="f9de4dbec6e3454a04c18568858145e8dbb2f6aa5e6eae47828a4c557e378f73"
     interval_digest="6d9da9b829bee0654a44d7351d63c087316b915c3ebf15c01cf6e670705cc954"
     if request["action"]=="gold_intervals":
         from quantlab.gold_silver import inputs, RELEASE
         require(request.get("snapshot")==snapshot and hasattr(studio,"silver_folder")
                 and review is None,"Reload the interval catalog")
         inputs(studio.silver_folder,snapshot)
+        if "international" in request:
+            from quantlab.gold_silver import international_inputs,WORLD_RELEASE
+            from quantlab.market_intervals import COVERAGE,COHORTS
+            require(request["international"] is True,"Invalid interval selection")
+            international_inputs(studio.silver_folder,snapshot)
+            checked(studio.silver_folder/"coverage77.json",COVERAGE)
+            for venue in COHORTS:
+                checked(root/f"{venue}.parquet",meta["markets"][venue]["sha256"])
+            content=(studio.silver_folder/"market-intervals.json").read_bytes()
+            require(sha256(content).hexdigest()==market_digest,"Changed international interval report")
+            packet=json.loads(content)
+            require(packet["source"]==COVERAGE and packet["release"]==WORLD_RELEASE
+                    and packet["mode"]=="interval-only","Unexpected market interval release")
+            return dict(results=[r for item in packet["markets"].values() for r in item["results"]])
         content=(studio.silver_folder/"interval-review.json").read_bytes()
         require(sha256(content).hexdigest()==interval_digest,"Changed interval evidence")
         packet=json.loads(content)
@@ -388,6 +403,10 @@ def dispatch(studio, request):
                             if sha256(data).hexdigest()=="081bc2319e5e9533aef23f8d0f5abd14ab9f4eb154516127f723bf31f233bdaf":
                                 from quantlab.world_blockers import dashboard
                                 recovery["worldCoverage"]=dashboard(studio.silver_folder)
+                                pilot=studio.silver_folder/"market-intervals.json"
+                                if (recovery["worldCoverage"] and pilot.is_file()
+                                        and {"SW","KO","LSE","XETRA"}<=available):
+                                    recovery["marketIntervals"]=fingerprint(pilot)==market_digest
                                 recovery["worldPlans"]=[dict(x["plan"],tier="silver",international=True)
                                     for x in json.loads(data)["rows"] if x["status"]=="added"
                                     and x["plan"]["market"] in available]

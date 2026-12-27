@@ -14,20 +14,47 @@ def close(a,b):
 
 root,wide=map(Path,sys.argv[1:3])
 compound=sys.argv[3:]==['--compound']
-report=json.loads((wide/("compound73.json" if compound else "interval-review.json")).read_bytes(),parse_float=D)
+international=sys.argv[3:]==['--international']
+filename="market-intervals.json" if international else ("compound73.json" if compound else "interval-review.json")
+report=json.loads((wide/filename).read_bytes(),parse_float=D)
+folders={"US":"breadth-v14","TO":"breadth-v18/TO"}
+if international:
+    report["results"]=[x for m in report["markets"].values() for x in m["results"]]
+    folders={m:next((wide/"history77").glob("*/"+m)) for m in report["markets"]}
+    assert len({x["index"] for x in report["results"]})==48
 meta=json.loads((root/"execution.json").read_bytes())
 db=duckdb.connect()
 db.read_parquet(str(root/"gold.parquet")).create_view("g")
 cash=wide.parent.parent/"cash-reconciliation/sensitivity.parquet"
 db.read_parquet(str(cash)).create_view("c")
 periods=holdings=0
-for market,folder in (("US","breadth-v14"),("TO","breadth-v18/TO")):
+for market,folder in folders.items():
     days=meta["markets"][market]["days"]
     rows=[r for r in report["results"] if r["plan"]["market"]==market]
+    if not rows:continue
     ids=sorted({k for row in rows for leg in row["legs"] for step in leg["path"]
                 for k,_,_ in step["holdings"]})
     db.read_parquet(str(root/(market+".parquet"))).create_view("t",replace=True)
-    db.read_parquet(str(wide/"pilot-inputs"/folder/"bars-*.parquet")).create_view("b",replace=True)
+    base=folder if international else wide/"pilot-inputs"/folder
+    db.read_parquet(str(base/"bars-*.parquet"),union_by_name=True).create_view("b",replace=True)
+    if international:
+        db.read_parquet(str(base/"all_actions.parquet")).create_view("actions",replace=True)
+        for item in rows:
+            for k,first,last,route,mult in item["intervals"]:
+                assert not db.execute("""select 1 from actions where id=? and ex_date::date
+                    between ?::date and ?::date limit 1""",[k,first,days[days.index(last)+1]]).fetchall()
+                a,z=days.index(first),days.index(last)
+                bars=db.execute("select i,px,adj,volume,status from b where id=? and i between ? and ? order by i",
+                                [k,a,z+1]).fetchall()
+                assert bars[0][0]==a and bars[-1][0]==z+1 and bars[-2][0]==z
+                assert all(bars[i][3]>0 for i in (0,-2,-1))
+                if route=="missing":
+                    assert len(bars)==3 and bars[1][4]==3
+                else:
+                    assert len(bars)==z-a+2
+                    for prior,current in zip(bars,bars[1:]):
+                        if current[3]==0:assert current[1:3]==prior[1:3]
+                close(mult,D(str(bars[-2][1]))/D(str(bars[0][1])))
     prices={(k,i):D(str(px)) for k,i,px in db.execute(
         "select id,i,px from b where id in (select unnest(?))",[ids]).fetchall()}
     changes={(k,i):D(str(r))+1 for k,i,r in db.execute(
@@ -94,5 +121,5 @@ for market,folder in (("US","breadth-v14"),("TO","breadth-v18/TO")):
             elapsed=(date.fromisoformat(days[dates[-1]])-date.fromisoformat(days[dates[0]])).days
             close(turn*D("365.25")/elapsed,leg["turnover"])
         assert seen==set(gaps)
-assert (len(report["results"]),periods)==((38,608) if compound else (32,512))
+assert (len(report["results"]),periods)==((48,768) if international else (38,608) if compound else (32,512))
 print("Verified",periods,"periods and",holdings,"holding multiples")

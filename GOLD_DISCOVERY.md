@@ -458,3 +458,24 @@ Within-venue, single-currency uniqueness would admit 5,794 additional listing
 months. Reranking and rechecking every new holding gains 30 pairs and loses 20.
 The trial does not establish historical identity or promote data. Keep the
 global protection for all standard portfolios.
+
+### Four international interval cohorts
+
+Run `python -m quantlab.market_intervals ROOT WIDE HISTORY WIDE/market-intervals.json`.
+Inputs include the 23 frozen venue bar sets plus all 24 non-US action histories.
+Keep the report separate from daily Gold and Silver. In the Lab, open
+International intervals to recalculate costs on the 48 fixed comparisons.
+
+| Venue | Required evidence | Tested | Interval completions |
+|---|---|---:|---:|
+| SW | Missing sessions and subsequent trade | 45 | 29 |
+| XETRA | Missing and zero-volume sequences | 42 | 5 |
+| LSE | Zero-volume sequences | 38 | 0 |
+| KO | Zero-volume sequences | 32 | 14 |
+
+Counts are paired configurations with unchanged selection and trading boundaries.
+All 38 London pairs have changing zero-volume prices. Three Swiss cash events
+affect the 16 remaining Swiss pairs. Neither condition is waived. No daily return
+or risk metric is inferred inside an interval. Verify the frozen report with
+`tests/browser/verify_intervals.py ROOT WIDE --international` using the pinned
+HISTORY at WIDE/history77. The check rebuilds positions, prices, fees and turnover.
