@@ -263,6 +263,8 @@ def server(studio, port=0):
     assets["/stock_cohorts.js"] = ((ASSETS / "stock_cohorts.js").read_bytes(), "application/javascript")
     # Deliver the Lab in one request so a dropped module cannot leave a partial UI.
     lab = (ASSETS / "etf_lab.html").read_text().replace("__SESSION_TOKEN__", token)
+    if getattr(studio,"endpoint_grid",None) is not None:
+        lab = lab.replace('id="endpoints" hidden', 'id="endpoints"')
     tags = re.findall(r'<script defer src="/(etf_[a-z_]+[.]js)"></script>', lab)
     require(tags and tags[-1] == "etf_lab.js" and len(tags) == len(set(tags)), "Invalid Lab scripts")
     for name in tags:

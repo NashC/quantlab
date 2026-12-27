@@ -121,8 +121,21 @@ def _batch(folder, cache, plan, creator, frozen, loaded):
     return dict(rows=rows,summary=summarize(rows),retrospective=True,research_authorized=False)
 
 
+def endpoint_report(path):
+    from hashlib import sha256
+    import json
+    raw = path.read_bytes()
+    require(sha256(raw).hexdigest()=="30ae7a4e1f68617e2e73b58108b5def810845268ce850bd3ba34575fffba4d4c",
+            "Changed endpoint report. Restore the verified file.")
+    return json.loads(raw)
+
+
 def dispatch(studio, request):
     action = request.get("action")
+    if action == "endpoint_grid":
+        require(set(request)=={"action"} and getattr(studio,"endpoint_grid",None) is not None,
+                "Open the Lab with a verified endpoint report")
+        return studio.endpoint_grid
     if action in ("gold_inventory","gold_catalog","gold_replay","gold_expanded","gold_coverage","gold_save","gold_saved","gold_template"):
         from quantlab.gold_lab import dispatch as gold_dispatch
         return gold_dispatch(studio, request)
@@ -300,8 +313,13 @@ def main():
     parser.add_argument("--gold-long",help="Five- and ten-year member comparison report")
     parser.add_argument("--gold-continuous",help="Reviewed continuous scan directory")
     parser.add_argument("--gold-workspace", help="Private recipes and verified dashboard sources")
+    parser.add_argument("--endpoint-report",help="Verified, read-only discovery results")
+    parser.add_argument("--lab-root",help="Separate private Lab workspace")
     args = parser.parse_args()
-    studio = explore_studio.Studio(explore_studio.DEFAULT_ROOT)
+    from pathlib import Path
+    studio = explore_studio.Studio(Path(args.lab_root) if args.lab_root else explore_studio.DEFAULT_ROOT)
+    if args.endpoint_report:
+        studio.endpoint_grid = endpoint_report(Path(args.endpoint_report).expanduser())
     if args.gold_folder:
         from pathlib import Path
         studio.gold_folder = Path(args.gold_folder).expanduser().resolve()
@@ -358,6 +376,8 @@ def main():
     with explore_studio.server(studio,args.port) as http:
         http.assets.update(assets)
         route = "/etf-lab" + ("#goldPanel" if args.gold_folder else "")
+        if args.endpoint_report:
+            route = "/etf-lab#endpoints"
         url = http.url + ("/gold-research#etf" if args.gold_research else route)
         print(url,flush=True)
         if not args.no_browser:

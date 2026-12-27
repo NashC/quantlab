@@ -198,6 +198,7 @@
 <script defer src="/etf_stock_queue.js"></script>
 <script defer src="/etf_stock.js"></script>
 <script defer src="/etf_gold.js"></script>
+<script defer src="/etf_endpoints.js"></script>
 <script defer src="/etf_lab.js"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f4f3;color:#162e36;font:15px/1.5 system-ui}
@@ -241,6 +242,13 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 #overview a{padding:14px;background:white;color:#12313a;border-radius:10px;text-decoration:none;border:1px solid #d6dede;overflow-wrap:anywhere}
 #overview a:hover{border-color:#086657}#overview strong{display:block;color:#086657;font-size:17px;font-variant-numeric:tabular-nums}
 #overview small{display:block}#overview a:last-child{background:#e3efea}
+#endpoints{scroll-margin-top:14px;border-top:4px solid #087166}
+#endpoints .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px}
+#endpoints .epCounts{padding:12px;background:#e2efeb;border-radius:8px;font-variant-numeric:tabular-nums}
+#endpoints .alert{padding:10px;background:#fff1df;color:#733718}
+#endpoints summary{cursor:pointer;font-weight:650}
+#endpoints table{font-variant-numeric:tabular-nums}
+#endpoints .scroll{max-width:100%;overflow:auto}
 </style></head><body>
 <header><strong>QuantLab</strong><a href="/archive">Data explorer ↗</a><a href="/">Studio</a></header>
 <main><h1>ETF comparison lab</h1><p>EODHD · Retrospective research · US ETF comparisons and local-currency Gold signals</p>
@@ -251,6 +259,10 @@ th,td{padding:10px 8px;border-bottom:1px solid #e3eaea;text-align:right;white-sp
 <a href="#period" id="simulationLink">Historical simulation ↘<strong id="simulationHeadline">Choose an experiment</strong><small id="simulationCaption">Compare a strategy with your holdings</small></a>
 <a href="#brokerPanel">Local files ↘<strong>Map CSV columns</strong><small>USD holdings or account history · this tab only</small></a>
 </nav>
+<section id="endpoints" hidden>
+<details><summary>Quarterly endpoint comparisons · 2011–2020</summary>
+<div id="endpointBody" aria-live="polite">Loading verified comparisons…</div>
+</details></section>
 <section><details id="goldPanel"></details></section>
 <div class="layout"><aside>
 <section><h2>1 · Check history</h2>
