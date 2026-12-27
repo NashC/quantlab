@@ -30,3 +30,24 @@ class EndpointTests(unittest.TestCase):
         self.assertNotIn("volatility",result)
         self.assertGreater(result["quarter_end_drawdown"],.10)
         self.assertEqual(len(result["path"]),2)
+
+    def test_action_boundaries_and_interim_spike(self):
+        from quantlab.gold_endpoint_review import screen
+        days=["2019-01-01","2019-01-02","2019-01-03"]
+        tape={1:{0:(0,10),1:(.5,15),2:(-1/3,10)}}
+        def reasons(events):
+            return screen(1,0,2,days,"strict",1,tape,{},{},{1:events},{(1,0):10,(1,2):10})
+        self.assertEqual(reasons([(days[0],"split",1,2,False)]),["extreme daily return"])
+        self.assertIn("split review",reasons([(days[2],"split",1,2,False)]))
+        self.assertIn("invalid cash terms",reasons([(days[1],"cash",1,1,True)]))
+        self.assertIn("multiple actions",reasons([(days[1],"cash",1,1,False)]*2))
+
+    def test_flags_never_unblock_or_suppress_completed_arithmetic(self):
+        from quantlab.gold_endpoint_review import review
+        blocked={"block":"execution"}
+        review(blocked,[{"flags":["split review"]}])
+        self.assertEqual(blocked["status"],"blocked")
+        result={"nav":2.0,"path":[]}
+        review(result,[])
+        self.assertEqual(result["status"],"review")
+        self.assertEqual(result["nav"],2.0)

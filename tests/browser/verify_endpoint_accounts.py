@@ -42,15 +42,20 @@ if __name__=="__main__":
             for a in accounts:
                 verify(a,p)
             complete = all("nav" in a for a in accounts)
+            for a in accounts:
+                assert a["status"] == ("blocked" if "block" in a else "review" if a["review"] else "screened")
             rows.append([p["market"],p["asset"],p["currency"],p["start"],label,complete,
+                         *[a["status"] for a in accounts],
+                         *[" | ".join(a["review"]) for a in accounts],
                          *[a.get("block","") for a in accounts],
                          *[a["nav"]-1 if complete else "" for a in accounts],
                          *[a["quarter_end_drawdown"] if complete else "" for a in accounts]])
     assert len(rows)==494*4
     for label,count in data["pairs"].items():
         assert sum(r[4]==label and r[5] for r in rows)==count
+        assert sum(r[4]==label and r[6:8]==["screened","screened"] for r in rows)==data["screened"][label]
     with open(sys.argv[2],"x",newline="") as stream:
         writer = csv.writer(stream)
-        writer.writerow("market asset currency year scenario complete momentum_block low_vol_block momentum_net_return low_vol_net_return momentum_quarter_end_drawdown low_vol_quarter_end_drawdown".split())
+        writer.writerow("market asset currency year scenario complete momentum_status low_vol_status momentum_flags low_vol_flags momentum_block low_vol_block momentum_net_return low_vol_net_return momentum_quarter_end_drawdown low_vol_quarter_end_drawdown".split())
         writer.writerows(rows)
     print(len(rows),"scenario comparisons verified")

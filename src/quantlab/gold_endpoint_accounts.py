@@ -9,6 +9,7 @@ import sys
 
 import duckdb
 
+from quantlab.gold_endpoint_review import LIMITS, review, screen
 from quantlab.gold_distribution_grid import EVENTS, marks
 from quantlab.gold_holding_batch import raw_files
 from quantlab.gold_lab import checked, fingerprint, schedule, targets, validate
@@ -99,21 +100,28 @@ def account(orders, periods, level, bp, count):
     return dict(nav=value,fees=fees,turnover=turnover/years,quarter_end_drawdown=dd,path=path)
 
 
-def evaluate(db, meta, trial, inputs, cache):
+def evaluate(db, meta, trial, inputs, cache, inventory):
     p = trial["plan"]
     days = validate(p,meta)["days"]
     fills,end = schedule(days,p)
     books = targets(db,p,days,fills)
     periods = [(days[i],days[j]) for i,j in zip(fills,fills[1:]+[end],strict=True)]
     results = {level:[] for level in LEVELS}
+    details = []
     for pos,book in enumerate(books.values()):
+        flags = []
         orders = {}
         for i,j in zip(fills,fills[1:]+[end],strict=True):
             orders[days[i]] = {}
             for key,_,_ in book[i]:
                 if (key,i,j) not in cache:
                     cache[key,i,j] = holding(key,i,j,days,*inputs)
-                orders[days[i]][key] = cache[key,i,j]
+                route, factor = cache[key,i,j]
+                orders[days[i]][key] = route,factor
+                reasons = screen(key,i,j,days,route,factor,*inputs[:3],inventory,inputs[-1])
+                if reasons:
+                    flags.append(dict(id=key,start=days[i],end=days[j],flags=reasons))
+        details.append(flags)
         for level in LEVELS:
             actual = account(orders,periods,level,p["bp"],p["count"])
             if "scenarios" in trial and level in ("strict","archive"):
@@ -122,8 +130,9 @@ def evaluate(db, meta, trial, inputs, cache):
                 if old:
                     require(all(abs(old[k]-actual[k])<1e-9 for k in ("nav","turnover","fees")),
                             "Daily and quarterly accounts disagree")
+            review(actual,flags)
             results[level].append(actual)
-    return dict(plan=p,scenarios=results)
+    return dict(plan=p,scenarios=results,flags=details)
 
 
 def build(root, history, events, saved, control, out):
@@ -165,14 +174,19 @@ def build(root, history, events, saved, control, out):
             for key,i,r,px in db.sql("select id,i,ret,px from t semi join selected using(id)").fetchall():
                 require(i not in tape[key],"Duplicate quote")
                 tape[key][i] = r,px
+            inventory = None
             actions,adjusted = None,{}
             if market in folders:
                 folder = folders[market]
                 db.read_parquet(str(folder/"all_actions.parquet")).create_view("a",replace=True)
                 db.read_parquet(str(folder/"bars-*.parquet"),union_by_name=True).create_view("b",replace=True)
                 actions = defaultdict(list)
-                for key,day in db.sql("select id,cast(ex_date as date) from a semi join selected using(id)").fetchall():
-                    actions[key].append(str(day) if day else None)
+                inventory = defaultdict(list)
+                for key,day,kind,n,amount,wrong in db.sql("""select id,cast(ex_date as date),kind,events,
+                        amount,wrong_unit from a semi join selected using(id)""").fetchall():
+                    day = str(day) if day else None
+                    actions[key].append(day)
+                    inventory[key].append((day,kind,n,amount,wrong))
                 for key,i,px,adj in db.sql("""select id,i,px,adj from b semi join selected using(id)
                     qualify count(*) over(partition by id,i)=1""").fetchall():
                     if i in tape[key] and px==tape[key][i][1] and adj and adj>0 and isfinite(adj):
@@ -181,7 +195,7 @@ def build(root, history, events, saved, control, out):
             fixes = repair(db,root,history,market,scope) if market in ("SW","LSE") else {}
             cache = {}
             for trial in plans:
-                results.append(evaluate(db,meta,trial,(tape,cash,fixes,actions,adjusted),cache))
+                results.append(evaluate(db,meta,trial,(tape,cash,fixes,actions,adjusted),cache,inventory))
             counts.update(route for route,_ in cache.values())
         check_inputs(db,history)
     original = [t for t in results if identity(t["plan"]) in fixed]
@@ -191,7 +205,10 @@ def build(root, history, events, saved, control, out):
     controls = {level:sum(all("nav" in x for x in t["scenarios"][level]) for t in original)
                for level in LEVELS}
     print("Fixed requests",controls,"All requests",len(results))
-    report = dict(fixed_pairs=controls,requests=len(results),release=PARENT,control=CONTROL,action_inventory=ACTIONS,markets=25,
+    screened = {level:sum(all(a["status"]=="screened" for a in r["scenarios"][level])
+                          for r in results) for level in LEVELS}
+    print("Screened",screened)
+    report = dict(screened=screened,limits=LIMITS,fixed_pairs=controls,requests=len(results),release=PARENT,control=CONTROL,action_inventory=ACTIONS,markets=25,
                   fallback_unavailable=["US"],promotions=0,intervals=dict(counts),
                   pairs=summary,comparisons=results)
     with out.open("x") as stream:
