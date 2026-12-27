@@ -54,7 +54,7 @@ const assert=require("node:assert/strict"),{chromium}=require("playwright");
    await mode.selectOption("silver");
    await panel.getByLabel("Gold market").selectOption("TO");
    assert.equal(await mode.inputValue(),"silver");
-   await panel.getByLabel("Gold market").selectOption("XETRA");
+   await panel.getByLabel("Gold market").selectOption("PR");
    assert.equal(await mode.inputValue(),"gold");
    assert.equal(await mode.locator("option[value=silver]").getAttribute("disabled"),"");
    assert.deepEqual(errors,[]);

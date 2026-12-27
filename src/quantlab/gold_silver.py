@@ -94,3 +94,32 @@ def exchange_marks(folder,snapshot,days,db):
     notes={(k,i):dict(id=k,day=days[i],economic_return=r,source="B3",kind="exchange")
            for (k,i),r in overlay.items()}
     return overlay,notes
+
+INTERNATIONAL = "c4488a148dd2521d8b102e061588bf2a855005e871f398684933d44e4a4fb8ad"
+WORLD_RELEASE = sha256((PARENT+INTERNATIONAL+TAPE).encode()).hexdigest()
+
+
+def international_inputs(folder,snapshot):
+    require(snapshot==PARENT,"International dividends require the original execution release")
+    paths=folder/"dividend-expansion73.json"
+    saved=folder.parent.parent/"cash-reconciliation/sensitivity.parquet"
+    require(paths.is_file() and saved.is_file(),"Restore international dividend evidence")
+    checked(paths,INTERNATIONAL)
+    checked(saved,TAPE)
+    return paths,saved
+
+
+@lru_cache(maxsize=2)
+def international_counts(paths):
+    packet=json.loads(paths.read_bytes())
+    require(packet["source"]==PARENT and packet["promotions"]==0,"Unexpected dividend source")
+    counts={m:sum(x["level"] in ("archive","issuer") for x in rows)
+            for m,rows in packet["paths"].items()}
+    require(len(counts)==23 and sum(counts.values())==557,"Unexpected international release")
+    return {m:n for m,n in counts.items() if n}
+
+
+def international(folder,snapshot,market,days):
+    paths,saved=international_inputs(folder,snapshot)
+    require(market in international_counts(paths),"No supported dividend paths for this market")
+    return _load(paths,saved,market,tuple(days))

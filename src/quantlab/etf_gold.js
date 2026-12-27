@@ -137,7 +137,7 @@ globalThis.mountGold=function(root,request){
    if(node.type==="checkbox")node.checked=p[key];else node.value=p[key]??(key==="cap"?100:key==="weighting"?"equal":"");
   }
   showBenchmark();
-  tier.value=p.tier||"gold";
+  tier.value=p.international&&p.market==="SA"?"dividends":p.tier||"gold";
   restrictions();
   showWeights();
  }
@@ -235,6 +235,7 @@ globalThis.mountGold=function(root,request){
   if(Object.hasOwn(values,selected))node.value=selected;
  }
  const silverMarkets=new Set(["US","TO"]);
+ let world={};
  const tierLabel=el("label","Data tier",grid);
  tierLabel.hidden=true;
  const tier=el("select","",tierLabel);
@@ -325,7 +326,8 @@ globalThis.mountGold=function(root,request){
  function restrictions(){
   const supported=silverMarkets.has(market.value);
   tier.options[1].disabled=!supported;
-  const silver=tier.value==="silver";
+  if(tier.options[2])tier.options[2].disabled=market.value!=="SA";
+  const silver=tier.value==="silver"||tier.value==="dividends";
   fields.unique.disabled=silver;
   if(silver){
    fields.unique.checked=true;
@@ -333,7 +335,9 @@ globalThis.mountGold=function(root,request){
   }
   run.textContent=silver?"Run Silver comparison":"Run Gold comparison";
   if(!tierLabel.hidden){
-   tierNote.textContent=market.value==="SA"&&supported
+   tierNote.textContent=world[market.value]&&(market.value!=="SA"||tier.value==="dividends")
+    ? "Silver dividends · "+world[market.value]+" supported monthly holding paths across this market. Strict trading prices required. No exchange price repairs."
+    : market.value==="SA"&&supported
     ? "Brazil · Silver tests B3 exchange closes inside verified holding intervals. Trading dates and terminal valuations always require strict prices."
     : silver
     ? "Silver · Exploratory only. Both portfolios can use validated dividend returns between trades. Unique listings and strict exits are required. Gold prices still determine every trade."
@@ -347,10 +351,10 @@ globalThis.mountGold=function(root,request){
  tier.onchange=()=>{clear();restrictions();};
  market.onchange=()=>{
   clear();
-  const reset=tier.value==="silver"&&!silverMarkets.has(market.value);
+  const reset=tier.value==="silver"&&!silverMarkets.has(market.value)||tier.value==="dividends"&&market.value!=="SA";
   if(reset)tier.value="gold";
   scopeOptions(market.value==="TO"?"ETF|CAD":"ETF|USD");
-  if(reset)status.textContent="Silver is unavailable in this market. Gold is selected.";
+  if(reset)status.textContent="Previous evidence unavailable here. Gold is selected.";
  };scope.onchange=restrictions;
  function intervalPanel(){
   const box=el("details","");
@@ -438,11 +442,31 @@ globalThis.mountGold=function(root,request){
    if(catalog.intervalError)el("p",catalog.intervalError);
    if(catalog.silverRelease){
     if(catalog.exchangeRelease)silverMarkets.add("SA");
+    world=catalog.international||{};
+    for(const m of Object.keys(world))if(m!=="SA")silverMarkets.add(m);
+    if(world.SA)tier.add(new Option("Silver · Brazil dividends only","dividends"));
+    if(catalog.internationalError)el("p",catalog.internationalError);
     tierLabel.hidden=false;
     root.querySelector("summary").textContent="Gold and Silver backtests · 2011–2020";
     file.parentNode.firstChild.textContent="Replay Gold or Silver result JSON";
     const examples=el("div","",form);
     form.insertBefore(examples,grid);
+    if(catalog.worldPlans?.length){
+     const plans=catalog.worldPlans;
+     const label=el("label","International Silver examples",examples);
+     const choose=el("select","",label);
+     choose.style.maxWidth="100%";
+     choose.add(new Option("Choose a comparison…",""));
+     plans.forEach((p,i)=>choose.add(new Option([p.market,p.currency,p.asset,p.start,p.frequency,"top "+p.count].join(" · "),String(i))));
+     el("p",plans.length+" available here. Across 23 markets, dividend evidence completed 146 additional pairs out of 3,624 tested. Examples are listed by market and configuration.",examples);
+     choose.onchange=()=>{
+      if(!choose.value)return;
+      clear();
+      loadPlan(plans[Number(choose.value)]);
+      choose.value="";
+      status.textContent="International example loaded. Run Silver to compare both accounts.";
+     };
+    }
     el("p","Try a matched comparison · 63-session momentum vs low volatility, 5 bp per side.",examples);
     for(const [venue,asset,unit,year,freq,count,title] of [
       ["US","ETF","USD",2019,"quarterly",3,"Load Silver example · US ETFs 2019"],
@@ -822,7 +846,10 @@ globalThis.mountGold=function(root,request){
  function plan(){
   const [asset,currency]=scope.value.split("|");
   const p={asset,currency};
-  if(tier.value==="silver")p.tier="silver";
+  if(tier.value==="silver"||tier.value==="dividends"){
+   p.tier="silver";
+   if(tier.value==="dividends"||market.value!=="SA"&&world[market.value])p.international=true;
+  }
   for(const [k,node] of Object.entries(fields))if(k!=="scope")
    if(!["weights","cap"].includes(k)||fields.rule.value==="custom")p[k]=node.type==="number"?node.valueAsNumber:node.type==="checkbox"?node.checked:node.value;
   if(p.control!=="passive")delete p.benchmark_symbols;
@@ -851,7 +878,7 @@ globalThis.mountGold=function(root,request){
    el("strong","Silver · exploratory comparison",box);
    const added=!blocked&&packet.strictReasons.some(Boolean);
    el("p",blocked?"Silver remains blocked.":added?"Silver completed a comparison blocked under Gold.":"Gold also completed. Both accounts are unchanged.",box);
-   const exchange=p.market==="SA";
+   const exchange=p.market==="SA"&&!p.international;
    const line=table(box,["Portfolio","Gold control","Silver",exchange?"B3 marks":"Payments"]);
    packet.legs.forEach((leg,i)=>line([i?"Benchmark":"Strategy",packet.strictReasons[i]||"Complete",
        accounts[i].reason||"Complete",leg.distributions.length]));
@@ -873,7 +900,7 @@ globalThis.mountGold=function(root,request){
        e.code+" · "+e.id,e.day,e.amount+" "+p.currency,e.source,e.receipt])));
    }
    const strict=el("button","Run matching Gold control",box);
-   strict.onclick=()=>{const {tier:ignored,...control}=p;loadPlan(control);launch(control);};
+   strict.onclick=()=>{const {tier:ignored,international:unused,...control}=p;loadPlan(control);launch(control);};
   }
   const periods=el("button","Compare historical periods",output);
   periods.type="button";

@@ -22,6 +22,17 @@ class TierTests(unittest.TestCase):
         return leg(self.selected,"momentum_63",self.p,self.scope,list(fills),4,self.data,{},
                    mark_returns={(7,i):.05 for i in range(1,5)})
 
+    def test_international_requires_a_distinct_opt_in(self):
+        meta={"markets":{"KO":self.scope}}
+        p=dict(self.p,market="KO",international=True)
+        validate(p,meta)
+        for bad in (dict(p,international=False),dict(p,unique=False),dict(p,estimate=True),
+                    {k:v for k,v in p.items() if k!="tier"}):
+            with self.assertRaises(ValueError):
+                validate(bad,meta)
+        with self.assertRaises(ValueError):
+            validate(dict(self.p,international=True),self.meta)
+
     def test_explicit_opt_in(self):
         validate(self.p,self.meta)
         for field,value in [("tier","bronze"),("unique",False),("estimate",True),("market","KO")]:

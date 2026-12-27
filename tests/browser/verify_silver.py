@@ -75,8 +75,24 @@ def signature(p):
     return tuple(p[k] for k in ("market","asset","currency","start","frequency","count"))
 
 jobs=[]
-root,wide=map(Path,sys.argv[1:])
+root,wide=map(Path,sys.argv[1:3])
 studio=SimpleNamespace(root=root,gold_folder=root,silver_folder=wide)
+if len(sys.argv)==4:
+    grid=json.loads(Path(sys.argv[3]).read_bytes())
+    catalog=dispatch(studio,dict(action="gold_catalog"))
+    for row in grid["rows"]:
+        if row["status"]!="added":
+            continue
+        p=dict(row["plan"],tier="silver",international=True)
+        packet=dispatch(studio,dict(action="gold_replay",snapshot=catalog["snapshot"],plan=p))
+        assert packet["silverRelease"]==grid["release"]
+        assert [x is None for x in packet["strictReasons"]]==row["strict"]
+        assert all("reason" not in l for l in packet["legs"])
+        assert any(l["distributions"] for l in packet["legs"])
+        jobs.append((packet,p["bp"]))
+    assert len(jobs)==146
+    print("Validated international accounts",compare_accounts(jobs))
+    sys.exit(0)
 report=wide/"blocked-silver-complete.json"
 failures={}
 if report.exists():

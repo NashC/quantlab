@@ -53,7 +53,7 @@ def allocation(p):
 def validate(p, meta):
     require(isinstance(p,dict),"Check Gold settings")
     custom=p.get("rule")=="custom"
-    optional={"benchmark_symbols","tier","min_adv","max_vol_pct","weighting"}
+    optional={"international","benchmark_symbols","tier","min_adv","max_vol_pct","weighting"}
     require(set(p)-optional==(FIELDS|{"weights","cap"} if custom else FIELDS) and p["control"]!="custom",
             "Custom weights apply to the strategy only")
     for field,limit in (("min_adv",1e15),("max_vol_pct",10000)):
@@ -70,9 +70,12 @@ def validate(p, meta):
                 "Choose 1–50 distinct benchmark tickers")
     m = p["market"]
     require(m in CAL and m in meta["markets"], "Unknown Gold market")
+    if "international" in p:
+        require(p["international"] is True and p.get("tier")=="silver" and m not in ("US","TO"),
+                "Select international Silver dividends")
     if "tier" in p:
-        require(p["tier"]=="silver" and m in ("US","TO","SA") and p["unique"] is True
-                and p["estimate"] is False, "Silver requires US, Toronto or Brazil, unique lines and strict exits")
+        require(p["tier"]=="silver" and (m in ("US","TO","SA") or p.get("international")) and p["unique"] is True
+                and p["estimate"] is False, "Silver requires supported evidence, unique lines and strict exits")
     scope = meta["markets"][m]
     require(any([p["asset"], p["currency"]] == row[:2] for row in scope["choices"]),
             "Unavailable asset or currency")
@@ -364,6 +367,20 @@ def dispatch(studio, request):
             try:
                 inputs(studio.silver_folder,snapshot)
                 recovery["silverRelease"]=RELEASE
+                if (studio.silver_folder/"dividend-expansion73.json").is_file():
+                    from quantlab.gold_silver import international_inputs,international_counts
+                    try:
+                        paths,_=international_inputs(studio.silver_folder,snapshot)
+                        recovery["international"]=international_counts(paths)
+                        grid=studio.silver_folder/"world74.json"
+                        if grid.is_file():
+                            data=grid.read_bytes()
+                            if sha256(data).hexdigest()=="081bc2319e5e9533aef23f8d0f5abd14ab9f4eb154516127f723bf31f233bdaf":
+                                recovery["worldPlans"]=[dict(x["plan"],tier="silver",international=True)
+                                    for x in json.loads(data)["rows"] if x["status"]=="added"
+                                    and (root/(x["plan"]["market"]+".parquet")).is_file()]
+                    except (ValueError,OSError):
+                        recovery["internationalError"]="International dividend evidence changed."
                 intervals=studio.silver_folder/"interval-review.json"
                 if intervals.is_file():
                     try:
@@ -389,7 +406,11 @@ def dispatch(studio, request):
         from quantlab.gold_silver import supplemental, RELEASE
         require(review is None and hasattr(studio,"silver_folder"),
                 "Silver unavailable. Open the Lab with its matching dividend evidence.")
-        if p["market"]=="SA":
+        if p.get("international"):
+            from quantlab.gold_silver import international,WORLD_RELEASE
+            silver_marks,silver_notes=international(studio.silver_folder,snapshot,p["market"],scope["days"])
+            release=WORLD_RELEASE
+        elif p["market"]=="SA":
             from quantlab.gold_silver import exchange_marks, B3_RELEASE
             require(p["currency"]=="BRL" and (studio.silver_folder/"chains.json").is_file(),
                     "Brazilian exchange evidence unavailable")
@@ -432,7 +453,7 @@ def dispatch(studio, request):
             if combined is not None:
                 gold_combined.extend(db, combined, p["market"], scope, marks, notes)
         if silver:
-            if p["market"]=="SA":
+            if p["market"]=="SA" and not p.get("international"):
                 marks,notes=exchange_marks(studio.silver_folder,snapshot,scope["days"],db)
             else:
                 marks,notes=silver_marks,silver_notes

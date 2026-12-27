@@ -411,3 +411,28 @@ Run `python -m quantlab.gold_dividend_paths ROOT HISTORY WIDE OUT --internationa
 to inspect the other 23 venues. Of 709 cash-only monthly paths, 537 have archive
 support, 20 have issuer support and 152 lack an approved overlay. A supported
 monthly path does not establish annual portfolio eligibility.
+
+### International Silver portfolio coverage
+
+With frozen execution-v2 and the matching Silver package, use
+`python -m quantlab.gold_dividend_paths ROOT HISTORY WIDE WIDE/dividend-expansion73.json --international`
+then `python -m quantlab.silver_world ROOT WIDE WIDE/world74.json`.
+The Lab checks the release before offering the international examples.
+Select an example and run Silver, then run the matching Gold control.
+Brazilian dividend-only runs are separate from the existing B3 exchange replay.
+
+The fixed 2011–2020 discovery grid uses each venue's available yearly choices.
+Both portfolios rank the same eligible universe in local currency, selecting
+1, 3, 5 or 10 positions by 63-session momentum versus low volatility, rebalanced
+monthly or quarterly at 5 bp per side. No estimated exits or membership filter.
+All entries, sales and final valuations require strict closes.
+
+Across 23 venues the 557 supported monthly paths contain 562 distinct payments.
+366 of 3,624 pairs complete under Gold. Silver adds 146 across 16 venues (80
+stock and 66 ETF configurations), leaving 3,112 blocked. Only 93 distinct
+payments appear in newly complete pairs. Counts measure configuration coverage,
+not independent investment opportunities or future performance. No Gold upgrades.
+
+Run tests/browser/verify_international.py with ROOT WIDE to check cash arithmetic.
+Run tests/browser/verify_world_grid.py and tests/browser/verify_silver.py with
+ROOT WIDE WIDE/world74.json to verify both legs and new daily account paths.
