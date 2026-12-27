@@ -6,7 +6,28 @@
 
 ## Current handoff
 
-### Current sprint · Broad historical backtesting
+### Current sprint · Gold and Silver backtesting
+
+Prioritize completed, reproducible comparisons on existing data. Keep EODHD as the primary archive. Buy or collect independent evidence in batches when it can change a decision, recover complete comparisons or establish the basis for a Gold promotion.
+
+| Mode | Intended use | What the Lab must enforce |
+|---|---|---|
+| Gold | Strict control for research and potential formal evaluation | Preserve the current strict tape and eligibility rules. Formal use still requires the study’s own evidence and approval gates. |
+| Silver | Exploratory backtests | Opt in to dated, validated holding returns. Report every use and show the matching strict outcome, including failures. Never promote an input through a successful run. |
+| Bronze | Discovery | Show coverage and defects only. Exclude from performance comparisons. |
+
+**First release.** Start with the 2011–2020 US and Toronto cash pilot. Of 5,551 cash-only listing-months, 5,339 replayed, including 74 with issuer support throughout. The other 212 remain blocked. These counts describe listing-months. Measure the actual increase in complete strategy and benchmark pairs separately. Hold Korean acquisition for authorized access. Keep Brazilian bridges outside the initial Silver release.
+
+| Parallel work | Owner | Acceptance |
+|---|---|---|
+| Evidence and engine | Worker 1 | Pin the release and dividend evidence. Permit only supported interior returns. Preserve rankings, entry, rebalance, terminal prices, exit treatment and costs on both legs. |
+| Comparison workflow | Worker 2 with Worker 1 | Choose the tier before running. Display support, limitations, strict comparison and reasons. Preserve mode and source identity on export and replay. Keep existing saved runs compatible. |
+| Independent validation | Worker 3 | Check reconstructed returns, duplicate actions, boundaries, timing and both accounts. Verify identical results where no repair is used and no silent fallback on missing evidence. |
+| Product acceptance | Shared | Test a newly completed run, unchanged control and unresolved case. Track complete pairs by tier, blocked reasons, changed conclusions, replay equality and latency. Verify recovery before formal use. |
+
+Focus subsequent sprints on the highest-impact blocker measured by additional complete pairs. Do not pursue every price difference or add arbitrary ticker exceptions. The following P1–P4 requirements still apply.
+
+### Broad historical backtesting
 
 **Decision.** Pause all individual-name investigations, including outstanding ETF price, cash and session cases. Preserve their evidence and existing results. Resume only for a reproducible cross-market defect or an explicitly chosen research question. Do not acquire individual quotes or create new ticker exceptions during this sprint.
 
