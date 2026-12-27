@@ -296,7 +296,7 @@ globalThis.mountGold=function(root,request){
  fields.rule.addEventListener("change",showWeights);showWeights();
  field("unique","Require a single identified ISIN line worldwide ","checkbox");
  field("flexible","Allow fewer positions when the eligible pool is smaller ","checkbox");
- fields.flexible.onchange=()=>{if(fields.flexible.checked)fields.unique.checked=true;};
+ fields.flexible.onchange=()=>{if(fields.flexible.checked)fields.unique.checked=true;restrictions();};
  el("p","Flexible sizing uses two equal-weight ranked rules and unique listings. The count is a cap at each rebalance. Empty selections, missing trades and unresolved exits still block a run.",form);
  field("members","Historical US stock members only ","checkbox");
  field("estimate","Scenario · estimate US cash acquisitions ","checkbox");
@@ -332,7 +332,7 @@ globalThis.mountGold=function(root,request){
   tier.options[1].textContent=market.value==="SA"?"Silver · B3 exchange prices":"Silver · exploratory dividends";
   if(tier.options[2])tier.options[2].disabled=market.value!=="SA";
   const silver=tier.value==="silver"||tier.value==="dividends";
-  fields.unique.disabled=silver;
+  fields.unique.disabled=silver||fields.flexible.checked;
   if(silver){
    fields.unique.checked=true;
    fields.estimate.checked=false;
@@ -594,7 +594,7 @@ globalThis.mountGold=function(root,request){
       venue.onchange=groups;group.onchange=years;year.onchange=render;groups();
       use.onclick=()=>{
        clear();tier.value="gold";market.value=venue.value;scopeOptions(group.value);
-       fields.unique.checked=true;fields.flexible.checked=fields.members.checked=fields.estimate.checked=false;
+       fields.unique.checked=true;fields.flexible.checked=fields.members.checked=fields.estimate.checked=false;restrictions();
        fields.symbols.value="";weights.value="";resetFilters();
        if(fields.rule.value==="custom")fields.rule.value=fields.control.value==="momentum_63"?"volatility_63":"momentum_63";
        showWeights();start.value=end.value=year.value;
@@ -872,7 +872,7 @@ globalThis.mountGold=function(root,request){
      start.value=y;end.value=+y+span-1;fields.frequency.value=f;
      resetFilters();fields.rule.value=rules[0];fields.control.value=rules.at(-1);weights.value="";showWeights();showBenchmark();
      fields.bp.value=5;fields.count.value=3;fields.symbols.value="";
-     fields.flexible.checked=fields.members.checked=fields.unique.checked=fields.estimate.checked=false;
+     fields.flexible.checked=fields.members.checked=fields.unique.checked=fields.estimate.checked=false;restrictions();
      choose.value="";
      status.textContent=reviewed?"Loaded reviewed cash settings. Run to recalculate.":"Loaded strict settings. Run to recalculate on the current package.";
     };

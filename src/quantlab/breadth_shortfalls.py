@@ -21,6 +21,8 @@ def screen(root, wide, output):
     grouped = {}
     for idx, m, asset, unit, date, cap in json.loads(pilot.read_bytes())["one_short"]:
         grouped.setdefault((m,asset,unit,date,cap), []).append(idx)
+    pairs = wide/"breadth84/breadth-v26/JSE/pairs.parquet"
+    checked(pairs,"c59ccbfa5e6c3feef2e10cb0e25700ec134503723f69f1a08a0e7898048c4647")
     results = []
     with duckdb.connect() as db:
         db.read_parquet(str(root/"gold.parquet")).create_view("g")
@@ -53,7 +55,14 @@ def screen(root, wide, output):
             counts = Counter(reason for _,reason in records)
             require(len(set(k for k,_ in records)) == len(records) and
                     counts["selected pool"] == cap-1, "Unreconciled scope")
+            conflicts = []
+            if m == "JSE":
+                candidates = {k for k,reason in records if reason == "verify membership"}
+                for left,right,k in db.read_parquet(str(pairs)).select("left_id,right_id,k").fetchall():
+                    if k == day and candidates.intersection((left,right)):
+                        conflicts.append([left,right])
             results.append(dict(indices=indices, market=m, date=date, counts=counts,
+                                asset=asset, currency=unit, cap=cap, paired_ids=sorted(conflicts),
                                 review=[k for k,reason in records if reason=="verify membership"]))
             print(indices, m, date, counts)
     with output.open("x") as stream:

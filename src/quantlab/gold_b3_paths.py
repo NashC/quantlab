@@ -99,6 +99,11 @@ def run(root,history,report,out, *, scoped=False):
     summary=dict(paths=len(rows),complete=sum(r["baseline"]=="complete" for r in results),
                  candidates=sum(r["candidate"] for r in results),promotions=0,
                  reasons=dict(Counter(c["reason"] for r in results for c in r["chains"])))
+    if scoped:
+        from quantlab.gold_silver import BRIDGES
+        from hashlib import sha256
+        payload = json.dumps(dict(source=DECADE,summary=summary,paths=results),allow_nan=False)
+        require(sha256(payload.encode()).hexdigest()==BRIDGES, "Scoped replay differs from frozen paths")
     with out.open("x") as stream:
         json.dump(dict(source=DECADE,summary=summary,paths=results),stream,allow_nan=False)
     print(summary)
