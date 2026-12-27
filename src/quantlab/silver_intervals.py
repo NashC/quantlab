@@ -9,7 +9,7 @@ import duckdb
 
 from quantlab.gold_endpoint_accounts import account, bind_actions, check_inputs
 from quantlab.gold_lab import checked, schedule, targets
-from quantlab.gold_silver import supplemental, PARENT
+from quantlab.gold_silver import supplemental, PARENT, RELEASE
 from quantlab.gold_us_actions import inventory
 from quantlab.historian import require
 
@@ -19,9 +19,9 @@ ROUTES = {"no volume", "status 2", "absent", "status 3"}
 
 def bridge(a, b, bars, tape, events, days):
     """From strict a through the first resumed trade at b. Require strict b+1."""
-    if b-a < 2 or a not in tape or b+1 not in tape:
+    if a<0 or b+1>=len(days) or b-a < 2 or a not in tape or b+1 not in tape:
         return "anchors", None
-    if any(days[a] < day <= days[b+1] for day in events):
+    if any(days[a] <= day <= days[b+1] for day in events):
         return "action", None
     rows = [bars.get(i) for i in range(a,b+2)]
     for row in rows:
@@ -51,7 +51,7 @@ def bridge(a, b, bars, tape, events, days):
         gross = last[0]/first[0]
         if not .8<gross<1.2 or abs(last[1]/first[1]-gross)>1e-4:
             return "basis or extreme", None
-    if not isclose(1+tape[b+1][1],right[0]/trade[0],rel_tol=1e-8):
+    if tape[b+1][1] is None or not isclose(1+tape[b+1][1],right[0]/trade[0],rel_tol=1e-8):
         return "successor", None
     return route, trade[0]/left[0]
 
@@ -69,17 +69,24 @@ def simulate(plan, db, days, tape, raw, events, cash, counts):
             for key,_,_ in book[start]:
                 prices = tape[key]
                 require(start in prices and stop in prices,"Protected execution")
+                require(len({k for k,_,_ in book[start]})==plan["count"],"Duplicate holding")
+                require(prices[start][0] is not None and isfinite(prices[start][0])
+                        and prices[start][0]>0,"Invalid entry")
                 gross = 1.
                 i = start+1
                 while i<=stop:
                     if i in prices:
-                        gross *= 1+prices[i][1]
+                        px,r = prices[i]
+                        require(px is not None and isfinite(px) and px>0 and r is not None
+                                and isfinite(r) and r>-1,"Invalid strict holding")
+                        gross *= 1+r
                     elif (key,i) in cash:
                         gross *= 1+cash[key,i]
                     else:
                         a = i-1
                         while i+1<stop and i+1 not in prices and (key,i+1) not in cash:
                             i += 1
+                        require(start<=a<i<stop and i+1<=stop,"Gap outside holding period")
                         route,factor = bridge(a,i,raw[key],prices,events[key],days)
                         if factor is None:
                             counts[route] += 1
@@ -87,6 +94,7 @@ def simulate(plan, db, days, tape, raw, events, cash, counts):
                         evidence[key,a,i] = [key,days[a],days[i],route,factor]
                         gross *= factor
                     i += 1
+                require(isfinite(gross) and gross>0,"Invalid period multiple")
                 basket[key] = ("endpoint",gross)
         result = account(orders,periods,"endpoint",plan["bp"],plan["count"])
         require("block" not in result,"Unexpected endpoint failure")
@@ -101,8 +109,12 @@ def run(root,wide,history,out):
     checked(root/"execution.json",PARENT)
     meta = json.loads((root/"execution.json").read_bytes())
     checked(root/"gold.parquet",meta["signals"])
-    plans = [r["plan"] for r in json.loads(report.read_bytes())["rows"]
+    packet = json.loads(report.read_bytes())
+    require(packet["source"]==PARENT,"Wrong blocker release")
+    plans = [r["plan"] for r in packet["rows"]
              if set(r["reasons"])<=ROUTES]
+    require(len(plans)==len({json.dumps(p,sort_keys=True) for p in plans})==55,
+            "Unexpected interval grid")
     completed,counts = [],Counter()
     with duckdb.connect(config={"threads":2}) as db:
         db.read_parquet(str(root/"gold.parquet")).create_view("gold")
@@ -138,7 +150,7 @@ def run(root,wide,history,out):
     require(sum(counts.values())+len(completed)==len(plans),"Pilot count mismatch")
     summary = dict(screened=len(plans),routes=routes,first_failure=counts,promotions=0)
     with out.open("x") as f:
-        json.dump(dict(source=PARENT,report=REPORT,summary=summary,results=completed),f,allow_nan=False)
+        json.dump(dict(source=PARENT,silver=RELEASE,mode="interval-only",report=REPORT,summary=summary,results=completed),f,allow_nan=False)
     print(summary)
 
 

@@ -33,3 +33,10 @@ class IntervalChecks(unittest.TestCase):
         self.assertIsNone(self.check()[1])
         del self.tape[3]
         self.assertIsNone(self.check()[1])
+
+    def test_observation_window_and_anchors(self):
+        self.assertIsNone(self.check([self.days[0]])[1])
+        self.assertIsNone(self.check([self.days[-1]])[1])
+        self.assertIsNone(bridge(0,2,self.bars,self.tape,[],self.days[:3])[1])
+        self.tape[3]=(110,None)
+        self.assertIsNone(self.check()[1])
