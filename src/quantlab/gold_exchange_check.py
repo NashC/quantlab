@@ -12,7 +12,15 @@ from quantlab.gold_lab import checked
 from quantlab.gold_reviewed import PARENT
 from quantlab.historian import require
 
-DIGESTS = {2019:"5170d3f8f079c3306424b36c2fae9b467391f8fa37d16d389f487b4c5c28edb9",
+DIGESTS = {2011:"0cf67787cc1b77dde67a4ff1a340123ab261ce252245d24b5d32ec5b8b162359",
+           2012:"98771b1248a3f19b547609ed4fd6c8da0eb396140afb6de91946db457c855465",
+           2013:"b6dfb0d73181a60cc65083c2b185a1cbb0c95b87b21f873cc151515c65e47636",
+           2014:"613d76f8a64c7ffba0406cb54c1fd187266f55ed8b6037cb85993b2071a5aae7",
+           2015:"593f8740ec1aa87c80c54c623f1759530b6b32cdadd34a64f0fc66a529f34e35",
+           2016:"ffc82a9b973cb5901e68dc11bea1bbc9bf0a2c46749e0efe5a7a89229bc0d81f",
+           2017:"af6aaa85187c1d58ec6565522644066da573a7dc5b579c1d4c906ae95a2dea86",
+           2018:"9d66136179d9822476c6035000167aecf2665f4396619e4d74c0011745a0c507",
+           2019:"5170d3f8f079c3306424b36c2fae9b467391f8fa37d16d389f487b4c5c28edb9",
            2020:"86442168939b9da7b3cc1ec1662c333ee5ab4c75f2be1865b5bf55ba4c52168f"}
 
 
@@ -50,7 +58,8 @@ def classify(quote, px):
     return "same close" if abs(px-quote[0])<1e-8 else "basis review"
 
 
-def build(root, first, second, out):
+def build(root, first, second, out, *earlier):
+    require(len(earlier) in (0,2,8), "Supply 2017–18 or 2011–18 archives in year order")
     checked(root/"execution.json", PARENT)
     meta=json.loads((root/"execution.json").read_bytes())
     checked(root/"gold.parquet",meta["signals"])
@@ -61,7 +70,7 @@ def build(root, first, second, out):
     with duckdb.connect() as db:
         db.read_parquet(str(root/"gold.parquet")).create_view("gold")
         db.read_parquet(str(root/"SA.parquet")).create_view("tape")
-        for year,path in ((2019,first),(2020,second)):
+        for year,path in [*zip(range(2019-len(earlier),2019),earlier),(2019,first),(2020,second)]:
             universe=db.execute("""select distinct id,code,isin from gold
                 where market='SA' and currency='BRL' and year(fill)=? and length(isin)=12""",[year]).fetchall()
             ids={(code,isin):key for key,code,isin in universe}
