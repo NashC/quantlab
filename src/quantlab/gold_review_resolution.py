@@ -8,7 +8,7 @@ from quantlab.gold_endpoint_review import review
 from quantlab.gold_spike_sources import EVIDENCE
 from quantlab.historian import require
 
-EXPANDED = "2d46a95b7dbe4203eca060396939a537227e19833f3eaf510d1371b1ebd05911"
+EXPANDED = "31d8e9a9b32407e8cac45f8578b627656d99cd244fa9f9c898bf8b8f9ac63350"
 
 
 def convention(info):

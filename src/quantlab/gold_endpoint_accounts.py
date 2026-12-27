@@ -32,6 +32,14 @@ def check_inputs(db, history):
     return folders
 
 
+def bind_actions(db, market, folder):
+    # Keep one view namespace. A TEMP view otherwise shadows the next market.
+    if market == "US":
+        db.execute("create or replace view a as from us_events")
+    else:
+        db.read_parquet(str(folder/"all_actions.parquet")).create_view("a",replace=True)
+
+
 def holding(key, start, stop, days, tape, cash, fixes, actions, adjusted):
     bars = tape[key]
     if start not in bars or stop not in bars:
@@ -181,10 +189,7 @@ def build(root, history, events, saved, control, out, *, include_us=False):
             actions,adjusted = None,{}
             if market in folders or (market=="US" and include_us):
                 folder = folders.get(market,history/"breadth-v14")
-                if market=="US":
-                    db.execute("create or replace temp view a as from us_events")
-                else:
-                    db.read_parquet(str(folder/"all_actions.parquet")).create_view("a",replace=True)
+                bind_actions(db,market,folder)
                 db.read_parquet(str(folder/"bars-*.parquet"),union_by_name=True).create_view("b",replace=True)
                 actions = defaultdict(list)
                 inventory = defaultdict(list)

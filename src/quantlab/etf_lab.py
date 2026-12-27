@@ -127,7 +127,7 @@ def endpoint_report(path, *, allow_resolved=False):
     raw = path.read_bytes()
     allowed = {"30ae7a4e1f68617e2e73b58108b5def810845268ce850bd3ba34575fffba4d4c"}
     if allow_resolved:
-        allowed.add("91c29079f568b23532619cb88372db5ef262e4d4b34fd9ceb57d4fbc31ec44c2")
+        allowed.add("69d0a741b943600b50dacf9ae04da1eb8f3b5f0d3c0bd89e536fe9e92c46350a")
     require(sha256(raw).hexdigest() in allowed,
             "Changed endpoint report. Restore the verified file.")
     return json.loads(raw)

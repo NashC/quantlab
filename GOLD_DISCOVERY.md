@@ -321,3 +321,18 @@ scenario. All other intervals stay on hold. Returns are measured across
 real closes. No synthetic trades, eligibility changes or fills are
 introduced. The comparison holds the original Gold rankings fixed and is
 separate from any replay that rebuilds the signal universe.
+
+### Endpoint follow-up replay
+
+Use a fresh private directory with the pinned review-verified/evidence.json. Run
+gold_endpoint_accounts with the original five frozen inputs, output us-v2.json
+in this directory and add --include-us. Run gold_review_resolution on the
+directory. Supply its resolved.json to the Lab with --endpoint-report. Earlier
+resolved reports require a rebuild because the US action view shadowed Xetra.
+The original screened.json remains available for the unmodified baseline.
+
+The corrected replay has 61 screened, 74 under review and 359 blocked. Eight
+Xetra plans changed reasons or flags. All valuation paths stayed identical.
+The 43 Korean two-session files must match as a set for offline replay.
+Sixteen matched both closes, 23 matched returns within ten basis points only
+and four had invalid daily high/low ranges. No observation grants eligibility.

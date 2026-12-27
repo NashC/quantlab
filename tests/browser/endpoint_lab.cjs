@@ -22,7 +22,7 @@ const {chromium}=require("playwright");
    assert.equal(await page.locator("#epPlan option").count(),revised?61:57);
    await choose("Status","review");
    await choose("Reason","split review");
-   assert.equal(await page.locator("#epPlan option").count(),revised?17:18);
+   assert.equal(await page.locator("#epPlan option").count(),18);
    await choose("Reason","extreme daily return");
    assert.equal(await page.locator("#epPlan option").count(),revised?56:53);
    await page.locator("#endpoints summary").filter({hasText:"Inspect flagged results"}).click();

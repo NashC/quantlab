@@ -1,4 +1,10 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import duckdb
+
+from quantlab.gold_endpoint_accounts import bind_actions
 
 from quantlab.gold_review_resolution import clears, convention
 from quantlab.gold_spike_sources import compare, check_cache
@@ -42,3 +48,11 @@ class ResolutionTests(unittest.TestCase):
         self.assertEqual(compare([(10,1),(13,1)],.31),"basis review")
         for quote in (None,(13,0)):
             self.assertEqual(compare([(10,1),quote],.30),"missing trade")
+
+    def test_us_does_not_shadow_next_market(self):
+        with duckdb.connect() as db, TemporaryDirectory() as folder:
+            db.execute("create temp table us_events as select 1 id")
+            db.sql("select 2 id").write_parquet(str(Path(folder)/"all_actions.parquet"))
+            for market, key in [("US",1),("XETRA",2),("US",1)]:
+                bind_actions(db, market, Path(folder))
+                self.assertEqual(db.sql("select id from a").fetchall(),[(key,)])
