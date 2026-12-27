@@ -1,6 +1,6 @@
 """Offline impact of repair candidates. Never issue market requests or replace strict prices."""
 from collections import Counter,defaultdict
-from math import prod
+from math import prod, isfinite
 import json
 import sys
 from pathlib import Path
@@ -20,25 +20,37 @@ def load(path,digest):
     return json.loads(path.read_bytes())
 
 
-def brazil(db,scope,plans,chains):
-    days=scope["days"]
-    tape={(k,i):r for k,i,r in db.sql("select id,i,ret from tape").fetchall()}
+def bridges(days,tape,chains):
     overlay={}
     for row in chains["paths"]:
         if not row["candidate"]:
             continue
+        pending={}
+        valid=True
         for c in row["chains"]:
             start=days.index(c["start"])
+            stop=days.index(c["end"])+1
+            require(stop-start+1==len(c["moves"]) and stop>start and
+                    (row["id"],start-1) in tape and all(isfinite(x) and x>-1 for x in c["moves"]),
+                    "Invalid bridge interval")
             for i,r in enumerate(c["moves"][:-1],start):
                 key=row["id"],i
-                require(key not in tape and key not in overlay,"Overlapping bridge")
-                overlay[key]=r
+                require(key not in tape and key not in overlay and key not in pending,"Overlapping bridge")
+                pending[key]=r
             # The strict successor must already reflect the recovered close.
             next_day=(row["id"],days.index(c["end"])+1)
             require(next_day in tape,"Missing successor")
-            if abs(tape[next_day]-c["moves"][-1])>1e-4:
-                for i in range(start,next_day[1]):
-                    del overlay[row["id"],i]
+            if not isfinite(tape[next_day]) or abs(tape[next_day]-c["moves"][-1])>1e-4:
+                valid=False
+        if valid:
+            overlay.update(pending)
+    return overlay
+
+
+def brazil(db,scope,plans,chains):
+    days=scope["days"]
+    tape={(k,i):r for k,i,r in db.sql("select id,i,ret from tape").fetchall()}
+    overlay=bridges(days,tape,chains)
     stats=Counter()
     for row in plans["comparisons"]:
         p=row["plan"]
@@ -77,11 +89,11 @@ def blockers(db,folder):
     rows=db.sql("""with codes as (
       select g.id,g.k,g.i,case when g.role!='holding' then g.role
        when count(r.id)=0 then 'absent' when count(r.id)>1 then 'duplicate'
-       when bool_or(r.recovered) then 'recovered' when min(r.volume)<=0 then 'no volume'
+       when bool_or(r.recovered) then 'recovered' when min(r.volume) is null or not isfinite(min(r.volume)) or min(r.volume)<=0 then 'no volume'
        when min(r.status)=10 then 'cash' else 'status '||coalesce(min(r.status)::varchar,'unknown') end cause
        from gaps g left join raw r using(id,i) group by g.id,g.k,g.i,g.role)
        select id,k,string_agg(distinct cause,' + ' order by cause) from codes group by id,k""").fetchall()
-    return dict(Counter(r[2] for r in rows).most_common()),{(k,start) for k,start,cause in rows if cause=="cash"}
+    return dict(sorted(Counter(r[2] for r in rows).items(),key=lambda x:(-x[1],x[0]))),{(k,start) for k,start,cause in rows if cause=="cash"}
 
 
 def cash_support(db,market,days,only):
@@ -150,7 +162,7 @@ def run(root,history,wide,out):
                 evidence[key]=status[0]
         result["cash"]=[[*key,status] for key,status in sorted(evidence.items())]
     with out.open("x") as f:
-        json.dump(result,f,indent=2,allow_nan=False)
+        json.dump(result,f,sort_keys=True,indent=2,allow_nan=False)
     print(result["cash_support"])
     print(result["brazil"],sum(costs.values()),len(owners),Counter(evidence.values()))
     for m,c in result["blockers"].items():

@@ -20,3 +20,17 @@ class CashSupportTests(unittest.TestCase):
             self.assertEqual(cash_support(db,'US',days,{(2,0),(3,0),(4,0)}),
                              {'issuer':1,'archive':2})
             self.assertEqual(cash_support(db,'TO',days,{(2,0)}),{'issuer':0,'archive':0})
+
+    def test_bad_successor_excludes_entire_month(self):
+        from quantlab.gold_repair_impact import bridges
+        days=list("abcdef")
+        tape={(1,0):0,(1,2):0,(1,4):.03}
+        case={"paths":[dict(id=1,candidate=True,chains=[
+            dict(start="b",end="b",moves=[.01,0]),
+            dict(start="d",end="d",moves=[.02,0])])]}
+        self.assertEqual(bridges(days,tape,case),{})
+        tape[1,4]=0
+        self.assertEqual(bridges(days,tape,case),{(1,1):.01,(1,3):.02})
+        tape[1,3]=0
+        with self.assertRaises(ValueError):
+            bridges(days,tape,case)
