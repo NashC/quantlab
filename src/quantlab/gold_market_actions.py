@@ -12,6 +12,7 @@ from quantlab.gold_flag_investigation import split_check
 from quantlab.gold_lab import checked
 from quantlab.gold_reviewed import PARENT
 from quantlab.gold_us_actions import inventory
+from quantlab.historian import require
 
 
 def classify(kind, amount, wrong, count, index, prev, adjprev, close, adj):
@@ -47,6 +48,11 @@ def build(root, history, out):
         inventory(db,history,meta["markets"]["US"]["days"])
         for market,scope in sorted(meta["markets"].items()):
             folder=folders.get(market,history/"breadth-v14")
+            # Count the physical source separately so a stale view cannot silently drop a market.
+            source=history/"canonical-v3/actions.parquet" if market=="US" else folder/"all_actions.parquet"
+            expected=db.execute("""select count(*) from read_parquet(?)
+                where id in (select id from gold where market=?)
+                and ex_date between '2011-01-01' and '2020-12-31'""",[str(source),market]).fetchone()[0]
             bind_actions(db,market,folder)
             db.read_parquet(str(folder/"bars-*.parquet"),union_by_name=True).create_view("prices",replace=True)
             rows=db.execute("""
@@ -62,6 +68,7 @@ def build(root, history, out):
                 left join bars p on a.id=p.id and p.i=d.i-1
                 left join bars q on a.id=q.id and q.i=d.i
                 order by a.id,a.ex_date,a.receipt,a.ordinal""",[scope["days"],market]).fetchall()
+            require(len(rows)==expected, f'Action count changed for {market}')
             counts=Counter()
             for key,day,receipt,*args in rows:
                 reason=classify(*args)
