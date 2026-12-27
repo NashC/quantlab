@@ -25,3 +25,11 @@ class BreadthTests(unittest.TestCase):
         result = replay({0:[1,2],1:[1]},2,bars,{},5)
         self.assertAlmostEqual(result["nav"],1/1.0005**2)
         self.assertAlmostEqual(result["fees"],1-result["nav"])
+
+    def test_rejects_conflicting_and_nonfinite_marks(self):
+        for cash in ({(1,1):0.}, {(1,1):float("nan")}):
+            with self.assertRaises(ValueError):
+                replay({0:[1]},2,{1:{0:0.,1:0.,2:0.}},cash,5)
+        for rate in (None, -1., float("inf"), True):
+            with self.assertRaises(ValueError):
+                replay({0:[1]},1,{1:{0:0.,1:rate}},{},5)

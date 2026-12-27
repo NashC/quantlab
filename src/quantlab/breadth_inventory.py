@@ -1,5 +1,6 @@
 """Prioritize historical sourcing. Directory presence never establishes past membership."""
 from collections import Counter, defaultdict
+from hashlib import sha256
 import csv
 import json
 from pathlib import Path
@@ -13,8 +14,21 @@ from quantlab.historian import require
 from quantlab.market_intervals import COVERAGE
 
 
+PILOT = "df59a6034bbc1811fe73c03966c4270d8d4ef1d1a4235c3e67b95dab6ceca72a"
+INPUTS = "70798ab77db405dd4854e8b5c13d11f983da671654bcb2745f2c5a619cdfdf05"
+
+
+def verify_sources(wide, pilot):
+    checked(pilot, PILOT)
+    require(pilot.parent == wide/"breadth84", "Unexpected directory root")
+    files = sorted([*wide.glob("breadth84/*/*/directory.csv"), *wide.glob("history77/*/*/bars-*.parquet")])
+    manifest = "".join(f"{f.relative_to(wide)}:{fingerprint(f)}\n" for f in files)
+    require(sha256(manifest.encode()).hexdigest() == INPUTS, "Changed directory or history")
+
+
 def inventory(root, wide, pilot, output):
     checked(root/"execution.json", PARENT)
+    verify_sources(wide, pilot)
     meta = json.loads((root/"execution.json").read_bytes())
     data = json.loads(pilot.read_bytes())
     require(data["source"] == COVERAGE and not data["promotions"], "Wrong pilot")

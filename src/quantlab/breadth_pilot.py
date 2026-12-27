@@ -17,6 +17,7 @@ from quantlab.world_blockers import GRID
 
 def replay(baskets, end, bars, cash, bp):
     """Equal dollars after net trading costs. Never shrink after seeing a price."""
+    require(isfinite(bp) and 0 <= bp <= 100, "Invalid costs")
     held = {}
     value = 1.
     fees = turnover = 0.
@@ -37,14 +38,16 @@ def replay(baskets, end, bars, cash, bp):
         for i in range(a+1, b+1):
             for k in ids:
                 if i in bars[k]:
+                    require((k,i) not in cash, "Overlapping mark")
                     rate = bars[k][i]
                 elif i < b and (k, i) in cash:
                     rate = cash[k, i]
                 else:
                     return {"block": "missing"}
-                require(isfinite(rate) and rate > -1, "Invalid return")
+                require(type(rate) in (int, float) and isfinite(rate) and rate > -1, "Invalid return")
                 held[k] *= 1+rate
         value = sum(held.values())
+        require(isfinite(value) and value > 0, "Invalid NAV")
         path.append([a, b, ids, value, cost])
     return dict(nav=value, fees=fees, turnover=turnover, path=path)
 
@@ -75,7 +78,7 @@ def run(root, wide, output):
             for asset, currency, i, key, mom, vol, lag, fill in db.execute(
                     """select asset_class,currency,k,id,momentum_63,volatility_63,signal,fill
                     from g where market=? and cash_flag='' and isin_lines=1""", [m]).fetchall():
-                require(str(lag) == days[i-1] and str(fill) == days[i], "Signal lag")
+                require(i > 0 and isfinite(mom) and isfinite(vol) and str(lag) == days[i-1] and str(fill) == days[i], "Signal lag")
                 ranks[asset, currency, i].append((-mom, vol, key))
             bars = defaultdict(dict)
             for key, i, ret, px in db.sql("select id,i,ret,px from t").fetchall():
