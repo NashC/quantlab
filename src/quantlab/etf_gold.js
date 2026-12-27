@@ -192,7 +192,7 @@ globalThis.mountGold=function(root,request){
    const p=receipt.report.plan;
    const key=JSON.stringify(Object.keys(p).sort().filter(k=>!["rule","weights","cap","weighting"].includes(k)).map(k=>
     [k,k==="symbols"?[...new Set(p.symbols.toUpperCase().split(/[,\s]+/).filter(Boolean))].sort():p[k]]));
-   const desc=[tierName(p),p.market,p.asset,p.currency,p.start+"–"+p.end,p.frequency,p.bp+" bp",p.count+" positions",p.symbols||"all tickers",limits(p),p.members?"historical members":"",p.unique?"unique line":"",p.estimate?"estimated exits":"strict exits","vs "+names[p.control],p.benchmark_symbols].filter(Boolean).join(" · ");
+   const desc=[tierName(p),p.market,p.asset,p.currency,p.start+"–"+p.end,p.frequency,p.bp+" bp",(p.flexible?"up to ":"")+p.count+" positions",p.symbols||"all tickers",limits(p),p.members?"historical members":"",p.unique?"unique line":"",p.estimate?"estimated exits":"strict exits","vs "+names[p.control],p.benchmark_symbols].filter(Boolean).join(" · ");
    if(![desc,ruleName(p),id].join(" ").toLowerCase().includes(search.value.trim().toLowerCase()))continue;
    if(!groups.has(key)){
     const box=el("article","",results);el("strong",desc,box);groups.set(key,box);
@@ -295,6 +295,9 @@ globalThis.mountGold=function(root,request){
  }
  fields.rule.addEventListener("change",showWeights);showWeights();
  field("unique","Require a single identified ISIN line worldwide ","checkbox");
+ field("flexible","Allow fewer positions when the eligible pool is smaller ","checkbox");
+ fields.flexible.onchange=()=>{if(fields.flexible.checked)fields.unique.checked=true;};
+ el("p","Flexible sizing uses two equal-weight ranked rules and unique listings. The count is a cap at each rebalance. Empty selections, missing trades and unresolved exits still block a run.",form);
  field("members","Historical US stock members only ","checkbox");
  field("estimate","Scenario · estimate US cash acquisitions ","checkbox");
  el("p","A fixed benchmark holds every listed benchmark ticker at equal weights and rebalances on the same dates. An unavailable ticker blocks the comparison. Momentum buys the strongest returns. Reversal buys the weakest. Position count applies to those rules and low volatility. Equal weighting uses the full eligible set. Standalone inverse volatility and risk parity use all eligible basket names, up to 50, with 63 prior sessions. Eligibility limits apply to both portfolios. Leave blank for no limit. Ranked weights apply only to selected positions. Risk parity shrinks covariance 10% toward its diagonal.",form);
@@ -591,7 +594,7 @@ globalThis.mountGold=function(root,request){
       venue.onchange=groups;group.onchange=years;year.onchange=render;groups();
       use.onclick=()=>{
        clear();tier.value="gold";market.value=venue.value;scopeOptions(group.value);
-       fields.unique.checked=true;fields.members.checked=fields.estimate.checked=false;
+       fields.unique.checked=true;fields.flexible.checked=fields.members.checked=fields.estimate.checked=false;
        fields.symbols.value="";weights.value="";resetFilters();
        if(fields.rule.value==="custom")fields.rule.value=fields.control.value==="momentum_63"?"volatility_63":"momentum_63";
        showWeights();start.value=end.value=year.value;
@@ -869,7 +872,7 @@ globalThis.mountGold=function(root,request){
      start.value=y;end.value=+y+span-1;fields.frequency.value=f;
      resetFilters();fields.rule.value=rules[0];fields.control.value=rules.at(-1);weights.value="";showWeights();showBenchmark();
      fields.bp.value=5;fields.count.value=3;fields.symbols.value="";
-     fields.members.checked=fields.unique.checked=fields.estimate.checked=false;
+     fields.flexible.checked=fields.members.checked=fields.unique.checked=fields.estimate.checked=false;
      choose.value="";
      status.textContent=reviewed?"Loaded reviewed cash settings. Run to recalculate.":"Loaded strict settings. Run to recalculate on the current package.";
     };
@@ -890,6 +893,7 @@ globalThis.mountGold=function(root,request){
   }
   for(const [k,node] of Object.entries(fields))if(k!=="scope")
    if(!["weights","cap"].includes(k)||fields.rule.value==="custom")p[k]=node.type==="number"?node.valueAsNumber:node.type==="checkbox"?node.checked:node.value;
+  if(!p.flexible)delete p.flexible;
   if(p.control!=="passive")delete p.benchmark_symbols;
   if(p.weighting==="equal")delete p.weighting;
   for(const key of ["min_adv","max_vol_pct"])if(fields[key].value===""||p[key]===0)delete p[key];
@@ -897,6 +901,15 @@ globalThis.mountGold=function(root,request){
  }
  function display(p,packet,accounts,receipt){
   const blocked=accounts.some(a=>a.reason);
+  if(p.flexible){
+   el("strong","Flexible sizing · up to "+p.count+" positions per rule",output);
+   if(!blocked){
+    const sizes=Object.values(packet.legs[0].orders).map(o=>Object.keys(o.ids).length);
+    el("p",Math.min(...sizes)+"–"+Math.max(...sizes)+" positions held. Below the cap at "+sizes.filter(n=>n<p.count).length+" of "+sizes.length+" rebalances.",output);
+    if(Object.entries(packet.legs[0].orders).every(([d,o])=>JSON.stringify(o.ids)===JSON.stringify(packet.legs[1].orders[d].ids)))
+     el("strong","Both rules selected identical holdings at every rebalance.",output);
+   }
+  }
   const labels=[ruleName(p),names[p.control]+(p.benchmark_symbols?" · "+p.benchmark_symbols:"")];
   const size=new Set(p.symbols.toUpperCase().split(/[,\s]+/).filter(Boolean)).size;
   if(size&&packet.legs.slice(0,p.benchmark_symbols?1:2).some(l=>Object.values(l.orders||{}).some(o=>o.eligible<size)))

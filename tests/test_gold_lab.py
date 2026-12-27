@@ -17,6 +17,16 @@ class HistoricalExecution(unittest.TestCase):
     def replay(self):
         return leg(self.selected,"momentum_63",self.plan,self.scope,[1],3,self.data,{"42":self.event})
 
+    def test_flexible_uses_only_the_lagged_count(self):
+        self.plan.update(count=3, flexible=True)
+        self.assertIn("Only 1", self.replay()["reason"])
+        self.selected[1] = [(42,"AAA",1)]
+        self.assertEqual(self.replay()["blocker"]["kind"], "exit")
+        self.data[42].update({2:(.1,11.),3:(0,11.)})
+        self.assertIn("orders", self.replay())
+        self.selected[1] = []
+        self.assertIn("Only 0", self.replay()["reason"])
+
     def test_missing_execution_never_substitutes(self):
         self.data.clear()
         self.assertIn("entry",self.replay()["reason"])

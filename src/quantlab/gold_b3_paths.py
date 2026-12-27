@@ -32,7 +32,7 @@ def bridge(left,right,quotes,actions):
     return "reconstructed",moves
 
 
-def run(root,history,report,out):
+def run(root,history,report,out, *, scoped=False):
     checked(report,DECADE)
     checked(root/"execution.json",PARENT)
     meta=json.loads((root/"execution.json").read_bytes())
@@ -46,7 +46,13 @@ def run(root,history,report,out):
     with duckdb.connect() as db:
         db.read_parquet(str(root/"gold.parquet")).create_view("gold")
         db.read_parquet(str(root/"SA.parquet")).create_view("tape")
-        folder=check_inputs(db,history)["SA"]
+        if scoped:
+            from quantlab.breadth_inventory import verify_sources
+            verify_sources(history.parent, history.parent/"breadth84/final.json")
+            folder = history/"breadth-v28/SA"
+            checked(folder/"all_actions.parquet","16ffb8ec8b35fc6b144cc36a3a0e6f3a26f8bd7de668806dba94dd91cc5bd002")
+        else:
+            folder=check_inputs(db,history)["SA"]
         build_paths(db,"SA",scope)
         db.read_parquet(str(folder/"bars-*.parquet")).create_view("raw")
         db.read_parquet(str(folder/"all_actions.parquet")).create_view("acts")
@@ -99,4 +105,5 @@ def run(root,history,report,out):
 
 
 if __name__=="__main__":
-    run(*map(Path,sys.argv[1:]))
+    scoped = sys.argv[-1] == "--scoped"
+    run(*map(Path,sys.argv[1:-1] if scoped else sys.argv[1:]), scoped=scoped)

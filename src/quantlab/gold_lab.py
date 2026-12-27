@@ -53,7 +53,7 @@ def allocation(p):
 def validate(p, meta):
     require(isinstance(p,dict),"Check Gold settings")
     custom=p.get("rule")=="custom"
-    optional={"international","benchmark_symbols","tier","min_adv","max_vol_pct","weighting"}
+    optional={"flexible","international","benchmark_symbols","tier","min_adv","max_vol_pct","weighting"}
     require(set(p)-optional==(FIELDS|{"weights","cap"} if custom else FIELDS) and p["control"]!="custom",
             "Custom weights apply to the strategy only")
     for field,limit in (("min_adv",1e15),("max_vol_pct",10000)):
@@ -82,6 +82,11 @@ def validate(p, meta):
     require(all(isinstance(p[k],str) for k in ("rule","control")), "Invalid strategy name")
     require(p["rule"] in METRICS and (p["control"] in METRICS or (p["control"]=="passive" and "benchmark_symbols" in p)) and p["rule"] != p["control"],
             "Choose two different rules")
+    if "flexible" in p:
+        require(p["flexible"] is True and p["rule"] not in BROAD and p["control"] not in BROAD
+                and p["control"] != "passive" and "weighting" not in p and p["unique"] is True
+                and p["estimate"] is False and not p["symbols"],
+                "Flexible sizing needs two equal-weight ranked rules, unique lines, strict exits and no ticker list")
     require(p["frequency"] in ("monthly", "quarterly"), "Check schedule")
     require(all(type(p[k]) is int for k in ("start","end","count")) and
             2011 <= p["start"] <= p["end"] <= 2020 and 1 <= p["count"] <= 50,
@@ -192,7 +197,11 @@ def leg(selected, metric, p, scope, fills, end, data, terms, weights=None, *, ma
                     blocker=dict(code=code, day=days[k], kind=kind, id=key))
     for k, until in zip(fills, fills[1:]+[end], strict=True):
         names = selected[k]
-        if not names or (metric!="passive" and metric not in BROAD and len(names)!=p["count"]):
+        expected = p["count"]
+        if p.get("flexible") and names:
+            expected = min(expected, names[0][2])
+            require(all(n == names[0][2] for _,_,n in names), "Inconsistent eligible counts")
+        if not names or (metric!="passive" and metric not in BROAD and len(names)!=expected):
             return block(metric,k,f"Only {len(names)} eligible. No substitution.")
         ids = {str(key):code for key,code,_ in names}
         require(len(ids)==len(names), "Duplicate receipt")

@@ -36,7 +36,7 @@ with duckdb.connect(config={"threads": 2}) as db:
         marks = international(wide,PARENT,m,days)[0] if m in supported else {}
         jobs = []
         for row in rows:
-            p = dict(row["plan"], tier="silver")
+            p = dict(row["plan"], tier="silver", flexible=True)
             fills,end = schedule(days,p)
             selected = targets(db,p,days,fills)
             legs = []
@@ -45,8 +45,7 @@ with duckdb.connect(config={"threads": 2}) as db:
                 for i,period in zip(fills,reference["path"],strict=True):
                     assert i == period[0] and [x[0] for x in names[i]] == period[2]
                     assert len(names[i]) == min(names[i][0][2], p["count"])
-                # Only the allocation step uses equal weights on the pre-ranked names.
-                account = leg(names,"equal",p,scope,fills,end,tape,{},mark_returns=marks)
+                account = leg(names,metric,p,scope,fills,end,tape,{},mark_returns=marks)
                 assert "reason" not in account
                 legs.append(account)
             jobs.append([dict(days=days[fills[0]:end+1],legs=legs),p["bp"]])
