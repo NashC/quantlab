@@ -12,8 +12,9 @@ def close(a,b):
     assert abs(a-b)<D("1e-10"), (a,b)
 
 
-root,wide=map(Path,sys.argv[1:])
-report=json.loads((wide/"interval-review.json").read_bytes(),parse_float=D)
+root,wide=map(Path,sys.argv[1:3])
+compound=sys.argv[3:]==['--compound']
+report=json.loads((wide/("compound73.json" if compound else "interval-review.json")).read_bytes(),parse_float=D)
 meta=json.loads((root/"execution.json").read_bytes())
 db=duckdb.connect()
 db.read_parquet(str(root/"gold.parquet")).create_view("g")
@@ -93,5 +94,5 @@ for market,folder in (("US","breadth-v14"),("TO","breadth-v18/TO")):
             elapsed=(date.fromisoformat(days[dates[-1]])-date.fromisoformat(days[dates[0]])).days
             close(turn*D("365.25")/elapsed,leg["turnover"])
         assert seen==set(gaps)
-assert len(report["results"])==32 and periods==512
+assert (len(report["results"]),periods)==((38,608) if compound else (32,512))
 print("Verified",periods,"periods and",holdings,"holding multiples")

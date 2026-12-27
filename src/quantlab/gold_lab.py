@@ -298,6 +298,18 @@ def dispatch(studio, request):
         from quantlab.gold_inventory import inventory
         require(request.get("snapshot")==snapshot, "Reload the Gold catalog")
         return inventory(root)
+    interval_digest="6d9da9b829bee0654a44d7351d63c087316b915c3ebf15c01cf6e670705cc954"
+    if request["action"]=="gold_intervals":
+        from quantlab.gold_silver import inputs, RELEASE
+        require(request.get("snapshot")==snapshot and hasattr(studio,"silver_folder")
+                and review is None,"Reload the interval catalog")
+        inputs(studio.silver_folder,snapshot)
+        content=(studio.silver_folder/"interval-review.json").read_bytes()
+        require(sha256(content).hexdigest()==interval_digest,"Changed interval evidence")
+        packet=json.loads(content)
+        require(packet["source"]==snapshot and packet["silver"]==RELEASE
+                and packet["mode"]=="interval-only","Mismatched interval release")
+        return packet
     if request["action"]=="gold_catalog":
         from quantlab.gold_scan import matched
         presets = matched(studio.gold_readiness, snapshot) if hasattr(studio,"gold_readiness") else []
@@ -352,6 +364,13 @@ def dispatch(studio, request):
             try:
                 inputs(studio.silver_folder,snapshot)
                 recovery["silverRelease"]=RELEASE
+                intervals=studio.silver_folder/"interval-review.json"
+                if intervals.is_file():
+                    try:
+                        checked(intervals,interval_digest)
+                        recovery["intervalAvailable"]=True
+                    except (OSError,ValueError):
+                        recovery["intervalError"]="Interval evidence changed. Replay disabled."
                 if (studio.silver_folder/"chains.json").is_file():
                     from quantlab.gold_silver import BRIDGES, B3_RELEASE
                     try:

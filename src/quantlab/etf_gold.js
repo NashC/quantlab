@@ -352,12 +352,85 @@ globalThis.mountGold=function(root,request){
   scopeOptions(market.value==="TO"?"ETF|CAD":"ETF|USD");
   if(reset)status.textContent="Silver is unavailable in this market. Gold is selected.";
  };scope.onchange=restrictions;
+ function intervalPanel(){
+  const box=el("details","");
+  box.id="intervalPilot";
+  root.insertBefore(box,form);
+  el("summary","Interval backtests · 32 experimental comparisons",box);
+  el("p","Separate from Gold and Silver. At least one leg lacks daily coverage. These fixed selections use observed prices across holding gaps. No daily volatility or drawdown estimates.",box);
+  el("p","63-session momentum vs 63-session low volatility · equal weights · US and Toronto · 32 of 55 gap candidates from 328 comparisons. The other 23 remain blocked.",box);
+  const controls=el("div","",box);
+  controls.className="grid";
+  const pick=el("select","",el("label","Interval configuration",controls));
+  pick.style.maxWidth="100%";
+  const cost=el("input","",el("label","Interval cost (bp per side)",controls));
+  Object.assign(cost,{type:"number",min:"0",max:"100",step:"1",value:"5"});
+  const result=el("div","",box);
+  result.setAttribute("aria-live","polite");
+  let rows;
+  function show(){
+   result.replaceChildren();
+   if(!rows)return;
+   const bp=cost.valueAsNumber;
+   if(!Number.isInteger(bp)||bp<0||bp>100){
+    el("p","Enter whole basis points from 0 to 100.",result);
+    return;
+   }
+   const row=rows[pick.selectedIndex];
+   const returns=row.legs.map(leg=>{
+    const days=[leg.path[0].start],columns={},orders={};
+    leg.path.forEach(({start,end,holdings},i)=>{
+     if(days[i]!==start||start>=end)throw Error("Invalid interval calendar.");
+     days.push(end);
+     const weights={};
+     for(const [id,,multiple] of holdings){
+      const series=columns[id]??=[];
+      series[i]??=0;
+      series[i+1]=multiple-1;
+      weights[id]=1/holdings.length;
+     }
+     orders[start]=[null,weights];
+    });
+    const replay=replayTargets({days,columns},orders,"strict",bp,[]);
+    if(replay.reason||!Number.isFinite(replay.nav)||bp===5&&["fees","turnover","nav"].some(k=>Math.abs(replay[k]-leg[k])>1e-9))
+     throw Error("Interval replay mismatch.");
+    return replay;
+   });
+   const pct=v=>(100*v).toFixed(2)+"%";
+   const path=row.legs[0].path;
+   el("p",path[0].start+" to "+path.at(-1).end+" · "+bp+" bp per side · terminal mark without sale",result);
+   returns.forEach((v,i)=>el("p",(i?"Low volatility":"Momentum")+" · net "+pct(v.nav-1)+" · fees "+pct(v.fees)+" of starting capital · annual turnover "+pct(v.turnover),result));
+   el("p","Momentum minus low volatility · "+((returns[0].nav-returns[1].nav)*100).toFixed(2)+" percentage points",result);
+   const gaps=el("details","",result);
+   el("summary","Holding intervals used · "+row.intervals.length,gaps);
+   for(const [id,a,b,route,factor] of row.intervals)
+    el("p",id+" · "+a+" to "+b+" · "+(route==="flat"?"unchanged zero-volume marks":"absent sessions")+" · "+pct(factor-1),gaps);
+  }
+  function refresh(){
+   try{show();}catch(e){result.textContent=e.message;}
+  }
+  pick.onchange=cost.oninput=refresh;
+  box.ontoggle=async()=>{
+   if(!box.open||rows)return;
+   result.textContent="Loading interval evidence…";
+   try{
+    const packet=await request({action:"gold_intervals",snapshot});
+    rows=packet.results;
+    pick.replaceChildren();
+    for(const {plan:p} of rows)
+     pick.add(new Option([p.market,p.currency,p.asset,p.start,p.frequency,"top "+p.count].join(" · ")));
+    refresh();
+   }catch(e){result.textContent="Interval evidence unavailable. Reload the Lab.";}
+  };
+ }
  root.ontoggle=async()=>{
   if(!root.open||markets)return;
   status.textContent="Opening local Gold catalog…";
   try{
    const catalog=await request({action:"gold_catalog"});
    ({snapshot,markets,presets,reviewed}=catalog);
+   if(catalog.intervalAvailable)intervalPanel();
+   if(catalog.intervalError)el("p",catalog.intervalError);
    if(catalog.silverRelease){
     if(catalog.exchangeRelease)silverMarkets.add("SA");
     tierLabel.hidden=false;

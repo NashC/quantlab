@@ -40,3 +40,15 @@ class IntervalChecks(unittest.TestCase):
         self.assertIsNone(bridge(0,2,self.bars,self.tape,[],self.days[:3])[1])
         self.tape[3]=(110,None)
         self.assertIsNone(self.check()[1])
+
+    def test_compound_opt_in_rechecks_each_resumed_trade(self):
+        days=[f"2020-01-0{i}" for i in range(1,7)]
+        tape={0:(100,0),5:(110,110/105-1)}
+        bars={0:self.bars[0],1:self.bars[1],2:[101,101,2,1,False,False],
+              3:[101,101,2,0,False,False],4:self.bars[2],5:self.bars[3]}
+        self.assertIsNone(bridge(0,4,bars,tape,[],days)[1])
+        self.assertEqual(bridge(0,4,bars,tape,[],days,compound=True),("compound",1.05))
+        bars[3][1]=100
+        self.assertIsNone(bridge(0,4,bars,tape,[],days,compound=True)[1])
+        bars[2][1]=100
+        self.assertIsNone(bridge(0,4,bars,tape,[],days,compound=True)[1])

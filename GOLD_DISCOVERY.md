@@ -390,3 +390,24 @@ events. The observed price ratio spans the whole gap. Never allocate it across d
 The pilot adds 11 flat-only, 12 missing-only and 9 mixed-route comparisons
 (25 Toronto, 7 US). These are interval sensitivities only. No daily volatility,
 daily drawdown, new trading permissions or changes to either Lab tier.
+
+### Comparison Lab interval preview
+
+Use `interval-review.json` as the interval output name inside the Silver folder.
+The Lab checks its exact digest and release before offering the 32 fixed configurations.
+Recalculate costs at 0–100 whole basis points per side. The controls are independent
+of the Gold and Silver forms. The pinned comparison uses 5 bp and includes the first
+purchase without a final liquidation. Only interval results are available.
+
+An optional fifth output argument to the interval command records every failed
+interval in both accounts. A separate `--compound` run with output `compound73.json`
+checks repeated zero-volume and resumed-trade sequences within a single hold.
+It adds six Toronto candidates sharing one sequence. Thirteen comparisons have
+changing zero-volume marks and four have actions. Keep compound output outside
+the preview. Run `tests/browser/verify_intervals.py ROOT WIDE [--compound]`
+with the frozen raw inputs at WIDE/pilot-inputs for the independent account check.
+
+Run `python -m quantlab.gold_dividend_paths ROOT HISTORY WIDE OUT --international`
+to inspect the other 23 venues. Of 709 cash-only monthly paths, 537 have archive
+support, 20 have issuer support and 152 lack an approved overlay. A supported
+monthly path does not establish annual portfolio eligibility.

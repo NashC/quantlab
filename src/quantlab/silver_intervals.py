@@ -17,7 +17,7 @@ REPORT = "bff35923e4696a5a37179bda61007e3f40fb29074b4beb69e5cc675113ae3feb"
 ROUTES = {"no volume", "status 2", "absent", "status 3"}
 
 
-def bridge(a, b, bars, tape, events, days):
+def bridge(a, b, bars, tape, events, days, *, compound=False):
     """From strict a through the first resumed trade at b. Require strict b+1."""
     if a<0 or b+1>=len(days) or b-a < 2 or a not in tape or b+1 not in tape:
         return "anchors", None
@@ -45,6 +45,24 @@ def bridge(a, b, bars, tape, events, days):
         if any(x[:2]!=left[:2] for x in holes):
             return "changed zero-volume mark", None
         route = "flat"
+    elif compound and len(holes)>=3 and all(x and x[2]==2 for x in rows[1:-1]):
+        # Repeated zero/trade sequences with no strict mark between them.
+        previous = left
+        stale = False
+        for x in rows[1:-1]:
+            if x[3]==0:
+                if x[:2]!=previous[:2]:
+                    return "changed zero-volume mark", None
+                stale = True
+            else:
+                if not stale:
+                    return "mixed", None
+                ratio = x[0]/previous[0]
+                if not .8<ratio<1.2 or abs(x[1]/previous[1]-ratio)>1e-4:
+                    return "basis or extreme", None
+                previous = x
+                stale = False
+        route = "compound"
     else:
         return "mixed", None
     for first,last in ((left,trade),(trade,right)):
@@ -56,12 +74,13 @@ def bridge(a, b, bars, tape, events, days):
     return route, trade[0]/left[0]
 
 
-def simulate(plan, db, days, tape, raw, events, cash, counts):
+def simulate(plan, db, days, tape, raw, events, cash, counts, issues=None, compound=False):
     fills,end = schedule(days,plan)
     spans = list(zip(fills,fills[1:]+[end],strict=True))
     periods = [(days[a],days[b]) for a,b in spans]
     legs, evidence = [], {}
-    for book in targets(db,plan,days,fills).values():
+    failures = []
+    for rule,book in targets(db,plan,days,fills).items():
         orders = {}
         for start,stop in spans:
             require(len(book[start])==plan["count"],"Unexpected underfill")
@@ -87,23 +106,34 @@ def simulate(plan, db, days, tape, raw, events, cash, counts):
                         while i+1<stop and i+1 not in prices and (key,i+1) not in cash:
                             i += 1
                         require(start<=a<i<stop and i+1<=stop,"Gap outside holding period")
-                        route,factor = bridge(a,i,raw[key],prices,events[key],days)
+                        route,factor = bridge(a,i,raw[key],prices,events[key],days,compound=compound)
                         if factor is None:
-                            counts[route] += 1
-                            return None
+                            failures.append(dict(rule=rule,id=key,first=days[a+1],last=days[i],
+                                                 reason=route,observations=i-a))
+                            i += 1
+                            continue
                         evidence[key,a,i] = [key,days[a],days[i],route,factor]
                         gross *= factor
                     i += 1
                 require(isfinite(gross) and gross>0,"Invalid period multiple")
-                basket[key] = ("endpoint",gross)
+                if not failures:
+                    basket[key] = ("endpoint",gross)
+        if failures:
+            continue
         result = account(orders,periods,"endpoint",plan["bp"],plan["count"])
         require("block" not in result,"Unexpected endpoint failure")
         legs.append({k:result[k] for k in ("nav","fees","turnover","path")})
+    if failures:
+        counts[failures[0]["reason"]] += 1
+        if issues is not None:
+            issues.append(dict(plan=plan,failures=failures))
+        return None
     require(evidence and len(legs)==2,"Expected a new paired result")
     return dict(plan=plan,intervals=list(evidence.values()),legs=legs)
 
 
-def run(root,wide,history,out):
+def run(root,wide,history,out,diagnostics=None,*,compound=False):
+    issues=[]
     report = wide/"review-72.json"
     checked(report,REPORT)
     checked(root/"execution.json",PARENT)
@@ -143,16 +173,22 @@ def run(root,wide,history,out):
                 require(i not in raw[k],"Repeated raw mark")
                 raw[k][i] = bar
             for p in selected:
-                result = simulate(p,db,days,tape,raw,events,cash,counts)
+                result = simulate(p,db,days,tape,raw,events,cash,counts,issues,compound)
                 if result:
                     completed.append(result)
     routes = Counter("+".join(sorted({x[3] for x in r["intervals"]})) for r in completed)
     require(sum(counts.values())+len(completed)==len(plans),"Pilot count mismatch")
     summary = dict(screened=len(plans),routes=routes,first_failure=counts,promotions=0)
     with out.open("x") as f:
-        json.dump(dict(source=PARENT,silver=RELEASE,mode="interval-only",report=REPORT,summary=summary,results=completed),f,allow_nan=False)
+        json.dump(dict(source=PARENT,silver=RELEASE,mode="compound-pilot" if compound else "interval-only",report=REPORT,summary=summary,results=completed),f,allow_nan=False)
+    if diagnostics:
+        with diagnostics.open("x") as f:
+            json.dump(dict(report=REPORT,blocked=issues),f)
     print(summary)
 
 
 if __name__=="__main__":
-    run(*map(Path,sys.argv[1:]))
+    compound=sys.argv[-1]=="--compound"
+    args=sys.argv[1:-1] if compound else sys.argv[1:]
+    require(len(args) in (4,5),"Expected ROOT WIDE HISTORY OUT [DIAGNOSTICS] [--compound]")
+    run(*map(Path,args),compound=compound)

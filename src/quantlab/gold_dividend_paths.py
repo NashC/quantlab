@@ -32,7 +32,7 @@ def reason(row):
     return "matched"
 
 
-def run(root,history,wide,out):
+def run(root,history,wide,out,*,international=False):
     meta=load(root/"execution.json",PARENT)
     checked(root/"gold.parquet",meta["signals"])
     events=wide.parent/"bulk-reviewed/events.csv"
@@ -45,8 +45,10 @@ def run(root,history,wide,out):
         db.read_csv(str(events),header=True).create_view("events")
         db.read_parquet(str(saved)).create_view("saved")
         folders=check_inputs(db,history)
-        inventory(db,history,meta["markets"]["US"]["days"])
-        for m in ("US","TO"):
+        if not international:
+            inventory(db,history,meta["markets"]["US"]["days"])
+        markets=sorted(set(folders)-{"TO"}) if international else ("US","TO")
+        for m in markets:
             scope=meta["markets"][m]
             days=scope["days"]
             checked(root/f"{m}.parquet",scope["sha256"])
@@ -102,4 +104,6 @@ def run(root,history,wide,out):
 
 
 if __name__=="__main__":
-    run(*map(Path,sys.argv[1:]))
+    require(len(sys.argv)==5 or (len(sys.argv)==6 and sys.argv[-1]=="--international"),
+            "Expected ROOT HISTORY WIDE OUT [--international]")
+    run(*map(Path,sys.argv[1:5]),international=len(sys.argv)==6)

@@ -139,7 +139,7 @@ def dispatch(studio, request):
         require(set(request)=={"action"} and getattr(studio,"endpoint_grid",None) is not None,
                 "Open the Lab with a verified endpoint report")
         return studio.endpoint_grid
-    if action in ("gold_inventory","gold_catalog","gold_replay","gold_expanded","gold_coverage","gold_save","gold_saved","gold_template"):
+    if action in ("gold_intervals","gold_inventory","gold_catalog","gold_replay","gold_expanded","gold_coverage","gold_save","gold_saved","gold_template"):
         from quantlab.gold_lab import dispatch as gold_dispatch
         return gold_dispatch(studio, request)
     if action in ("qualify","status"):
