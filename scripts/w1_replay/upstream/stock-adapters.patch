@@ -1,0 +1,104 @@
+diff --git a/src/quantlab/stock_korea.py b/src/quantlab/stock_korea.py
+index cc3d10f..f33643f 100644
+--- a/src/quantlab/stock_korea.py
++++ b/src/quantlab/stock_korea.py
+@@ -1,4 +1,5 @@
+ """KRW discovery replay using a shared valuation panel and two eligibility calendars."""
++from quantlab import volume_basis
+ from pathlib import Path
+ import sys
+ import numpy as np
+@@ -53,9 +54,9 @@ def replay(root):
+     trade=np.full((len(days),len(tags)),np.nan)
+     amount=np.zeros_like(trade)
+     pos=b.i.to_numpy(),idx.get_indexer(b.id)
+-    valid=b.status.isin([9,10])&~b.recovered&b.ret.gt(-1)&np.isfinite(b.ret)
++    valid=b.status.isin([9,10,11])&~b.recovered&b.ret.gt(-1)&np.isfinite(b.ret)
+     trade[pos]=b.ret.where(valid,np.nan)
+-    amount[pos]=(b.px*b.volume).fillna(0)
++    amount[pos]=(b.px*volume_basis.traded(b,days)).fillna(0)
+     ix=x.k.to_numpy()[:,None]+np.arange(-252,0),x.col.to_numpy()[:,None]
+     history=trade[ix]
+     if not np.isfinite(history).all() or not np.allclose(amount[ix][:,-63:].mean(axis=1),x.adv):
+diff --git a/src/quantlab/stock_priority.py b/src/quantlab/stock_priority.py
+index 35992d7..275ac49 100644
+--- a/src/quantlab/stock_priority.py
++++ b/src/quantlab/stock_priority.py
+@@ -1,4 +1,5 @@
+ """Historical exposure diagnostics. Outcome tables are joined only after orders."""
++from quantlab import volume_basis
+ from pathlib import Path
+ import sys
+ import duckdb
+@@ -44,7 +45,7 @@ def inputs(root, *, include_observed=False):
+     dollars=np.zeros_like(ret)
+     ij=bars.i.to_numpy(),ids.get_indexer(bars.id)
+     ret[ij]=bars.ret
+-    value=bars.px*bars.volume
++    value=bars.px*volume_basis.traded(bars,days)
+     dollars[ij]=value.where((bars.px>0)&(bars.volume>0)&np.isfinite(value),0.)
+     m["col"]=ids.get_indexer(m.id)
+     f["col"]=ids.get_indexer(f.id)
+diff --git a/src/quantlab/stock_regions.py b/src/quantlab/stock_regions.py
+index b46452f..9a0ab02 100644
+--- a/src/quantlab/stock_regions.py
++++ b/src/quantlab/stock_regions.py
+@@ -1,4 +1,5 @@
+ """Local currency eligibility and Canadian stock discovery, through 2020 only."""
++from quantlab import volume_basis
+ from pathlib import Path
+ import sys
+ import numpy as np
+@@ -46,9 +47,9 @@ def canada(root,out,*,refresh=None,overlay=None,terms=None,half_panel=None):
+     j=pd.Index(tags.id).get_indexer(b.id)
+     ret=np.full((len(days),len(tags)),np.nan)
+     dollars=np.zeros_like(ret)
+-    trade=b.status.isin([9,10])&~b.recovered&b.ret.gt(-1)&np.isfinite(b.ret)
++    trade=b.status.isin([9,10,11])&~b.recovered&b.ret.gt(-1)&np.isfinite(b.ret)
+     ret[b.i,j]=b.ret.where(trade,np.nan)
+-    dollars[b.i,j]=(b.px*b.volume).fillna(0)
++    dollars[b.i,j]=(b.px*volume_basis.traded(b,days)).fillna(0)
+     t["col"]=pd.Index(tags.id).get_indexer(t.id)
+     t["k"]=days.get_indexer(t["fill"])
+     if not np.array_equal(np.sort(t.k.unique()),fills):
+diff --git a/src/quantlab/stock_selection.py b/src/quantlab/stock_selection.py
+index 1a5a8bd..11dcd1d 100644
+--- a/src/quantlab/stock_selection.py
++++ b/src/quantlab/stock_selection.py
+@@ -1,4 +1,5 @@
+ """Compare nested historical signal repairs at identical valuation and execution rules."""
++from quantlab import volume_basis
+ from pathlib import Path
+ import sys
+ import duckdb
+@@ -63,7 +64,7 @@ def arrays(root,tags,days):
+     ij=bars.i.to_numpy(),ids.get_indexer(bars.id)
+     raw[ij]=bars.ret
+     observed[ij]=True
+-    value=bars.px*bars.volume
++    value=bars.px*volume_basis.traded(bars,days)
+     dollars[ij]=value.where((bars.px>0)&(bars.volume>0)&np.isfinite(value),0.)
+     return raw,dollars,observed
+ 
+diff --git a/src/quantlab/stock_venue_replay.py b/src/quantlab/stock_venue_replay.py
+index 1e4d64e..0fac792 100644
+--- a/src/quantlab/stock_venue_replay.py
++++ b/src/quantlab/stock_venue_replay.py
+@@ -1,4 +1,5 @@
+ """Monthly discovery in separate local currencies. Same-date equal basket control."""
++from quantlab import volume_basis
+ from pathlib import Path
+ import sys
+ import duckdb
+@@ -56,9 +57,9 @@ def replay(root,m,unit,*,revision=None,regional=None,destination=None,additional
+     j=index.get_indexer(b.id)
+     ret=np.full((len(days),len(tags)),np.nan)
+     dollars=np.zeros_like(ret)
+-    valid=b.status.isin([9,10])&~b.recovered&b.ret.gt(-1)&np.isfinite(b.ret)
++    valid=b.status.isin([9,10,11])&~b.recovered&b.ret.gt(-1)&np.isfinite(b.ret)
+     ret[b.i,j]=b.ret.where(valid,np.nan)
+-    dollars[b.i,j]=np.nan_to_num(b.px*b.volume)/np.where(tags.currency.to_numpy()[j]=="GBX",100,1)
++    dollars[b.i,j]=np.nan_to_num(b.px*volume_basis.traded(b,days))/np.where(tags.currency.to_numpy()[j]=="GBX",100,1)
+     trade=ret.copy()
+     if (revision or sterling is not None) and m=="LSE":
+         if m!="LSE" or unit!="GBP":
