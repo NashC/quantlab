@@ -40,7 +40,12 @@ class GoldDiscoveryTests(unittest.TestCase):
                  1 as px,1 as adj,2 as volume from range(1,3) t(id), range(254) u(i)
                  where id=1 or i<>10""").write_parquet(str(folder / "bars-0.parquet"))
             db.sql("create table gold as select id,253 as k,'US' as market,14 as vintage from range(1,3) t(id)")
-            features(db, Path(tmp))
+            from unittest.mock import patch
+            from quantlab.volume_basis import Basis
+            db.sql("""select 1 id, date '2010-01-04' ex_date, 1 as events, 'cash' as kind,
+                      1 as amount, false as wrong_unit where false""").write_parquet(str(folder/"actions.parquet"))
+            with patch("quantlab.volume_basis.frozen", return_value={i:Basis("2020-12-31",[]) for i in (1,2)}):
+                features(db, Path(tmp))
             self.assertEqual(db.sql("select id from eligible").fetchall(), [(1,)])
             self.assertAlmostEqual(db.sql("select momentum_252 from eligible").fetchone()[0], 1.001**252-1)
 
@@ -54,9 +59,9 @@ class GoldDiscoveryTests(unittest.TestCase):
                 from range(1,4) t(id)""").write_parquet(str(path))
             (folder/"manifest.json").write_text(json.dumps({"version":1,"sha256":{"gold.parquet":digest(path)}}))
             args = (folder,"US","ETF","USD","2019-01-01","2019-12-31")
-            self.assertEqual(ranked_signals(*args).id.tolist(), [2,1])
+            self.assertEqual(ranked_signals(*args,unique=False).id.tolist(), [2,1])
             self.assertEqual(ranked_signals(*args,unique=True).id.tolist(), [2])
-            self.assertEqual(ranked_signals(*args,include_cash_review=True).id.tolist(), [3,2,1])
+            self.assertEqual(ranked_signals(*args,include_cash_review=True,unique=False).id.tolist(), [3,2,1])
             with self.assertRaises(ValueError):
                 ranked_signals(*args[:-1],"2021-01-01")
             path.write_bytes(b"changed")

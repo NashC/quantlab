@@ -35,18 +35,21 @@ def compile_review(root, out):
 def compile_universe(root, out):
     with duckdb.connect(config={"threads": 2, "memory_limit": "1600MB"}) as db:
         gold_universe.load(db, root)
+        if ("basis_version" not in db.sql("from ratings").columns or
+                db.sql("from ratings where basis_version is distinct from 'as-traded-v1' limit 1").fetchone()):
+            raise ValueError("Rebuild ratings with as-traded shares or use the frozen W1 replay")
         gold_universe.features(db, root)
         if db.sql("select count(*) from gold anti join eligible using(market,id,k)").fetchone()[0]:
             raise ValueError("Unreconciled Gold signals")
         db.sql("from eligible order by market,fill,id").write_parquet(str(out / "gold.parquet"))
         db.sql("""select market,asset_class,currency,fill,count(*) as listings,
                   count(distinct isin) as identifiers,countif(cash_flag!='') as cash_review,
-                  countif(isin_lines>1) as cross_listed,countif(isin_lines is null) as unkeyed
+                  countif(global_isin_lines>1) as cross_listed,countif(isin_lines=0) as unkeyed
                   from eligible group by all order by all""").write_csv(str(out / "depth.csv"), header=True)
         return dict(zip(["months","markets","listings","cash_review","security_months","unkeyed"],
                         db.sql("""select count(*),count(distinct market),count(distinct (market,id)),
                         countif(cash_flag!=''),count(distinct (isin,year(fill),month(fill)))
-                        filter(where length(isin)=12),countif(isin_lines is null) from eligible""").fetchone()))
+                        filter(where length(isin)=12),countif(isin_lines=0) from eligible""").fetchone()))
 
 
 def build(root, out):
@@ -63,7 +66,7 @@ def build(root, out):
 
 
 def ranked_signals(folder, market, asset, currency, first, last, *, metric="momentum_63",
-                   members=False, unique=False, include_cash_review=False):
+                   members=False, unique=True, include_cash_review=False):
     """Return a dated local ranking. Do not imply trade or terminal marks are available."""
     from datetime import date
 

@@ -1,5 +1,6 @@
 """Versioned retrospective signal membership. Venue calendars follow Worker 3 revision 47c295a."""
 import pandas as pd
+from quantlab import gold_rebuild, volume_basis
 import exchange_calendars as xc
 
 PANELS = {18: "TO XETRA", 22: "AS AU SW", 23: "F LSE MC", 25: "NEO",
@@ -12,7 +13,7 @@ def read_csv(db, path, name):
     db.read_csv(str(path), all_varchar=True, header=True).create_view(name, replace=True)
 
 
-def load(db, root):
+def load(db, root, *, allow_missing_isin=False):
     us = root / "breadth-v14"
     db.read_parquet(str(us / "ratings.parquet")).create_view("ratings")
     read_csv(db, us / "directory.csv", "us_directory")
@@ -25,6 +26,9 @@ def load(db, root):
             folder = root / f"breadth-v{vintage}" / market
             read_csv(db, folder / "directory.csv", "directory")
             db.read_parquet(str(folder / "signals.parquet")).create_view("panel", replace=True)
+            if ("basis_version" not in db.sql("from panel").columns or
+                    db.sql("from panel where basis_version is distinct from 'as-traded-v1' limit 1").fetchone()):
+                raise ValueError(f"Rebuild {market} with as-traded shares or use the frozen W1 replay")
             before = db.sql("select count(*) from signals").fetchone()[0]
             db.execute("""insert into signals select ?,p.id,p.code,d.isin,p.asset_class,d.population,
                 p.currency,p.fill::date,null,? from panel p join directory d using(id,code,asset_class,currency)
@@ -38,12 +42,11 @@ def load(db, root):
         calendars.append(pd.DataFrame(dict(market=market, fill=sessions, signal=sessions.to_series().shift().values,
                                            k=range(len(sessions)))))
     db.register("sessions", pd.concat(calendars))
-    db.execute("""create table gold as
-        select s.*, c.signal::date as signal,c.k,coalesce(w.finding,'') as cash_flag,
-          case when length(s.isin)=12 then count(*) over
-          (partition by s.isin,date_trunc('month',s.fill)) end as isin_lines
+    db.execute("""create temp table dated_lines as
+        select s.*, c.signal::date as signal,c.k,coalesce(w.finding,'') as cash_flag
         from signals s left join sessions c using(market,fill)
         left join cash_review w using(market,code,isin,fill)""")
+    db.execute("create table gold as " + gold_rebuild.scoped("dated_lines", allow_missing_isin))
     if db.sql("""select count(*) from gold where signal is null or signal>=fill or k<252
         or year(fill) not between 2011 and 2020 or code is null or currency is null""").fetchone()[0]:
         raise ValueError("Invalid monthly signal")
@@ -66,33 +69,20 @@ def features(db, root):
     """Compute trailing returns on strict local sessions. Missing and invalid days break the chain."""
     db.execute("""create table factors(market varchar,id bigint,k int,px double,adv double,
                 momentum_63 double,momentum_126 double,momentum_252 double,volatility_63 double)""")
+    basis = volume_basis.frozen()
     for market, vintage in db.sql("select distinct market,vintage from gold order by market").fetchall():
         source = root / f"breadth-v{vintage}"
         if market != "US":
             source /= market
-        db.read_parquet(str(source / "bars-*.parquet"), union_by_name=True).create_view("daily", replace=True)
         db.execute("""create or replace temp table scope as
                       select id,k from gold where market=?""", [market])
-        db.execute("""create or replace temp table observations as
-            select id,i,px,volume,ret from daily semi join scope using(id)
-            where status=9 and not recovered and isfinite(ret) and ret> -1 and isfinite(px)
-              and px>0 and adj>0 and isfinite(adj) and volume>0 and isfinite(volume*px)""")
-        if db.sql("select count(*)-count(distinct (id,i)) from observations").fetchone()[0]:
-            raise ValueError(f"Duplicate daily bars in {market}")
-        db.execute("""insert into factors
-            with measured as (
-             select id,i+1 as k,px,avg(px*volume) over w63 as adv,
-                    exp(sum(ln(1+ret)) over w63)-1 as m63,
-                    exp(sum(ln(1+ret)) over w126)-1 as m126,
-                    exp(sum(ln(1+ret)) over w252)-1 as m252,
-                    stddev_samp(ret) over w63 * sqrt(252) as v,
-                    min(i) over w252 as start_i,count(*) over w252 as n
-             from observations
-             window w63 as (partition by id order by i rows 62 preceding),
-                    w126 as (partition by id order by i rows 125 preceding),
-                    w252 as (partition by id order by i rows 251 preceding))
-            select ?,id,k,px,adv,m63,m126,m252,v from measured semi join scope using(id,k)
-            where n=252 and start_i=k-252""", [market])
+        days = xc.get_calendar(CAL[market], start="2009-12-01", end="2020-12-31").sessions.strftime("%Y-%m-%d").tolist()
+        fills = [r[0] for r in db.sql("select distinct k from scope").fetchall()]
+        frame = gold_rebuild.build(db, source, days, fills, basis)
+        db.register("measured", frame)
+        db.execute("""insert into factors select ?,id,k,px,adv,momentum_63,momentum_126,
+                   momentum_252,volatility_63 from measured semi join scope using(id,k)
+                   where adv>0 and isfinite(adv)""", [market])
         missing = db.execute("""select count(*) from scope anti join
                  (select * from factors where market=?) using(id,k)""", [market]).fetchone()[0]
         print(market, "missing strict paths", missing, flush=True)

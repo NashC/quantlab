@@ -12,7 +12,7 @@ def grade(clean, traded, exact, liquid, identity, peer):
     return np.where(usable & exact & liquid & ~peer, "Gold", np.where(usable, "Silver", "Bronze"))
 
 
-def rebuild(bars, windows, days):
+def rebuild(bars, windows, days, *, actions=None, basis=None):
     if bars.duplicated(["id", "i"]).any():
         raise ValueError("Duplicate daily observation")
     ids, j = np.unique(bars.id, return_inverse=True)
@@ -33,7 +33,15 @@ def rebuild(bars, windows, days):
 
     valid = bars.status.isin([9, 10]) & ~bars.recovered & np.isfinite(bars.ret) & (bars.ret > -1)
     strict = valid & (bars.status == 9) & (bars.px > 0) & (bars.adj > 0) & np.isfinite(bars.px) & np.isfinite(bars.adj)
+    if actions is not None:
+        from quantlab.gold_rebuild import accepted
+        strict = accepted(bars, actions)
+        valid = bars.status.isin([9,10,11]) & ~bars.recovered & np.isfinite(bars.ret) & (bars.ret > -1)
     traded = (bars.volume > 0) & (bars.px > 0) & np.isfinite(bars.px * bars.volume)
+    if basis is not None:
+        from quantlab.volume_basis import traded as raw
+        volume = raw(bars, days, basis)
+        traded = (volume > 0) & (bars.px > 0) & np.isfinite(bars.px * volume)
     exact = count(strict)
     for key, values in {"clean": count(valid) == 252, "exact": exact == 252,
                         "traded": count(traded, 63) == 63, "liquid": count(traded) == 252}.items():
@@ -53,10 +61,14 @@ def build(db, root):
     ):
         raise ValueError("Inconsistent US grades")
     db.execute("create table exceptions(id bigint, i int, status int, session date)")
+    from quantlab.gold_rebuild import events
+    actions = events(db, us/"actions.parquet", days.strftime("%Y-%m-%d").tolist()) if "basis_version" in w else None
+    from quantlab.volume_basis import frozen
+    basis = frozen() if actions is not None else None
     groups = w.groupby("id").indices
     seen = set()
     for file in sorted(us.glob("bars-*.parquet")):
-        bars = db.read_parquet(str(file)).df()
+        bars = db.read_parquet(str(file)).order("id,i").df()
         ids = set(bars.id.unique()) & groups.keys()
         if not ids:
             continue
@@ -64,7 +76,7 @@ def build(db, root):
             raise ValueError("Repeated US receipt")
         seen.update(ids)
         part = w.iloc[np.concatenate([groups[x] for x in ids])]
-        bad = rebuild(bars, part, days)
+        bad = rebuild(bars, part, days, actions=actions, basis=basis)
         db.register("bad", bad)
         db.execute("""insert into exceptions select * from bad where id in
             (select id from ratings where grade='Silver' and not exact)""")

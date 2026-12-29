@@ -11,6 +11,7 @@ import duckdb
 import exchange_calendars as xc
 
 from quantlab.gold_universe import CAL
+from quantlab.gold_rebuild import accepted, events
 
 
 def fingerprint(path):
@@ -83,12 +84,18 @@ def build(root, snapshot, out):
             # Keep the full discovery path after a name leaves the signal universe.
             # Only exact unrecovered traded marks can support fills and held returns.
             target = out / (market+".parquet")
-            db.sql("""select b.id::bigint as id,i::integer as i,px::double as px,ret::double as ret
-                      from bars b semi join scope using(id)
-                      where status=9 and not recovered and isfinite(ret) and ret> -1
-                      and isfinite(px) and px>0 and adj>0 and isfinite(adj)
-                      and volume>0 and isfinite(px*volume) order by b.id,i""").write_parquet(
-                          str(target), compression="zstd", row_group_size=16384)
+            action_file = folder / "all_actions.parquet"
+            actions = events(db, action_file if action_file.exists() else folder/"actions.parquet", days)
+            db.execute("create or replace temp table verified(id bigint,i integer,px double,ret double)")
+            for part in sorted(folder.glob("bars-*.parquet")):
+                frame = db.read_parquet(str(part)).order("id,i").df()
+                if frame.empty:
+                    continue
+                db.register("checked_bars", frame.loc[accepted(frame, actions)])
+                db.execute("""insert into verified select id,i,px,ret
+                             from checked_bars semi join scope using(id)""")
+            db.sql("from verified order by id,i").write_parquet(
+                str(target), compression="zstd", row_group_size=16384)
             db.read_parquet(str(target)).create_view("marks", replace=True)
             if db.execute("""select count(*)-count(distinct (id,i)),min(i),max(i)
                              from marks""").fetchone()[0] or db.execute(

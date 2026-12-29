@@ -1,4 +1,5 @@
 """Recheck P44 with daily holdings and independent sorted volume windows."""
+from quantlab import volume_basis
 from functools import lru_cache
 from decimal import Decimal as D
 import numpy as np
@@ -9,6 +10,7 @@ from quantlab.historian import require
 
 def volume(data, rows, summary):
     prices = {h["code"]:{v["session"]:v for v in h["prices"]} for h in data["histories"]}
+    bases = {h["code"]:volume_basis.history_basis(h) for h in data["histories"]}
     for symbol, result in summary.items():
         ratios = []
         count = 0
@@ -21,7 +23,7 @@ def volume(data, rows, summary):
                 continue
             count += 1
             sample = [prices[symbol][r["date"]] for r in rows[i-20:i]]
-            values = sorted(D(r["close_price"])*D(r["volume"] or 0) for r in sample)
+            values = sorted(D(r["close_price"])*bases[symbol].shares(r["session"],r["volume"] or 0) for r in sample)
             if len(values) == 20 and values[0] > 0:
                 ratios.append((amount*20000/(values[9]+values[10]),row["date"]))
         require(count == result["tickets"] and count-len(ratios) == result["missing"], "Changed volume coverage")

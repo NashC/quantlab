@@ -1,4 +1,5 @@
 """Score-free, single-checkpoint US ETF qualification for broad exploratory panels."""
+from quantlab import volume_basis
 from collections import Counter
 from datetime import date
 from decimal import Context, Decimal, localcontext
@@ -127,11 +128,16 @@ def _screen(directory, checkpoint, days, load, emit):
         require(report["state"] == "READY" and report["common_sessions"] == days
                 and panel.keys() == {code} and [r["date"] for r in panel[code]] == days,
                 "Incomplete reconstructed calendar")
+        try:
+            basis = volume_basis.history_basis(history)
+        except (ValueError, KeyError, ZeroDivisionError):
+            row["reasons"].append("Unverified volume basis")
+            continue
         bars = {bar["session"]:bar for bar in history["prices"]}
         with localcontext(Context(prec=80)):
             for observation in panel[code]:
                 bar = bars[observation["date"]]
-                observation["dollar_volume"] = str(Decimal(str(bar["close_price"])) * Decimal(str(bar["volume"])))
+                observation["dollar_volume"] = str(Decimal(str(bar["close_price"])) * basis.shares(bar["session"], bar["volume"]))
         emit(code,panel[code])
         row["state"] = "READY"
     return dict(checkpoint=checkpoint,instruments=records,research_authorized=False)

@@ -1,4 +1,5 @@
 """P44.1 order size relative to the previous 20 sessions of ETF dollar volume."""
+from quantlab import volume_basis
 
 from collections import deque
 from decimal import Context, Decimal as D, localcontext
@@ -26,6 +27,7 @@ def build(data, panel):
                     and history["code"] not in seen and history.get("market", "US") == "US"
                     and isinstance(history.get("prices"), list), "Unexpected ETF history")
             name = history["code"]
+            basis = volume_basis.history_basis(history)
             seen.add(name)
             prices = {}
             for bar in history["prices"]:
@@ -46,7 +48,7 @@ def build(data, panel):
                                      else None)
                 raw = prices[day].get("volume")
                 volume = D(0) if raw is None else _amount(raw, computed=True)
-                trailing.append(price * volume if volume > 0 else None)
+                trailing.append(price * basis.shares(day, volume) if volume > 0 else None)
     require(seen == set(SYMBOLS), "Incomplete bond history")
     return result
 

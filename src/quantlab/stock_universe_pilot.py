@@ -65,6 +65,11 @@ def build(db, days):
     require(not inconsistent, "Incomplete or inconsistent full price delivery")
     require(receipts.keys() == jobs and all(re.fullmatch("[0-9a-f]{64}", h or "")
                                              for h in receipts.values()), "Incomplete pilot receipts")
+    # This pilot deliberately samples zero-action listings. Confirm the complete
+    # split response, including events beyond the selected trading window.
+    empty = db.execute("""select count(*) from receipts where market='US' and kind='splits'
+                        and code in (select unnest(?)) and source_rows=0""", [members]).fetchone()[0]
+    require(empty == len(members), "Stock pilot requires verified empty split schedules")
     prices = {code: [] for code in members}
     dollars = {code: [] for code in members}
     bars = db.execute("""SELECT code, session::VARCHAR, close_price, volume, valid

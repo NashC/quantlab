@@ -12,7 +12,7 @@ class LiquidityVolumeTests(unittest.TestCase):
         self.days = self.days[i-22:i+22]
         self.enterContext(patch.object(volume.history_accounts, "sessions", return_value=self.days))
         self.panel = {k:[dict(date=d,close="10") for d in self.days] for k in volume.SYMBOLS}
-        self.data = dict(histories=[dict(code=k, prices=[
+        self.data = dict(histories=[dict(code=k, volume_basis="as_traded", prices=[
             dict(session=d,close_price="10",volume=str(i+1)) for i,d in enumerate(self.days)
         ]) for k in volume.SYMBOLS])
         self.prices = self.data["histories"][0]["prices"]
