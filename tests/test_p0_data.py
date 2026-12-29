@@ -132,3 +132,17 @@ class DataTests(unittest.TestCase):
                 self.assertFalse(rows.old_exact.item())
                 self.assertAlmostEqual(rows.momentum_252.item(), 0.015)
                 self.assertAlmostEqual(rows.adv.item(), (101.5 - cash) * 100)
+                # A retroactive change in the provider's share unit must leave
+                # the entire rebuilt signal row identical except for legacy ADV.
+                for shares, terms in [(10, "1/10"), (150, "3/2"), (5000, "50/1")]:
+                    b["volume"] = shares
+                    db.from_df(b).write_parquet(str(folder / "bars-0.parquet"))
+                    changed = gold.build(
+                        db, folder, days, [253],
+                        {1: Basis("2026-01-01", [("2023-01-01", terms)])},
+                    )
+                    pd.testing.assert_frame_equal(
+                        rows.drop(columns="old_adv"),
+                        changed.drop(columns="old_adv"),
+                        check_exact=True,
+                    )
