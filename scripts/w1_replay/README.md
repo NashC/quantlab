@@ -23,3 +23,9 @@ Use a fresh private directory with the same discovery inputs and splits.csv. Run
 Set W1_PHASE2=1 and repeat build, assemble, replay and oracle. The build checks a sorted-line digest for the action evidence and the original bytes for splits.csv. The default remains the Phase 1 comparison. Original status codes stay on the verified tape for provenance. Status 4 requires a valid interval with no undated reject, status 5 requires reconstructible same-day components, and status 13 also requires agreement with the archived economic return. Both anchors must trade and the reconstructed or backward-adjusted gross return must match within one basis point. This adapter works from the existing discovery projection. No claims about unobserved rows, actual issuer terms or post-2020 performance follow.
 
 An isolated zero-volume day can support a later cumulative canonical return. It remains ineligible as a daily execution mark, so the strict replay does not bridge it. W1-06 collector and warehouse safeguards apply to new ingestion and leave frozen observations unchanged.
+
+## Integration on main
+
+The replay uses the same offline p15_batch account engine as the audited strategy branch. The discovery compiler, stock panel, calendar refresh and canonical cash and share calculations are available directly. The existing main stock_selection.select API already takes dollar values. It has no raw volume input.
+
+Five legacy simulation entry points only exist in the separate stock research tree, including a different stock_selection module. For that tree, upstream/stock-adapters.patch records the exact 47c295a to 27e2c09 call-site changes. They are already applied on codex/w1-audit-47. Never apply this patch to main. Those runners depend on Worker 3's separate stock model. No alternative model is installed here.
