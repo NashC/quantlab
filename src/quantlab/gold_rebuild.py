@@ -48,7 +48,7 @@ def accepted(b, actions):
             cash = actions.get(key)
             ok[k] = (
                 cash is not None
-                and 0 < cash < prev[k]
+                and np.isfinite(cash) and 0 < cash < prev[k]
                 and abs(r[k] - ((p[k] + cash) / prev[k] - 1)) < 1e-12
                 and abs(a[k] / adj[k] - p[k] / (prev[k] - cash)) <= 0.0001
             )
@@ -107,7 +107,7 @@ def normalize(b, days, basis):
     return vol
 
 
-def build(db, folder, days, fills, basis, output=None):
+def build(db, folder, days, fills, basis, output=None, reconcile=None):
     """Stream one disjoint receipt partition at a time. Retain all non-return exclusions."""
     if not all(a < b for a, b in zip(days, days[1:])) or any(
         k < 252 or k >= len(days) for k in fills
@@ -131,7 +131,7 @@ def build(db, folder, days, fills, basis, output=None):
     for part in sorted(folder.glob("bars-*.parquet")):
         b = (
             db.read_parquet(str(part))
-            .project("id,i,px,adj,volume,recovered,ret,status")
+            .project("id,i,px,adj,volume,recovered,ret,status" + (",unmatched" if reconcile else ""))
             .order("id,i")
             .df()
         )
@@ -143,6 +143,14 @@ def build(db, folder, days, fills, basis, output=None):
         seen.update(ids)
         raw = normalize(b, days, basis)
         verified = accepted(b, actions)
+        if reconcile is not None:
+            added = reconcile(b, days)
+            if (added.shape != verified.shape or added.dtype != bool
+                    or not b.status[added].isin([4, 5, 13]).all()
+                    or not np.isfinite(b.ret[added]).all()
+                    or (b.ret[added] <= -1).any()):
+                raise ValueError("Invalid reconciliation result")
+            verified |= added
         if output is not None:
             picked = b.loc[verified, ["id", "i", "px", "ret", "status"]]
             db.from_df(picked).write_parquet(
@@ -202,7 +210,7 @@ def scoped(source, allow_missing_isin=False):
         else "false"
     )
     return f"""with lines as (
-      select *,case when length(trim(isin))=12 then upper(trim(isin)) end ident,
+      select *,case when regexp_full_match(upper(trim(isin)), '[A-Z]{{2}}[A-Z0-9]{{9}}[0-9]') then upper(trim(isin)) end ident,
              date_trunc('month',fill) ym from {source}
     ), counts as (
       select *, count(distinct id) over(partition by market,currency,ym,ident) local_lines,

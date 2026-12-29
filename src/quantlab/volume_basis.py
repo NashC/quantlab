@@ -71,6 +71,13 @@ def history_basis(history):
     return Basis(fetched, [(x["ex_date"], x["terms"]) for x in history["splits"]])
 
 
+def _unique_events(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("Repeated split date")
+    return result
+
+
 def schedules(path, market=None):
     result = {}
     with Path(path).open(newline="") as stream:
@@ -83,7 +90,9 @@ def schedules(path, market=None):
             if row["issue"]:
                 result[key] = None
                 continue
-            events = json.loads(row["events"])
+            events = json.loads(row["events"], object_pairs_hook=_unique_events)
+            if not isinstance(events, dict):
+                raise ValueError("Expected dated split terms")
             if any(d > "2020-12-31" or d > row["fetched"] for d in events):
                 raise ValueError("Invalid discovery split date")
             terms = [(d, v if "/" in v else v + "/1") for d, v in events.items()]

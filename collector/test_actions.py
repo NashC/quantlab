@@ -89,3 +89,14 @@ class SupplementalTests(DailyFixture):
         seal.unlink()
         with self.assertRaisesRegex(c.Reject,"index"):
             actions.verify(self.root)
+
+    def test_corrupted_failure_is_not_an_interruption(self):
+        daily.run(self.root)
+        self.advance(60)
+        self.request.side_effect = None
+        self.request.return_value = (429, None, b"")
+        with self.assertRaises(c.Reject):
+            actions.run(self.root)
+        (self.folder / self.first.name / "failure.json").write_text('{"symbol":"IEF","error":"secret value"}')
+        with self.assertRaisesRegex(c.Reject,"failure marker"):
+            actions.verify(self.root)

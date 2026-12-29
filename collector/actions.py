@@ -71,7 +71,18 @@ def _history(root, quota):
         if (not start <= day <= today or str(day) != folder.name or folder.is_symlink()
                 or not folder.is_dir() or not audit.trading_dates(day)):
             raise c.Reject("Invalid supplemental day")
+        if (folder / "receipt.json").is_symlink():
+            raise c.Reject("Invalid supplemental receipt")
         if not (folder / "receipt.json").exists():
+            failure = folder / "failure.json"
+            if failure.is_symlink():
+                raise c.Reject("Invalid supplemental failure marker")
+            if failure.exists():
+                marker = _read(failure)
+                if (not isinstance(marker, dict) or set(marker) != {"symbol", "error"}
+                        or marker["symbol"] != ROTATION[len(completed) % len(ROTATION)]
+                        or not isinstance(marker["error"], str) or not marker["error"].isidentifier()):
+                    raise c.Reject("Invalid supplemental failure marker")
             failed.append(folder.name)
             continue
         symbol = ROTATION[len(completed) % len(ROTATION)]
