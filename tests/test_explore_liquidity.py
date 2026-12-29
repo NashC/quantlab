@@ -28,6 +28,9 @@ class LiquidityReportTests(unittest.TestCase):
             rows[i]["date"] = bars[i]["session"] = f"2011-01-{i+1:02}"
         rows[-1]["sleeves"]["AGG"]["after_usd"] = "10.5"
         summary = {"AGG":dict(tickets=1,missing=0,max_day="2011-01-21",max_bp="10000")}
+        with self.assertRaisesRegex(ValueError, "Missing volume provenance"):
+            volume(data,rows,summary)
+        data["histories"][0]["volume_basis"] = "as_traded"
         volume(data,rows,summary)
         summary["AGG"]["max_bp"] = "9999"
         with self.assertRaisesRegex(ValueError,"peak"):
