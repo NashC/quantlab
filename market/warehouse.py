@@ -38,6 +38,7 @@ SCHEMA = {
 
 def number(value):
     # DuckDB can round when casting to a fixed scale. Never silently lose a digit.
+    b.require(value.is_finite() and value.adjusted() < 22, "decimal overflow")
     with localcontext(prec=50):
         b.require(value == value.quantize(Decimal("1e-16")), "excess decimal precision")
     return format(value, "f")
@@ -154,7 +155,8 @@ def connect(root=ROOT, version=None):
         db.read_parquet(paths).create_view(table)
     for table in SCHEMA:
         db.execute(f"""CREATE MACRO {table}_at(stream, cutoff) AS TABLE
-           SELECT * FROM {table} WHERE receipt = (
+           SELECT * FROM query_table(CASE WHEN stream IN ('daily','weekly')
+               THEN '{table}' ELSE error('Unknown stream') END) WHERE receipt = (
              SELECT receipt FROM sources WHERE cadence = stream AND completed <= cutoff
              ORDER BY completed DESC, vintage DESC LIMIT 1)""")
     return db
@@ -224,10 +226,12 @@ def build(root, state, tmp, old):
 def refresh(root=ROOT):
     root.mkdir(mode=0o700, exist_ok=True)
     b.require(not root.is_symlink() and not root.stat().st_mode & 0o077, "private directory required")
-    with (root / "writer.lock").open("a") as lock:
+    fd = os.open(root / "writer.lock", os.O_CREAT | os.O_APPEND | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         state = checkpoint()
         current = root / "CURRENT"
+        b.require(not current.is_symlink(), "invalid CURRENT link")
         old = load(root) if current.exists() else {}
         if old and old["snapshot"] == state["snapshot"] and old["builder"] == builder():
             b.require(old["digest"] == state["digest"] and old["reference"] ==
@@ -241,11 +245,15 @@ def refresh(root=ROOT):
         publish(root / (version + ".json"), body)
         load(root, version)
         b.require(checkpoint()["snapshot"] == state["snapshot"], "backup changed during refresh")
-        with tempfile.NamedTemporaryFile(dir=root, delete=False) as pointer:
-            pointer.write((version + "\n").encode())
-            pointer.flush()
-            os.fsync(pointer.fileno())
-        os.replace(pointer.name, current)
+        pointer = tempfile.NamedTemporaryFile(dir=root, delete=False)
+        try:
+            with pointer:
+                pointer.write((version + "\n").encode())
+                pointer.flush()
+                os.fsync(pointer.fileno())
+            os.replace(pointer.name, current)
+        finally:
+            Path(pointer.name).unlink(missing_ok=True)
         c.sync_directory(root)
         return version
 

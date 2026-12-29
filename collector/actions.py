@@ -17,6 +17,7 @@ import daily_audit as audit
 import universe
 
 ROTATION = ("IEF",) + tuple(s for s in universe.SYMBOLS if s not in (*c.SYMBOLS, "IEF"))
+LEGACY = "3794711e94423cb09c981cf6af8665bec80169fe8468ac5cecd282b0cd93bb5a"
 KINDS = ("div", "splits")
 
 
@@ -24,12 +25,15 @@ def _read(path):
     return json.loads(audit._file(path), object_pairs_hook=c._unique_fields)
 
 
-def _item(symbol, kind, raw, dates, received, attempts, previous):
+def _item(symbol, kind, raw, dates, received, attempts, previous, *, legacy=False):
+    rows = json.loads(raw, object_pairs_hook=c._unique_fields)
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise c.Reject("Invalid supplemental action payload")
     if any(row.get("symbol", symbol) not in (symbol, symbol + ".US")
-           for row in json.loads(raw, object_pairs_hook=c._unique_fields)):
+           for row in rows):
         raise c.Reject("Supplemental action symbol mismatch")
     data = c.normalize(raw, kind, dates, dates[-1], include_dates=True)
-    revision = audit.revision(previous, f"{symbol}-{kind}.json", kind, data, dates)
+    revision = audit.revision(previous, f"{symbol}-{kind}.json", kind, data, dates, legacy=legacy)
     return dict(sha256=c.sha(raw), first=dates[0], through=dates[-1], received=received,
                 attempts=attempts, rows=len(data), revision=revision)
 
@@ -59,7 +63,8 @@ def _history(root, quota):
     if first != f"{start}\n".encode() or not date(2026, 1, 1) <= start <= today:
         raise c.Reject("Invalid supplemental activation")
     prior, reviews, completed, failed = {}, {}, {}, []
-    for folder in sorted(directory.iterdir()):
+    index = {p.name for p in directory.glob("index-*.json")}
+    for folder in sorted(p for p in directory.iterdir() if p.name not in index):
         if folder.name == "start.txt":
             continue
         day = date.fromisoformat(folder.name)
@@ -90,7 +95,7 @@ def _history(root, quota):
             cursor += len(attempts)
             last = received
             items[name] = _item(symbol, kind, audit._file(folder / name), primary["sessions"],
-                                entry["received"], entry["attempts"], previous)
+                                entry["received"], entry["attempts"], previous, legacy=receipt["code"] == LEGACY)
         code = receipt["code"]
         if code != c.sha(Path(__file__).read_bytes()):
             versions = root / "versions"
@@ -103,10 +108,17 @@ def _history(root, quota):
         if (receipt != expected or cursor < len(quota.times) and quota.times[cursor] < end
                 or {p.name for p in folder.iterdir()} != set(expected["files"]) | {"receipt.json", "started.json"}):
             raise c.Reject("Invalid supplemental receipt")
+        if code != LEGACY:
+            seal = f"index-{folder.name}.json"
+            if seal not in index or _read(directory / seal) != audit._evidence(folder):
+                raise c.Reject("Missing or changed supplemental receipt index")
+            index.remove(seal)
         completed[folder.name] = symbol
         prior[symbol] = folder
         if receipt["flags"]:
             reviews[folder.name] = receipt["flags"]
+    if index:
+        raise c.Reject("Orphan supplemental receipt index")
     return dict(start=str(start), completed=completed, failed=failed, review=reviews,
                 next_symbol=ROTATION[len(completed) % len(ROTATION)]), prior
 
@@ -147,25 +159,31 @@ def run(root):
             raise c.Reject("Invalid supplemental start time")
         c.ensure_directory(folder)
         c.write(folder / "started.json", dict(started=last.isoformat()))
-        name = f"{symbol}-eod.json"
-        c.write(folder / name, audit._file(day / name))
-        items = {}
-        for i, kind in enumerate(KINDS):
-            name = f"{symbol}-{kind}.json"
-            before = len(quota.times)
-            raw = c.fetch(quota, symbol, kind, dates[0], dates[-1], key, cutoff,
-                          remaining=len(KINDS) - i, not_before=last)
-            last = c.now()
-            if not quota.times[-1] <= last < cutoff:
-                raise c.Reject("Invalid supplemental response time")
-            attempts = [stamp.isoformat() for stamp in quota.times[before:]]
-            items[name] = _item(symbol, kind, raw, dates, last.isoformat(), attempts, previous)
-            c.write(folder / name, raw)
-        end = c.now()
-        if not last <= end < cutoff:
-            raise c.Reject("Invalid supplemental completion time")
-        receipt = _receipt(folder, symbol, previous, items, end.isoformat(), c.sha(Path(__file__).read_bytes()))
-        c.write(folder / "receipt.json", receipt)
+        try:
+            name = f"{symbol}-eod.json"
+            c.write(folder / name, audit._file(day / name))
+            items = {}
+            for i, kind in enumerate(KINDS):
+                name = f"{symbol}-{kind}.json"
+                before = len(quota.times)
+                raw = c.fetch(quota, symbol, kind, dates[0], dates[-1], key, cutoff,
+                              remaining=len(KINDS) - i, not_before=last)
+                last = c.now()
+                if not quota.times[-1] <= last < cutoff:
+                    raise c.Reject("Invalid supplemental response time")
+                attempts = [stamp.isoformat() for stamp in quota.times[before:]]
+                items[name] = _item(symbol, kind, raw, dates, last.isoformat(), attempts, previous)
+                c.write(folder / name, raw)
+            end = c.now()
+            if not last <= end < cutoff:
+                raise c.Reject("Invalid supplemental completion time")
+            receipt = _receipt(folder, symbol, previous, items, end.isoformat(), c.sha(Path(__file__).read_bytes()))
+            c.write(folder / "receipt.json", receipt)
+            c.write(folder.parent / f"index-{folder.name}.json", audit._evidence(folder))
+        except (OSError, ValueError, c.Reject, KeyError, TypeError) as exc:
+            if not (folder / "receipt.json").exists():
+                c.write(folder / "failure.json", dict(error=type(exc).__name__, symbol=symbol))
+            raise
         return receipt["status"]
 
 
@@ -209,5 +227,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception:
+    except (OSError, ValueError, c.Reject, KeyError, TypeError):
         sys.exit("Supplemental action collection or replay failed. Inspect private archive.")

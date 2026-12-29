@@ -110,6 +110,14 @@ def _capture(quota, key, folder, previous, dates, started, cutoff):
             rows=len(data), first=first, through=today, revision=revision,
         )
 
+    # Splits arrive after prices. Reconcile only once both vintage schedules exist.
+    for symbol, kind in universe.PLAN:
+        if kind == "splits":
+            name = f"{symbol}-eod.json"
+            bars = daily_audit._values(folder, name, "eod", receipt)
+            receipt["files"][name]["revision"] = daily_audit.revision(
+                previous, name, "eod", bars, dates, current=(folder, receipt))
+    receipt["flags"] = [key for key, item in receipt["files"].items() if item["revision"]["review"]]
     completed = collect.now()
     if not last_received <= completed < cutoff:
         raise collect.Reject("Clock moved backwards or daily batch arrived late")

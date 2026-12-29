@@ -67,13 +67,20 @@ def _values(folder, name, kind, meta):
     return c.normalize(raw, kind, meta["sessions"], meta["today"], include_dates=True)
 
 
-def revision(previous, name, kind, data, sessions):
+def revision(previous, name, kind, data, sessions, *, current=None, legacy=False):
     old = old_sessions = None
     if previous is not None:
         meta = json.loads(_file(previous / "receipt.json"))
         old_sessions = meta["sessions"]
         old = _values(previous, name, kind, meta)
-    return revisions.compare(kind, old, data, old_sessions, sessions)
+    schedules = {}
+    if previous is not None and kind == "eod" and current and not legacy:
+        split = name.removesuffix("-eod.json") + "-splits.json"
+        folder, receipt = current
+        if split in receipt["files"] and split in meta["files"]:
+            schedules = dict(old_splits=_values(previous, split, "splits", meta),
+                             new_splits=_values(folder, split, "splits", receipt))
+    return revisions.compare(kind, old, data, old_sessions, sessions, legacy=legacy, **schedules)
 
 
 def _timestamp(value):
@@ -142,7 +149,11 @@ def _verify(folder, previous, quota, *, versions=None):
         if (item["first"] != dates[0] or item["through"] != dates[-1]
                 or item["rows"] != len(data)):
             raise c.Reject("Daily request metadata mismatch")
-        report = revision(previous, name, kind, data, dates)
+        legacy = code["revisions.py"] in {
+            "fa347368e1ee28ec10c115b192216c995eadf31a9479c97bf0a3555aa4a9cc22",
+            "d7950fa7bb85375fb966fad8bcf472db05564363a417aa27136e155219bdec3c",
+        }
+        report = revision(previous, name, kind, data, dates, current=(folder, receipt), legacy=legacy)
         if report != item["revision"]:
             raise c.Reject("Daily revision mismatch")
         if report["review"]:

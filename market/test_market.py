@@ -521,15 +521,18 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(initial, w.load(self.root, second)["batches"]["days/2026-01-05/receipt.json"]["coverage"])
         self.assertEqual(initial["SPY"]["div"], dict(through="2026-01-05", flagged=False,
                                                      comparison="baseline", revisions=0))
-        # Removing a distribution changed its amount and payment date. An empty
-        # dividend response alone can require review without any correction.
+        # Only the vanished SPY payment requires review.
         self.assertEqual(latest["SPY"]["div"], dict(through="2026-01-06", flagged=True,
                                                     comparison="compared", revisions=2))
-        self.assertTrue(latest["BIL"]["div"]["flagged"])
+        self.assertFalse(latest["BIL"]["div"]["flagged"])
         self.assertEqual(latest["BIL"]["div"]["revisions"], 0)
         with w.connect(self.root, first) as old:
             self.assertEqual(old.execute("select count(*) from bars").fetchone(), (2,))
         with w.connect(self.root) as db:
+            import duckdb
+            for table in w.SCHEMA:
+                with self.assertRaisesRegex(duckdb.Error, "Unknown stream"):
+                    db.execute(f"select count(*) from {table}_at('typo', NULL)").fetchall()
             session_map = db.execute("""
                 SELECT symbol, max(session)::VARCHAR FROM bars_at('daily', '2026-01-06 23:30:00+00')
                 GROUP BY symbol""").fetchall()
@@ -650,3 +653,11 @@ class StoreTests(unittest.TestCase):
         with self.assertRaises(b.Failure):
             w.refresh(self.root)
         self.assertFalse((self.root / "CURRENT").exists())
+
+
+class PrecisionTests(unittest.TestCase):
+    def test_bounds(self):
+        for n in ("1e22","-1e22","Infinity","NaN","1e-17"):
+            with self.assertRaises(b.Failure):
+                w.number(D(n))
+        self.assertEqual(w.number(D("9e21")),"9"+"0"*21)

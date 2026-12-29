@@ -19,7 +19,7 @@ class RevisionTests(unittest.TestCase):
     def test_baseline_and_standing_action_flags(self):
         for kind, data, review in [
             ("eod", bars(DAYS, [9] * 5), False),
-            ("div", {A: Decimal("0.1")}, False), ("div", {}, True),
+            ("div", {A: Decimal("0.1")}, False), ("div", {}, False),
             ("splits", {}, False), ("splits", {B: Decimal(2)}, True),
         ]:
             with self.subTest(kind=kind, review=review):
@@ -80,7 +80,8 @@ class RevisionTests(unittest.TestCase):
             self.assertEqual(report["changes"], [
                 dict(date=B, field=field, prior="2", current=None),
                 dict(date=C, field=field, prior="3", current="4"),
-                dict(date=D, field=field, prior=None, current="5")])
+                dict(date=D, field=field, prior=None, current="5")] +
+                ([dict(date=E, field=field, prior=None, current="6")] if kind=="splits" else []))
         fresh = compare("div", {A: Decimal(1)}, {E: Decimal(1)}, DAYS[:-1], DAYS[1:])
         self.assertFalse(fresh["review"])
 
@@ -130,3 +131,20 @@ class RevisionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BasisTests(unittest.TestCase):
+    def test_causal_split_rebase(self):
+        old = bars(DAYS, [10]*5)
+        new = {d: (*v[:4], Decimal(200 if d<C else 100), v[-1]) for d,v in old.items()}
+        def review():
+            return compare("eod",old,new,DAYS,DAYS,old_splits={},new_splits={C:Decimal(2)})
+        self.assertFalse(review()["review"])
+        new[A] = (*new[A][:4], Decimal(202),new[A][-1])
+        self.assertEqual(review()["changes"],[dict(date=A,field="volume",prior="100",current="101")])
+
+    def test_late_split_and_vanished_cash(self):
+        report=compare("splits",{}, {E:Decimal(2)},DAYS[:-1],DAYS[:-1])
+        self.assertEqual(report["changes"][0]["date"], E)
+        self.assertTrue(compare("div",{A:Decimal(1)}, {},DAYS,DAYS)["review"])
+        self.assertFalse(compare("div",{}, {},DAYS,DAYS)["review"])

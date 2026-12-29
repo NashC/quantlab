@@ -49,6 +49,7 @@ class SupplementalTests(DailyFixture):
         self.request.side_effect = None
         with self.assertRaises(c.Reject):
             actions.run(self.root)
+        self.assertTrue((self.folder / self.first.name / "failure.json").is_file())
         self.assertEqual(len(c.Quota(self.root, None).times), 17)
         with self.assertRaisesRegex(c.Reject, "Interrupted"):
             actions.run(self.root)
@@ -73,4 +74,18 @@ class SupplementalTests(DailyFixture):
         record["files"]["IEF-div.json"]["attempts"] = record["files"]["IEF-eod.json"]["attempts"]
         path.write_text(json.dumps(record))
         with self.assertRaisesRegex(c.Reject, "quota"):
+            actions.verify(self.root)
+
+    def test_missing_manifest_and_non_list(self):
+        with self.assertRaises(c.Reject):
+            actions._item("IEF","div",b'{}',[],None,None,None)
+        daily.run(self.root)
+        self.advance(300)
+        actions.run(self.root)
+        seal = self.folder / f"index-{self.first.name}.json"
+        seal.write_bytes(b'{}')
+        with self.assertRaisesRegex(c.Reject,"index"):
+            actions.verify(self.root)
+        seal.unlink()
+        with self.assertRaisesRegex(c.Reject,"index"):
             actions.verify(self.root)

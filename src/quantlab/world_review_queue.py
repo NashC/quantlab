@@ -17,7 +17,7 @@ EXAMPLES = 3
 DUPLICATE_EXAMPLES = 10
 DUPLICATE_BLOCK_EXAMPLES = 3
 CONFIG = {"threads": 2, "memory_limit": "1GB", "preserve_insertion_order": False,
-          "max_temp_directory_size": "0MB"}
+          "max_temp_directory_size": "2GB"}
 NEXT_CHECK = {
     "impossible_trading_date": "Check the exact listing dates and the venue calendar before proposing an exclusion.",
     "price_date_anomaly": "Check the provider row before changing a malformed, repeated or out-of-order date.",
@@ -145,7 +145,7 @@ def review_groups(db, since):
 
 
 def repeated_cohorts(groups, since):
-    """Join the exact same histories across matching quarterly blocks."""
+    """Join the exact same histories across matching rolling blocks."""
     blocks_by_cohort = defaultdict(list)
     for group in groups:
         members = tuple(sorted((item["market"], item["code"], item["receipt"]) for item in group["members"]))

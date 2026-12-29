@@ -1,4 +1,4 @@
-"""Screen verified worldwide histories for repeated blocks of varied OHLCV."""
+"""Screen verified worldwide histories for repeated blocks of varied OHLC."""
 
 import argparse
 import json
@@ -19,14 +19,16 @@ WITH blocks AS (
            min(p.session) AS first_session, max(p.session) AS last_session, count(*) AS observations,
            sha256(string_agg(
                to_json(struct_pack(session:=p.session, o:=p.open_price, h:=p.high, l:=p.low,
-                                   c:=p.close_price, v:=p.volume)), '' ORDER BY p.session)) AS signature
+                                   c:=p.close_price)), '' ORDER BY p.session)) AS signature
     FROM prices p JOIN receipts r USING (id)
     WHERE p.session >= ? AND p.session < ? AND (? IS NULL OR r.market = ?)
+      AND p.low > 0 AND p.low <= least(p.open_price,p.close_price)
+      AND p.high >= greatest(p.open_price,p.close_price) AND p.volume >= 0
+      AND p.open_price IS NOT NULL AND p.close_price IS NOT NULL
     GROUP BY r.market, r.code, p.id
     HAVING count(*) >= 35 AND count(*) = count(DISTINCT p.session)
        AND count(DISTINCT p.close_price) >= 20
-       AND count(*) = count(*) FILTER (p.open_price > 0 AND p.high > 0 AND p.low > 0
-                                      AND p.close_price > 0 AND p.volume >= 0)
+
 )
 SELECT first_session, last_session, observations, signature,
        list(struct_pack(market:=market, code:=code, receipt:=receipt)
@@ -52,13 +54,22 @@ def scan(db, quality, first_year, last_year, market=None):
     lineage, _ = world_quality.receipt_lineage(db)
     require(lineage == checkpoint["receipt_lineage_sha256"], "Quality snapshot has different receipt history")
     groups = []
-    for year in range(first_year, last_year + 1):
-        boundaries = [date(year, month, 1) for month in (1, 4, 7, 10)] + [date(year + 1, 1, 1)]
-        for start, end in zip(boundaries, boundaries[1:]):
-            matches = world_quality.rows(db, MATCHES, [start, end, market, market])
-            groups.extend(dict(quarter=start, **group) for group in matches)
+    start, stop = date(first_year, 1, 1), date(last_year + 1, 1, 1)
+    # Use the same observed session grid for both sides of a possible match.
+    days = [row[0] for row in db.execute("""
+        SELECT DISTINCT session FROM prices JOIN receipts USING(id)
+        WHERE session>=? AND session<? AND (? IS NULL OR market=?) ORDER BY session
+    """, [start, stop, market, market]).fetchall()]
+    for offset in range(0, len(days) - 34, 21):
+        end = days[offset + 63] if offset + 63 < len(days) else stop
+        matches = world_quality.rows(db, MATCHES, [days[offset], end, market, market])
+        anchor = days[offset]
+        quarter = date(anchor.year, 1 + 3 * ((anchor.month - 1) // 3), 1)
+        groups.extend(dict(window_start=anchor, quarter=quarter, **group) for group in matches)
+        if offset + 63 >= len(days):
+            break
     addresses = {(member["market"], member["code"]) for group in groups for member in group["members"]}
-    return dict(report_version=1, checkpoint=checkpoint, first_year=first_year, last_year=last_year,
+    return dict(report_version=2, checkpoint=checkpoint, first_year=first_year, last_year=last_year,
                 market=market, research_authorized=False, groups=groups,
                 counts=dict(groups=len(groups), addresses=len(addresses),
                             matched_observations=sum(g["observations"] * len(g["members"]) for g in groups)))
@@ -76,7 +87,7 @@ def main():
     try:
         quality = world_quality.read_snapshot(args.quality_snapshot)["report"]
         config = {"threads": 2, "memory_limit": "1GB", "preserve_insertion_order": False,
-                  "max_temp_directory_size": "0MB"}
+                  "max_temp_directory_size": "2GB"}
         with duckdb.connect(str(args.database), read_only=True, config=config) as db:
             db.begin()
             result = scan(db, quality, args.first_year, args.last_year, args.market)
