@@ -48,7 +48,9 @@ for m, v in db.sql(
             """select r.*,coalesce(o.cash_flag,case when warned.id is not null then 'prior currency review' else '' end) cash_flag,
  o.id is not null baseline, o.isin_lines original_lines
  from raw r left join original o using(id,k)
- left join (select distinct id from original where cash_flag<>'') warned on warned.id=r.id
+ left join (select market,id,min(fill) first_warning from original
+            where cash_flag<>'' group by market,id) warned
+   on warned.market=r.market and warned.id=r.id and warned.first_warning<=r.signal
  where not r.old_exact or o.id is not null"""
         ).df()
     )
